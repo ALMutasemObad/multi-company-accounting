@@ -120,6 +120,10 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install --yes mariadb-client
+          # Newer MariaDB clients require TLS by default; the throwaway CI
+          # MariaDB 10.11 service has no certificate. Scope the opt-out to
+          # MariaDB clients on this runner only; production is unaffected.
+          printf '[client-mariadb]\nskip-ssl\n' > "$HOME/.my.cnf"
       - name: Prove encrypted backup and isolated restore on MariaDB
         env:
           MYSQL_BIN: mariadb
