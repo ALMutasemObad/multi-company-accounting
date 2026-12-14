@@ -26,6 +26,10 @@ export const accountingDefaultMappingRules: readonly AccountingDefaultMappingRul
   { key: "REALIZED_FX_GAIN", accountClass: "REVENUE", requiresControlAccount: false, templateKey: "realized-fx-gain" },
   { key: "REALIZED_FX_LOSS", accountClass: "EXPENSE", requiresControlAccount: false, templateKey: "realized-fx-loss" },
   { key: "RETAINED_EARNINGS", accountClass: "EQUITY", requiresControlAccount: false, templateKey: "retained-earnings" },
+  { key: "PAYROLL_EXPENSE", accountClass: "EXPENSE", requiresControlAccount: false, templateKey: "salary-expense" },
+  { key: "PAYROLL_PAYABLE", accountClass: "LIABILITY", requiresControlAccount: false, templateKey: "salaries-payable" },
+  { key: "EMPLOYEE_EXPENSE_DEFAULT", accountClass: "EXPENSE", requiresControlAccount: false, templateKey: "misc-expense" },
+  { key: "EMPLOYEE_REIMBURSEMENT_PAYABLE", accountClass: "LIABILITY", requiresControlAccount: false, templateKey: "accrued-expenses" },
 ];
 
 /**
@@ -35,7 +39,14 @@ export const accountingDefaultMappingRules: readonly AccountingDefaultMappingRul
  * settings endpoint that lets an administrator replace it. Seeding a key with no
  * consumer would only block account deletion without any benefit.
  */
-export const activeAccountingDefaultMappingKeys: readonly AccountingDefaultMappingKey[] = ["RETAINED_EARNINGS"];
+export const activeAccountingDefaultMappingKeys: readonly AccountingDefaultMappingKey[] = [
+  "RETAINED_EARNINGS",
+  // ADR-030: payroll accrual and employee expense claim accrual.
+  "PAYROLL_EXPENSE",
+  "PAYROLL_PAYABLE",
+  "EMPLOYEE_EXPENSE_DEFAULT",
+  "EMPLOYEE_REIMBURSEMENT_PAYABLE",
+];
 
 const rulesByKey = new Map(accountingDefaultMappingRules.map((rule) => [rule.key, rule]));
 

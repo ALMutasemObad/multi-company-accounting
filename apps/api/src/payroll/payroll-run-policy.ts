@@ -1,5 +1,5 @@
 /** Pure transition guards. Persistence must apply these under a versioned database lock. */
-export type PayrollRunState = "DRAFT" | "CALCULATED" | "AWAITING_APPROVAL" | "APPROVED";
+export type PayrollRunState = "DRAFT" | "CALCULATED" | "AWAITING_APPROVAL" | "APPROVED" | "POSTED";
 export type PayrollRunRecord = Readonly<{
   companyId: string;
   makerUserId: string;

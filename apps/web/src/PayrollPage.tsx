@@ -2,14 +2,15 @@ import { type FormEvent, useLayoutEffect, useRef, useState } from "react";
 import { api, ApiError, idempotencyKey } from "./api";
 import { formatCurrencyDecimal } from "./decimal-format";
 import { useI18n, type TranslationKey } from "./i18n";
+import { type SourceFinancialState, SourceFinancePanel, sourceFinanceErrorKey } from "./SourceFinancePanel";
 import { Button, PageHeader, Pagination, Spinner, TableRegion } from "./ui";
 
 type Props = { companyId: string; userId: string; permissions: string[]; notify: (message: string, tone?: "success" | "error") => void };
 type Capabilities = { canReadPrivate: boolean; currencyCode: string; currencyDecimals: number };
 type Employee = { id: string; employeeNumber: string; nameAr: string };
 type Agreement = Employee & { employeeId: string; startsOn: string; endsBefore: string | null; version: number; basicSalary: string; fixedAllowance: string | null };
-type Run = { id: string; periodStart: string; periodEndExclusive: string; status: "DRAFT" | "CALCULATED" | "AWAITING_APPROVAL" | "APPROVED"; version: number; employeeCount: number; makerUserId: string; approvedByUserId: string | null };
-type Detail = { run: Run; details: null | { schemaVersion: 1; currencyCode: string; grossEarnings: string; netPayable: string; employees: (Employee & { employeeId: string; agreementId: string; agreementVersion: number; basicSalary: string; fixedAllowance: string | null; netPayable: string })[] } };
+type Run = { id: string; periodStart: string; periodEndExclusive: string; status: "DRAFT" | "CALCULATED" | "AWAITING_APPROVAL" | "APPROVED" | "POSTED"; version: number; employeeCount: number; makerUserId: string; approvedByUserId: string | null };
+type Detail = { run: Run; financial: SourceFinancialState; details: null | { schemaVersion: 1; currencyCode: string; grossEarnings: string; netPayable: string; employees: (Employee & { employeeId: string; agreementId: string; agreementVersion: number; basicSalary: string; fixedAllowance: string | null; netPayable: string })[] } };
 type Approval = { id: string; subjectId: string; subjectVersion: number; status: string; version: number; requestedBy: { id: string } };
 type List<T> = { data: T[]; meta: { page: number; pageSize: number; total: number; totalPages: number } };
 type Command = { path: string; body: string; key: string; kind: "agreement" | "run" | "action" };
@@ -107,7 +108,8 @@ function PayrollWorkspace({ userId, permissions, notify }: Props) {
       const definite = cause instanceof ApiError && cause.status >= 400 && cause.status < 500
         && ![408, 425, 429].includes(cause.status) && !`${cause.code ?? ""} ${cause.reason ?? ""}`.includes("IN_PROGRESS");
       if (definite) { pendingRef.current = null; setPending(null); reload(); }
-      setWriteError(t(definite ? "payroll.error" : "payroll.uncertain"));
+      const financeKey = definite && cause instanceof ApiError ? sourceFinanceErrorKey(cause.reason) : null;
+      setWriteError(financeKey ? t(financeKey) : t(definite ? "payroll.error" : "payroll.uncertain"));
     } finally {
       if (!controller.signal.aborted) { busyRef.current = false; setBusy(false); }
     }
@@ -213,6 +215,12 @@ function PayrollWorkspace({ userId, permissions, notify }: Props) {
             <tbody>{detail.data.details.employees.map(row => <tr key={row.employeeId}><th scope="row">{row.employeeNumber} — {row.nameAr}</th><td>{money(row.basicSalary, detail.data!.details!.currencyCode)}</td><td>{money(row.fixedAllowance ?? "0", detail.data!.details!.currencyCode)}</td><td>{money(row.netPayable, detail.data!.details!.currencyCode)}</td></tr>)}</tbody>
           </table></TableRegion>
         </>}
+        {owner && canManage && (run.status === "APPROVED" || run.status === "POSTED") && <SourceFinancePanel id={`payroll-${run.id}`}
+          financial={detail.data?.financial} canPost={run.status === "APPROVED"} canFulfill={run.status === "POSTED"} askPostDate={false}
+          canViewTreasury={permissions.includes("cash_bank_accounts.view")} locked={locked} postHint={t("sourceFinance.payrollPostHint")}
+          onPost={() => send(`/payroll/runs/${run.id}/post`, { expectedVersion: run.version })}
+          onReverse={reversalDate => send(`/payroll/runs/${run.id}/reverse`, { expectedVersion: run.version, reversalDate })}
+          onPreparePayment={request => send(`/payroll/runs/${run.id}/payment`, { expectedVersion: run.version, ...request })} />}
         {approvals.loading && <Spinner />}
         {owner && run.status === "AWAITING_APPROVAL" && (maker || approval?.requestedBy.id === userId) && <p>{t("payroll.makerChecker")}</p>}
         {canDecide && approval && <fieldset disabled={locked} className="form-grid"><legend>{t("payroll.approve")}</legend>

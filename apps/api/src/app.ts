@@ -20,6 +20,8 @@ import type { FinancialCloseService } from './fiscal/financial-close-service.js'
 import { createFiscalRouter } from './fiscal/fiscal-router.js';
 import type { AccountService } from './accounts/account-service.js';
 import { createAccountRouter } from './accounts/account-router.js';
+import { createAccountingDefaultMappingRouter } from './core-accounting/default-mappings/accounting-default-mapping-router.js';
+import type { AccountingDefaultMappingService } from './core-accounting/default-mappings/accounting-default-mapping-service.js';
 import type { ManualJournalService } from './journals/manual-journal-service.js';
 import { createManualJournalRouter } from './journals/manual-journal-router.js';
 import type { CustomerService } from './sales/customer-service.js';
@@ -238,6 +240,7 @@ export type AppServices = {
   receipts?: ReceiptService;
   suppliers?: SupplierService;
   payments?: PaymentService;
+  accountingDefaultMappings?: AccountingDefaultMappingService;
   reports?: ReportService;
   cashFlow?: CashFlowService;
   taxSummary?: TaxSummaryService;
@@ -446,6 +449,7 @@ export function createApp(config: AppConfig, services: AppServices = {}) {
   if (services.auth && services.serviceCatalog) app.use('/api/v1', createServiceCatalogRouter(services.auth, services.serviceCatalog));
   if (services.auth && services.payroll) app.use('/api/v1', createPayrollRouter(services.auth, services.payroll));
   if (services.auth && services.employeeExpenses) app.use('/api/v1', createEmployeeExpenseRouter(services.auth, services.employeeExpenses));
+  if (services.auth && services.accountingDefaultMappings) app.use('/api/v1', createAccountingDefaultMappingRouter(services.auth, services.accountingDefaultMappings));
   if (services.auth && services.accounts) app.use('/api/v1', createAccountRouter(services.auth, services.accounts));
   if (services.auth && services.journals) app.use('/api/v1', createManualJournalRouter(services.auth, services.journals));
   if (services.auth && services.customers) app.use('/api/v1', createCustomerRouter(services.auth, services.customers));

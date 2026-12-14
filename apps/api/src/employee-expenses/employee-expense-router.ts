@@ -13,7 +13,7 @@ const querySchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(25),
   scope: z.enum(["mine", "company"]).default("mine"),
-  status: z.enum(["DRAFT", "AWAITING_APPROVAL", "READY_FOR_PAYMENT"]).optional(),
+  status: z.enum(["DRAFT", "AWAITING_APPROVAL", "READY_FOR_PAYMENT", "POSTED"]).optional(),
 });
 
 function sid(request: Request) {
@@ -63,6 +63,21 @@ export function createEmployeeExpenseRouter(auth: AuthService, expenses: Employe
       },
     ));
   });
+  router.post("/employee-expense-claims/:claimId/post", async (request, response) => {
+    const context = await authorize(request, "employee_expenses.fulfill", true);
+    response.json(await expenses.postClaim(context, publicId.parse(request.params.claimId), {
+      ...bodies.postEmployeeExpenseClaim.parse(request.body), idempotencyKey: idempotencyKey(request) }));
+  });
+  router.post("/employee-expense-claims/:claimId/reverse", async (request, response) => {
+    const context = await authorize(request, "employee_expenses.fulfill", true);
+    response.json(await expenses.reverseClaim(context, publicId.parse(request.params.claimId), {
+      ...bodies.reverseEmployeeExpenseClaim.parse(request.body), idempotencyKey: idempotencyKey(request) }));
+  });
+  router.post("/employee-expense-claims/:claimId/payment", async (request, response) => {
+    const context = await authorize(request, "employee_expenses.fulfill", true);
+    response.json(await expenses.preparePayment(context, publicId.parse(request.params.claimId), {
+      ...bodies.prepareEmployeeExpensePayment.parse(request.body), idempotencyKey: idempotencyKey(request) }));
+  });
 
   const errors: ErrorRequestHandler = (error, _request, response, next) => {
     if (error instanceof ZodError) {
@@ -72,7 +87,7 @@ export function createEmployeeExpenseRouter(auth: AuthService, expenses: Employe
     if (error instanceof EmployeeExpenseError) {
       const status = ["NOT_FOUND", "NOT_OWNER", "COST_CENTER_NOT_FOUND"].includes(error.reason)
         ? 404
-        : ["VERSION_CONFLICT", "IDEMPOTENCY_MISMATCH", "IDEMPOTENCY_IN_PROGRESS"].includes(error.reason)
+        : ["VERSION_CONFLICT", "IDEMPOTENCY_MISMATCH", "IDEMPOTENCY_IN_PROGRESS", "PAYMENT_EXISTS", "ACCRUAL_ACCOUNTING_DEFAULT_MAPPING_CHANGED"].includes(error.reason)
           ? 409
           : 422;
       response.status(status).json({ status, code: "BUSINESS_RULE_VIOLATION", reason: error.reason });
