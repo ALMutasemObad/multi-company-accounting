@@ -45,20 +45,7 @@ npm run dev -w @mcap/web
 
 ## اللقطات المرجعية
 
-| السطح | العربية | الإنجليزية |
-|---|---|---|
-| الرئيسية 390 | [PNG](visual-qa/home-ar-390.png) | [PNG](visual-qa/home-en-390.png) |
-| الرئيسية 1440 | [PNG](visual-qa/home-ar-1440.png) | [PNG](visual-qa/home-en-1440.png) |
-| لوحة التحكم 390 | [PNG](visual-qa/dashboard-ar-390.png) | [PNG](visual-qa/dashboard-en-390.png) |
-| لوحة التحكم 768 | [PNG](visual-qa/dashboard-ar-768.png) | [PNG](visual-qa/dashboard-en-768.png) |
-| لوحة التحكم 1440 | [PNG](visual-qa/dashboard-ar-1440.png) | [PNG](visual-qa/dashboard-en-1440.png) |
-| لوحة التحكم 1920 | [PNG](visual-qa/dashboard-ar-1920.png) | [PNG](visual-qa/dashboard-en-1920.png) |
-| تشغيل المنصة 390 | [PNG](visual-qa/platform-ar-390.png) | [PNG](visual-qa/platform-en-390.png) |
-| تشغيل المنصة 1440 | [PNG](visual-qa/platform-ar-1440.png) | [PNG](visual-qa/platform-en-1440.png) |
-| إعدادات الشركة | [390](visual-qa/settings-ar-390.png) | [1440](visual-qa/settings-en-1440.png) |
-| التسجيل الذاتي | [390](visual-qa/registration-ar-390.png) | [1440](visual-qa/registration-en-1440.png) |
-| تسجيل الدخول | [390](visual-qa/login-ar-390.png) | [1440](visual-qa/login-en-1440.png) |
-| نموذج فاتورة المبيعات | [1440](visual-qa/sales-invoice-form-ar-1440.png) | — |
-| نموذج فاتورة المشتريات | — | [1440](visual-qa/purchase-invoice-form-en-1440.png) |
-
-اللقطات بيانات تجريبية غير حساسة من `scripts/visual-qa-server.mjs`. عند تعديل التخطيط عمدًا، يعاد تشغيل المصفوفة وتحدّث اللقطات المتأثرة في التغيير نفسه.
+لم تعد اللقطات محفوظة في المستودع. تكتب مواصفات `tests/visual` لقطاتها إلى
+`test-results/visual-qa/` (مستثنى من Git)، ويرفعها CI كـArtifacts عند الحاجة. اللقطات
+التاريخية حتى 14 ديسمبر 2026 محفوظة في الفرع
+[`archive/docs-2026-12-14`](https://github.com/ALMutasemObad/multi-company-accounting/tree/archive/docs-2026-12-14/docs/visual-qa).
