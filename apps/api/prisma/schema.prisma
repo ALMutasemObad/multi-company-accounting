@@ -119,6 +119,30 @@ enum AccountClass {
   EXPENSE
 }
 
+/// Core Accounting default-account keys (ADR-023). Closed set: add a key only
+/// with an accepted consumer and invariant.
+enum AccountingDefaultMappingKey {
+  CUSTOMER_RECEIVABLE_DEFAULT
+  SUPPLIER_PAYABLE_DEFAULT
+  SALES_REVENUE_DEFAULT
+  SERVICE_REVENUE_DEFAULT
+  PURCHASE_EXPENSE_DEFAULT
+  INVENTORY_ASSET
+  INVENTORY_COGS
+  INVENTORY_GAIN
+  INVENTORY_LOSS
+  INVENTORY_OPENING_EQUITY
+  REALIZED_FX_GAIN
+  REALIZED_FX_LOSS
+  RETAINED_EARNINGS
+}
+
+enum AccountingDefaultMappingSource {
+  TEMPLATE_SEED
+  LEGACY_BACKFILL
+  MANUAL
+}
+
 enum NormalBalance {
   DEBIT
   CREDIT
@@ -619,17 +643,17 @@ model Organization {
 
 model Currency {
   payrollAgreements PayrollPayAgreement[]
-  payrollRuns PayrollRun[]
-  id                BigInt            @id @default(autoincrement()) @db.UnsignedBigInt
-  code              String            @db.Char(3)
-  nameAr            String            @map("name_ar") @db.VarChar(100)
-  decimals          Int               @default(2) @db.UnsignedTinyInt
-  isActive          Boolean           @default(true) @map("is_active")
-  scope             CurrencyScope     @default(GLOBAL)
-  scopeKey          String            @default("GLOBAL") @map("scope_key") @db.VarChar(40)
-  ownerCompanyId    BigInt?           @map("owner_company_id") @db.UnsignedBigInt
-  ownerCompany      Company?          @relation("OwnedCurrencies", fields: [ownerCompanyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  baseCompanies     Company[]         @relation("BaseCurrency")
+  payrollRuns       PayrollRun[]
+  id                BigInt                @id @default(autoincrement()) @db.UnsignedBigInt
+  code              String                @db.Char(3)
+  nameAr            String                @map("name_ar") @db.VarChar(100)
+  decimals          Int                   @default(2) @db.UnsignedTinyInt
+  isActive          Boolean               @default(true) @map("is_active")
+  scope             CurrencyScope         @default(GLOBAL)
+  scopeKey          String                @default("GLOBAL") @map("scope_key") @db.VarChar(40)
+  ownerCompanyId    BigInt?               @map("owner_company_id") @db.UnsignedBigInt
+  ownerCompany      Company?              @relation("OwnedCurrencies", fields: [ownerCompanyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  baseCompanies     Company[]             @relation("BaseCurrency")
   journalLines      JournalLine[]
   receipts          Receipt[]
   payments          Payment[]
@@ -645,9 +669,9 @@ model Currency {
 }
 
 model Company {
-  payrollScope PayrollCompanyScope?
-  payrollAgreements PayrollPayAgreement[]
-  payrollRuns PayrollRun[]
+  payrollScope                      PayrollCompanyScope?
+  payrollAgreements                 PayrollPayAgreement[]
+  payrollRuns                       PayrollRun[]
   id                                BigInt                             @id @default(autoincrement()) @db.UnsignedBigInt
   organizationId                    BigInt                             @map("organization_id") @db.UnsignedBigInt
   baseCurrencyId                    BigInt                             @map("base_currency_id") @db.UnsignedBigInt
@@ -726,9 +750,9 @@ model Company {
   cashFlowAccountMappings           CashFlowAccountMapping[]
   posSales                          PosSale[]
   professionalProjects              ProfessionalProject[]
-  serviceCategories                  ServiceCategory[]
-  serviceOfferings                   ServiceOffering[]
-  serviceOfferingVariants            ServiceOfferingVariant[]
+  serviceCategories                 ServiceCategory[]
+  serviceOfferings                  ServiceOffering[]
+  serviceOfferingVariants           ServiceOfferingVariant[]
   generalProjects                   GeneralProject[]
   generalProjectMembers             GeneralProjectMember[]
   generalProjectPhases              GeneralProjectPhase[]
@@ -773,6 +797,7 @@ model Company {
   registrations                     CompanyRegistration[]
   taxRegistrations                  CompanyTaxRegistration[]
   profileAddresses                  CompanyAddress[]
+  accountingDefaultMappings         CompanyAccountingDefaultMapping[]
 
   @@unique([organizationId, code])
   @@index([organizationId])
@@ -879,9 +904,9 @@ model CompanyAddress {
 }
 
 model User {
-  payrollAgreementsCreated PayrollPayAgreement[] @relation("PayrollAgreementCreator")
-  payrollRunsPrepared PayrollRun[] @relation("PayrollRunMaker")
-  payrollRunsApproved PayrollRun[] @relation("PayrollRunApprover")
+  payrollAgreementsCreated             PayrollPayAgreement[]              @relation("PayrollAgreementCreator")
+  payrollRunsPrepared                  PayrollRun[]                       @relation("PayrollRunMaker")
+  payrollRunsApproved                  PayrollRun[]                       @relation("PayrollRunApprover")
   id                                   BigInt                             @id @default(autoincrement()) @db.UnsignedBigInt
   emailNormalized                      String                             @unique @map("email_normalized") @db.VarChar(320)
   passwordHash                         String?                            @map("password_hash") @db.VarChar(255)
@@ -946,12 +971,12 @@ model User {
   posSalesCompleted                    PosSale[]                          @relation("PosSaleCompletedBy")
   professionalProjectsCreated          ProfessionalProject[]              @relation("ProfessionalProjectCreatedBy")
   professionalProjectsUpdated          ProfessionalProject[]              @relation("ProfessionalProjectUpdatedBy")
-  serviceCategoriesCreated             ServiceCategory[]                 @relation("ServiceCategoryCreatedBy")
-  serviceCategoriesUpdated             ServiceCategory[]                 @relation("ServiceCategoryUpdatedBy")
-  serviceOfferingsCreated              ServiceOffering[]                 @relation("ServiceOfferingCreatedBy")
-  serviceOfferingsUpdated              ServiceOffering[]                 @relation("ServiceOfferingUpdatedBy")
-  serviceVariantsCreated               ServiceOfferingVariant[]          @relation("ServiceVariantCreatedBy")
-  serviceVariantsUpdated               ServiceOfferingVariant[]          @relation("ServiceVariantUpdatedBy")
+  serviceCategoriesCreated             ServiceCategory[]                  @relation("ServiceCategoryCreatedBy")
+  serviceCategoriesUpdated             ServiceCategory[]                  @relation("ServiceCategoryUpdatedBy")
+  serviceOfferingsCreated              ServiceOffering[]                  @relation("ServiceOfferingCreatedBy")
+  serviceOfferingsUpdated              ServiceOffering[]                  @relation("ServiceOfferingUpdatedBy")
+  serviceVariantsCreated               ServiceOfferingVariant[]           @relation("ServiceVariantCreatedBy")
+  serviceVariantsUpdated               ServiceOfferingVariant[]           @relation("ServiceVariantUpdatedBy")
   generalProjectsCreated               GeneralProject[]                   @relation("GeneralProjectCreatedBy")
   generalProjectsUpdated               GeneralProject[]                   @relation("GeneralProjectUpdatedBy")
   generalProjectMembersAssigned        GeneralProjectMember[]             @relation("GeneralProjectMemberAssignedBy")
@@ -1777,46 +1802,67 @@ model AccountType {
 }
 
 model Account {
-  id                       BigInt                    @id @default(autoincrement()) @db.UnsignedBigInt
-  companyId                BigInt                    @map("company_id") @db.UnsignedBigInt
-  accountTypeId            BigInt                    @map("account_type_id") @db.UnsignedBigInt
-  parentAccountId          BigInt?                   @map("parent_account_id") @db.UnsignedBigInt
-  code                     String                    @db.VarChar(40)
-  nameAr                   String                    @map("name_ar") @db.VarChar(180)
-  nameEn                   String?                   @map("name_en") @db.VarChar(180)
-  level                    Int                       @db.UnsignedTinyInt
-  allowsPosting            Boolean                   @map("allows_posting")
-  isControlAccount         Boolean                   @default(false) @map("is_control_account")
-  isActive                 Boolean                   @default(true) @map("is_active")
-  version                  Int                       @default(0) @db.UnsignedInt
-  sourceTemplateCode       String?                   @map("source_template_code") @db.VarChar(80)
-  sourceTemplateKey        String?                   @map("source_template_key") @db.VarChar(80)
-  createdAt                DateTime                  @default(now()) @map("created_at")
-  updatedAt                DateTime                  @updatedAt @map("updated_at")
-  company                  Company                   @relation(fields: [companyId], references: [id])
-  accountType              AccountType               @relation(fields: [accountTypeId], references: [id])
-  parent                   Account?                  @relation("AccountTree", fields: [parentAccountId, companyId], references: [id, companyId])
-  children                 Account[]                 @relation("AccountTree")
+  id                       BigInt                            @id @default(autoincrement()) @db.UnsignedBigInt
+  companyId                BigInt                            @map("company_id") @db.UnsignedBigInt
+  accountTypeId            BigInt                            @map("account_type_id") @db.UnsignedBigInt
+  parentAccountId          BigInt?                           @map("parent_account_id") @db.UnsignedBigInt
+  code                     String                            @db.VarChar(40)
+  nameAr                   String                            @map("name_ar") @db.VarChar(180)
+  nameEn                   String?                           @map("name_en") @db.VarChar(180)
+  level                    Int                               @db.UnsignedTinyInt
+  allowsPosting            Boolean                           @map("allows_posting")
+  isControlAccount         Boolean                           @default(false) @map("is_control_account")
+  isActive                 Boolean                           @default(true) @map("is_active")
+  version                  Int                               @default(0) @db.UnsignedInt
+  sourceTemplateCode       String?                           @map("source_template_code") @db.VarChar(80)
+  sourceTemplateKey        String?                           @map("source_template_key") @db.VarChar(80)
+  createdAt                DateTime                          @default(now()) @map("created_at")
+  updatedAt                DateTime                          @updatedAt @map("updated_at")
+  company                  Company                           @relation(fields: [companyId], references: [id])
+  accountType              AccountType                       @relation(fields: [accountTypeId], references: [id])
+  parent                   Account?                          @relation("AccountTree", fields: [parentAccountId, companyId], references: [id, companyId])
+  children                 Account[]                         @relation("AccountTree")
   journalLines             JournalLine[]
   customers                Customer[]
   cashBankAccounts         CashBankAccount[]
-  receiptCounterAccounts   Receipt[]                 @relation("ReceiptCounterAccount")
+  receiptCounterAccounts   Receipt[]                         @relation("ReceiptCounterAccount")
   suppliers                Supplier[]
-  paymentCounterAccounts   Payment[]                 @relation("PaymentCounterAccount")
-  outputTaxRates           TaxRate[]                 @relation("OutputTaxAccount")
-  inputTaxRates            TaxRate[]                 @relation("InputTaxAccount")
-  salesInvoiceLines        SalesInvoiceLine[]        @relation("SalesRevenueAccount")
+  paymentCounterAccounts   Payment[]                         @relation("PaymentCounterAccount")
+  outputTaxRates           TaxRate[]                         @relation("OutputTaxAccount")
+  inputTaxRates            TaxRate[]                         @relation("InputTaxAccount")
+  salesInvoiceLines        SalesInvoiceLine[]                @relation("SalesRevenueAccount")
   itemSellingProfiles      SalesItemSellingProfile[]
-  purchaseInvoiceLines     PurchaseInvoiceLine[]     @relation("PurchaseDebitAccount")
-  inventoryOffsetMovements InventoryMovement[]       @relation("InventoryMovementOffsetAccount")
+  purchaseInvoiceLines     PurchaseInvoiceLine[]             @relation("PurchaseDebitAccount")
+  inventoryOffsetMovements InventoryMovement[]               @relation("InventoryMovementOffsetAccount")
   cashFlowMappings         CashFlowAccountMapping[]
-  serviceRevenueVariants   ServiceOfferingVariant[]  @relation("ServiceVariantRevenueAccount")
+  serviceRevenueVariants   ServiceOfferingVariant[]          @relation("ServiceVariantRevenueAccount")
+  defaultMappings          CompanyAccountingDefaultMapping[]
 
   @@unique([companyId, code])
   @@unique([companyId, sourceTemplateCode, sourceTemplateKey])
   @@unique([id, companyId])
   @@index([parentAccountId, companyId])
   @@map("accounts")
+}
+
+/// Owned by Core Accounting (ADR-023). A company default for future commands;
+/// documents and parties keep the account they actually used.
+model CompanyAccountingDefaultMapping {
+  companyId   BigInt                         @map("company_id") @db.UnsignedBigInt
+  key         AccountingDefaultMappingKey
+  accountId   BigInt                         @map("account_id") @db.UnsignedBigInt
+  version     Int                            @default(0) @db.UnsignedInt
+  source      AccountingDefaultMappingSource
+  createdById BigInt?                        @map("created_by_id") @db.UnsignedBigInt
+  updatedById BigInt?                        @map("updated_by_id") @db.UnsignedBigInt
+  createdAt   DateTime                       @default(now()) @map("created_at")
+  updatedAt   DateTime                       @updatedAt @map("updated_at")
+  company     Company                        @relation(fields: [companyId], references: [id])
+  account     Account                        @relation(fields: [accountId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+
+  @@id([companyId, key])
+  @@index([accountId, companyId])
+  @@map("company_accounting_default_mappings")
 }
 
 model CashFlowAccountMapping {
@@ -2057,24 +2103,24 @@ model ServiceCategory {
 }
 
 model ServiceOffering {
-  id          BigInt                @id @default(autoincrement()) @db.UnsignedBigInt
-  publicId    String                @unique @default(uuid()) @map("public_id") @db.Char(36)
-  companyId   BigInt                @map("company_id") @db.UnsignedBigInt
-  categoryId  BigInt?               @map("category_id") @db.UnsignedBigInt
-  code        String                @db.VarChar(40)
-  nameAr      String                @map("name_ar") @db.VarChar(200)
-  nameEn      String?               @map("name_en") @db.VarChar(200)
-  description String?               @db.VarChar(1000)
-  status      ServiceOfferingStatus @default(DRAFT)
-  version     Int                   @default(0) @db.UnsignedInt
-  createdById BigInt                @map("created_by_id") @db.UnsignedBigInt
-  updatedById BigInt                @map("updated_by_id") @db.UnsignedBigInt
-  createdAt   DateTime              @default(now()) @map("created_at")
-  updatedAt   DateTime              @updatedAt @map("updated_at")
-  company     Company               @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  category    ServiceCategory?      @relation(fields: [categoryId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
-  createdBy   User                  @relation("ServiceOfferingCreatedBy", fields: [createdById], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  updatedBy   User                  @relation("ServiceOfferingUpdatedBy", fields: [updatedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  id          BigInt                   @id @default(autoincrement()) @db.UnsignedBigInt
+  publicId    String                   @unique @default(uuid()) @map("public_id") @db.Char(36)
+  companyId   BigInt                   @map("company_id") @db.UnsignedBigInt
+  categoryId  BigInt?                  @map("category_id") @db.UnsignedBigInt
+  code        String                   @db.VarChar(40)
+  nameAr      String                   @map("name_ar") @db.VarChar(200)
+  nameEn      String?                  @map("name_en") @db.VarChar(200)
+  description String?                  @db.VarChar(1000)
+  status      ServiceOfferingStatus    @default(DRAFT)
+  version     Int                      @default(0) @db.UnsignedInt
+  createdById BigInt                   @map("created_by_id") @db.UnsignedBigInt
+  updatedById BigInt                   @map("updated_by_id") @db.UnsignedBigInt
+  createdAt   DateTime                 @default(now()) @map("created_at")
+  updatedAt   DateTime                 @updatedAt @map("updated_at")
+  company     Company                  @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  category    ServiceCategory?         @relation(fields: [categoryId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  createdBy   User                     @relation("ServiceOfferingCreatedBy", fields: [createdById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  updatedBy   User                     @relation("ServiceOfferingUpdatedBy", fields: [updatedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
   variants    ServiceOfferingVariant[]
 
   @@unique([companyId, code])
@@ -2085,34 +2131,34 @@ model ServiceOffering {
 }
 
 model GeneralProject {
-  id                 BigInt                 @id @default(autoincrement()) @db.UnsignedBigInt
-  publicId           String                 @unique @default(uuid()) @map("public_id") @db.Char(36)
-  companyId          BigInt                 @map("company_id") @db.UnsignedBigInt
-  customerId         BigInt?                @map("customer_id") @db.UnsignedBigInt
-  code               String                 @db.VarChar(40)
-  nameAr             String                 @map("name_ar") @db.VarChar(200)
-  nameEn             String?                @map("name_en") @db.VarChar(200)
-  description        String?                @db.VarChar(1000)
-  status             GeneralProjectStatus   @default(DRAFT)
-  priority           GeneralProjectPriority @default(NORMAL)
-  plannedStartDate   DateTime?              @map("planned_start_date") @db.Date
-  targetEndDate      DateTime?              @map("target_end_date") @db.Date
-  version            Int                    @default(0) @db.UnsignedInt
-  planVersion        Int                    @default(0) @map("plan_version") @db.UnsignedInt
-  createdById        BigInt                 @map("created_by_id") @db.UnsignedBigInt
-  updatedById        BigInt                 @map("updated_by_id") @db.UnsignedBigInt
-  createdAt          DateTime               @default(now()) @map("created_at")
-  updatedAt          DateTime               @updatedAt @map("updated_at")
-  company            Company                @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  customer           Customer?              @relation(fields: [customerId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
-  createdBy          User                   @relation("GeneralProjectCreatedBy", fields: [createdById], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  updatedBy          User                   @relation("GeneralProjectUpdatedBy", fields: [updatedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  members            GeneralProjectMember[]
-  phases             GeneralProjectPhase[]
-  tasks              GeneralProjectTask[]
-  dependencies       GeneralProjectTaskDependency[]
-  followers          GeneralProjectFollower[]
-  comments           GeneralProjectComment[]
+  id               BigInt                         @id @default(autoincrement()) @db.UnsignedBigInt
+  publicId         String                         @unique @default(uuid()) @map("public_id") @db.Char(36)
+  companyId        BigInt                         @map("company_id") @db.UnsignedBigInt
+  customerId       BigInt?                        @map("customer_id") @db.UnsignedBigInt
+  code             String                         @db.VarChar(40)
+  nameAr           String                         @map("name_ar") @db.VarChar(200)
+  nameEn           String?                        @map("name_en") @db.VarChar(200)
+  description      String?                        @db.VarChar(1000)
+  status           GeneralProjectStatus           @default(DRAFT)
+  priority         GeneralProjectPriority         @default(NORMAL)
+  plannedStartDate DateTime?                      @map("planned_start_date") @db.Date
+  targetEndDate    DateTime?                      @map("target_end_date") @db.Date
+  version          Int                            @default(0) @db.UnsignedInt
+  planVersion      Int                            @default(0) @map("plan_version") @db.UnsignedInt
+  createdById      BigInt                         @map("created_by_id") @db.UnsignedBigInt
+  updatedById      BigInt                         @map("updated_by_id") @db.UnsignedBigInt
+  createdAt        DateTime                       @default(now()) @map("created_at")
+  updatedAt        DateTime                       @updatedAt @map("updated_at")
+  company          Company                        @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  customer         Customer?                      @relation(fields: [customerId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  createdBy        User                           @relation("GeneralProjectCreatedBy", fields: [createdById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  updatedBy        User                           @relation("GeneralProjectUpdatedBy", fields: [updatedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  members          GeneralProjectMember[]
+  phases           GeneralProjectPhase[]
+  tasks            GeneralProjectTask[]
+  dependencies     GeneralProjectTaskDependency[]
+  followers        GeneralProjectFollower[]
+  comments         GeneralProjectComment[]
 
   @@unique([companyId, code])
   @@unique([id, companyId])
@@ -2123,30 +2169,30 @@ model GeneralProject {
 }
 
 model ServiceOfferingVariant {
-  id                       BigInt                @id @default(autoincrement()) @db.UnsignedBigInt
-  publicId                 String                @unique @default(uuid()) @map("public_id") @db.Char(36)
-  companyId                BigInt                @map("company_id") @db.UnsignedBigInt
-  offeringId               BigInt                @map("offering_id") @db.UnsignedBigInt
-  nameAr                   String                @map("name_ar") @db.VarChar(160)
-  nameEn                   String?               @map("name_en") @db.VarChar(160)
-  pricingUnit              ServicePricingUnit    @map("pricing_unit")
-  availableFrom            DateTime?             @map("available_from") @db.Date
-  availableUntil           DateTime?             @map("available_until") @db.Date
-  defaultRevenueAccountId  BigInt?               @map("default_revenue_account_id") @db.UnsignedBigInt
-  defaultOutputTaxRateId   BigInt?               @map("default_output_tax_rate_id") @db.UnsignedBigInt
-  status                   ServiceOfferingStatus @default(DRAFT)
-  firstActivatedAt         DateTime?             @map("first_activated_at")
-  version                  Int                   @default(0) @db.UnsignedInt
-  createdById              BigInt                @map("created_by_id") @db.UnsignedBigInt
-  updatedById              BigInt                @map("updated_by_id") @db.UnsignedBigInt
-  createdAt                DateTime              @default(now()) @map("created_at")
-  updatedAt                DateTime              @updatedAt @map("updated_at")
-  company                  Company               @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  offering                 ServiceOffering       @relation(fields: [offeringId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
-  defaultRevenueAccount    Account?              @relation("ServiceVariantRevenueAccount", fields: [defaultRevenueAccountId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict, map: "svc_variant_revenue_account_fk")
-  defaultOutputTaxRate     TaxRate?              @relation("ServiceVariantOutputTax", fields: [defaultOutputTaxRateId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict, map: "svc_variant_output_tax_fk")
-  createdBy                User                  @relation("ServiceVariantCreatedBy", fields: [createdById], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  updatedBy                User                  @relation("ServiceVariantUpdatedBy", fields: [updatedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  id                      BigInt                @id @default(autoincrement()) @db.UnsignedBigInt
+  publicId                String                @unique @default(uuid()) @map("public_id") @db.Char(36)
+  companyId               BigInt                @map("company_id") @db.UnsignedBigInt
+  offeringId              BigInt                @map("offering_id") @db.UnsignedBigInt
+  nameAr                  String                @map("name_ar") @db.VarChar(160)
+  nameEn                  String?               @map("name_en") @db.VarChar(160)
+  pricingUnit             ServicePricingUnit    @map("pricing_unit")
+  availableFrom           DateTime?             @map("available_from") @db.Date
+  availableUntil          DateTime?             @map("available_until") @db.Date
+  defaultRevenueAccountId BigInt?               @map("default_revenue_account_id") @db.UnsignedBigInt
+  defaultOutputTaxRateId  BigInt?               @map("default_output_tax_rate_id") @db.UnsignedBigInt
+  status                  ServiceOfferingStatus @default(DRAFT)
+  firstActivatedAt        DateTime?             @map("first_activated_at")
+  version                 Int                   @default(0) @db.UnsignedInt
+  createdById             BigInt                @map("created_by_id") @db.UnsignedBigInt
+  updatedById             BigInt                @map("updated_by_id") @db.UnsignedBigInt
+  createdAt               DateTime              @default(now()) @map("created_at")
+  updatedAt               DateTime              @updatedAt @map("updated_at")
+  company                 Company               @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  offering                ServiceOffering       @relation(fields: [offeringId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  defaultRevenueAccount   Account?              @relation("ServiceVariantRevenueAccount", fields: [defaultRevenueAccountId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict, map: "svc_variant_revenue_account_fk")
+  defaultOutputTaxRate    TaxRate?              @relation("ServiceVariantOutputTax", fields: [defaultOutputTaxRateId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict, map: "svc_variant_output_tax_fk")
+  createdBy               User                  @relation("ServiceVariantCreatedBy", fields: [createdById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  updatedBy               User                  @relation("ServiceVariantUpdatedBy", fields: [updatedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
 
   @@unique([id, companyId])
   @@index([offeringId, companyId, createdAt, id], map: "svc_variant_offering_order_idx")
@@ -2157,25 +2203,25 @@ model ServiceOfferingVariant {
 }
 
 model GeneralProjectMember {
-  id           BigInt                   @id @default(autoincrement()) @db.UnsignedBigInt
-  publicId     String                   @unique @default(uuid()) @map("public_id") @db.Char(36)
-  companyId    BigInt                   @map("company_id") @db.UnsignedBigInt
-  projectId    BigInt                   @map("project_id") @db.UnsignedBigInt
-  employeeId   BigInt                   @map("employee_id") @db.UnsignedBigInt
-  role         GeneralProjectMemberRole
-  isActive     Boolean                  @default(true) @map("is_active")
-  version      Int                      @default(0) @db.UnsignedInt
-  assignedById BigInt                   @map("assigned_by_id") @db.UnsignedBigInt
-  updatedById  BigInt                   @map("updated_by_id") @db.UnsignedBigInt
-  assignedAt   DateTime                 @default(now()) @map("assigned_at")
-  unassignedAt DateTime?                @map("unassigned_at")
-  createdAt    DateTime                 @default(now()) @map("created_at")
-  updatedAt    DateTime                 @updatedAt @map("updated_at")
-  company      Company                  @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  project      GeneralProject           @relation(fields: [projectId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
-  employee     Employee                 @relation(fields: [employeeId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
-  assignedBy   User                     @relation("GeneralProjectMemberAssignedBy", fields: [assignedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  updatedBy    User                     @relation("GeneralProjectMemberUpdatedBy", fields: [updatedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  id              BigInt                         @id @default(autoincrement()) @db.UnsignedBigInt
+  publicId        String                         @unique @default(uuid()) @map("public_id") @db.Char(36)
+  companyId       BigInt                         @map("company_id") @db.UnsignedBigInt
+  projectId       BigInt                         @map("project_id") @db.UnsignedBigInt
+  employeeId      BigInt                         @map("employee_id") @db.UnsignedBigInt
+  role            GeneralProjectMemberRole
+  isActive        Boolean                        @default(true) @map("is_active")
+  version         Int                            @default(0) @db.UnsignedInt
+  assignedById    BigInt                         @map("assigned_by_id") @db.UnsignedBigInt
+  updatedById     BigInt                         @map("updated_by_id") @db.UnsignedBigInt
+  assignedAt      DateTime                       @default(now()) @map("assigned_at")
+  unassignedAt    DateTime?                      @map("unassigned_at")
+  createdAt       DateTime                       @default(now()) @map("created_at")
+  updatedAt       DateTime                       @updatedAt @map("updated_at")
+  company         Company                        @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  project         GeneralProject                 @relation(fields: [projectId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  employee        Employee                       @relation(fields: [employeeId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  assignedBy      User                           @relation("GeneralProjectMemberAssignedBy", fields: [assignedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  updatedBy       User                           @relation("GeneralProjectMemberUpdatedBy", fields: [updatedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
   taskAssignments GeneralProjectTaskAssignment[]
 
   @@unique([projectId, employeeId])
@@ -2215,28 +2261,28 @@ model GeneralProjectPhase {
 }
 
 model GeneralProjectTask {
-  id               BigInt                    @id @default(autoincrement()) @db.UnsignedBigInt
-  publicId         String                    @unique @default(uuid()) @map("public_id") @db.Char(36)
-  companyId        BigInt                    @map("company_id") @db.UnsignedBigInt
-  projectId        BigInt                    @map("project_id") @db.UnsignedBigInt
-  phaseId          BigInt                    @map("phase_id") @db.UnsignedBigInt
-  sequence         Int                       @db.UnsignedInt
-  title            String                    @db.VarChar(200)
-  description      String?                   @db.VarChar(1000)
-  priority         GeneralProjectPriority    @default(NORMAL)
-  plannedStartDate DateTime?                 @map("planned_start_date") @db.Date
-  dueDate          DateTime?                 @map("due_date") @db.Date
-  status           GeneralProjectTaskStatus  @default(TODO)
-  version          Int                       @default(0) @db.UnsignedInt
-  createdById      BigInt                    @map("created_by_id") @db.UnsignedBigInt
-  updatedById      BigInt                    @map("updated_by_id") @db.UnsignedBigInt
-  createdAt        DateTime                  @default(now()) @map("created_at")
-  updatedAt        DateTime                  @updatedAt @map("updated_at")
-  company          Company                   @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  project          GeneralProject            @relation(fields: [projectId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
-  phase            GeneralProjectPhase       @relation(fields: [phaseId, projectId, companyId], references: [id, projectId, companyId], onDelete: Restrict, onUpdate: Restrict)
-  createdBy        User                      @relation("GeneralProjectTaskCreatedBy", fields: [createdById], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  updatedBy        User                      @relation("GeneralProjectTaskUpdatedBy", fields: [updatedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  id               BigInt                         @id @default(autoincrement()) @db.UnsignedBigInt
+  publicId         String                         @unique @default(uuid()) @map("public_id") @db.Char(36)
+  companyId        BigInt                         @map("company_id") @db.UnsignedBigInt
+  projectId        BigInt                         @map("project_id") @db.UnsignedBigInt
+  phaseId          BigInt                         @map("phase_id") @db.UnsignedBigInt
+  sequence         Int                            @db.UnsignedInt
+  title            String                         @db.VarChar(200)
+  description      String?                        @db.VarChar(1000)
+  priority         GeneralProjectPriority         @default(NORMAL)
+  plannedStartDate DateTime?                      @map("planned_start_date") @db.Date
+  dueDate          DateTime?                      @map("due_date") @db.Date
+  status           GeneralProjectTaskStatus       @default(TODO)
+  version          Int                            @default(0) @db.UnsignedInt
+  createdById      BigInt                         @map("created_by_id") @db.UnsignedBigInt
+  updatedById      BigInt                         @map("updated_by_id") @db.UnsignedBigInt
+  createdAt        DateTime                       @default(now()) @map("created_at")
+  updatedAt        DateTime                       @updatedAt @map("updated_at")
+  company          Company                        @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  project          GeneralProject                 @relation(fields: [projectId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  phase            GeneralProjectPhase            @relation(fields: [phaseId, projectId, companyId], references: [id, projectId, companyId], onDelete: Restrict, onUpdate: Restrict)
+  createdBy        User                           @relation("GeneralProjectTaskCreatedBy", fields: [createdById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  updatedBy        User                           @relation("GeneralProjectTaskUpdatedBy", fields: [updatedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
   assignments      GeneralProjectTaskAssignment[]
   predecessorFor   GeneralProjectTaskDependency[] @relation("GeneralProjectDependencyPredecessor")
   successorFor     GeneralProjectTaskDependency[] @relation("GeneralProjectDependencySuccessor")
@@ -2783,109 +2829,113 @@ model HrPosition {
 }
 
 model PayrollCompanyScope {
-  companyId BigInt @id @map("company_id") @db.UnsignedBigInt
-  company Company @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  companyId BigInt  @id @map("company_id") @db.UnsignedBigInt
+  company   Company @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
   @@map("payroll_company_scopes")
 }
 
 model PayrollPayAgreement {
-  id BigInt @id @default(autoincrement()) @db.UnsignedBigInt
-  publicId String @unique @default(uuid()) @map("public_id") @db.Char(36)
-  companyId BigInt @map("company_id") @db.UnsignedBigInt
-  employeeId BigInt @map("employee_id") @db.UnsignedBigInt
-  currencyId BigInt @map("currency_id") @db.UnsignedBigInt
-  startsOn DateTime @map("starts_on") @db.Date
-  endsBefore DateTime? @map("ends_before") @db.Date
-  encryptedTerms Json @map("encrypted_terms")
-  version Int @default(0) @db.UnsignedInt
-  createdById BigInt @map("created_by_id") @db.UnsignedBigInt
-  createdAt DateTime @default(now()) @map("created_at")
-  company Company @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  employee Employee @relation(fields: [employeeId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
-  currency Currency @relation(fields: [currencyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  createdBy User @relation("PayrollAgreementCreator", fields: [createdById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  id             BigInt    @id @default(autoincrement()) @db.UnsignedBigInt
+  publicId       String    @unique @default(uuid()) @map("public_id") @db.Char(36)
+  companyId      BigInt    @map("company_id") @db.UnsignedBigInt
+  employeeId     BigInt    @map("employee_id") @db.UnsignedBigInt
+  currencyId     BigInt    @map("currency_id") @db.UnsignedBigInt
+  startsOn       DateTime  @map("starts_on") @db.Date
+  endsBefore     DateTime? @map("ends_before") @db.Date
+  encryptedTerms Json      @map("encrypted_terms")
+  version        Int       @default(0) @db.UnsignedInt
+  createdById    BigInt    @map("created_by_id") @db.UnsignedBigInt
+  createdAt      DateTime  @default(now()) @map("created_at")
+  company        Company   @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  employee       Employee  @relation(fields: [employeeId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  currency       Currency  @relation(fields: [currencyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  createdBy      User      @relation("PayrollAgreementCreator", fields: [createdById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
   @@unique([id, companyId])
   @@index([companyId, employeeId, startsOn, endsBefore])
   @@map("payroll_pay_agreements")
 }
 
 model PayrollRun {
-  snapshots PayrollRunSnapshot[]
-  id BigInt @id @default(autoincrement()) @db.UnsignedBigInt
-  publicId String @unique @default(uuid()) @map("public_id") @db.Char(36)
-  companyId BigInt @map("company_id") @db.UnsignedBigInt
-  currencyId BigInt @map("currency_id") @db.UnsignedBigInt
-  periodStart DateTime @map("period_start") @db.Date
-  periodEndExclusive DateTime @map("period_end_exclusive") @db.Date
-  status String @default("DRAFT") @db.VarChar(24)
-  version Int @default(0) @db.UnsignedInt
-  makerUserId BigInt @map("maker_user_id") @db.UnsignedBigInt
-  employeeCount Int @default(0) @map("employee_count") @db.UnsignedInt
-  encryptedSnapshot Json? @map("encrypted_snapshot")
-  snapshotHash String? @map("snapshot_hash") @db.Char(64)
-  approvedByUserId BigInt? @map("approved_by_user_id") @db.UnsignedBigInt
-  createdAt DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
-  company Company @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  currency Currency @relation(fields: [currencyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  maker User @relation("PayrollRunMaker", fields: [makerUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  approvedBy User? @relation("PayrollRunApprover", fields: [approvedByUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  snapshots          PayrollRunSnapshot[]
+  id                 BigInt               @id @default(autoincrement()) @db.UnsignedBigInt
+  publicId           String               @unique @default(uuid()) @map("public_id") @db.Char(36)
+  companyId          BigInt               @map("company_id") @db.UnsignedBigInt
+  currencyId         BigInt               @map("currency_id") @db.UnsignedBigInt
+  periodStart        DateTime             @map("period_start") @db.Date
+  periodEndExclusive DateTime             @map("period_end_exclusive") @db.Date
+  status             String               @default("DRAFT") @db.VarChar(24)
+  version            Int                  @default(0) @db.UnsignedInt
+  makerUserId        BigInt               @map("maker_user_id") @db.UnsignedBigInt
+  employeeCount      Int                  @default(0) @map("employee_count") @db.UnsignedInt
+  encryptedSnapshot  Json?                @map("encrypted_snapshot")
+  snapshotHash       String?              @map("snapshot_hash") @db.Char(64)
+  approvedByUserId   BigInt?              @map("approved_by_user_id") @db.UnsignedBigInt
+  createdAt          DateTime             @default(now()) @map("created_at")
+  updatedAt          DateTime             @updatedAt @map("updated_at")
+  company            Company              @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  currency           Currency             @relation(fields: [currencyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  maker              User                 @relation("PayrollRunMaker", fields: [makerUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  approvedBy         User?                @relation("PayrollRunApprover", fields: [approvedByUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
   @@unique([id, companyId])
   @@index([companyId, periodStart, periodEndExclusive])
   @@map("payroll_runs")
 }
 
 model PayrollRunSnapshot {
-  id BigInt @id @default(autoincrement()) @db.UnsignedBigInt
-  runId BigInt @map("run_id") @db.UnsignedBigInt
-  companyId BigInt @map("company_id") @db.UnsignedBigInt
-  runVersion Int @map("run_version") @db.UnsignedInt
-  encryptedSnapshot Json @map("encrypted_snapshot")
-  snapshotHash String @map("snapshot_hash") @db.Char(64)
-  createdAt DateTime @default(now()) @map("created_at")
-  run PayrollRun @relation(fields: [runId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  id                BigInt     @id @default(autoincrement()) @db.UnsignedBigInt
+  runId             BigInt     @map("run_id") @db.UnsignedBigInt
+  companyId         BigInt     @map("company_id") @db.UnsignedBigInt
+  runVersion        Int        @map("run_version") @db.UnsignedInt
+  encryptedSnapshot Json       @map("encrypted_snapshot")
+  snapshotHash      String     @map("snapshot_hash") @db.Char(64)
+  createdAt         DateTime   @default(now()) @map("created_at")
+  run               PayrollRun @relation(fields: [runId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+
   @@unique([runId, runVersion])
   @@index([companyId, runId])
   @@map("payroll_run_snapshots")
 }
 
 model Employee {
-  payrollAgreements PayrollPayAgreement[]
-  id                    BigInt                 @id @default(autoincrement()) @db.UnsignedBigInt
-  publicId              String                 @unique @default(uuid()) @map("public_id") @db.Char(36)
-  companyId             BigInt                 @map("company_id") @db.UnsignedBigInt
-  userId                BigInt?                @map("user_id") @db.UnsignedBigInt
-  departmentId          BigInt?                @map("department_id") @db.UnsignedBigInt
-  positionId            BigInt?                @map("position_id") @db.UnsignedBigInt
-  managerEmployeeId     BigInt?                @map("manager_employee_id") @db.UnsignedBigInt
-  employeeNumber        String                 @map("employee_number") @db.VarChar(40)
-  nameAr                String                 @map("name_ar") @db.VarChar(160)
-  nameEn                String?                @map("name_en") @db.VarChar(160)
-  employmentType        HrEmploymentType       @map("employment_type")
-  status                HrEmploymentStatus     @default(ACTIVE)
-  hireDate              DateTime               @map("hire_date") @db.Date
-  terminationDate       DateTime?              @map("termination_date") @db.Date
-  terminationReason     String?                @map("termination_reason") @db.VarChar(500)
-  workLocation          String?                @map("work_location") @db.VarChar(160)
-  version               Int                    @default(0) @db.UnsignedInt
-  createdById           BigInt                 @map("created_by_id") @db.UnsignedBigInt
-  updatedById           BigInt                 @map("updated_by_id") @db.UnsignedBigInt
-  createdAt             DateTime               @default(now()) @map("created_at")
-  updatedAt             DateTime               @updatedAt @map("updated_at")
-  company               Company                @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  identityAssignment    UserCompany?           @relation(fields: [userId, companyId], references: [userId, companyId], onDelete: Restrict, onUpdate: Restrict)
-  department            HrDepartment?          @relation(fields: [departmentId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
-  position              HrPosition?            @relation(fields: [positionId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
-  manager               Employee?              @relation("EmployeeManager", fields: [managerEmployeeId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
-  directReports         Employee[]             @relation("EmployeeManager")
-  contracts             EmploymentContract[]
-  expenseClaims         EmployeeExpenseClaim[]
+  payrollAgreements         PayrollPayAgreement[]
+  id                        BigInt                 @id @default(autoincrement()) @db.UnsignedBigInt
+  publicId                  String                 @unique @default(uuid()) @map("public_id") @db.Char(36)
+  companyId                 BigInt                 @map("company_id") @db.UnsignedBigInt
+  userId                    BigInt?                @map("user_id") @db.UnsignedBigInt
+  departmentId              BigInt?                @map("department_id") @db.UnsignedBigInt
+  positionId                BigInt?                @map("position_id") @db.UnsignedBigInt
+  managerEmployeeId         BigInt?                @map("manager_employee_id") @db.UnsignedBigInt
+  employeeNumber            String                 @map("employee_number") @db.VarChar(40)
+  nameAr                    String                 @map("name_ar") @db.VarChar(160)
+  nameEn                    String?                @map("name_en") @db.VarChar(160)
+  employmentType            HrEmploymentType       @map("employment_type")
+  status                    HrEmploymentStatus     @default(ACTIVE)
+  hireDate                  DateTime               @map("hire_date") @db.Date
+  terminationDate           DateTime?              @map("termination_date") @db.Date
+  terminationReason         String?                @map("termination_reason") @db.VarChar(500)
+  workLocation              String?                @map("work_location") @db.VarChar(160)
+  version                   Int                    @default(0) @db.UnsignedInt
+  createdById               BigInt                 @map("created_by_id") @db.UnsignedBigInt
+  updatedById               BigInt                 @map("updated_by_id") @db.UnsignedBigInt
+  createdAt                 DateTime               @default(now()) @map("created_at")
+  updatedAt                 DateTime               @updatedAt @map("updated_at")
+  company                   Company                @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  identityAssignment        UserCompany?           @relation(fields: [userId, companyId], references: [userId, companyId], onDelete: Restrict, onUpdate: Restrict)
+  department                HrDepartment?          @relation(fields: [departmentId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  position                  HrPosition?            @relation(fields: [positionId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  manager                   Employee?              @relation("EmployeeManager", fields: [managerEmployeeId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  directReports             Employee[]             @relation("EmployeeManager")
+  contracts                 EmploymentContract[]
+  expenseClaims             EmployeeExpenseClaim[]
   generalProjectMemberships GeneralProjectMember[]
-  createdBy             User                   @relation("EmployeeCreatedBy", fields: [createdById], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  updatedBy             User                   @relation("EmployeeUpdatedBy", fields: [updatedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  crmLeadsOwned         CrmLead[]              @relation("CrmLeadOwner")
-  crmOpportunitiesOwned CrmOpportunity[]       @relation("CrmOpportunityOwner")
-  crmActivitiesAssigned CrmActivity[]          @relation("CrmActivityAssignee")
+  createdBy                 User                   @relation("EmployeeCreatedBy", fields: [createdById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  updatedBy                 User                   @relation("EmployeeUpdatedBy", fields: [updatedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  crmLeadsOwned             CrmLead[]              @relation("CrmLeadOwner")
+  crmOpportunitiesOwned     CrmOpportunity[]       @relation("CrmOpportunityOwner")
+  crmActivitiesAssigned     CrmActivity[]          @relation("CrmActivityAssignee")
 
   @@unique([companyId, employeeNumber])
   @@unique([userId, companyId])
@@ -3098,10 +3148,10 @@ model InventoryItem {
 
   @@unique([companyId, code])
   @@unique([id, companyId])
+  @@unique([companyId, importSourceKey], map: "inventory_items_company_import_source_key_key")
   @@index([companyId, unitOfMeasureId, isActive])
   @@index([companyId, isActive, nameAr])
   @@index([companyId, publicationIdentifier], map: "inventory_items_company_publication_identifier_idx")
-  @@unique([companyId, importSourceKey], map: "inventory_items_company_import_source_key_key")
   @@map("inventory_items")
 }
 
@@ -3178,35 +3228,35 @@ model InventoryMovementSequence {
 }
 
 model InventoryMovement {
-  id                           BigInt                        @id @default(autoincrement()) @db.UnsignedBigInt
-  companyId                    BigInt                        @map("company_id") @db.UnsignedBigInt
-  movementNumber               String                        @map("movement_number") @db.VarChar(40)
-  movementType                 InventoryMovementType         @map("movement_type")
-  movementDate                 DateTime                      @map("movement_date") @db.Date
-  description                  String                        @db.VarChar(500)
-  externalReference            String?                       @map("external_reference") @db.VarChar(100)
-  sourceType                   InventoryMovementSourceType?  @map("source_type")
-  sourceId                     BigInt?                       @map("source_id") @db.UnsignedBigInt
-  sourceEvent                  InventoryMovementSourceEvent? @map("source_event")
-  sourceDocumentNumberSnapshot String?                       @map("source_document_number_snapshot") @db.VarChar(40)
-  accountingDocumentId         BigInt?                       @map("accounting_document_id") @db.UnsignedBigInt
-  offsetAccountId              BigInt?                       @map("offset_account_id") @db.UnsignedBigInt
-  reversalOfMovementId         BigInt?                       @map("reversal_of_movement_id") @db.UnsignedBigInt
-  status                       InventoryMovementStatus       @default(POSTED)
-  version                      Int                           @default(0) @db.UnsignedInt
-  createdById                  BigInt                        @map("created_by_id") @db.UnsignedBigInt
-  createdAt                    DateTime                      @default(now()) @map("created_at")
-  company                      Company                       @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  accountingDocument           AccountingDocument?           @relation(fields: [accountingDocumentId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
-  offsetAccount                Account?                      @relation("InventoryMovementOffsetAccount", fields: [offsetAccountId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
-  reversalOfMovement           InventoryMovement?            @relation("InventoryMovementReversal", fields: [reversalOfMovementId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
-  reversedByMovement           InventoryMovement?            @relation("InventoryMovementReversal")
-  createdBy                    User                          @relation("InventoryMovementCreatedBy", fields: [createdById], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  lines                        InventoryMovementLine[]
-  stockCountReceiptCutoffs     StockCountSession[]           @relation("StockCountLastReceipt")
-  stockCountIssueCutoffs       StockCountSession[]           @relation("StockCountLastIssue")
-  stockCountSurplusSettlements StockCountSession[]           @relation("StockCountSurplusSettlement")
-  stockCountShortageSettlements StockCountSession[]          @relation("StockCountShortageSettlement")
+  id                            BigInt                        @id @default(autoincrement()) @db.UnsignedBigInt
+  companyId                     BigInt                        @map("company_id") @db.UnsignedBigInt
+  movementNumber                String                        @map("movement_number") @db.VarChar(40)
+  movementType                  InventoryMovementType         @map("movement_type")
+  movementDate                  DateTime                      @map("movement_date") @db.Date
+  description                   String                        @db.VarChar(500)
+  externalReference             String?                       @map("external_reference") @db.VarChar(100)
+  sourceType                    InventoryMovementSourceType?  @map("source_type")
+  sourceId                      BigInt?                       @map("source_id") @db.UnsignedBigInt
+  sourceEvent                   InventoryMovementSourceEvent? @map("source_event")
+  sourceDocumentNumberSnapshot  String?                       @map("source_document_number_snapshot") @db.VarChar(40)
+  accountingDocumentId          BigInt?                       @map("accounting_document_id") @db.UnsignedBigInt
+  offsetAccountId               BigInt?                       @map("offset_account_id") @db.UnsignedBigInt
+  reversalOfMovementId          BigInt?                       @map("reversal_of_movement_id") @db.UnsignedBigInt
+  status                        InventoryMovementStatus       @default(POSTED)
+  version                       Int                           @default(0) @db.UnsignedInt
+  createdById                   BigInt                        @map("created_by_id") @db.UnsignedBigInt
+  createdAt                     DateTime                      @default(now()) @map("created_at")
+  company                       Company                       @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  accountingDocument            AccountingDocument?           @relation(fields: [accountingDocumentId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  offsetAccount                 Account?                      @relation("InventoryMovementOffsetAccount", fields: [offsetAccountId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  reversalOfMovement            InventoryMovement?            @relation("InventoryMovementReversal", fields: [reversalOfMovementId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  reversedByMovement            InventoryMovement?            @relation("InventoryMovementReversal")
+  createdBy                     User                          @relation("InventoryMovementCreatedBy", fields: [createdById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  lines                         InventoryMovementLine[]
+  stockCountReceiptCutoffs      StockCountSession[]           @relation("StockCountLastReceipt")
+  stockCountIssueCutoffs        StockCountSession[]           @relation("StockCountLastIssue")
+  stockCountSurplusSettlements  StockCountSession[]           @relation("StockCountSurplusSettlement")
+  stockCountShortageSettlements StockCountSession[]           @relation("StockCountShortageSettlement")
 
   @@unique([companyId, movementNumber])
   @@unique([companyId, sourceType, sourceId, sourceEvent], map: "inventory_movements_invoice_source_key")
@@ -3397,8 +3447,8 @@ model StockCountEntry {
   companyId           BigInt            @map("company_id") @db.UnsignedBigInt
   sessionId           BigInt            @map("session_id") @db.UnsignedBigInt
   lineId              BigInt            @map("line_id") @db.UnsignedBigInt
-  entryKey             String            @map("entry_key") @db.VarChar(100)
-  quantity             Decimal           @db.Decimal(19, 6)
+  entryKey            String            @map("entry_key") @db.VarChar(100)
+  quantity            Decimal           @db.Decimal(19, 6)
   locationReference   String?           @map("location_reference") @db.VarChar(200)
   note                String?           @db.VarChar(500)
   entryKind           String            @default("BATCH") @map("entry_kind") @db.VarChar(24)
@@ -3406,13 +3456,13 @@ model StockCountEntry {
   reversedById        BigInt?           @map("reversed_by_id") @db.UnsignedBigInt
   reversalReason      String?           @map("reversal_reason") @db.VarChar(500)
   counterNameSnapshot String            @map("counter_name_snapshot") @db.VarChar(160)
-  createdById         BigInt             @map("created_by_id") @db.UnsignedBigInt
-  createdAt           DateTime           @default(now()) @map("created_at")
-  company             Company            @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  session             StockCountSession  @relation(fields: [sessionId, companyId], references: [id, companyId], onDelete: Cascade, onUpdate: Restrict)
-  line                StockCountLine     @relation(fields: [lineId, companyId], references: [id, companyId], onDelete: Cascade, onUpdate: Restrict)
-  createdBy           User               @relation("StockCountEntryCreatedBy", fields: [createdById], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  reversedBy          User?              @relation("StockCountEntryReversedBy", fields: [reversedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  createdById         BigInt            @map("created_by_id") @db.UnsignedBigInt
+  createdAt           DateTime          @default(now()) @map("created_at")
+  company             Company           @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  session             StockCountSession @relation(fields: [sessionId, companyId], references: [id, companyId], onDelete: Cascade, onUpdate: Restrict)
+  line                StockCountLine    @relation(fields: [lineId, companyId], references: [id, companyId], onDelete: Cascade, onUpdate: Restrict)
+  createdBy           User              @relation("StockCountEntryCreatedBy", fields: [createdById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  reversedBy          User?             @relation("StockCountEntryReversedBy", fields: [reversedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
 
   @@unique([companyId, entryKey], map: "stock_count_entries_company_key")
   @@index([companyId, sessionId, createdAt], map: "stock_count_entries_session_created_idx")
@@ -3568,24 +3618,24 @@ model ReceiptAllocation {
 }
 
 model TaxRate {
-  id                   BigInt                    @id @default(autoincrement()) @db.UnsignedBigInt
-  companyId            BigInt                    @map("company_id") @db.UnsignedBigInt
-  outputTaxAccountId   BigInt?                   @map("output_tax_account_id") @db.UnsignedBigInt
-  inputTaxAccountId    BigInt?                   @map("input_tax_account_id") @db.UnsignedBigInt
-  code                 String                    @db.VarChar(40)
-  nameAr               String                    @map("name_ar") @db.VarChar(120)
-  rate                 Decimal                   @db.Decimal(9, 4)
-  isActive             Boolean                   @default(true) @map("is_active")
-  version              Int                       @default(0) @db.UnsignedInt
-  createdAt            DateTime                  @default(now()) @map("created_at")
-  updatedAt            DateTime                  @updatedAt @map("updated_at")
-  company              Company                   @relation(fields: [companyId], references: [id])
-  outputTaxAccount     Account?                  @relation("OutputTaxAccount", fields: [outputTaxAccountId, companyId], references: [id, companyId])
-  inputTaxAccount      Account?                  @relation("InputTaxAccount", fields: [inputTaxAccountId, companyId], references: [id, companyId])
-  invoiceLines         SalesInvoiceLine[]
-  itemSellingProfiles  SalesItemSellingProfile[]
-  purchaseInvoiceLines PurchaseInvoiceLine[]
-  serviceOutputVariants ServiceOfferingVariant[] @relation("ServiceVariantOutputTax")
+  id                    BigInt                    @id @default(autoincrement()) @db.UnsignedBigInt
+  companyId             BigInt                    @map("company_id") @db.UnsignedBigInt
+  outputTaxAccountId    BigInt?                   @map("output_tax_account_id") @db.UnsignedBigInt
+  inputTaxAccountId     BigInt?                   @map("input_tax_account_id") @db.UnsignedBigInt
+  code                  String                    @db.VarChar(40)
+  nameAr                String                    @map("name_ar") @db.VarChar(120)
+  rate                  Decimal                   @db.Decimal(9, 4)
+  isActive              Boolean                   @default(true) @map("is_active")
+  version               Int                       @default(0) @db.UnsignedInt
+  createdAt             DateTime                  @default(now()) @map("created_at")
+  updatedAt             DateTime                  @updatedAt @map("updated_at")
+  company               Company                   @relation(fields: [companyId], references: [id])
+  outputTaxAccount      Account?                  @relation("OutputTaxAccount", fields: [outputTaxAccountId, companyId], references: [id, companyId])
+  inputTaxAccount       Account?                  @relation("InputTaxAccount", fields: [inputTaxAccountId, companyId], references: [id, companyId])
+  invoiceLines          SalesInvoiceLine[]
+  itemSellingProfiles   SalesItemSellingProfile[]
+  purchaseInvoiceLines  PurchaseInvoiceLine[]
+  serviceOutputVariants ServiceOfferingVariant[]  @relation("ServiceVariantOutputTax")
 
   @@unique([companyId, code])
   @@unique([id, companyId])

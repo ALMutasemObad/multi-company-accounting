@@ -1,5 +1,6 @@
 import type { Prisma } from '@prisma/client';
 import { lockAccountRows, orderedAccountIds } from './account-row-lock.js';
+import { seedMissingAccountingDefaultMappings } from '../core-accounting/default-mappings/accounting-default-mappings.js';
 
 export const DEFAULT_CHART_TEMPLATE_CODE = 'SMALL_BUSINESS_GENERAL';
 export const DEFAULT_CHART_TEMPLATE_VERSION = 2;
@@ -286,6 +287,9 @@ export async function applyDefaultChartTemplate(tx: Prisma.TransactionClient, co
     accounts.push(account); resolved.set(definition.key, account); createdAccountIds.add(account.id.toString()); created += 1;
   }
 
+  // ADR-023: the chart owner seeds the company's default-account mappings in the
+  // same transaction. Existing (including MANUAL) rows are never changed.
+  await seedMissingAccountingDefaultMappings(tx, companyId, DEFAULT_CHART_TEMPLATE_CODE);
   const status = await inspectDefaultChartTemplate(tx, companyId, templateCode);
   return { ...status, created, linked, existing };
 }

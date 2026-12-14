@@ -1,0 +1,46 @@
+import type { AccountClass, AccountingDefaultMappingKey } from "@prisma/client";
+
+/**
+ * ADR-023 key dictionary. `templateKey` is used only when seeding a company's
+ * chart or backfilling legacy companies; runtime consumers resolve the stored
+ * mapping row and never look up a template key or an account code.
+ */
+export type AccountingDefaultMappingRule = {
+  key: AccountingDefaultMappingKey;
+  accountClass: AccountClass;
+  requiresControlAccount: boolean;
+  templateKey: string;
+};
+
+export const accountingDefaultMappingRules: readonly AccountingDefaultMappingRule[] = [
+  { key: "CUSTOMER_RECEIVABLE_DEFAULT", accountClass: "ASSET", requiresControlAccount: true, templateKey: "receivables" },
+  { key: "SUPPLIER_PAYABLE_DEFAULT", accountClass: "LIABILITY", requiresControlAccount: true, templateKey: "payables" },
+  { key: "SALES_REVENUE_DEFAULT", accountClass: "REVENUE", requiresControlAccount: false, templateKey: "sales-revenue" },
+  { key: "SERVICE_REVENUE_DEFAULT", accountClass: "REVENUE", requiresControlAccount: false, templateKey: "service-revenue" },
+  { key: "PURCHASE_EXPENSE_DEFAULT", accountClass: "EXPENSE", requiresControlAccount: false, templateKey: "purchases" },
+  { key: "INVENTORY_ASSET", accountClass: "ASSET", requiresControlAccount: false, templateKey: "inventory" },
+  { key: "INVENTORY_COGS", accountClass: "EXPENSE", requiresControlAccount: false, templateKey: "purchases" },
+  { key: "INVENTORY_GAIN", accountClass: "REVENUE", requiresControlAccount: false, templateKey: "misc-income" },
+  { key: "INVENTORY_LOSS", accountClass: "EXPENSE", requiresControlAccount: false, templateKey: "misc-expense" },
+  { key: "INVENTORY_OPENING_EQUITY", accountClass: "EQUITY", requiresControlAccount: false, templateKey: "retained-earnings" },
+  { key: "REALIZED_FX_GAIN", accountClass: "REVENUE", requiresControlAccount: false, templateKey: "realized-fx-gain" },
+  { key: "REALIZED_FX_LOSS", accountClass: "EXPENSE", requiresControlAccount: false, templateKey: "realized-fx-loss" },
+  { key: "RETAINED_EARNINGS", accountClass: "EQUITY", requiresControlAccount: false, templateKey: "retained-earnings" },
+];
+
+/**
+ * Keys that already have a consumer on materialized rows. Only these are seeded
+ * and backfilled; a key joins this list in the same change that moves its
+ * consumer (ADM-5A inventory, ADM-5B FX, ADM-4 parties) together with the
+ * settings endpoint that lets an administrator replace it. Seeding a key with no
+ * consumer would only block account deletion without any benefit.
+ */
+export const activeAccountingDefaultMappingKeys: readonly AccountingDefaultMappingKey[] = ["RETAINED_EARNINGS"];
+
+const rulesByKey = new Map(accountingDefaultMappingRules.map((rule) => [rule.key, rule]));
+
+export function accountingDefaultMappingRule(key: AccountingDefaultMappingKey): AccountingDefaultMappingRule {
+  const rule = rulesByKey.get(key);
+  if (!rule) throw new Error(`Unknown accounting default mapping key: ${key}`);
+  return rule;
+}

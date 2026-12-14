@@ -186,6 +186,14 @@ describe("OpenAPI executable-contract guardrails", () => {
 });
 
 describe("core accounting architecture guardrails", () => {
+  it("resolves the annual close account from the ADR-023 mapping, never a template key or account code", async () => {
+    const source = await projectFile("apps/api/src/fiscal/financial-close-service.ts");
+    expect(source).toContain("resolveAccountingDefaultForCommand");
+    expect(source).not.toMatch(/["']3300["']/u);
+    expect(source).not.toContain("sourceTemplateKey");
+    expect(source).not.toContain("sourceTemplateCode");
+  });
+
   it("pins adopted bank parsers and keeps their MIT notices", async () => {
     const [apiPackage, notice] = await Promise.all([
       projectFile("apps/api/package.json"),
