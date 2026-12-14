@@ -194,7 +194,7 @@ describe.runIf(enabled)('accounts and cost centers with MariaDB', () => {
       expect(await prisma!.account.count({ where: { companyId, sourceTemplateCode: DEFAULT_CHART_TEMPLATE_CODE, sourceTemplateKey: 'cash' } })).toBe(1);
       expect(await prisma!.account.count({ where: { companyId, code: '1110' } })).toBe(0);
 
-      const leaf = await prisma!.account.findFirstOrThrow({ where: { companyId, sourceTemplateCode: DEFAULT_CHART_TEMPLATE_CODE, sourceTemplateKey: 'rent-expense' } });
+      const leaf = await prisma!.account.findFirstOrThrow({ where: { companyId, sourceTemplateCode: DEFAULT_CHART_TEMPLATE_CODE, sourceTemplateKey: 'telecom' } });
       await agent.delete(`/api/v1/accounts/${leaf.id}`).set('X-CSRF-Token', csrf).send({ expectedVersion: leaf.version, reason: 'اختبار إعادة بناء الحساب' }).expect(200);
       expect((await agent.get('/api/v1/accounts/default-template').expect(200)).body.missing).toBe(1);
       expect((await agent.post('/api/v1/accounts/default-template/apply').set('X-CSRF-Token', csrf).expect(200)).body.created).toBe(1);
