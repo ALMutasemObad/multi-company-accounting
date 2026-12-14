@@ -22,7 +22,7 @@ for (const locale of locales) {
     expect(overflow.page).toBeLessThanOrEqual(0);
     await page.evaluate(async () => { await document.fonts.ready; });
     await page.screenshot({
-      path: `docs/visual-qa/crm-${locale}-${testInfo.project.name}.png`,
+      path: `test-results/visual-qa/crm-${locale}-${testInfo.project.name}.png`,
       fullPage: true,
     });
   });
