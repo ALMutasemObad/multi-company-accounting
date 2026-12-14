@@ -84,7 +84,7 @@ export function localeManifestPlugin(): Plugin {
           this.error(`Locale chunk ${output.fileName} exceeds the 500 KiB uncompressed limit.`);
         }
         const legacySharedLocaleModules = Object.keys(output.modules).filter((id) =>
-          /[/\\]i18n[/\\]locales[/\\]/u.test(id) && !/\.locale\.ts$/u.test(id) && outputBytes > 500 * 1024,
+          /[/\\]i18n[/\\]locales[/\\]/u.test(id) && !id.endsWith(".locale.ts") && outputBytes > 500 * 1024,
         );
         if (legacySharedLocaleModules.length) {
           this.error(`Large shared locale chunk detected in ${output.fileName}; locale files must remain self-contained.`);

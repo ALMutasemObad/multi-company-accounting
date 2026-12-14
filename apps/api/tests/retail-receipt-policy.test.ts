@@ -233,7 +233,8 @@ describe('archived retail receipt projection', () => {
   it('rejects non-JSON values, cycles, sparse arrays and accessors without invoking getters', () => {
     const cyclic: { child?: unknown } = {};
     cyclic.child = cyclic;
-    const sparse: unknown[] = new Array<unknown>(1);
+    const sparse: unknown[] = [];
+    sparse.length = 1;
     Object.assign(sparse, { extra: null });
     for (const extra of [undefined, Number.NaN, 1n, new Date(), cyclic, sparse]) {
       const archive = retailReceiptArchiveFixture();

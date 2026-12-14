@@ -47,7 +47,7 @@ export class PosService {
   private readonly commands: IdempotentCommandExecutor;
 
   constructor(
-    private readonly prisma: PrismaClient,
+    prisma: PrismaClient,
     private readonly sales: PosSalesCheckoutPort,
     private readonly receipts: PosReceiptCheckoutPort,
     private readonly query: PosSaleQueryPort,

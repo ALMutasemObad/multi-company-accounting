@@ -89,7 +89,7 @@ try {
   const capital = await account({ code: '3110', nameAr: 'رأس المال', type: 'EQUITY', parent: equity.id, level: 2, allowsPosting: true });
   const revenueRoot = await account({ code: '4000', nameAr: 'الإيرادات', type: 'REVENUE', level: 1, allowsPosting: false });
   const serviceRevenue = await account({ code: '4110', nameAr: 'إيرادات الخدمات والاستشارات', type: 'REVENUE', parent: revenueRoot.id, level: 2, allowsPosting: true });
-  const otherRevenue = await account({ code: '4120', nameAr: 'إيرادات أخرى', type: 'REVENUE', parent: revenueRoot.id, level: 2, allowsPosting: true });
+  await account({ code: '4120', nameAr: 'إيرادات أخرى', type: 'REVENUE', parent: revenueRoot.id, level: 2, allowsPosting: true });
   const expenseRoot = await account({ code: '5000', nameAr: 'المصروفات', type: 'EXPENSE', level: 1, allowsPosting: false });
   const rentExpense = await account({ code: '5110', nameAr: 'مصروف الإيجار', type: 'EXPENSE', parent: expenseRoot.id, level: 2, allowsPosting: true });
   const salaryExpense = await account({ code: '5120', nameAr: 'الرواتب والأجور', type: 'EXPENSE', parent: expenseRoot.id, level: 2, allowsPosting: true });

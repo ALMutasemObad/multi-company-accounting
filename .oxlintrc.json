@@ -1,0 +1,37 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": [
+    "typescript",
+    "unicorn",
+    "oxc",
+    "react",
+    "import"
+  ],
+  "categories": {
+    "correctness": "error"
+  },
+  "rules": {
+    "react/set-state-in-effect": "warn",
+    "react/refs": "warn",
+    "react/purity": "warn",
+    "react/use-memo": "warn",
+    "react/preserve-manual-memoization": "warn",
+    "react-hooks/exhaustive-deps": "warn",
+    "no-control-regex": "off",
+    "no-empty-pattern": "off",
+    "no-constant-condition": [
+      "error",
+      {
+        "checkLoops": "none"
+      }
+    ]
+  },
+  "ignorePatterns": [
+    "**/dist/**",
+    "**/generated/**",
+    "node_modules/**",
+    "test-results/**",
+    "playwright-report/**",
+    "apps/api/prisma/generated/**"
+  ]
+}
