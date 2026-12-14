@@ -238,7 +238,7 @@ function CompanySubscriptionBody({ notify, companyId, scope, authorization, onAu
     try {
       const result = await api<SubscriptionCatalog>(`/subscription/catalog?page=${page}&pageSize=100`, { signal: controller.signal, timeoutMs: SUBSCRIPTION_CHANGE_READ_MS });
       if (mounted.current && !controller.signal.aborted && requestId === catalogRequest.current) applyCatalog(result);
-    } catch (cause) {
+    } catch {
       if (mounted.current && !controller.signal.aborted && requestId === catalogRequest.current) setError(t("subscriptionChanges.readFailed"));
     } finally {
       if (mounted.current && requestId === catalogRequest.current) { catalogBusy.current = false; setCatalogLoading(false); }
