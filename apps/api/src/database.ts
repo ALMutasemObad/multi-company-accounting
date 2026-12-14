@@ -1,5 +1,6 @@
 import { PrismaMariaDb } from '@prisma/adapter-mariadb';
 import { PrismaClient } from '@prisma/client';
+import { withCompanyScopeGuard } from './company-scope-guard.js';
 import {
   databaseUrlWithDefaultPoolOptions,
   databaseUrlWithPoolOptions,
@@ -16,5 +17,5 @@ export function createDatabase(
   const configuredUrl = poolOptions
     ? databaseUrlWithPoolOptions(databaseUrl, poolOptions)
     : databaseUrlWithDefaultPoolOptions(databaseUrl);
-  return new PrismaClient({ adapter: new PrismaMariaDb(configuredUrl) });
+  return withCompanyScopeGuard(new PrismaClient({ adapter: new PrismaMariaDb(configuredUrl) }));
 }

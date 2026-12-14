@@ -328,7 +328,12 @@ jobs:
       - name: Test infrastructure utilities
         run: npm run infra:test
       - name: Test API against MySQL 8.4
+        env:
+          MCAP_COMPANY_SCOPE_GUARD: report
+          MCAP_COMPANY_SCOPE_GUARD_REPORT: ${{ runner.temp }}/company-scope-report.txt
         run: npm run test:db -w @mcap/api
+      - name: Block new company-unscoped queries
+        run: node scripts/company-scope-ratchet.mjs check "$RUNNER_TEMP/company-scope-report.txt"
       - name: Prove all R2 database tests executed on fresh MySQL
         run: node scripts/ci/selling-profile-db-gate.mjs run
       - name: Test web application
