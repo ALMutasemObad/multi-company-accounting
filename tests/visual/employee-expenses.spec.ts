@@ -13,7 +13,7 @@ test("employee expenses journey is responsive and records review evidence", asyn
   await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
 
   const viewport = testInfo.project.name === "mobile-390" ? "390" : "1440";
-  const evidenceDirectory = resolve("docs/evidence/employee-expenses-20260904");
+  const evidenceDirectory = resolve("test-results/visual-qa/employee-expenses-20260904");
   mkdirSync(evidenceDirectory, { recursive: true });
   await page.screenshot({
     path: resolve(evidenceDirectory, `employee-expenses-${viewport}.png`),
@@ -46,7 +46,7 @@ for (const [locale, direction] of Object.entries(localeDirections)) {
     expect(runtimeErrors).toEqual([]);
     await page.evaluate(async () => { await document.fonts.ready; });
     await page.screenshot({
-      path: resolve("docs/visual-qa", `employee-expenses-${locale}-${testInfo.project.name}.png`),
+      path: resolve("test-results/visual-qa", `employee-expenses-${locale}-${testInfo.project.name}.png`),
       fullPage: true,
       animations: "disabled",
     });

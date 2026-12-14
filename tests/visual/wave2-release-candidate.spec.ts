@@ -38,7 +38,7 @@ test("رحلة الموجة الثانية تبدأ من الرئيسية وتص
   expect(runtimeErrors).toEqual([]);
   await page.evaluate(async () => { await document.fonts.ready; });
   await page.screenshot({
-    path: resolve("docs/visual-qa", `wave2-release-candidate-ar-${testInfo.project.name}.png`),
+    path: resolve("test-results/visual-qa", `wave2-release-candidate-ar-${testInfo.project.name}.png`),
     fullPage: true,
     animations: "disabled",
   });

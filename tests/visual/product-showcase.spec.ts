@@ -4,7 +4,7 @@ import { resolve } from "node:path";
 type ShowcaseLocale = "ar" | "en";
 
 const captureScreenshots = process.env.UPDATE_SHOWCASE_SCREENSHOTS === "1";
-const screenshotDirectory = resolve("docs/visual-qa");
+const screenshotDirectory = resolve("test-results/visual-qa");
 const supportedProjects = new Set(["mobile-390", "desktop-1440"]);
 
 async function prepare(page: Page, locale: ShowcaseLocale) {

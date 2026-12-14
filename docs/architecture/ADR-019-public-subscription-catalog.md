@@ -69,7 +69,7 @@ date: "2026-08-31"
 يلزم قبل الدمج نجاح الإنشاء من قاعدة فارغة والترقية من baseline المنشور والرجوع
 التوافقي على **MariaDB 10.11 وMySQL 8.4**، إضافة إلى الاختبارات المحلية والعقود.
 اختبارات mocks لا تعادل نجاح هذه البوابات. أدلة الدفعة ودليل المشغل في
-[سجل الصفحة العامة](../PUBLIC_SUBSCRIPTION_PLANS_2026-08-31_AR.md).
+[سجل الصفحة العامة](https://github.com/ALMutasemObad/multi-company-accounting/tree/archive/docs-2026-12-14/docs/PUBLIC_SUBSCRIPTION_PLANS_2026-08-31_AR.md).
 
 ## Barcode Impact وحدود النطاق
 

@@ -15,7 +15,7 @@ const dictionaries = {
 };
 const supportedProjects = new Set(["mobile-390", "desktop-1440"]);
 const capture = process.env.UPDATE_ORGANIZATION_OWNER_SCREENSHOTS === "1";
-const screenshotDirectory = resolve("docs/visual-qa");
+const screenshotDirectory = resolve("test-results/visual-qa");
 
 async function contained(page: Page) {
   return page.evaluate(() => ({

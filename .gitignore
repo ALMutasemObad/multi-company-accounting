@@ -19,3 +19,4 @@ tmp/
 playwright-report/
 test-results/
 .ci-logs/
+output/
