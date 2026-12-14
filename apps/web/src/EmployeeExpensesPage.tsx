@@ -1,5 +1,5 @@
 import { type FormEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { api, idempotencyKey } from "./api";
+import { api, ApiError, idempotencyKey } from "./api";
 import { allows } from "./authorization";
 import { useAuthorization } from "./authorization-context";
 import { formatCurrencyDecimal } from "./decimal-format";
@@ -10,6 +10,7 @@ import type {
   EmployeeExpenseCostCenter,
   ListResponse,
 } from "./types";
+import { SourceFinancePanel, sourceFinanceErrorKey } from "./SourceFinancePanel";
 import { Button, EmptyState, PageHeader, Pagination, Spinner } from "./ui";
 import "./employee-expenses.css";
 
@@ -48,6 +49,8 @@ export function ExpenseJourney({ notify }: { notify: Notice }) {
   const canSubmit = allows(permissionSet, { permission: "employee_expenses.submit" });
   const canReview = allows(permissionSet, { permission: "employee_expenses.review" });
   const canView = allows(permissionSet, { permission: "employee_expenses.view" });
+  const canFulfill = allows(permissionSet, { permission: "employee_expenses.fulfill" });
+  const canViewTreasury = allows(permissionSet, { permission: "cash_bank_accounts.view" });
   const [claims, setClaims] = useState<EmployeeExpenseClaim[]>([]);
   const [costCenters, setCostCenters] = useState<EmployeeExpenseCostCenter[]>([]);
   const [scope, setScope] = useState<"mine" | "company">(canReview ? "company" : "mine");
@@ -187,6 +190,26 @@ export function ExpenseJourney({ notify }: { notify: Notice }) {
     }
   }
 
+  async function fulfil(claim: EmployeeExpenseClaim, action: "post" | "reverse" | "payment", payload: Record<string, unknown>) {
+    if (!alive.current || busy.current || !canFulfill) return;
+    busy.current = true;
+    setWorking(true);
+    const body = JSON.stringify({ version: claim.version, ...payload });
+    try {
+      await api(`/employee-expense-claims/${encodeURIComponent(claim.id)}/${action}`, { method: "POST", idempotencyKey: attemptKey(`${claim.id}/${action}/${body}`), body });
+      if (!alive.current) return;
+      attempts.current.delete(`${claim.id}/${action}/${body}`);
+      notify(t(`employeeExpenses.fulfilled.${action}`));
+      setRefresh((value) => value + 1);
+    } catch (cause) {
+      if (!alive.current) return;
+      const financeKey = cause instanceof ApiError ? sourceFinanceErrorKey(cause.reason) : null;
+      notify(financeKey ? t(financeKey) : cause instanceof Error ? cause.message : t("employeeExpenses.error"), "error");
+    } finally {
+      if (alive.current) { busy.current = false; setWorking(false); }
+    }
+  }
+
   const money = (claim: EmployeeExpenseClaim, amount: string) => formatCurrencyDecimal(
     amount,
     claim.currency.code,
@@ -239,7 +262,7 @@ export function ExpenseJourney({ notify }: { notify: Notice }) {
       </select></label>}
       <label><span>{t("employeeExpenses.statusFilter")}</span><select value={status} onChange={(event) => { setStatus(event.target.value as EmployeeExpenseClaimStatus | ""); setPage(1); }}>
         <option value="">{t("employeeExpenses.status.ALL")}</option>
-        {(["DRAFT", "AWAITING_APPROVAL", "READY_FOR_PAYMENT"] as const).map((value) => <option key={value} value={value}>{t(`employeeExpenses.status.${value}`)}</option>)}
+        {(["DRAFT", "AWAITING_APPROVAL", "READY_FOR_PAYMENT", "POSTED"] as const).map((value) => <option key={value} value={value}>{t(`employeeExpenses.status.${value}`)}</option>)}
       </select></label>
     </div>
 
@@ -260,6 +283,12 @@ export function ExpenseJourney({ notify }: { notify: Notice }) {
             </li>)}
           </ul>
           {claim.status === "READY_FOR_PAYMENT" && <div className="employee-expense-ready"><strong>{t("employeeExpenses.readyTitle")}</strong><span>{t("employeeExpenses.readyDescription")}</span></div>}
+          {canFulfill && (claim.status === "READY_FOR_PAYMENT" || claim.status === "POSTED") && <SourceFinancePanel id={`claim-${claim.id}`}
+            financial={claim.financial} canPost={claim.status === "READY_FOR_PAYMENT"} canFulfill={claim.status === "POSTED"} askPostDate
+            canViewTreasury={canViewTreasury} locked={working} postHint={t("sourceFinance.expensePostHint")}
+            onPost={(documentDate) => void fulfil(claim, "post", { documentDate })}
+            onReverse={(reversalDate) => void fulfil(claim, "reverse", { reversalDate })}
+            onPreparePayment={(request) => void fulfil(claim, "payment", request)} />}
           {claim.status === "DRAFT" && claim.ownedByCurrentUser && canSubmit && <div className="row-actions"><Button icon="arrowUp" disabled={working} onClick={() => void submitClaim(claim)}>{t("employeeExpenses.submit")}</Button></div>}
         </article>)}
       </div>}

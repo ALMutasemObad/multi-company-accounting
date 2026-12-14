@@ -62,6 +62,7 @@ enum EmployeeExpenseClaimStatus {
   DRAFT
   AWAITING_APPROVAL
   READY_FOR_PAYMENT
+  POSTED
 }
 
 enum ApprovalRequestStatus {
@@ -95,6 +96,8 @@ enum AccountingDocumentType {
   SALES_CREDIT_NOTE
   PURCHASE_INVOICE
   PURCHASE_DEBIT_NOTE
+  PAYROLL_ACCRUAL
+  EMPLOYEE_EXPENSE_ACCRUAL
 }
 
 enum AccountingDocumentStatus {
@@ -135,6 +138,10 @@ enum AccountingDefaultMappingKey {
   REALIZED_FX_GAIN
   REALIZED_FX_LOSS
   RETAINED_EARNINGS
+  PAYROLL_EXPENSE
+  PAYROLL_PAYABLE
+  EMPLOYEE_EXPENSE_DEFAULT
+  EMPLOYEE_REIMBURSEMENT_PAYABLE
 }
 
 enum AccountingDefaultMappingSource {
@@ -1673,35 +1680,37 @@ model MasterDataCodeSequence {
 }
 
 model AccountingDocument {
-  id                   BigInt                   @id @default(autoincrement()) @db.UnsignedBigInt
-  companyId            BigInt                   @map("company_id") @db.UnsignedBigInt
-  fiscalPeriodId       BigInt                   @map("fiscal_period_id") @db.UnsignedBigInt
-  documentType         AccountingDocumentType   @map("document_type")
-  documentNumber       String                   @map("document_number") @db.VarChar(60)
-  documentDate         DateTime                 @map("document_date") @db.Date
-  description          String                   @db.VarChar(500)
-  status               AccountingDocumentStatus @default(DRAFT)
-  createdBy            BigInt                   @map("created_by") @db.UnsignedBigInt
-  postedBy             BigInt?                  @map("posted_by") @db.UnsignedBigInt
-  postedAt             DateTime?                @map("posted_at")
-  reversedByDocumentId BigInt?                  @map("reversed_by_document_id") @db.UnsignedBigInt
-  version              Int                      @default(0) @db.UnsignedInt
-  createdAt            DateTime                 @default(now()) @map("created_at")
-  updatedAt            DateTime                 @updatedAt @map("updated_at")
-  company              Company                  @relation(fields: [companyId], references: [id])
-  fiscalPeriod         FiscalPeriod             @relation(fields: [fiscalPeriodId, companyId], references: [id, companyId])
-  creator              User                     @relation("DocumentCreatedBy", fields: [createdBy], references: [id])
-  poster               User?                    @relation("DocumentPostedBy", fields: [postedBy], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  reversedByDocument   AccountingDocument?      @relation("DocumentReversal", fields: [reversedByDocumentId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
-  reversesDocument     AccountingDocument?      @relation("DocumentReversal")
-  journalEntries       JournalEntry[]
-  receipt              Receipt?
-  payment              Payment?
-  salesInvoice         SalesInvoice?
-  purchaseInvoice      PurchaseInvoice?
-  inventoryMovement    InventoryMovement?
-  printArchive         DocumentPrintArchive?
-  financialCloseRun    FinancialCloseRun?
+  id                     BigInt                   @id @default(autoincrement()) @db.UnsignedBigInt
+  companyId              BigInt                   @map("company_id") @db.UnsignedBigInt
+  fiscalPeriodId         BigInt                   @map("fiscal_period_id") @db.UnsignedBigInt
+  documentType           AccountingDocumentType   @map("document_type")
+  documentNumber         String                   @map("document_number") @db.VarChar(60)
+  documentDate           DateTime                 @map("document_date") @db.Date
+  description            String                   @db.VarChar(500)
+  status                 AccountingDocumentStatus @default(DRAFT)
+  createdBy              BigInt                   @map("created_by") @db.UnsignedBigInt
+  postedBy               BigInt?                  @map("posted_by") @db.UnsignedBigInt
+  postedAt               DateTime?                @map("posted_at")
+  reversedByDocumentId   BigInt?                  @map("reversed_by_document_id") @db.UnsignedBigInt
+  version                Int                      @default(0) @db.UnsignedInt
+  createdAt              DateTime                 @default(now()) @map("created_at")
+  updatedAt              DateTime                 @updatedAt @map("updated_at")
+  company                Company                  @relation(fields: [companyId], references: [id])
+  fiscalPeriod           FiscalPeriod             @relation(fields: [fiscalPeriodId, companyId], references: [id, companyId])
+  creator                User                     @relation("DocumentCreatedBy", fields: [createdBy], references: [id])
+  poster                 User?                    @relation("DocumentPostedBy", fields: [postedBy], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  reversedByDocument     AccountingDocument?      @relation("DocumentReversal", fields: [reversedByDocumentId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  reversesDocument       AccountingDocument?      @relation("DocumentReversal")
+  journalEntries         JournalEntry[]
+  receipt                Receipt?
+  payment                Payment?
+  salesInvoice           SalesInvoice?
+  purchaseInvoice        PurchaseInvoice?
+  inventoryMovement      InventoryMovement?
+  printArchive           DocumentPrintArchive?
+  financialCloseRun      FinancialCloseRun?
+  payrollRunAccrual      PayrollRun?              @relation("PayrollRunAccrual")
+  employeeExpenseAccrual EmployeeExpenseClaim?    @relation("EmployeeExpenseClaimAccrual")
 
   @@unique([companyId, documentType, documentNumber])
   @@unique([id, companyId])
@@ -2872,13 +2881,19 @@ model PayrollRun {
   encryptedSnapshot  Json?                @map("encrypted_snapshot")
   snapshotHash       String?              @map("snapshot_hash") @db.Char(64)
   approvedByUserId   BigInt?              @map("approved_by_user_id") @db.UnsignedBigInt
+  accrualDocumentId  BigInt?              @map("accrual_document_id") @db.UnsignedBigInt
+  paymentId          BigInt?              @map("payment_id") @db.UnsignedBigInt
   createdAt          DateTime             @default(now()) @map("created_at")
   updatedAt          DateTime             @updatedAt @map("updated_at")
+  accrualDocument    AccountingDocument?  @relation("PayrollRunAccrual", fields: [accrualDocumentId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  payment            Payment?             @relation("PayrollRunPayment", fields: [paymentId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
   company            Company              @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   currency           Currency             @relation(fields: [currencyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   maker              User                 @relation("PayrollRunMaker", fields: [makerUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   approvedBy         User?                @relation("PayrollRunApprover", fields: [approvedByUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
 
+  @@unique([accrualDocumentId, companyId])
+  @@unique([paymentId, companyId])
   @@unique([id, companyId])
   @@index([companyId, periodStart, periodEndExclusive])
   @@map("payroll_runs")
@@ -2996,6 +3011,8 @@ model EmployeeExpenseClaim {
   submittedAt              DateTime?                  @map("submitted_at")
   approvedAt               DateTime?                  @map("approved_at")
   approvedById             BigInt?                    @map("approved_by_id") @db.UnsignedBigInt
+  accrualDocumentId        BigInt?                    @map("accrual_document_id") @db.UnsignedBigInt
+  paymentId                BigInt?                    @map("payment_id") @db.UnsignedBigInt
   version                  Int                        @default(0) @db.UnsignedInt
   createdById              BigInt                     @map("created_by_id") @db.UnsignedBigInt
   updatedById              BigInt                     @map("updated_by_id") @db.UnsignedBigInt
@@ -3003,11 +3020,15 @@ model EmployeeExpenseClaim {
   updatedAt                DateTime                   @updatedAt @map("updated_at")
   company                  Company                    @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   employee                 Employee                   @relation(fields: [employeeId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  accrualDocument          AccountingDocument?        @relation("EmployeeExpenseClaimAccrual", fields: [accrualDocumentId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  payment                  Payment?                   @relation("EmployeeExpenseClaimPayment", fields: [paymentId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
   approvedBy               User?                      @relation("EmployeeExpenseClaimApprovedBy", fields: [approvedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
   createdBy                User                       @relation("EmployeeExpenseClaimCreatedBy", fields: [createdById], references: [id], onDelete: Restrict, onUpdate: Restrict)
   updatedBy                User                       @relation("EmployeeExpenseClaimUpdatedBy", fields: [updatedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
   lines                    EmployeeExpenseLine[]
 
+  @@unique([accrualDocumentId, companyId])
+  @@unique([paymentId, companyId])
   @@unique([id, companyId])
   @@index([companyId, status, createdAt, id])
   @@index([companyId, employeeId, createdAt, id])
@@ -3950,30 +3971,32 @@ model SupplierAddress {
 }
 
 model Payment {
-  id                          BigInt              @id @default(autoincrement()) @db.UnsignedBigInt
-  companyId                   BigInt              @map("company_id") @db.UnsignedBigInt
-  accountingDocumentId        BigInt              @unique @map("accounting_document_id") @db.UnsignedBigInt
-  supplierId                  BigInt?             @map("supplier_id") @db.UnsignedBigInt
-  counterAccountId            BigInt?             @map("counter_account_id") @db.UnsignedBigInt
-  cashBankAccountId           BigInt              @map("cash_bank_account_id") @db.UnsignedBigInt
-  paymentMethodId             BigInt              @map("payment_method_id") @db.UnsignedBigInt
-  currencyId                  BigInt              @map("currency_id") @db.UnsignedBigInt
-  exchangeRate                Decimal             @map("exchange_rate") @db.Decimal(19, 8)
-  amount                      Decimal             @db.Decimal(19, 4)
-  baseAmount                  Decimal             @map("base_amount") @db.Decimal(19, 4)
-  referenceNumber             String?             @map("reference_number") @db.VarChar(100)
-  counterpartyNameSnapshot    String              @map("counterparty_name_snapshot") @db.VarChar(200)
-  counterpartyTaxLast4        String?             @map("counterparty_tax_last4") @db.VarChar(4)
-  counterpartyAddressSnapshot String?             @map("counterparty_address_snapshot") @db.VarChar(500)
-  notes                       String?             @db.VarChar(1000)
-  company                     Company             @relation(fields: [companyId], references: [id])
-  accountingDocument          AccountingDocument  @relation(fields: [accountingDocumentId, companyId], references: [id, companyId])
-  supplier                    Supplier?           @relation(fields: [supplierId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
-  counterAccount              Account?            @relation("PaymentCounterAccount", fields: [counterAccountId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
-  cashBankAccount             CashBankAccount     @relation(fields: [cashBankAccountId, companyId], references: [id, companyId])
-  paymentMethod               PaymentMethod       @relation(fields: [paymentMethodId], references: [id])
-  currency                    Currency            @relation(fields: [currencyId], references: [id])
+  id                          BigInt                @id @default(autoincrement()) @db.UnsignedBigInt
+  companyId                   BigInt                @map("company_id") @db.UnsignedBigInt
+  accountingDocumentId        BigInt                @unique @map("accounting_document_id") @db.UnsignedBigInt
+  supplierId                  BigInt?               @map("supplier_id") @db.UnsignedBigInt
+  counterAccountId            BigInt?               @map("counter_account_id") @db.UnsignedBigInt
+  cashBankAccountId           BigInt                @map("cash_bank_account_id") @db.UnsignedBigInt
+  paymentMethodId             BigInt                @map("payment_method_id") @db.UnsignedBigInt
+  currencyId                  BigInt                @map("currency_id") @db.UnsignedBigInt
+  exchangeRate                Decimal               @map("exchange_rate") @db.Decimal(19, 8)
+  amount                      Decimal               @db.Decimal(19, 4)
+  baseAmount                  Decimal               @map("base_amount") @db.Decimal(19, 4)
+  referenceNumber             String?               @map("reference_number") @db.VarChar(100)
+  counterpartyNameSnapshot    String                @map("counterparty_name_snapshot") @db.VarChar(200)
+  counterpartyTaxLast4        String?               @map("counterparty_tax_last4") @db.VarChar(4)
+  counterpartyAddressSnapshot String?               @map("counterparty_address_snapshot") @db.VarChar(500)
+  notes                       String?               @db.VarChar(1000)
+  company                     Company               @relation(fields: [companyId], references: [id])
+  accountingDocument          AccountingDocument    @relation(fields: [accountingDocumentId, companyId], references: [id, companyId])
+  supplier                    Supplier?             @relation(fields: [supplierId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  counterAccount              Account?              @relation("PaymentCounterAccount", fields: [counterAccountId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  cashBankAccount             CashBankAccount       @relation(fields: [cashBankAccountId, companyId], references: [id, companyId])
+  paymentMethod               PaymentMethod         @relation(fields: [paymentMethodId], references: [id])
+  currency                    Currency              @relation(fields: [currencyId], references: [id])
   allocations                 PaymentAllocation[]
+  payrollRun                  PayrollRun?           @relation("PayrollRunPayment")
+  employeeExpenseClaim        EmployeeExpenseClaim? @relation("EmployeeExpenseClaimPayment")
 
   @@unique([id, companyId])
   @@unique([accountingDocumentId, companyId])

@@ -238,6 +238,48 @@ export class PaymentService {
       },
     );
   }
+  /**
+   * ADR-030 source-context entry point: creates a DRAFT voucher inside the
+   * caller's transaction. Posting stays a separate Payments command.
+   */
+  async createDraftInTransaction(
+    tx: Prisma.TransactionClient,
+    context: ActorContext,
+    input: Omit<PaymentInput, "fiscalPeriodId" | "currencyId" | "exchangeRate">,
+  ) {
+    const documentDate = date(input.documentDate);
+    const period = await tx.fiscalPeriod.findFirst({
+      where: { companyId: context.companyId, startDate: { lte: documentDate }, endDate: { gte: documentDate } },
+    });
+    if (!period || period.status === "CLOSED") throw new PaymentError("PERIOD_CLOSED");
+    const company = await tx.company.findUniqueOrThrow({ where: { id: context.companyId }, select: { baseCurrencyId: true } });
+    const fullInput: PaymentInput = {
+      ...input,
+      fiscalPeriodId: period.id,
+      currencyId: company.baseCurrencyId,
+      exchangeRate: "1",
+    };
+    const prepared = await this.prepare(tx, context.companyId, fullInput);
+    const documentNumber = await this.reserveInTransaction(tx, context.companyId, period.fiscalYearId, "PAYMENT");
+    const document = await tx.accountingDocument.create({
+      data: {
+        companyId: context.companyId,
+        fiscalPeriodId: period.id,
+        documentType: "PAYMENT",
+        documentNumber,
+        documentDate,
+        description: input.description,
+        createdBy: context.userId,
+      },
+    });
+    const { cashBankLedgerAccountId: _cash, counterLedgerAccountId: _counter, ...paymentData } = prepared;
+    const payment = await tx.payment.create({
+      data: { companyId: context.companyId, accountingDocumentId: document.id, ...paymentData },
+      include: this.include(),
+    });
+    await this.audit(tx, context, "PAYMENT_CREATED", payment.id);
+    return payment;
+  }
   async update(context: ActorContext, id: bigint, input: PaymentUpdate) {
     return this.prisma.$transaction(
       async (tx) => {

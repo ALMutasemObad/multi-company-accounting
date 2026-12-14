@@ -67,12 +67,41 @@ trap cleanup EXIT
 printf '%s' "$metrics_bearer_token" > "$metrics_token_file"
 unset metrics_bearer_token
 
+# CloudLinux keeps an application's environment in its registration. Newer
+# selector releases no longer mirror it into the Passenger .htaccess as SetEnv,
+# so fall back to the one registration for the domain on any Node 22 version.
+cloudlinux_registration_database_url() {
+  local selector=${MCAP_CLOUDLINUX_SELECTOR:-/usr/sbin/cloudlinux-selector}
+  local user=${MCAP_CLOUDLINUX_USER:-$(id -un)}
+  local domain=${MCAP_CLOUDLINUX_DOMAIN:-accounting.doralashab.com}
+  [[ -x "$selector" ]] || return 1
+  "$selector" get --json --interpreter nodejs --user "$user" 2>/dev/null | "$node_bin" -e '
+    let input = "";
+    process.stdin.on("data", (chunk) => { input += chunk; });
+    process.stdin.on("end", () => {
+      const [user, domain] = process.argv.slice(1);
+      const payload = JSON.parse(input);
+      if (payload.result !== "success") process.exit(2);
+      const matches = Object.entries(payload.available_versions || {})
+        .filter(([version]) => /^22\.[0-9]+\.[0-9]+$/u.test(version))
+        .flatMap(([, entry]) => Object.values(entry?.users?.[user]?.applications || {}))
+        .filter((application) => application?.domain === domain);
+      const value = matches.length === 1 ? matches[0].env_vars?.DATABASE_URL : undefined;
+      if (typeof value !== "string" || !value.startsWith("mysql://")) process.exit(3);
+      process.stdout.write(value);
+    });
+  ' "$user" "$domain"
+}
+
 database_url=$(awk '
   $1 == "SetEnv" && $2 == "DATABASE_URL" {
     $1 = ""; $2 = ""; sub(/^[[:space:]]+/, ""); print; exit
   }
 ' "$passenger_config_file")
-[[ "$database_url" == mysql://* ]] || fail "DATABASE_URL is missing from the Passenger configuration"
+if [[ "$database_url" != mysql://* ]]; then
+  database_url=$(cloudlinux_registration_database_url) || database_url=""
+fi
+[[ "$database_url" == mysql://* ]] || fail "DATABASE_URL is missing from the Passenger configuration and the CloudLinux registration"
 
 mkdir -p -- "$deploy_root" "$backup_directory" "$media_root"
 chmod 0700 -- "$backup_directory"

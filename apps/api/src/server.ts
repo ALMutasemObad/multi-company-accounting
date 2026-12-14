@@ -18,6 +18,9 @@ import { PrintService } from './printing/print-service.js';
 import { createRetailReceiptService } from './composition/create-retail-receipt-service.js';
 import { createAuditService } from './composition/create-audit-service.js';
 import { createFinancialDocumentServices } from './composition/create-financial-document-services.js';
+import { SourceAccrualPostingService } from './core-accounting/source-accruals/source-accrual-posting.js';
+import { SourcePaymentDraftAdapter } from './payments/source-payment-draft-adapter.js';
+import { AccountingDefaultMappingService } from './core-accounting/default-mappings/accounting-default-mapping-service.js';
 import { createSecurityEventService } from './composition/create-security-event-service.js';
 import { DatabaseReadinessService } from './operations/readiness-service.js';
 import { closeGracefully } from './operations/graceful-shutdown.js';
@@ -310,14 +313,20 @@ const crm = new CrmService(
   new CrmCurrencyAdapter(database),
   new PrismaAuditAppendAdapter(),
 );
+const sourceFinancialPorts = {
+  accruals: new SourceAccrualPostingService(),
+  payments: new SourcePaymentDraftAdapter(payments),
+};
 const employeeExpenses = new EmployeeExpenseService(
   database,
   new EmployeeExpenseEmployeeAdapter(),
   new EmployeeExpenseCostCenterAdapter(database),
   new EmployeeExpenseCurrencyAdapter(),
+  sourceFinancialPorts,
 );
 const payrollVault = PayrollVault.fromEnvironment(process.env);
-const payroll = payrollVault ? new PayrollService(database, new PayrollCompanyAdapter(), new PayrollOwnerAdapter(), new PayrollEmployeeAdapter(), payrollVault) : undefined;
+const payroll = payrollVault ? new PayrollService(database, new PayrollCompanyAdapter(), new PayrollOwnerAdapter(), new PayrollEmployeeAdapter(), payrollVault, sourceFinancialPorts) : undefined;
+const accountingDefaultMappings = new AccountingDefaultMappingService(database);
 const approvals = new ApprovalService(database, {
   ...(payroll ? { PAYROLL_RUN: new PayrollApprovalAdapter(payroll) } : {}),
   FINANCIAL_CLOSE_RUN: new FinancialCloseApprovalAdapter(financialClose),
@@ -413,6 +422,7 @@ async function startServer() {
     serviceCatalog,
     ...(payroll ? { payroll } : {}),
     employeeExpenses,
+    accountingDefaultMappings,
     accounts: new AccountService(database, accountUsageGuard),
     journals: new ManualJournalService(database, accountReferenceLocks),
     customers,
