@@ -261,7 +261,7 @@ describe("ADM-1B account usage composition", () => {
       .toBeLessThan(pos.indexOf("this.receipts.captureInTransaction("));
     const receiptCapture = receipts.slice(
       receipts.indexOf("async captureInTransaction("),
-      receipts.indexOf("async cancel(", receipts.indexOf("async captureInTransaction(")),
+      receipts.indexOf("async refundInTransaction(", receipts.indexOf("async captureInTransaction(")),
     );
     expect(receiptCapture).not.toContain("reserveInTransaction(");
   });

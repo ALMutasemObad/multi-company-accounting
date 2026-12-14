@@ -112,7 +112,7 @@ const routers = [
   { prefix: '', router: createPurchaseInvoiceRouter(stub, stub) },
   { prefix: '', router: createReportRouter(stub, stub, stub, stub, stub, stub) },
   { prefix: '', router: createDataImportRouter(stub, stub) },
-  { prefix: '', router: createPosRouter(stub, stub) },
+  { prefix: '', router: createPosRouter(stub, stub, undefined, stub) },
   { prefix: '', router: createCashierContextRouter(stub, stub) },
 ] as const;
 
