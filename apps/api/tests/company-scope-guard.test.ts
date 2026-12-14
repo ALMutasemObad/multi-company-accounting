@@ -35,7 +35,7 @@ describe("company scope guard", () => {
   });
 
   it("is off unless report or enforce is configured", () => {
-    expect(companyScopeGuardMode(undefined)).toBe("off");
+    expect(companyScopeGuardMode("")).toBe("off");
     expect(companyScopeGuardMode("yes")).toBe("off");
     expect(companyScopeGuardMode("enforce")).toBe("enforce");
   });
