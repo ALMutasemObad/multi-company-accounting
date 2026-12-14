@@ -1,52 +1,42 @@
-# فهرس توثيق النظام
+# فهرس التوثيق
+
+هذا الفهرس يضم ما يحتاجه من يطور النظام أو يشغله **اليوم**. سجلات التسليم والموجات
+وأدلة الإصدارات واللقطات القديمة أُرشفت ولم تُحذف؛ تجدها كاملة في الفرع
+[`archive/docs-2026-12-14`](https://github.com/ALMutasemObad/multi-company-accounting/tree/archive/docs-2026-12-14/docs)
+وفي تاريخ Git.
 
 ## ابدأ من هنا
 
-- [التنسيق المستمر والمهام الجارية](CONTINUOUS_COORDINATION_AR.md): مرجع الدفعة الحالية وملكية الملفات والقبول المحلي، مع [لوحة المهام](COORDINATION_BOARD.json).
-- [التسليم التفصيلي الأحدث](START_NEXT_CONVERSATION_AR.md): تاريخ الإصدار45 وS1/S2 وأساسات N1/N2/N3/Z1، مع مراعاة تحديث التنسيق أعلاه وعدم نقل إذن نشر تاريخي إلى دفعة جديدة.
-- [حالة النظام الحالية والخطوات التالية](CURRENT_STATE_AND_NEXT_STEPS_AR.md): مرجع
-  التسليم للمحادثة أو المرحلة التالية، ويبين المنفذ والمخطط والفجوات وحالة النشر.
-- [README الرئيسي](../README.md): القدرات والتشغيل المحلي وبوابات التحقق.
-- [حالة التنفيذ](implementation-status.md): سجل زمني تفصيلي للمراحل؛ الأرقام داخل مرحلة
-  قديمة تخص وقتها ولا تستبدل لقطة الحالة الحالية.
-- [فهرس الحوكمة المعمارية](architecture/README.md): ADR والسياسات وحدود الملكية.
-- [تصنيف البيئات](ENVIRONMENT_CLASSIFICATION_AR.md): يثبت أن النسخة المنشورة الحالية
-  Staging، ويفصلها عن الإنتاج الحي المستقبلي.
-- [إزالة الاسم القديم وإعادة تسمية قاعدة Staging](BRAND_REMOVAL_AND_DATABASE_RENAME_AR.md):
-  نطاق التنظيف وبوابة عدم الرجوع ومسار قاعدة محايد قابل للاستعادة.
+- [README الرئيسي](../README.md): القدرات، والتشغيل المحلي، وبوابات التحقق.
+- [حالة النظام والخطوات التالية](CURRENT_STATE_AND_NEXT_STEPS_AR.md).
+- [تعليمات الوكلاء والمطورين الإلزامية](../AGENTS.md).
 
-## المنتج وتجربة الاستخدام
+## المعمارية
 
-- [صفحة الخطط العامة ودليل إظهار العروض](PUBLIC_SUBSCRIPTION_PLANS_2026-08-31_AR.md): تنفيذ محلي، وأدلة الاختبار وبوابات الإصدار المتبقية.
-- [خارطة اللغات والتسجيل وتجربة الاستخدام](product-roadmap.md).
-- [دليل تعدد اللغات](localization.md).
+- [فهرس الحوكمة المعمارية](architecture/README.md): الـADRs والسياسات وحدود السياقات.
+- [ضوابط المعمارية](architecture/ARCHITECTURE_GUARDRAILS_AR.md) و[خريطة السياقات](architecture/BOUNDED_CONTEXT_MAP_AR.md).
+- [قائمة مراجعة التغيير](architecture/CHANGE_REVIEW_CHECKLIST_AR.md).
+- [تدقيق DDD والأحداث](ARCHITECTURE_AUDIT_DDD_EVENT_DRIVEN_AR.md).
+
+## المنتج والواجهة
+
+- [خارطة المنتج](product-roadmap.md).
+- [تعدد اللغات](localization.md).
 - [سياسة محتوى الواجهة والتجاوب](UI_CONTENT_RESPONSIVE_POLICY_AR.md).
 - [الفحص البصري](visual-qa.md).
 
 ## التشغيل والبيئات
 
-- [خطة جاهزية البنية P3](P3_INFRASTRUCTURE_READINESS_2026-09-04_AR.md): بوابات ما قبل العرض والـPilot والإنتاج، وحماية `main` وقياس الأداء والتنظيف الآمن.
-- [دليل التشغيل الإنتاجي المستقبلي](production-operations.md).
+- [تصنيف البيئات](ENVIRONMENT_CLASSIFICATION_AR.md).
 - [النشر على iFastNet/cPanel](ifastnet-cpanel-deployment.md).
-- [التعافي من الكوارث](production-disaster-recovery.md).
-- [المهلات والقياسات والتنبيهات](operational-resilience.md).
-- [سياسة تنبيهات الاعتماديات](security-advisories.md).
+- [دليل التشغيل](production-operations.md) و[المرونة التشغيلية](operational-resilience.md).
+- [النسخ الاحتياطي والتعافي من الكوارث](production-disaster-recovery.md).
+- [إجراءات التشغيل](operations/).
+- [الإشعارات الأمنية للتبعيات](security-advisories.md).
 
-## تدقيقات مؤرخة
+## سياسة التوثيق
 
-الملفات التالية أدلة للحالة وقت تنفيذها، وليست إثباتًا أن الالتزام المحلي الحالي منشور:
-
-- [سجل أعمال التدقيق والتقوية الهندسية — 28 أغسطس 2026](ENGINEERING_HARDENING_WORKLOG_2026-08-28_AR.md).
-- [تدقيق DDD وEvent-Driven](ARCHITECTURE_AUDIT_DDD_EVENT_DRIVEN_AR.md).
-- [تدقيق البيئة المنشورة التاريخي](PRODUCTION_ENVIRONMENT_AUDIT_AR.md).
-- [تدقيق الاستخدام وتجربة المستخدم في البيئة المنشورة](PRODUCTION_END_TO_END_UX_AUDIT_AR.md).
-
-## قاعدة التحديث
-
-عند إغلاق مرحلة يجب تحديث:
-
-1. [الحالة الحالية](CURRENT_STATE_AND_NEXT_STEPS_AR.md).
-2. [حالة التنفيذ](implementation-status.md).
-3. `README.md` إذا تغير التشغيل أو الوحدات أو التحقق.
-4. خريطة السياقات وADR والسياسات المتأثرة.
-5. حالة النشر والفجوات بعبارات صريحة: منفذ محليًا، منشور، أو مخطط فقط.
+- يوثَّق **القرار** (ADR أو سياسة) و**طريقة التشغيل**. لا تضاف إلى `docs/` سجلات
+  تسليم أو "موجات" أو أدلة تشغيل CI؛ مكانها وصف طلب الدمج (PR) وسجلات Actions.
+- يُحدَّث المستند في الـPR نفسه الذي يغير السلوك الموصوف فيه.
+- اللقطات والملفات المولدة لا تُحفظ في المستودع.

@@ -94,7 +94,7 @@ related:
   كتابة جداول الاشتراك داخل مالكها.
 
 نتائج TypeScript والاختبارات المحلية وCI تسجل في
-[حالة التنفيذ](../implementation-status.md). بوابتا MariaDB 10.11 وMySQL 8.4 شرط
+[حالة التنفيذ](https://github.com/ALMutasemObad/multi-company-accounting/tree/archive/docs-2026-12-14/docs/implementation-status.md). بوابتا MariaDB 10.11 وMySQL 8.4 شرط
 دمج وليستا نتيجة يستعاض عنها باختبارات mock.
 
 ## النطاق والرجوع
