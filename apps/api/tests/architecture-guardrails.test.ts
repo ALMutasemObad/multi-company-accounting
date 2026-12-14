@@ -199,16 +199,14 @@ describe("core accounting architecture guardrails", () => {
       projectFile("apps/api/package.json"),
       projectFile("THIRD_PARTY_NOTICES.md"),
     ]);
-    expect(JSON.parse(apiPackage).dependencies).toMatchObject({
-      "csv-parse": "7.0.2",
-      "fast-xml-parser": "5.11.0",
-      "xstate": "5.32.5",
-    });
-    expect(notice).toContain("csv-parse 7.0.2");
+    // Versions are pinned exactly in package.json; the notice must name the same release.
+    const dependencies = JSON.parse(apiPackage).dependencies as Record<string, string>;
+    for (const [name, label] of [["csv-parse", "csv-parse"], ["fast-xml-parser", "fast-xml-parser"], ["xstate", "XState"]] as const) {
+      expect(dependencies[name]).toMatch(/^\d+\.\d+\.\d+$/u);
+      expect(notice).toContain(`${label} ${dependencies[name]}`);
+    }
     expect(notice).toContain("Copyright (c) 2010 Adaltas");
-    expect(notice).toContain("fast-xml-parser 5.11.0");
     expect(notice).toContain("Copyright (c) 2017 Amit Kumar Gupta");
-    expect(notice).toContain("XState 5.32.5");
     expect(notice).toContain("Copyright (c) 2015 David Khourshid");
   });
 

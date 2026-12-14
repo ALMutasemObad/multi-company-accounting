@@ -11,7 +11,12 @@ const root = path.dirname(fileURLToPath(import.meta.url));
 const modules = realpathSync(path.join(root, "node_modules"));
 const entry = path.join(modules, "prisma/build/index.js");
 const requireFromCli = createRequire(entry);
-for (const [name, expected] of [["prisma", "7.9.1"], ["mysql2", "3.23.1"], ["@prisma/engines", "7.9.1"]]) {
+// The approved versions come from this toolchain's own reviewed manifest, so a
+// dependency upgrade changes exactly one place and the lock must agree with it.
+const manifest = JSON.parse(readFileSync(path.join(root, "package.json"), "utf8"));
+const approvedPrisma = manifest.dependencies.prisma;
+const approved = [["prisma", approvedPrisma], ["mysql2", manifest.overrides.mysql2], ["@prisma/engines", approvedPrisma]];
+for (const [name, expected] of approved) {
   const file = realpathSync(requireFromCli.resolve(`${name}/package.json`));
   if (!file.startsWith(`${modules}${path.sep}`)) throw new Error(`External toolchain dependency: ${name}`);
   if (JSON.parse(readFileSync(file, "utf8")).version !== expected) {
