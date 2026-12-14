@@ -3884,7 +3884,25 @@ export const localeDictionary = {
   "defaultMappings.key.PAYROLL_EXPENSE": "تنخواہ کا خرچ",
   "defaultMappings.key.PAYROLL_PAYABLE": "واجب الادا تنخواہیں",
   "defaultMappings.key.EMPLOYEE_EXPENSE_DEFAULT": "ملازمین کے اخراجات",
-  "defaultMappings.key.EMPLOYEE_REIMBURSEMENT_PAYABLE": "واجب الادا ملازم واپسی"
+  "defaultMappings.key.EMPLOYEE_REIMBURSEMENT_PAYABLE": "واجب الادا ملازم واپسی",
+  "posReturn.action": "واپسی",
+  "posReturn.title": "نقد واپسی",
+  "posReturn.description": "واپس کی گئی مقدار کا کریڈٹ نوٹ جاری کرتا ہے، موجودہ سیشن کی دراز سے رقم واپس کرتا ہے اور سامان اسٹاک میں واپس رکھتا ہے۔",
+  "posReturn.contextRequired": "پہلے فروخت کی اسکرین پر کیشیئر سیشن (تاریخ، دراز اور ادائیگی کا طریقہ) سیٹ کریں۔",
+  "posReturn.lines": "واپس کرنے کی اشیاء",
+  "posReturn.item": "شے",
+  "posReturn.sold": "فروخت شدہ",
+  "posReturn.returned": "پہلے واپس",
+  "posReturn.quantity": "واپسی کی مقدار",
+  "posReturn.reason": "واپسی کی وجہ",
+  "posReturn.reference": "حوالہ نمبر",
+  "posReturn.hint": "واپسی حتمی ہے: کریڈٹ نوٹ اور ریفنڈ فوراً پوسٹ ہوتے ہیں۔",
+  "posReturn.submit": "واپسی مکمل کریں",
+  "posReturn.history": "اس فروخت کی واپسیاں",
+  "posReturn.invalidQuantity": "کم از کم ایک شے کے لیے باقی کے اندر مثبت مقدار درج کریں۔",
+  "posReturn.reasonRequired": "واپسی کی وجہ لکھیں (کم از کم 3 حروف)۔",
+  "posReturn.done": "واپسی مکمل: کریڈٹ نوٹ {creditNote} اور ریفنڈ {refund}۔",
+  "posReturn.error": "واپسی مکمل نہیں ہو سکی۔"
 } as const;
 
 const locale = { metadata: localeMetadata, dictionary: localeDictionary } satisfies LocaleDefinition;

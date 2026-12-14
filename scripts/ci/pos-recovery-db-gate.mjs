@@ -28,15 +28,18 @@ const expectedFiles = new Map([
   }],
   ['pos.integration.test.ts', {
     describe: 'POS cash-sale vertical slice with MariaDB',
-    titles: ['uses persisted selling defaults to post invoice, stock issue, receipt and journals once under concurrent retry'],
+    titles: [
+      'uses persisted selling defaults to post invoice, stock issue, receipt and journals once under concurrent retry',
+      'returns sold quantities through a posted credit note and cash refund, once per key and never beyond the sale (ADR-031)',
+    ],
   }],
 ]);
 
 export function verifyPosRecoveryReport(report) {
   assert.equal(report.success, true, 'N1 runner must succeed');
   for (const field of ['numFailedTests', 'numPendingTests', 'numTodoTests', 'numFailedTestSuites']) assert.equal(report[field], 0, `N1 ${field} must be zero`);
-  assert.equal(report.numTotalTests, 12, 'N1 must execute all 11 finalization cases and the financial case');
-  assert.equal(report.numPassedTests, 12);
+  assert.equal(report.numTotalTests, 13, 'N1 must execute all 11 finalization cases and the two financial cases');
+  assert.equal(report.numPassedTests, 13);
   assert.equal(report.testResults?.length, 2, 'N1 must report exactly its two database files');
   const seen = new Set();
   for (const suite of report.testResults) {

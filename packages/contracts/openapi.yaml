@@ -2,7 +2,7 @@ openapi: 3.1.0
 jsonSchemaDialect: https://json-schema.org/draft/2020-12/schema
 info:
   title: Core Accounting MVP API
-  version: 1.50.0
+  version: 1.51.0
   description: 'مواصفات REST API للنواة المحاسبية القابلة للتوسع.
 
 
@@ -10760,6 +10760,72 @@ paths:
         '409': { $ref: '#/components/responses/Conflict' }
       x-permission: pos.view
       security: [{ SessionCookie: [] }]
+  /pos/sales/{saleId}:
+    get:
+      tags: [Point of Sale]
+      summary: عرض بيع نقطة البيع ببنوده ومرتجعاته
+      operationId: getPosSale
+      parameters:
+      - $ref: '#/components/parameters/PosExpectedUserId'
+      - $ref: '#/components/parameters/PosExpectedCompanyId'
+      - { name: saleId, in: path, required: true, schema: { type: string, pattern: '^[1-9][0-9]*$' } }
+      responses:
+        '200':
+          description: البيع وبنوده والكميات المرتجعة
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/PosSaleDetail'
+                - type: object
+                  required: [posContext]
+                  properties:
+                    posContext: { $ref: '#/components/schemas/PosResponseContext' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+      x-permission: pos.view
+      security: [{ SessionCookie: [] }]
+  /pos/sales/{saleId}/returns:
+    post:
+      tags: [Point of Sale]
+      summary: مرتجع نقدي ذري لبيع نقطة البيع (إشعار دائن وسند رد نقدي)
+      description: ADR-031. Creates and posts a sales credit note for the chosen quantities and a customer cash refund in one transaction.
+      operationId: completePosReturn
+      parameters:
+      - $ref: '#/components/parameters/PosExpectedUserId'
+      - $ref: '#/components/parameters/PosExpectedCompanyId'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      - { name: saleId, in: path, required: true, schema: { type: string, pattern: '^[1-9][0-9]*$' } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PosReturnRequest' }
+      responses:
+        '201':
+          description: اكتمل المرتجع وترحيل مستنديه
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/PosReturnResult'
+                - type: object
+                  required: [posContext]
+                  properties:
+                    posContext: { $ref: '#/components/schemas/PosResponseContext' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+        '503': { $ref: '#/components/responses/ConcurrencyRetryExhausted' }
+        '504': { $ref: '#/components/responses/RequestDeadlineExceeded' }
+      x-permission: pos.returns
+      security: [{ SessionCookie: [], CsrfToken: [] }]
   /pos/checkouts:
     post:
       tags: [Point of Sale]
@@ -19940,6 +20006,94 @@ components:
             displayName: { type: string, maxLength: 160 }
         invoice: { $ref: '#/components/schemas/PosSaleInvoiceSummary' }
         receipt: { $ref: '#/components/schemas/PosSaleDocumentSummary' }
+    PosReturnRequest:
+      type: object
+      additionalProperties: false
+      required: [fiscalPeriodId, documentDate, cashBankAccountId, paymentMethodId, reason, lines]
+      properties:
+        fiscalPeriodId: { type: string, pattern: '^[1-9][0-9]*$' }
+        documentDate: { type: string, format: date }
+        cashBankAccountId: { type: string, pattern: '^[1-9][0-9]*$' }
+        paymentMethodId: { type: string, pattern: '^[1-9][0-9]*$' }
+        referenceNumber: { type: [string, 'null'], x-trim: true, maxLength: 100 }
+        reason: { type: string, x-trim: true, minLength: 3, maxLength: 500 }
+        lines:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items:
+            type: object
+            additionalProperties: false
+            required: [sourceLineNumber, quantity]
+            properties:
+              sourceLineNumber: { type: integer, minimum: 1, maximum: 65535 }
+              quantity: { type: string, pattern: '^(0|[1-9][0-9]{0,12})\.[0-9]{1,6}$' }
+    PosReturnDocumentResult:
+      type: object
+      required: [id, documentNumber, status, generatedJournalEntryIds]
+      properties:
+        id: { type: string, pattern: '^[1-9][0-9]*$' }
+        documentNumber: { type: string, minLength: 1, maxLength: 500 }
+        status: { type: string, enum: [POSTED] }
+        total: { type: string, pattern: '^(0|[1-9][0-9]{0,14})\.[0-9]{4}$' }
+        amount: { type: string, pattern: '^(0|[1-9][0-9]{0,14})\.[0-9]{4}$' }
+        generatedJournalEntryIds:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items: { type: string, pattern: '^[1-9][0-9]*$' }
+    PosReturnResult:
+      type: object
+      required: [id, posSaleId, completedAt, creditNote, refund]
+      properties:
+        id: { type: string, pattern: '^[1-9][0-9]*$' }
+        posSaleId: { type: string, pattern: '^[1-9][0-9]*$' }
+        completedAt: { type: string, format: date-time }
+        creditNote: { $ref: '#/components/schemas/PosReturnDocumentResult' }
+        refund: { $ref: '#/components/schemas/PosReturnDocumentResult' }
+    PosSaleLine:
+      type: object
+      required: [lineNumber, description, quantity, unitPrice, discountAmount, taxAmount, totalAmount, returnedQuantity]
+      properties:
+        lineNumber: { type: integer, minimum: 1 }
+        description: { type: string, maxLength: 500 }
+        quantity: { type: string, pattern: '^(0|[1-9][0-9]{0,12})\.[0-9]{6}$' }
+        unitPrice: { type: string, pattern: '^(0|[1-9][0-9]{0,14})\.[0-9]{4}$' }
+        discountAmount: { type: string, pattern: '^(0|[1-9][0-9]{0,14})\.[0-9]{4}$' }
+        taxAmount: { type: string, pattern: '^(0|[1-9][0-9]{0,14})\.[0-9]{4}$' }
+        totalAmount: { type: string, pattern: '^(0|[1-9][0-9]{0,14})\.[0-9]{4}$' }
+        returnedQuantity: { type: string, pattern: '^(0|[1-9][0-9]{0,12})\.[0-9]{6}$' }
+    PosSaleReturn:
+      type: object
+      required: [id, completedAt, reason, creditNote, refund]
+      properties:
+        id: { type: string, pattern: '^[1-9][0-9]*$' }
+        completedAt: { type: string, format: date-time }
+        reason: { type: string, maxLength: 500 }
+        creditNote:
+          type: object
+          required: [id, documentNumber, status, total]
+          properties:
+            id: { type: string, pattern: '^[1-9][0-9]*$' }
+            documentNumber: { type: string, maxLength: 60 }
+            status: { $ref: '#/components/schemas/AccountingDocumentStatus' }
+            total: { type: string, pattern: '^(0|[1-9][0-9]{0,14})\.[0-9]{4}$' }
+        refund:
+          type: object
+          required: [id, documentNumber, status, amount]
+          properties:
+            id: { type: string, pattern: '^[1-9][0-9]*$' }
+            documentNumber: { type: string, maxLength: 60 }
+            status: { $ref: '#/components/schemas/AccountingDocumentStatus' }
+            amount: { type: string, pattern: '^(0|[1-9][0-9]{0,14})\.[0-9]{4}$' }
+    PosSaleDetail:
+      allOf:
+      - $ref: '#/components/schemas/PosSale'
+      - type: object
+        required: [lines, returns]
+        properties:
+          lines: { type: array, items: { $ref: '#/components/schemas/PosSaleLine' } }
+          returns: { type: array, items: { $ref: '#/components/schemas/PosSaleReturn' } }
     PosCheckoutDocumentResult:
       type: object
       required: [id, documentNumber, status, generatedJournalEntryIds]

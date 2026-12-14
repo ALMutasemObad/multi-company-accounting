@@ -98,6 +98,7 @@ enum AccountingDocumentType {
   PURCHASE_DEBIT_NOTE
   PAYROLL_ACCRUAL
   EMPLOYEE_EXPENSE_ACCRUAL
+  CUSTOMER_REFUND
 }
 
 enum AccountingDocumentStatus {
@@ -663,6 +664,7 @@ model Currency {
   baseCompanies     Company[]             @relation("BaseCurrency")
   journalLines      JournalLine[]
   receipts          Receipt[]
+  customerRefunds   CustomerRefund[]
   payments          Payment[]
   salesInvoices     SalesInvoice[]
   purchaseInvoices  PurchaseInvoice[]
@@ -756,6 +758,8 @@ model Company {
   approvalDecisions                 ApprovalDecision[]
   cashFlowAccountMappings           CashFlowAccountMapping[]
   posSales                          PosSale[]
+  posReturns                        PosReturn[]
+  customerRefunds                   CustomerRefund[]
   professionalProjects              ProfessionalProject[]
   serviceCategories                 ServiceCategory[]
   serviceOfferings                  ServiceOffering[]
@@ -976,6 +980,7 @@ model User {
   cashFlowMappingsCreated              CashFlowAccountMapping[]           @relation("CashFlowMappingCreatedBy")
   cashFlowMappingsUpdated              CashFlowAccountMapping[]           @relation("CashFlowMappingUpdatedBy")
   posSalesCompleted                    PosSale[]                          @relation("PosSaleCompletedBy")
+  posReturnsCompleted                  PosReturn[]                        @relation("PosReturnCompletedBy")
   professionalProjectsCreated          ProfessionalProject[]              @relation("ProfessionalProjectCreatedBy")
   professionalProjectsUpdated          ProfessionalProject[]              @relation("ProfessionalProjectUpdatedBy")
   serviceCategoriesCreated             ServiceCategory[]                  @relation("ServiceCategoryCreatedBy")
@@ -1703,6 +1708,7 @@ model AccountingDocument {
   reversesDocument       AccountingDocument?      @relation("DocumentReversal")
   journalEntries         JournalEntry[]
   receipt                Receipt?
+  customerRefund         CustomerRefund?          @relation("CustomerRefundDocument")
   payment                Payment?
   salesInvoice           SalesInvoice?
   purchaseInvoice        PurchaseInvoice?
@@ -1938,6 +1944,7 @@ model Customer {
   addresses            CustomerAddress[]
   journalLines         JournalLine[]
   receipts             Receipt[]
+  customerRefunds      CustomerRefund[]
   salesInvoices        SalesInvoice[]
   receivableItems      ReceivableItem[]
   professionalProjects ProfessionalProject[]
@@ -3080,6 +3087,7 @@ model CashBankAccount {
   company                    Company                     @relation(fields: [companyId], references: [id])
   ledgerAccount              Account                     @relation(fields: [ledgerAccountId, companyId], references: [id, companyId])
   receipts                   Receipt[]
+  customerRefunds            CustomerRefund[]
   payments                   Payment[]
   bankStatementImports       BankStatementImport[]
   bankReconciliationSessions BankReconciliationSession[]
@@ -3581,6 +3589,7 @@ model PaymentMethod {
   scope             PaymentMethodScope @default(GLOBAL)
   company           Company?           @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   receipts          Receipt[]
+  customerRefunds   CustomerRefund[]
   payments          Payment[]
 
   @@index([companyId, isActive])
@@ -3724,6 +3733,7 @@ model SalesInvoice {
   currency                Currency                @relation(fields: [currencyId], references: [id])
   lines                   SalesInvoiceLine[]
   posSale                 PosSale?                @relation("PosSaleInvoice")
+  posReturn               PosReturn?              @relation("PosReturnCreditNote")
   professionalBillingRun  ProfessionalBillingRun?
 
   @@unique([id, companyId])
@@ -3747,6 +3757,7 @@ model PosSale {
   salesInvoice   SalesInvoice @relation("PosSaleInvoice", fields: [salesInvoiceId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
   receipt        Receipt      @relation("PosSaleReceipt", fields: [receiptId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
   completedBy    User         @relation("PosSaleCompletedBy", fields: [completedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  returns        PosReturn[]
 
   @@unique([id, companyId])
   @@unique([salesInvoiceId, companyId])
@@ -3754,6 +3765,78 @@ model PosSale {
   @@index([companyId, completedAt, id])
   @@index([completedById, completedAt])
   @@map("pos_sales")
+}
+
+/// ADR-031: cash paid back to a customer against a settled receivable. Owned by Receipts.
+model CustomerRefund {
+  id                       BigInt             @id @default(autoincrement()) @db.UnsignedBigInt
+  companyId                BigInt             @map("company_id") @db.UnsignedBigInt
+  accountingDocumentId     BigInt             @unique @map("accounting_document_id") @db.UnsignedBigInt
+  customerId               BigInt             @map("customer_id") @db.UnsignedBigInt
+  receivableItemId         BigInt             @map("receivable_item_id") @db.UnsignedBigInt
+  cashBankAccountId        BigInt             @map("cash_bank_account_id") @db.UnsignedBigInt
+  paymentMethodId          BigInt             @map("payment_method_id") @db.UnsignedBigInt
+  currencyId               BigInt             @map("currency_id") @db.UnsignedBigInt
+  amount                   Decimal            @db.Decimal(19, 4)
+  referenceNumber          String?            @map("reference_number") @db.VarChar(100)
+  counterpartyNameSnapshot String             @map("counterparty_name_snapshot") @db.VarChar(200)
+  createdAt                DateTime           @default(now()) @map("created_at")
+  company                  Company            @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  accountingDocument       AccountingDocument @relation("CustomerRefundDocument", fields: [accountingDocumentId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  customer                 Customer           @relation(fields: [customerId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  receivableItem           ReceivableItem     @relation(fields: [receivableItemId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  cashBankAccount          CashBankAccount    @relation(fields: [cashBankAccountId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  paymentMethod            PaymentMethod      @relation(fields: [paymentMethodId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  currency                 Currency           @relation(fields: [currencyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  posReturn                PosReturn?
+
+  @@unique([id, companyId])
+  @@unique([accountingDocumentId, companyId])
+  @@index([receivableItemId, companyId])
+  @@index([customerId, companyId])
+  @@index([cashBankAccountId, companyId])
+  @@index([paymentMethodId])
+  @@index([currencyId])
+  @@map("customer_refunds")
+}
+
+/// ADR-031: a POS return links the sale, its credit note and the cash refund.
+model PosReturn {
+  id               BigInt          @id @default(autoincrement()) @db.UnsignedBigInt
+  companyId        BigInt          @map("company_id") @db.UnsignedBigInt
+  posSaleId        BigInt          @map("pos_sale_id") @db.UnsignedBigInt
+  creditNoteId     BigInt          @unique @map("credit_note_id") @db.UnsignedBigInt
+  customerRefundId BigInt          @unique @map("customer_refund_id") @db.UnsignedBigInt
+  completedById    BigInt          @map("completed_by_id") @db.UnsignedBigInt
+  reason           String          @db.VarChar(500)
+  completedAt      DateTime        @default(now()) @map("completed_at")
+  company          Company         @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  posSale          PosSale         @relation(fields: [posSaleId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  creditNote       SalesInvoice    @relation("PosReturnCreditNote", fields: [creditNoteId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  customerRefund   CustomerRefund  @relation(fields: [customerRefundId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  completedBy      User            @relation("PosReturnCompletedBy", fields: [completedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  lines            PosReturnLine[]
+
+  @@unique([id, companyId])
+  @@unique([creditNoteId, companyId])
+  @@unique([customerRefundId, companyId])
+  @@index([posSaleId, companyId])
+  @@index([companyId, completedAt, id])
+  @@index([completedById])
+  @@map("pos_returns")
+}
+
+model PosReturnLine {
+  id               BigInt    @id @default(autoincrement()) @db.UnsignedBigInt
+  companyId        BigInt    @map("company_id") @db.UnsignedBigInt
+  posReturnId      BigInt    @map("pos_return_id") @db.UnsignedBigInt
+  sourceLineNumber Int       @map("source_line_number") @db.UnsignedSmallInt
+  quantity         Decimal   @db.Decimal(19, 6)
+  posReturn        PosReturn @relation(fields: [posReturnId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([posReturnId, sourceLineNumber])
+  @@index([posReturnId, companyId])
+  @@map("pos_return_lines")
 }
 
 model ReceivableItem {
@@ -3776,6 +3859,7 @@ model ReceivableItem {
   customer              Customer             @relation(fields: [customerId, companyId], references: [id, companyId])
   currency              Currency             @relation(fields: [currencyId], references: [id])
   receiptAllocations    ReceiptAllocation[]
+  customerRefunds       CustomerRefund[]
 
   @@unique([id, companyId])
   @@unique([salesInvoiceId, companyId])

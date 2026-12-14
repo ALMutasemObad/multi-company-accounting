@@ -45,6 +45,23 @@ export function createPosRouter(auth: AuthService, service: PosService, recovery
     }, true));
   });
 
+  router.get("/pos/sales/:saleId", async (request, response) => {
+    response.json(await readWithPosContext(request, () => authorize(request, "pos.view", false), async context => {
+      const saleId = z.string().regex(/^[1-9][0-9]*$/).transform(BigInt).parse(request.params.saleId);
+      return PosService.detailJson(await service.get(context, saleId));
+    }, true));
+  });
+
+  router.post("/pos/sales/:saleId/returns", async (request, response) => {
+    const binding = bindPosRequestContext(request, () => authorize(request, "pos.returns", true), true);
+    const context = await binding.authorize();
+    const saleId = z.string().regex(/^[1-9][0-9]*$/).transform(BigInt).parse(request.params.saleId);
+    const key = z.string().min(8).max(200).parse(request.header("Idempotency-Key"));
+    const result = await service.returnSale(context, saleId, bodies.completePosReturn.parse(request.body), key);
+    await binding.authorize();
+    response.status(201).json(binding.response(result));
+  });
+
   router.post("/pos/checkouts", async (request, response) => {
     const binding = bindPosRequestContext(request, () => authorize(request, "pos.checkout", true), true);
     const context = await binding.authorize();

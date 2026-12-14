@@ -3884,7 +3884,25 @@ export const localeDictionary = {
   "defaultMappings.key.PAYROLL_EXPENSE": "مصروف الرواتب",
   "defaultMappings.key.PAYROLL_PAYABLE": "رواتب مستحقة",
   "defaultMappings.key.EMPLOYEE_EXPENSE_DEFAULT": "مصروفات الموظفين",
-  "defaultMappings.key.EMPLOYEE_REIMBURSEMENT_PAYABLE": "مستحقات الموظفين (تعويض المصروفات)"
+  "defaultMappings.key.EMPLOYEE_REIMBURSEMENT_PAYABLE": "مستحقات الموظفين (تعويض المصروفات)",
+  "posReturn.action": "مرتجع",
+  "posReturn.title": "مرتجع نقدي",
+  "posReturn.description": "يُصدر إشعار دائن بالكميات المرتجعة ويُرد المبلغ نقدًا من صندوق الجلسة الحالية، ويعود الصنف إلى المخزون.",
+  "posReturn.contextRequired": "اضبط جلسة الكاشير (التاريخ والصندوق وطريقة الدفع) أولًا من شاشة البيع.",
+  "posReturn.lines": "البنود المرتجعة",
+  "posReturn.item": "الصنف",
+  "posReturn.sold": "المباع",
+  "posReturn.returned": "مرتجع سابقًا",
+  "posReturn.quantity": "كمية المرتجع",
+  "posReturn.reason": "سبب المرتجع",
+  "posReturn.reference": "رقم المرجع",
+  "posReturn.hint": "المرتجع نهائي: يُرحّل الإشعار الدائن وسند الرد فورًا.",
+  "posReturn.submit": "تنفيذ المرتجع",
+  "posReturn.history": "مرتجعات هذا البيع",
+  "posReturn.invalidQuantity": "أدخل كمية موجبة لا تتجاوز المتبقي لبند واحد على الأقل.",
+  "posReturn.reasonRequired": "اكتب سبب المرتجع (3 أحرف على الأقل).",
+  "posReturn.done": "تم المرتجع: إشعار دائن {creditNote} وسند رد {refund}.",
+  "posReturn.error": "تعذر تنفيذ المرتجع."
 } as const;
 
 const locale = { metadata: localeMetadata, dictionary: localeDictionary } satisfies LocaleDefinition;
