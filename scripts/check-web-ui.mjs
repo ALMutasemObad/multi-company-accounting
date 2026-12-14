@@ -55,7 +55,7 @@ function visit(file, node, ancestors = []) {
     });
 
     if ((tag === "button" || tag === "Button") && insideForm && !attribute(opening, "type")) {
-      failures.push(`${lineLabel(file, opening)}: form buttons must declare type=\"button\" or type=\"submit\" explicitly`);
+      failures.push(`${lineLabel(file, opening)}: form buttons must declare type="button" or type="submit" explicitly`);
     }
 
     if (["input", "select", "textarea"].includes(tag)
@@ -79,12 +79,12 @@ function visit(file, node, ancestors = []) {
     if (classes.has("data-table-wrap")) {
       tableRegions += 1;
       if (stringAttribute(opening, "role") !== "region" || !attribute(opening, "tabIndex") || !attribute(opening, "aria-label")) {
-        failures.push(`${lineLabel(file, opening)}: scrollable tables require role=\"region\", tabIndex, and an aria-label`);
+        failures.push(`${lineLabel(file, opening)}: scrollable tables require role="region", tabIndex, and an aria-label`);
       }
     }
 
     if ((classes.has("error-panel") || classes.has("form-error")) && stringAttribute(opening, "role") !== "alert") {
-      failures.push(`${lineLabel(file, opening)}: visible error messages require role=\"alert\"`);
+      failures.push(`${lineLabel(file, opening)}: visible error messages require role="alert"`);
     }
   }
 

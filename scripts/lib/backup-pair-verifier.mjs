@@ -14,8 +14,8 @@ export async function verifyBackupPair(pairManifestPath) {
     || !Number.isFinite(createdAtMs) || new Date(createdAtMs).toISOString() !== pair.createdAt) throw new Error("Backup pair manifest is invalid");
   const names = [pair.database?.artifact?.file, pair.database?.manifest?.file, pair.media?.artifact?.file, pair.media?.manifest?.file];
   if (new Set(names).size !== 4
-    || !/\.sql\.gz\.jwb$/u.test(names[0] ?? "") || names[1] !== `${names[0]}.json`
-    || !/\.tar\.gz\.jwb$/u.test(names[2] ?? "") || names[3] !== `${names[2]}.json`) throw new Error("Backup pair member names are invalid");
+    || !(names[0] ?? "").endsWith(".sql.gz.jwb") || names[1] !== `${names[0]}.json`
+    || !(names[2] ?? "").endsWith(".tar.gz.jwb") || names[3] !== `${names[2]}.json`) throw new Error("Backup pair member names are invalid");
   for (const member of [pair.database, pair.media]) {
     for (const protectedFile of [member?.artifact, member?.manifest]) {
       if (!protectedFile || !SHA.test(protectedFile.sha256) || typeof protectedFile.file !== "string" || path.basename(protectedFile.file) !== protectedFile.file) throw new Error("Backup pair member is invalid");

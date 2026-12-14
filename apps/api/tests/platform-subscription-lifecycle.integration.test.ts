@@ -282,7 +282,7 @@ describe.runIf(enabled)("SUB-3 subscription lifecycle on a supported database", 
   });
 
   it("rejects a plan bundle whose dependency closure is incomplete", async () => {
-    const company = await createCompany();
+    await createCompany();
     const pos = await prisma!.platformModule.findUniqueOrThrow({ where: { code: "POS" }, select: { id: true } });
     await expect(catalog().createPlan({ userId }, {
       code: `BROKEN_${randomUUID().replaceAll("-", "").slice(0, 10).toUpperCase()}`,

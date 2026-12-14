@@ -43,7 +43,7 @@ export function PlatformAnalyticsDashboardView({
   onOpenCompanies: () => void;
   onOpenBilling: () => void;
 }) {
-  const { formatNumber, t } = useI18n();
+  const { t } = useI18n();
   const initial = useMemo(() => presetRange("30D"), []);
   const [preset, setPreset] = useState<RangePreset>("30D");
   const [draftFrom, setDraftFrom] = useState(initial.from);

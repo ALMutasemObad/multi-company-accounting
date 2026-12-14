@@ -285,7 +285,6 @@ function formatMoney(value: string, currency: string) {
   return formatCurrencyDecimal(value, currency, activeIntlLocale(), { minimumFractionDigits: 2, maximumFractionDigits: 4 });
 }
 function Table({ children }: { children: ReactNode }) { const { t } = useI18n(); return <div className="data-table-wrap flat" role="region" tabIndex={0} aria-label={t("common.scrollableTable")}><table className="data-table">{children}</table></div>; }
-function Health({ label, value, good }: { label: string; value: string; good: boolean }) { return <div><span className={good ? "health-dot good" : "health-dot attention"} /><span>{label}</span><strong>{value}</strong></div>; }
 function Metric({ icon, label, value, hint, tone }: { icon: "building" | "check" | "audit"; label: string; value: string; hint: string; tone?: string }) { return <article className={`platform-metric ${tone ?? ""}`}><span className="platform-metric-icon"><Icon name={icon} /></span><div><small>{label}</small><strong>{value}</strong><span>{hint}</span></div></article>; }
 function MoneyStat({ label, value, hint }: { label: string; value: string; hint?: string }) { return <div className="platform-money-stat"><span>{label}</span><strong>{value}</strong>{hint && <small>{hint}</small>}</div>; }
 function StatusBadge({ status, children }: { status: string; children: ReactNode }) { return <span className={`platform-status ${status.toLowerCase()}`}>{children}</span>; }
