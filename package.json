@@ -12,16 +12,18 @@
   ],
   "overrides": {
     "nanoid": "^3.3.17",
-    "deepmerge-ts": "8.0.1",
-    "mariadb": "3.5.3",
-    "mysql2": "3.23.1"
+    "deepmerge-ts": "8.0.2",
+    "mariadb": "3.5.5",
+    "mysql2": "3.24.4",
+    "effect": "3.22.6",
+    "cross-spawn": "^7.1.2"
   },
   "allowScripts": {
-    "@prisma/engines@7.9.1": true,
-    "argon2@0.45.1": true,
-    "esbuild@0.28.1": true,
-    "prisma@7.9.1": true,
-    "sharp@0.35.4": true
+    "@prisma/engines@7.10.1": true,
+    "argon2@0.45.3": true,
+    "esbuild@0.28.2": true,
+    "prisma@7.10.1": true,
+    "sharp@0.35.6": true
   },
   "scripts": {
     "dev": "npm run dev --workspaces --if-present",

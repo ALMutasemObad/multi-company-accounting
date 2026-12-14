@@ -46,15 +46,19 @@ test("migration platform policy selects only the matching locked OpenSSL engine"
   );
 });
 
-test("application and isolated migration lock both resolve the patched mysql2 without upgrading Prisma", async () => {
+test("application and isolated migration lock resolve the same reviewed Prisma and mysql2", async () => {
+  const app = JSON.parse(await readFile(path.join(root, "apps/api/package.json"), "utf8"));
+  const rootManifest = JSON.parse(await readFile(path.join(root, "package.json"), "utf8"));
+  const prismaVersion = app.devDependencies.prisma;
+  const mysql2Version = rootManifest.overrides.mysql2;
   for (const directory of [root, toolchain]) {
     const manifest = JSON.parse(await readFile(path.join(directory, "package.json"), "utf8"));
     const lock = JSON.parse(await readFile(path.join(directory, "package-lock.json"), "utf8"));
-    assert.equal(manifest.overrides.mysql2, "3.23.1");
-    assert.equal(lock.packages["node_modules/prisma"].version, "7.9.1");
-    assert.equal(lock.packages["node_modules/mysql2"].version, "3.23.1");
+    assert.equal(manifest.overrides.mysql2, mysql2Version);
+    assert.equal(lock.packages["node_modules/prisma"].version, prismaVersion);
+    assert.equal(lock.packages["node_modules/mysql2"].version, mysql2Version);
     for (const [name, dependency] of Object.entries(lock.packages)) {
-      if (name.endsWith("/mysql2")) assert.equal(dependency.version, "3.23.1");
+      if (name.endsWith("/mysql2")) assert.equal(dependency.version, mysql2Version);
       if (dependency.link || !name) continue;
       // Every registry download is immutable and has integrity recorded.
       if (dependency.resolved) {
@@ -63,6 +67,8 @@ test("application and isolated migration lock both resolve the patched mysql2 wi
       }
     }
   }
+  const toolchainManifest = JSON.parse(await readFile(path.join(toolchain, "package.json"), "utf8"));
+  assert.equal(toolchainManifest.dependencies.prisma, prismaVersion);
 });
 
 test("packager authenticates the isolated CLI in the release and installer never downloads it", async () => {
@@ -74,7 +80,7 @@ test("packager authenticates the isolated CLI in the release and installer never
   assert.match(packager, /PRISMA_CLI_BINARY_TARGETS=debian-openssl-1\.1\.x,debian-openssl-3\.0\.x/u);
   assert.match(packager, /npm audit --prefix[^\n]+--audit-level=moderate/u);
   assert.match(packager, /roundtrip_root\/deploy\/scripts\/prisma-toolchain\/run.mjs" validate/u);
-  assert.doesNotMatch(packager + installer, /\bnpx\b(?! download)|prisma@7\.9\.1 migrate|MCAP_NPX_CLI/u);
+  assert.doesNotMatch(packager + installer, /\bnpx\b(?! download)|prisma@\d+\.\d+\.\d+ migrate|MCAP_NPX_CLI/u);
   assert.ok(installer.indexOf('verify-release.mjs"') < installer.indexOf('prisma-toolchain/run.mjs" --version'));
   assert.ok(installer.indexOf('prisma-toolchain/run.mjs" --version') < installer.indexOf("verify-database-identities.mjs"));
 });
@@ -87,6 +93,8 @@ test("migration launcher fails closed and propagates the packaged CLI result", a
     path.join(fixture, "platform-policy.mjs"),
     await readFile(path.join(toolchain, "platform-policy.mjs")),
   );
+  const approved = JSON.parse(await readFile(path.join(toolchain, "package.json"), "utf8"));
+  await writeFile(path.join(fixture, "package.json"), JSON.stringify(approved));
   const run = (...args) => spawnSync(process.execPath, [launcher, ...args], {
     encoding: "utf8",
     env: { ...process.env, PRISMA_SCHEMA_ENGINE_BINARY: "/untrusted/engine", PRISMA_MIGRATION_ENGINE_BINARY: "/untrusted/engine" },
@@ -99,13 +107,13 @@ test("migration launcher fails closed and propagates the packaged CLI result", a
   const platformStub = path.join(fixture, "node_modules/@prisma/get-platform/index.js");
   const setPlatform = (info) => writeFile(platformStub, `exports.getPlatformInfo = async () => (${JSON.stringify(info)});`);
   await setPlatform({ platform: process.platform, binaryTarget: "fixture", libssl: "3.0.x", targetDistro: "debian" });
-  await writeFile(path.join(fixture, "node_modules/@prisma/engines/package.json"), JSON.stringify({ name: "@prisma/engines", version: "7.9.1" }));
-  await writeFile(path.join(fixture, "node_modules/prisma/package.json"), JSON.stringify({ name: "prisma", version: "7.9.1" }));
+  await writeFile(path.join(fixture, "node_modules/@prisma/engines/package.json"), JSON.stringify({ name: "@prisma/engines", version: approved.dependencies.prisma }));
+  await writeFile(path.join(fixture, "node_modules/prisma/package.json"), JSON.stringify({ name: "prisma", version: approved.dependencies.prisma }));
   const mysqlManifest = path.join(fixture, "node_modules/mysql2/package.json");
   await writeFile(mysqlManifest, JSON.stringify({ name: "mysql2", version: "3.15.3" }));
   await writeFile(path.join(fixture, "node_modules/prisma/build/index.js"), 'console.log(JSON.stringify({ args: process.argv.slice(2), engine: process.env.PRISMA_SCHEMA_ENGINE_BINARY })); process.exit(23);');
   assert.match(run("migrate", "deploy").stderr, /Unapproved toolchain dependency: mysql2/u);
-  await writeFile(mysqlManifest, JSON.stringify({ name: "mysql2", version: "3.23.1" }));
+  await writeFile(mysqlManifest, JSON.stringify({ name: "mysql2", version: approved.overrides.mysql2 }));
   assert.match(run("migrate", "deploy").stderr, /One or two packaged schema engines are required/u);
   await writeFile(path.join(fixture, `node_modules/@prisma/engines/schema-engine-fixture${process.platform === "win32" ? ".exe" : ""}`), "fixture");
   await setPlatform({ platform: "linux", binaryTarget: "debian-openssl-1.1.x", targetDistro: "debian" });
