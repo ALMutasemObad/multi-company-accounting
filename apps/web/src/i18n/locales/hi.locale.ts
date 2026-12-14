@@ -3902,7 +3902,29 @@ export const localeDictionary = {
   "posReturn.invalidQuantity": "कम से कम एक आइटम के लिए शेष के भीतर धनात्मक मात्रा दर्ज करें।",
   "posReturn.reasonRequired": "वापसी का कारण लिखें (कम से कम 3 अक्षर)।",
   "posReturn.done": "वापसी पूरी: क्रेडिट नोट {creditNote} और रिफंड {refund}।",
-  "posReturn.error": "वापसी पूरी नहीं हो सकी।"
+  "posReturn.error": "वापसी पूरी नहीं हो सकी।",
+  "posShift.title": "कैश ड्रॉअर शिफ्ट",
+  "posShift.openState": "खुली",
+  "posShift.description": "शुरुआती राशि के साथ शिफ्ट खोलें, उससे हुई बिक्री और रिफंड देखें, फिर नकद गिनकर बंद करें ताकि अंतर Z रिपोर्ट में दिखे।",
+  "posShift.noAccount": "पहले कैशियर सत्र सेटअप में कैश ड्रॉअर चुनें।",
+  "posShift.none": "इस ड्रॉअर पर कोई शिफ्ट खुली नहीं है।",
+  "posShift.openedBy": "किसने खोली",
+  "posShift.openingFloat": "शुरुआती राशि",
+  "posShift.sales": "नकद बिक्री",
+  "posShift.refunds": "लौटाई गई राशि",
+  "posShift.expected": "अपेक्षित नकद",
+  "posShift.counted": "गिना गया नकद",
+  "posShift.variance": "अंतर",
+  "posShift.note": "समापन टिप्पणी",
+  "posShift.noteHint": "यदि गिना गया नकद अपेक्षित से अलग है तो कारण लिखें।",
+  "posShift.open": "शिफ्ट खोलें",
+  "posShift.close": "शिफ्ट बंद करें",
+  "posShift.heldByOther": "यह शिफ्ट दूसरे कैशियर की है; उनके बंद करने तक आप इस ड्रॉअर से बिक्री या रिफंड नहीं कर सकते।",
+  "posShift.zReport": "बंद शिफ्ट की Z रिपोर्ट",
+  "posShift.opened": "शिफ्ट खुल गई।",
+  "posShift.closed": "शिफ्ट बंद हो गई।",
+  "posShift.invalidAmount": "अधिकतम चार दशमलव वाली मान्य राशि दर्ज करें।",
+  "posShift.error": "शिफ्ट कार्रवाई पूरी नहीं हो सकी।"
 } as const;
 
 const locale = { metadata: localeMetadata, dictionary: localeDictionary } satisfies LocaleDefinition;

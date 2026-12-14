@@ -33,6 +33,7 @@ import { initialPosReadinessFacts, readPosReadinessFacts } from "./retail-onboar
 import type { RetailSetupTarget } from "./retail-onboarding-model";
 import { isPosSessionDetailsComplete, posSessionCopy, PosSessionWizard } from "./PosSessionWizard";
 import { PosReturnPanel } from "./PosReturnPanel";
+import { PosShiftPanel } from "./PosShiftPanel";
 import "./pos-experience-styles.css";
 
 type Notice = (message: string, tone?: "success" | "error") => void;
@@ -68,6 +69,7 @@ function PosExperience({ notify, onOpenSetupTarget }: { notify: Notice; onOpenSe
   const canHistory = allows(permissionSet, posPermissionPolicies.history) && Boolean(selectedCompany);
   const canReturn = canHistory && allows(permissionSet, posPermissionPolicies.returns);
   const [returnSaleId, setReturnSaleId] = useState("");
+  const canShift = allows(permissionSet, posPermissionPolicies.shifts) && Boolean(selectedCompany);
   const canAccess = allows(permissionSet, posPermissionPolicies.access) && Boolean(selectedCompany);
   const navigationAccess = useMemo<NavigationAccess>(() => ({ permissionSet, moduleSet,
     hasSelectedCompany: Boolean(selectedCompany), platformOperations: false }), [moduleSet, permissionSet, selectedCompany]);
@@ -408,6 +410,9 @@ function PosExperience({ notify, onOpenSetupTarget }: { notify: Notice; onOpenSe
       </div></div>
       {historyPanel}
     </form>}
+    {canCheckout && canHistory && <PosShiftPanel request={scopeGate.request} cashBankAccountId={cashierState.reviewed ? context.cashAccountId || null : null}
+      cashBankAccountLabel={context.cashAccountLabel} userId={user.id} canManage={canShift}
+      revision={`${historyRevision}:${result?.id ?? ""}`} notify={(message) => notify(message)} />}
     {!canCheckout && historyPanel}
   </section>;
 }

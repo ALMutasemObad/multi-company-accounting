@@ -15,7 +15,13 @@ export type PosErrorReason =
   | "RETURNS_UNAVAILABLE"
   | "SALE_NOT_RETURNABLE"
   | "INVALID_RETURN_LINE"
-  | "RETURN_EXCEEDS_SALE";
+  | "RETURN_EXCEEDS_SALE"
+  | "INVALID_SHIFT_AMOUNT"
+  | "INVALID_SHIFT_CASH_ACCOUNT"
+  | "SHIFT_ALREADY_OPEN"
+  | "SHIFT_NOT_OPEN"
+  | "SHIFT_HELD_BY_OTHER_CASHIER"
+  | "SHIFT_VARIANCE_NOTE_REQUIRED";
 
 export class PosError extends Error {
   constructor(public readonly reason: PosErrorReason) {
@@ -104,6 +110,7 @@ export class PosService {
         transaction: { deadlineAt, maxWaitMs: 2_000, timeoutMs: 12_000 },
       },
       async (tx) => {
+        const shiftId = await this.shiftFor(tx, context, input.cashBankAccountId);
         const receiptReservation = await this.receipts.reserveCaptureInTransaction(
           tx,
           context,
@@ -149,6 +156,7 @@ export class PosService {
             salesInvoiceId: invoice.invoiceId,
             receiptId: receipt.receiptId,
             completedById: context.userId,
+            shiftId,
           },
         });
         await appendAudit(tx, {
@@ -221,6 +229,7 @@ export class PosService {
         transaction: { deadlineAt, maxWaitMs: 2_000, timeoutMs: 12_000 },
       },
       async (tx) => {
+        const shiftId = await this.shiftFor(tx, context, input.cashBankAccountId);
         const locked = await tx.$queryRaw<Array<{ id: bigint }>>(
           Prisma.sql`SELECT id FROM pos_sales WHERE id=${saleId} AND company_id=${context.companyId} FOR UPDATE`,
         );
@@ -273,6 +282,7 @@ export class PosService {
             customerRefundId: refund.refundId,
             completedById: context.userId,
             reason: input.reason,
+            shiftId,
           },
         });
         await tx.posReturnLine.createMany({
@@ -319,6 +329,24 @@ export class PosService {
         };
       },
     );
+  }
+
+  /**
+   * ADR-032: holds the cash account's open-shift slot in share mode right after the
+   * idempotency record, so a closing shift waits for in-flight cash and never misses it.
+   * No open shift keeps the pre-shift behavior; another cashier's shift refuses the sale.
+   */
+  private async shiftFor(tx: Prisma.TransactionClient, context: ActorContext, cashBankAccountId: bigint) {
+    const rows = await tx.$queryRaw<Array<{ shift_id: bigint; opened_by_id: bigint }>>(Prisma.sql`
+      SELECT o.shift_id, s.opened_by_id
+      FROM pos_open_shifts o
+      JOIN pos_shifts s ON s.id = o.shift_id AND s.company_id = o.company_id
+      WHERE o.cash_bank_account_id = ${cashBankAccountId} AND o.company_id = ${context.companyId}
+      LOCK IN SHARE MODE`);
+    const open = rows[0];
+    if (!open) return null;
+    if (open.opened_by_id !== context.userId) throw new PosError("SHIFT_HELD_BY_OTHER_CASHIER");
+    return open.shift_id;
   }
 
   static detailJson(value: PosSaleDetailView) {

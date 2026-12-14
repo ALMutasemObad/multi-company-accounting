@@ -3902,7 +3902,29 @@ export const localeDictionary = {
   "posReturn.invalidQuantity": "أدخل كمية موجبة لا تتجاوز المتبقي لبند واحد على الأقل.",
   "posReturn.reasonRequired": "اكتب سبب المرتجع (3 أحرف على الأقل).",
   "posReturn.done": "تم المرتجع: إشعار دائن {creditNote} وسند رد {refund}.",
-  "posReturn.error": "تعذر تنفيذ المرتجع."
+  "posReturn.error": "تعذر تنفيذ المرتجع.",
+  "posShift.title": "وردية الصندوق",
+  "posShift.openState": "مفتوحة",
+  "posShift.description": "افتح وردية برصيد افتتاحي، وتتبع المبيعات والمردود منها، ثم أغلقها بعد عدّ النقد لتظهر الفروق في تقرير Z.",
+  "posShift.noAccount": "اختر الصندوق في إعداد جلسة الكاشير أولًا.",
+  "posShift.none": "لا توجد وردية مفتوحة على هذا الصندوق.",
+  "posShift.openedBy": "فتحها",
+  "posShift.openingFloat": "الرصيد الافتتاحي",
+  "posShift.sales": "المبيعات النقدية",
+  "posShift.refunds": "المبالغ المردودة",
+  "posShift.expected": "النقد المتوقع",
+  "posShift.counted": "النقد المعدود",
+  "posShift.variance": "الفرق",
+  "posShift.note": "ملاحظة الإغلاق",
+  "posShift.noteHint": "إذا اختلف المعدود عن المتوقع فاكتب سبب الفرق.",
+  "posShift.open": "فتح وردية",
+  "posShift.close": "إغلاق الوردية",
+  "posShift.heldByOther": "هذه الوردية مفتوحة باسم كاشير آخر؛ لا يمكنك البيع أو الرد من هذا الصندوق حتى يغلقها.",
+  "posShift.zReport": "تقرير Z للوردية المغلقة",
+  "posShift.opened": "فُتحت الوردية.",
+  "posShift.closed": "أُغلقت الوردية.",
+  "posShift.invalidAmount": "أدخل مبلغًا صحيحًا بأربع خانات عشرية على الأكثر.",
+  "posShift.error": "تعذر تنفيذ العملية على الوردية."
 } as const;
 
 const locale = { metadata: localeMetadata, dictionary: localeDictionary } satisfies LocaleDefinition;

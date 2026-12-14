@@ -3902,7 +3902,29 @@ export const localeDictionary = {
   "posReturn.invalidQuantity": "Enter a positive quantity, within what remains, for at least one item.",
   "posReturn.reasonRequired": "Write the return reason (at least 3 characters).",
   "posReturn.done": "Return completed: credit note {creditNote} and refund {refund}.",
-  "posReturn.error": "The return could not be completed."
+  "posReturn.error": "The return could not be completed.",
+  "posShift.title": "Cash drawer shift",
+  "posShift.openState": "open",
+  "posShift.description": "Open a shift with a starting float, track the sales and refunds paid from it, then close it after counting the cash so any difference shows in the Z report.",
+  "posShift.noAccount": "Choose the cash drawer in the cashier session setup first.",
+  "posShift.none": "No shift is open on this drawer.",
+  "posShift.openedBy": "Opened by",
+  "posShift.openingFloat": "Starting float",
+  "posShift.sales": "Cash sales",
+  "posShift.refunds": "Refunds paid",
+  "posShift.expected": "Expected cash",
+  "posShift.counted": "Counted cash",
+  "posShift.variance": "Difference",
+  "posShift.note": "Closing note",
+  "posShift.noteHint": "If the counted cash differs from the expected cash, write the reason.",
+  "posShift.open": "Open shift",
+  "posShift.close": "Close shift",
+  "posShift.heldByOther": "This shift belongs to another cashier; you cannot sell or refund from this drawer until they close it.",
+  "posShift.zReport": "Z report of the closed shift",
+  "posShift.opened": "The shift is open.",
+  "posShift.closed": "The shift is closed.",
+  "posShift.invalidAmount": "Enter a valid amount with at most four decimals.",
+  "posShift.error": "The shift action could not be completed."
 } as const;
 
 const locale = { metadata: localeMetadata, dictionary: localeDictionary } satisfies LocaleDefinition;

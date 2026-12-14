@@ -55,6 +55,8 @@ function transactionalPrisma() {
         const next = cloneState(committed);
         const tx = {
           __state: next,
+          // ADR-032: no open shift on the cash account keeps the pre-shift checkout.
+          $queryRaw: async () => [],
           idempotencyRecord: {
             findUnique: async ({ where }: any) => next.idempotency.get(recordKey(where)) ?? null,
             create: async ({ data }: any) => {

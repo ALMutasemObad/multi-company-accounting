@@ -66,6 +66,8 @@ import { PosService } from './pos/pos-service.js';
 import { PosRecoveryService } from './pos/recovery-service.js';
 import { PrismaPosRecoveryQueryAdapter } from './platform/prisma-pos-recovery-query-adapter.js';
 import { PrismaPosSaleQueryAdapter } from './pos/adapters/prisma-pos-sale-query-adapter.js';
+import { PrismaPosShiftTreasuryAdapter } from "./pos/adapters/prisma-pos-shift-treasury-adapter.js";
+import { PosShiftService } from "./pos/shift-service.js";
 import { ApprovalService } from './approvals/approval-service.js';
 import { PayrollService } from './payroll/payroll-service.js';
 import { PayrollVault } from './payroll/payroll-vault.js';
@@ -283,6 +285,7 @@ const {
 });
 const posSaleQueries = new PrismaPosSaleQueryAdapter(database);
 const pos = new PosService(database, salesInvoices, receipts, posSaleQueries, { credits: salesInvoices, refunds: receipts, detail: posSaleQueries });
+const posShifts = new PosShiftService(database, new PrismaPosShiftTreasuryAdapter());
 const posRecovery = new PosRecoveryService(new PrismaPosRecoveryQueryAdapter(database));
 const dataImports = new DataImportService(database, customers, suppliers, salesInvoices, purchaseInvoices, outboxAppender);
 const fiscal = new FiscalService(database);
@@ -449,6 +452,7 @@ async function startServer() {
     dataImports,
     pos,
     posRecovery,
+    posShifts,
     posContext: createCashierContextService(database),
     sellingProfiles: createSellingProfileService(database, accountReferenceLocks),
   });

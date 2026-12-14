@@ -3902,7 +3902,29 @@ export const localeDictionary = {
   "posReturn.invalidQuantity": "کم از کم ایک شے کے لیے باقی کے اندر مثبت مقدار درج کریں۔",
   "posReturn.reasonRequired": "واپسی کی وجہ لکھیں (کم از کم 3 حروف)۔",
   "posReturn.done": "واپسی مکمل: کریڈٹ نوٹ {creditNote} اور ریفنڈ {refund}۔",
-  "posReturn.error": "واپسی مکمل نہیں ہو سکی۔"
+  "posReturn.error": "واپسی مکمل نہیں ہو سکی۔",
+  "posShift.title": "کیش دراز شفٹ",
+  "posShift.openState": "کھلی",
+  "posShift.description": "ابتدائی رقم کے ساتھ شفٹ کھولیں، اس سے ہونے والی فروخت اور ریفنڈ دیکھیں، پھر نقد گن کر بند کریں تاکہ فرق Z رپورٹ میں ظاہر ہو۔",
+  "posShift.noAccount": "پہلے کیشیئر سیشن سیٹ اپ میں کیش دراز منتخب کریں۔",
+  "posShift.none": "اس دراز پر کوئی شفٹ کھلی نہیں ہے۔",
+  "posShift.openedBy": "کس نے کھولی",
+  "posShift.openingFloat": "ابتدائی رقم",
+  "posShift.sales": "نقد فروخت",
+  "posShift.refunds": "واپس کی گئی رقم",
+  "posShift.expected": "متوقع نقد",
+  "posShift.counted": "گنا گیا نقد",
+  "posShift.variance": "فرق",
+  "posShift.note": "اختتامی نوٹ",
+  "posShift.noteHint": "اگر گنا گیا نقد متوقع سے مختلف ہو تو وجہ لکھیں۔",
+  "posShift.open": "شفٹ کھولیں",
+  "posShift.close": "شفٹ بند کریں",
+  "posShift.heldByOther": "یہ شفٹ کسی دوسرے کیشیئر کی ہے؛ ان کے بند کرنے تک آپ اس دراز سے فروخت یا ریفنڈ نہیں کر سکتے۔",
+  "posShift.zReport": "بند شفٹ کی Z رپورٹ",
+  "posShift.opened": "شفٹ کھل گئی۔",
+  "posShift.closed": "شفٹ بند ہو گئی۔",
+  "posShift.invalidAmount": "زیادہ سے زیادہ چار اعشاریہ والی درست رقم درج کریں۔",
+  "posShift.error": "شفٹ کی کارروائی مکمل نہیں ہو سکی۔"
 } as const;
 
 const locale = { metadata: localeMetadata, dictionary: localeDictionary } satisfies LocaleDefinition;

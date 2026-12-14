@@ -2,7 +2,7 @@ openapi: 3.1.0
 jsonSchemaDialect: https://json-schema.org/draft/2020-12/schema
 info:
   title: Core Accounting MVP API
-  version: 1.51.0
+  version: 1.52.0
   description: 'مواصفات REST API للنواة المحاسبية القابلة للتوسع.
 
 
@@ -10826,6 +10826,137 @@ paths:
         '504': { $ref: '#/components/responses/RequestDeadlineExceeded' }
       x-permission: pos.returns
       security: [{ SessionCookie: [], CsrfToken: [] }]
+  /pos/shifts:
+    get:
+      tags: [Point of Sale]
+      summary: عرض ورديات صناديق نقاط البيع
+      description: ADR-032.
+      operationId: listPosShifts
+      parameters:
+      - $ref: '#/components/parameters/PosExpectedUserId'
+      - $ref: '#/components/parameters/PosExpectedCompanyId'
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PageSize'
+      - { name: status, in: query, required: false, schema: { type: string, enum: [OPEN, CLOSED] } }
+      responses:
+        '200':
+          description: قائمة الورديات
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta, posContext]
+                properties:
+                  posContext: { $ref: '#/components/schemas/PosResponseContext' }
+                  data: { type: array, items: { $ref: '#/components/schemas/PosShift' } }
+                  meta: { $ref: '#/components/schemas/PaginationMeta' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+      x-permission: pos.view
+      security: [{ SessionCookie: [] }]
+    post:
+      tags: [Point of Sale]
+      summary: فتح وردية صندوق برصيد افتتاحي
+      description: ADR-032. At most one open shift per cash account.
+      operationId: openPosShift
+      parameters:
+      - $ref: '#/components/parameters/PosExpectedUserId'
+      - $ref: '#/components/parameters/PosExpectedCompanyId'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PosShiftOpenRequest' }
+      responses:
+        '201':
+          description: فُتحت الوردية
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/PosShift'
+                - type: object
+                  required: [posContext]
+                  properties:
+                    posContext: { $ref: '#/components/schemas/PosResponseContext' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+        '503': { $ref: '#/components/responses/ConcurrencyRetryExhausted' }
+        '504': { $ref: '#/components/responses/RequestDeadlineExceeded' }
+      x-permission: pos.shifts
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+  /pos/shifts/{shiftId}:
+    get:
+      tags: [Point of Sale]
+      summary: تقرير Z للوردية (حي للمفتوحة ومجمد للمغلقة)
+      operationId: getPosShift
+      parameters:
+      - $ref: '#/components/parameters/PosExpectedUserId'
+      - $ref: '#/components/parameters/PosExpectedCompanyId'
+      - { name: shiftId, in: path, required: true, schema: { type: string, pattern: '^[1-9][0-9]*$' } }
+      responses:
+        '200':
+          description: الوردية ومجاميعها
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/PosShift'
+                - type: object
+                  required: [posContext]
+                  properties:
+                    posContext: { $ref: '#/components/schemas/PosResponseContext' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+      x-permission: pos.view
+      security: [{ SessionCookie: [] }]
+  /pos/shifts/{shiftId}/close:
+    post:
+      tags: [Point of Sale]
+      summary: إغلاق الوردية بالنقد المعدود وتسجيل الفرق
+      description: ADR-032. Freezes the Z report; a non-zero variance requires a note. No cash movement is written.
+      operationId: closePosShift
+      parameters:
+      - $ref: '#/components/parameters/PosExpectedUserId'
+      - $ref: '#/components/parameters/PosExpectedCompanyId'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      - { name: shiftId, in: path, required: true, schema: { type: string, pattern: '^[1-9][0-9]*$' } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PosShiftCloseRequest' }
+      responses:
+        '200':
+          description: أُغلقت الوردية
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/PosShift'
+                - type: object
+                  required: [posContext]
+                  properties:
+                    posContext: { $ref: '#/components/schemas/PosResponseContext' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+        '503': { $ref: '#/components/responses/ConcurrencyRetryExhausted' }
+        '504': { $ref: '#/components/responses/RequestDeadlineExceeded' }
+      x-permission: pos.shifts
+      security: [{ SessionCookie: [], CsrfToken: [] }]
   /pos/checkouts:
     post:
       tags: [Point of Sale]
@@ -20006,6 +20137,58 @@ components:
             displayName: { type: string, maxLength: 160 }
         invoice: { $ref: '#/components/schemas/PosSaleInvoiceSummary' }
         receipt: { $ref: '#/components/schemas/PosSaleDocumentSummary' }
+    PosShiftOpenRequest:
+      type: object
+      additionalProperties: false
+      required: [cashBankAccountId, openingFloat]
+      properties:
+        cashBankAccountId: { type: string, pattern: '^[1-9][0-9]*$' }
+        openingFloat: { type: string, pattern: '^(0|[1-9][0-9]{0,14})(\.[0-9]{1,4})?$' }
+    PosShiftCloseRequest:
+      type: object
+      additionalProperties: false
+      required: [countedCash]
+      properties:
+        countedCash: { type: string, pattern: '^(0|[1-9][0-9]{0,14})(\.[0-9]{1,4})?$' }
+        closingNote: { type: [string, 'null'], x-trim: true, maxLength: 500 }
+    PosShift:
+      type: object
+      required: [id, status, cashBankAccount, openedBy, openedAt, openingFloat, closedBy, closedAt, salesCount, salesTotal, returnsCount, refundsTotal, expectedCash, countedCash, variance, closingNote, version]
+      properties:
+        id: { type: string }
+        status: { type: string, enum: [OPEN, CLOSED] }
+        cashBankAccount:
+          type: object
+          required: [id, code, nameAr, nameEn]
+          properties:
+            id: { type: string }
+            code: { type: string }
+            nameAr: { type: string }
+            nameEn: { type: [string, 'null'] }
+        openedBy:
+          type: object
+          required: [id, displayName]
+          properties:
+            id: { type: string }
+            displayName: { type: string }
+        openedAt: { type: string, format: date-time }
+        openingFloat: { type: string }
+        closedBy:
+          type: [object, 'null']
+          required: [id, displayName]
+          properties:
+            id: { type: string }
+            displayName: { type: string }
+        closedAt: { type: [string, 'null'], format: date-time }
+        salesCount: { type: integer, minimum: 0 }
+        salesTotal: { type: string }
+        returnsCount: { type: integer, minimum: 0 }
+        refundsTotal: { type: string }
+        expectedCash: { type: string }
+        countedCash: { type: [string, 'null'] }
+        variance: { type: [string, 'null'] }
+        closingNote: { type: [string, 'null'] }
+        version: { type: integer, minimum: 1 }
     PosReturnRequest:
       type: object
       additionalProperties: false
