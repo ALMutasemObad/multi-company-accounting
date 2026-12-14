@@ -3884,7 +3884,25 @@ export const localeDictionary = {
   "defaultMappings.key.PAYROLL_EXPENSE": "वेतन व्यय",
   "defaultMappings.key.PAYROLL_PAYABLE": "देय वेतन",
   "defaultMappings.key.EMPLOYEE_EXPENSE_DEFAULT": "कर्मचारी व्यय",
-  "defaultMappings.key.EMPLOYEE_REIMBURSEMENT_PAYABLE": "देय कर्मचारी प्रतिपूर्ति"
+  "defaultMappings.key.EMPLOYEE_REIMBURSEMENT_PAYABLE": "देय कर्मचारी प्रतिपूर्ति",
+  "posReturn.action": "वापसी",
+  "posReturn.title": "नकद वापसी",
+  "posReturn.description": "लौटाई गई मात्रा का क्रेडिट नोट जारी करता है, वर्तमान सत्र की दराज़ से राशि लौटाता है और सामान स्टॉक में वापस रखता है।",
+  "posReturn.contextRequired": "पहले बिक्री स्क्रीन पर कैशियर सत्र (तिथि, दराज़ और भुगतान विधि) सेट करें।",
+  "posReturn.lines": "वापस करने के आइटम",
+  "posReturn.item": "आइटम",
+  "posReturn.sold": "बिका",
+  "posReturn.returned": "पहले लौटाया",
+  "posReturn.quantity": "वापसी मात्रा",
+  "posReturn.reason": "वापसी का कारण",
+  "posReturn.reference": "संदर्भ संख्या",
+  "posReturn.hint": "वापसी अंतिम है: क्रेडिट नोट और रिफंड तुरंत पोस्ट होते हैं।",
+  "posReturn.submit": "वापसी पूरी करें",
+  "posReturn.history": "इस बिक्री की वापसी",
+  "posReturn.invalidQuantity": "कम से कम एक आइटम के लिए शेष के भीतर धनात्मक मात्रा दर्ज करें।",
+  "posReturn.reasonRequired": "वापसी का कारण लिखें (कम से कम 3 अक्षर)।",
+  "posReturn.done": "वापसी पूरी: क्रेडिट नोट {creditNote} और रिफंड {refund}।",
+  "posReturn.error": "वापसी पूरी नहीं हो सकी।"
 } as const;
 
 const locale = { metadata: localeMetadata, dictionary: localeDictionary } satisfies LocaleDefinition;

@@ -281,7 +281,8 @@ const {
   treasury,
   accountReferences: accountReferenceLocks,
 });
-const pos = new PosService(database, salesInvoices, receipts, new PrismaPosSaleQueryAdapter(database));
+const posSaleQueries = new PrismaPosSaleQueryAdapter(database);
+const pos = new PosService(database, salesInvoices, receipts, posSaleQueries, { credits: salesInvoices, refunds: receipts, detail: posSaleQueries });
 const posRecovery = new PosRecoveryService(new PrismaPosRecoveryQueryAdapter(database));
 const dataImports = new DataImportService(database, customers, suppliers, salesInvoices, purchaseInvoices, outboxAppender);
 const fiscal = new FiscalService(database);

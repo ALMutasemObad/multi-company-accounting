@@ -1,16 +1,21 @@
-import type { PrismaClient } from "@prisma/client";
+import { Prisma, type PrismaClient } from "@prisma/client";
 import { appendAudit } from "../audit/prisma-audit-append-adapter.js";
-import type { PosReceiptCheckoutPort } from "../receipts/receipt-service.js";
-import type { PosSalesCheckoutPort } from "../sales/sales-invoice-ports.js";
+import type { PosReceiptCheckoutPort, PosRefundPort } from "../receipts/receipt-service.js";
+import type { PosSalesCheckoutPort, PosSalesReturnPort } from "../sales/sales-invoice-ports.js";
 import { IdempotentCommandExecutor } from "../platform/idempotent-command-executor.js";
 import type { ActorContext } from "../platform/actor-context.js";
-import type { PosCheckoutInput, PosSaleQueryPort, PosSaleView } from "./pos-types.js";
+import type { PosCheckoutInput, PosReturnInput, PosSaleDetailQueryPort, PosSaleDetailView, PosSaleQueryPort, PosSaleView } from "./pos-types.js";
 import { classifyPosCheckoutRejection, readPosCheckoutRejection } from "./checkout-rejection.js";
 import { readPosRecoveryResult } from "./recovery-result.js";
 
 export type PosErrorReason =
   | "IDEMPOTENCY_MISMATCH"
-  | "IDEMPOTENCY_IN_PROGRESS";
+  | "IDEMPOTENCY_IN_PROGRESS"
+  | "NOT_FOUND"
+  | "RETURNS_UNAVAILABLE"
+  | "SALE_NOT_RETURNABLE"
+  | "INVALID_RETURN_LINE"
+  | "RETURN_EXCEEDS_SALE";
 
 export class PosError extends Error {
   constructor(public readonly reason: PosErrorReason) {
@@ -43,6 +48,17 @@ const canonicalCheckoutFingerprint = (input: PosCheckoutInput) => JSON.stringify
   })),
 });
 
+const canonicalReturnFingerprint = (saleId: bigint, input: PosReturnInput) => JSON.stringify({
+  saleId: saleId.toString(),
+  fiscalPeriodId: input.fiscalPeriodId.toString(),
+  documentDate: input.documentDate,
+  cashBankAccountId: input.cashBankAccountId.toString(),
+  paymentMethodId: input.paymentMethodId.toString(),
+  referenceNumber: input.referenceNumber ?? null,
+  reason: input.reason,
+  lines: input.lines.map((line) => ({ sourceLineNumber: line.sourceLineNumber, quantity: line.quantity })),
+});
+
 export class PosService {
   private readonly commands: IdempotentCommandExecutor;
 
@@ -51,6 +67,7 @@ export class PosService {
     private readonly sales: PosSalesCheckoutPort,
     private readonly receipts: PosReceiptCheckoutPort,
     private readonly query: PosSaleQueryPort,
+    private readonly returns?: { credits: PosSalesReturnPort; refunds: PosRefundPort; detail: PosSaleDetailQueryPort },
   ) {
     this.commands = new IdempotentCommandExecutor(prisma);
   }
@@ -168,6 +185,163 @@ export class PosService {
         };
       },
     );
+  }
+
+  async get(context: ActorContext, saleId: bigint) {
+    if (!this.returns) throw new PosError("RETURNS_UNAVAILABLE");
+    const sale = await this.returns.detail.get(context, saleId);
+    if (!sale) throw new PosError("NOT_FOUND");
+    return sale;
+  }
+
+  /**
+   * ADR-031: one transaction creates the credit note draft, pays the cash back
+   * (re-opening the settled receivable), then posts the credit note against it.
+   */
+  returnSale(
+    context: ActorContext,
+    saleId: bigint,
+    input: PosReturnInput,
+    idempotencyKey: string,
+  ) {
+    const returns = this.returns;
+    if (!returns) throw new PosError("RETURNS_UNAVAILABLE");
+    const deadlineAt = Date.now() + 15_000;
+    return this.commands.execute(
+      {
+        context,
+        operation: "COMPLETE_POS_RETURN",
+        key: idempotencyKey,
+        fingerprint: canonicalReturnFingerprint(saleId, input),
+        errors: {
+          mismatch: () => new PosError("IDEMPOTENCY_MISMATCH"),
+          inProgress: () => new PosError("IDEMPOTENCY_IN_PROGRESS"),
+        },
+        responseStatus: 201,
+        transaction: { deadlineAt, maxWaitMs: 2_000, timeoutMs: 12_000 },
+      },
+      async (tx) => {
+        const locked = await tx.$queryRaw<Array<{ id: bigint }>>(
+          Prisma.sql`SELECT id FROM pos_sales WHERE id=${saleId} AND company_id=${context.companyId} FOR UPDATE`,
+        );
+        if (locked.length !== 1) throw new PosError("NOT_FOUND");
+        const sale = await tx.posSale.findUniqueOrThrow({
+          where: { id: saleId },
+          include: { returns: { include: { lines: true } } },
+        });
+        if (input.lines.length === 0 || new Set(input.lines.map((line) => line.sourceLineNumber)).size !== input.lines.length) {
+          throw new PosError("INVALID_RETURN_LINE");
+        }
+        const sold = new Map((await returns.detail.soldLines(tx, context.companyId, sale.salesInvoiceId))
+          .map((line) => [line.lineNumber, line.quantity]));
+        for (const line of input.lines) {
+          const soldQuantity = sold.get(line.sourceLineNumber);
+          const quantity = new Prisma.Decimal(line.quantity);
+          if (!soldQuantity || quantity.lte(0)) throw new PosError("INVALID_RETURN_LINE");
+          const already = sale.returns.flatMap((item) => item.lines)
+            .filter((row) => row.sourceLineNumber === line.sourceLineNumber)
+            .reduce((sum, row) => sum.add(row.quantity), new Prisma.Decimal(0));
+          if (already.add(quantity).gt(soldQuantity)) throw new PosError("RETURN_EXCEEDS_SALE");
+        }
+        const description = `POS return: ${input.reason}`;
+        const credit = await returns.credits.prepareReturnCreditInTransaction(tx, context, {
+          sourceInvoiceId: sale.salesInvoiceId,
+          fiscalPeriodId: input.fiscalPeriodId,
+          documentDate: input.documentDate,
+          description,
+          lines: input.lines,
+        });
+        const refund = await returns.refunds.refundInTransaction(tx, context, {
+          fiscalPeriodId: input.fiscalPeriodId,
+          documentDate: input.documentDate,
+          description,
+          customerId: credit.customerId,
+          sourceInvoiceId: sale.salesInvoiceId,
+          currencyId: credit.currencyId,
+          cashBankAccountId: input.cashBankAccountId,
+          paymentMethodId: input.paymentMethodId,
+          amount: credit.total.toFixed(4),
+          referenceNumber: input.referenceNumber ?? null,
+          counterpartyName: credit.customerName,
+        });
+        const posted = await returns.credits.postReturnCreditInTransaction(tx, context, credit.creditNoteId);
+        const created = await tx.posReturn.create({
+          data: {
+            companyId: context.companyId,
+            posSaleId: sale.id,
+            creditNoteId: credit.creditNoteId,
+            customerRefundId: refund.refundId,
+            completedById: context.userId,
+            reason: input.reason,
+          },
+        });
+        await tx.posReturnLine.createMany({
+          data: input.lines.map((line) => ({
+            companyId: context.companyId,
+            posReturnId: created.id,
+            sourceLineNumber: line.sourceLineNumber,
+            quantity: new Prisma.Decimal(line.quantity),
+          })),
+        });
+        await appendAudit(tx, {
+          data: {
+            companyId: context.companyId,
+            actorUserId: context.userId,
+            action: "POS_RETURN_COMPLETED",
+            entityType: "POS_RETURN",
+            entityId: created.id.toString(),
+            details: {
+              posSaleId: sale.id.toString(),
+              creditNoteId: credit.creditNoteId.toString(),
+              customerRefundId: refund.refundId.toString(),
+              amount: credit.total.toFixed(4),
+            },
+          },
+        });
+        return {
+          id: created.id.toString(),
+          posSaleId: sale.id.toString(),
+          completedAt: created.completedAt.toISOString(),
+          creditNote: {
+            id: credit.creditNoteId.toString(),
+            documentNumber: posted.documentNumber,
+            status: posted.documentStatus,
+            total: credit.total.toFixed(4),
+            generatedJournalEntryIds: posted.journalEntryIds,
+          },
+          refund: {
+            id: refund.refundId.toString(),
+            documentNumber: refund.documentNumber,
+            status: refund.documentStatus,
+            amount: credit.total.toFixed(4),
+            generatedJournalEntryIds: refund.journalEntryIds,
+          },
+        };
+      },
+    );
+  }
+
+  static detailJson(value: PosSaleDetailView) {
+    return {
+      ...PosService.saleJson(value),
+      lines: value.lines.map((line) => ({
+        lineNumber: line.lineNumber,
+        description: line.description,
+        quantity: line.quantity.toFixed(6),
+        unitPrice: line.unitPrice.toFixed(4),
+        discountAmount: line.discountAmount.toFixed(4),
+        taxAmount: line.taxAmount.toFixed(4),
+        totalAmount: line.totalAmount.toFixed(4),
+        returnedQuantity: line.returnedQuantity.toFixed(6),
+      })),
+      returns: value.returns.map((item) => ({
+        id: item.id.toString(),
+        completedAt: item.completedAt.toISOString(),
+        reason: item.reason,
+        creditNote: { id: item.creditNote.id.toString(), documentNumber: item.creditNote.documentNumber, status: item.creditNote.status, total: item.creditNote.total.toFixed(4) },
+        refund: { id: item.refund.id.toString(), documentNumber: item.refund.documentNumber, status: item.refund.status, amount: item.refund.amount.toFixed(4) },
+      })),
+    };
   }
 
   static saleJson(value: PosSaleView) {

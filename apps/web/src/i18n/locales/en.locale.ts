@@ -3884,7 +3884,25 @@ export const localeDictionary = {
   "defaultMappings.key.PAYROLL_EXPENSE": "Salary expense",
   "defaultMappings.key.PAYROLL_PAYABLE": "Salaries payable",
   "defaultMappings.key.EMPLOYEE_EXPENSE_DEFAULT": "Employee expenses",
-  "defaultMappings.key.EMPLOYEE_REIMBURSEMENT_PAYABLE": "Employee reimbursements payable"
+  "defaultMappings.key.EMPLOYEE_REIMBURSEMENT_PAYABLE": "Employee reimbursements payable",
+  "posReturn.action": "Return",
+  "posReturn.title": "Cash return",
+  "posReturn.description": "Issues a credit note for the returned quantities, pays the amount back from the current session's drawer, and puts the items back in stock.",
+  "posReturn.contextRequired": "Set up the cashier session (date, drawer and payment method) on the sale screen first.",
+  "posReturn.lines": "Items to return",
+  "posReturn.item": "Item",
+  "posReturn.sold": "Sold",
+  "posReturn.returned": "Already returned",
+  "posReturn.quantity": "Return quantity",
+  "posReturn.reason": "Return reason",
+  "posReturn.reference": "Reference number",
+  "posReturn.hint": "A return is final: the credit note and the refund are posted immediately.",
+  "posReturn.submit": "Complete return",
+  "posReturn.history": "Returns of this sale",
+  "posReturn.invalidQuantity": "Enter a positive quantity, within what remains, for at least one item.",
+  "posReturn.reasonRequired": "Write the return reason (at least 3 characters).",
+  "posReturn.done": "Return completed: credit note {creditNote} and refund {refund}.",
+  "posReturn.error": "The return could not be completed."
 } as const;
 
 const locale = { metadata: localeMetadata, dictionary: localeDictionary } satisfies LocaleDefinition;

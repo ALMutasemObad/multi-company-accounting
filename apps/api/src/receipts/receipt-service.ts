@@ -14,7 +14,7 @@ import {
 } from "../core-accounting/realized-fx-account-service.js";
 import { FiscalService } from "../fiscal/fiscal-service.js";
 import { IdempotentCommandExecutor } from "../platform/idempotent-command-executor.js";
-import type { ReceivableSettlementPort } from "../receivables/receivable-item-service.js";
+import type { ReceivableRefundPort, ReceivableSettlementPort } from "../receivables/receivable-item-service.js";
 import {
   TreasuryError,
   type TreasuryInstrumentPort,
@@ -62,7 +62,38 @@ export type ReceiptDependencies = {
   fxAccounts: RealizedFxAccountPort;
   receivables: ReceivableSettlementPort;
   accountReferences: AccountReferenceLockPort;
+  /** ADR-031: needed only for customer refunds. */
+  refunds?: ReceivableRefundPort | undefined;
 };
+
+/** ADR-031: cash paid back to a customer against one settled sales invoice, in base currency. */
+export type CustomerRefundInput = {
+  fiscalPeriodId: bigint;
+  documentDate: string;
+  description: string;
+  customerId: bigint;
+  sourceInvoiceId: bigint;
+  currencyId: bigint;
+  cashBankAccountId: bigint;
+  paymentMethodId: bigint;
+  amount: string;
+  referenceNumber?: string | null | undefined;
+  counterpartyName: string;
+};
+export type CustomerRefundResult = {
+  refundId: bigint;
+  documentId: bigint;
+  documentNumber: string;
+  documentStatus: string;
+  journalEntryIds: string[];
+};
+export interface PosRefundPort {
+  refundInTransaction(
+    tx: Prisma.TransactionClient,
+    context: ActorContext,
+    input: CustomerRefundInput,
+  ): Promise<CustomerRefundResult>;
+}
 export type ReceiptInput = {
   fiscalPeriodId: bigint;
   documentDate: string;
@@ -154,7 +185,7 @@ type ReceiptCommandJsonInput = {
   requestId: string;
 };
 
-export class ReceiptService {
+export class ReceiptService implements PosRefundPort {
   private readonly fiscal: FiscalService;
   private readonly posting = new PostingEngine();
   private readonly receivables: ReceivableSettlementPort;
@@ -163,6 +194,7 @@ export class ReceiptService {
   private readonly fxAccounts: RealizedFxAccountPort;
   private readonly commands: IdempotentCommandExecutor;
   private readonly accountReferences: AccountReferenceLockPort;
+  private readonly refunds: ReceivableRefundPort | undefined;
   constructor(
     private readonly prisma: PrismaClient,
     dependencies: ReceiptDependencies,
@@ -173,6 +205,7 @@ export class ReceiptService {
     this.fxAccounts = dependencies.fxAccounts;
     this.receivables = dependencies.receivables;
     this.accountReferences = dependencies.accountReferences;
+    this.refunds = dependencies.refunds;
     this.commands = new IdempotentCommandExecutor(prisma, this.transactions);
   }
   private include() {
@@ -576,6 +609,120 @@ export class ReceiptService {
       documentNumber: posted.document.documentNumber,
       documentStatus: posted.document.status,
       journalEntryIds: posted.ids,
+    };
+  }
+  async refundInTransaction(
+    tx: Prisma.TransactionClient,
+    context: ActorContext,
+    input: CustomerRefundInput,
+  ): Promise<CustomerRefundResult> {
+    const refunds = this.refunds;
+    if (!refunds) throw new ReceiptError("INVALID_STATE");
+    const amount = new Prisma.Decimal(input.amount);
+    if (amount.lte(0) || amount.decimalPlaces() > 4) throw new ReceiptError("INVALID_AMOUNT");
+    if (!await lockFiscalPeriod(tx, context.companyId, input.fiscalPeriodId)) throw new ReceiptError("PERIOD_CLOSED");
+    const period = await tx.fiscalPeriod.findFirst({ where: { id: input.fiscalPeriodId, companyId: context.companyId } });
+    if (!period || period.status === "CLOSED") throw new ReceiptError("PERIOD_CLOSED");
+    this.validDate(period, input.documentDate);
+    const company = await tx.company.findUniqueOrThrow({ where: { id: context.companyId } });
+    // v1 refunds only base-currency sales, so no realized FX can arise.
+    if (input.currencyId !== company.baseCurrencyId) throw new ReceiptError("INVALID_CURRENCY");
+    const customer = await tx.customer.findFirst({ where: { id: input.customerId, companyId: context.companyId } });
+    if (!customer) throw new ReceiptError("INVALID_CUSTOMER");
+    await this.validAccount(tx, context.companyId, customer.receivableAccountId);
+    const item = await tx.receivableItem.findFirst({
+      where: { companyId: context.companyId, salesInvoiceId: input.sourceInvoiceId, customerId: input.customerId },
+      select: { id: true },
+    });
+    if (!item) throw new ReceiptError("INVALID_ALLOCATION");
+    let instrument: TreasuryInstrumentQuote;
+    try {
+      instrument = await this.treasury.resolveInstrument(tx, context.companyId, {
+        cashBankAccountId: input.cashBankAccountId,
+        paymentMethodId: input.paymentMethodId,
+        referenceNumber: input.referenceNumber,
+      });
+    } catch (error) {
+      if (error instanceof TreasuryError && (error.reason === "INVALID_CASH_BANK_ACCOUNT" || error.reason === "INVALID_PAYMENT_METHOD" || error.reason === "REFERENCE_REQUIRED")) {
+        throw new ReceiptError(error.reason);
+      }
+      throw error;
+    }
+    const documentNumber = await this.reserveInTransaction(tx, context.companyId, period.fiscalYearId, "CUSTOMER_REFUND");
+    const document = await tx.accountingDocument.create({
+      data: {
+        companyId: context.companyId,
+        fiscalPeriodId: period.id,
+        documentType: "CUSTOMER_REFUND",
+        documentNumber,
+        documentDate: date(input.documentDate),
+        description: input.description,
+        createdBy: context.userId,
+      },
+    });
+    const refund = await tx.customerRefund.create({
+      data: {
+        companyId: context.companyId,
+        accountingDocumentId: document.id,
+        customerId: input.customerId,
+        receivableItemId: item.id,
+        cashBankAccountId: input.cashBankAccountId,
+        paymentMethodId: input.paymentMethodId,
+        currencyId: input.currencyId,
+        amount,
+        referenceNumber: input.referenceNumber ?? null,
+        counterpartyNameSnapshot: input.counterpartyName,
+      },
+    });
+    const zero = new Prisma.Decimal(0);
+    const posted = await this.posting.postPlan(tx, {
+      companyId: context.companyId,
+      documentId: document.id,
+      expectedVersion: document.version,
+      actorUserId: context.userId,
+      error: (reason) => this.postingError(reason),
+      beforeLedger: async (postingTx) => {
+        const reopened = await refunds.reopenForRefund(postingTx, {
+          companyId: context.companyId,
+          sourceInvoiceId: input.sourceInvoiceId,
+          customerId: input.customerId,
+          currencyId: input.currencyId,
+          amount,
+          baseAmount: amount,
+          invalid: () => new ReceiptError("INVALID_ALLOCATION"),
+          overAllocation: () => new ReceiptError("OVER_ALLOCATION"),
+          conflict: () => new ReceiptError("VERSION_CONFLICT"),
+        });
+        if (reopened.receivableItemId !== item.id) throw new ReceiptError("INVALID_ALLOCATION");
+      },
+      entries: [{
+        entryNumber: 1,
+        entryDate: document.documentDate,
+        description: input.description,
+        lines: [
+          { lineNumber: 1, accountId: customer.receivableAccountId, customerId: input.customerId, description: input.description,
+            currencyId: input.currencyId, exchangeRate: 1, debitAmount: amount, creditAmount: zero, baseDebitAmount: amount, baseCreditAmount: zero },
+          { lineNumber: 2, accountId: instrument.cashBankLedgerAccountId, description: input.description,
+            currencyId: input.currencyId, exchangeRate: 1, debitAmount: zero, creditAmount: amount, baseDebitAmount: zero, baseCreditAmount: amount },
+        ],
+      }],
+    });
+    await appendAudit(tx, {
+      data: {
+        companyId: context.companyId,
+        actorUserId: context.userId,
+        action: "CUSTOMER_REFUND_POSTED",
+        entityType: "CUSTOMER_REFUND",
+        entityId: refund.id.toString(),
+        details: { documentNumber, sourceInvoiceId: input.sourceInvoiceId.toString(), amount: amount.toFixed(4) },
+      },
+    });
+    return {
+      refundId: refund.id,
+      documentId: posted.document.id,
+      documentNumber: posted.document.documentNumber,
+      documentStatus: posted.document.status,
+      journalEntryIds: posted.entries.map((entry) => entry.id.toString()),
     };
   }
   async cancel(

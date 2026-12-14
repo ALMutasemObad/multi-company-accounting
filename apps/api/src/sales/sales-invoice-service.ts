@@ -32,8 +32,12 @@ import type {
 } from "./professional-billing-sales-port.js";
 import {
   SalesInvoiceError,
+  type PosReturnCreditDraft,
+  type PosReturnCreditInput,
+  type PosReturnCreditResult,
   type PosSalesCheckoutPort,
   type PosSalesCheckoutResult,
+  type PosSalesReturnPort,
   type SalesInvoiceImportGroup,
   type SalesInvoiceImportPort,
   type SalesInvoiceInput,
@@ -145,7 +149,7 @@ type SalesAgingGroup = {
 };
 type AgingBucket = "current" | "days1To30" | "days31To60" | "days61To90" | "daysOver90";
 
-export class SalesInvoiceService implements ProfessionalBillingSalesPort, SalesInvoiceImportPort, PosSalesCheckoutPort {
+export class SalesInvoiceService implements ProfessionalBillingSalesPort, SalesInvoiceImportPort, PosSalesCheckoutPort, PosSalesReturnPort {
   private readonly fiscal: FiscalService;
   private readonly posting = new PostingEngine();
   private readonly receivables: ReceivableInvoicePort;
@@ -563,6 +567,76 @@ export class SalesInvoiceService implements ProfessionalBillingSalesPort, SalesI
     };
   }
 
+  /** ADR-031: a POS return credits chosen quantities of the sale's own lines at their sold prices. */
+  async prepareReturnCreditInTransaction(
+    tx: Prisma.TransactionClient,
+    context: ActorContext,
+    input: PosReturnCreditInput,
+  ): Promise<PosReturnCreditDraft> {
+    const source = await tx.salesInvoice.findFirst({
+      where: { id: input.sourceInvoiceId, companyId: context.companyId, accountingDocument: { documentType: "SALES_INVOICE", status: "POSTED" } },
+      include: { lines: { orderBy: { lineNumber: "asc" } } },
+    });
+    if (!source) throw new SalesInvoiceError("INVALID_SOURCE_INVOICE");
+    if (input.lines.length === 0 || new Set(input.lines.map((line) => line.sourceLineNumber)).size !== input.lines.length) {
+      throw new SalesInvoiceError("INVALID_LINE");
+    }
+    const lines: SalesInvoiceLineInput[] = input.lines.map((requested) => {
+      const line = source.lines.find((row) => row.lineNumber === requested.sourceLineNumber);
+      const quantity = decimal(requested.quantity);
+      if (!line || quantity.lte(0) || quantity.gt(line.quantity)) throw new SalesInvoiceError("INVALID_LINE");
+      const discount = quantity.equals(line.quantity)
+        ? line.discountAmount
+        : money(line.discountAmount.mul(quantity).div(line.quantity));
+      return {
+        inventoryItemId: line.inventoryItemId,
+        description: line.description,
+        quantity: quantity.toFixed(6),
+        unitPrice: line.unitPrice.toFixed(4),
+        discountAmount: discount.toFixed(4),
+        revenueAccountId: line.revenueAccountId,
+        costCenterId: line.costCenterId,
+        taxRateId: line.taxRateId,
+      };
+    });
+    const credit = await this.createDraftInTransaction(tx, context, {
+      documentType: "SALES_CREDIT_NOTE",
+      fiscalPeriodId: input.fiscalPeriodId,
+      documentDate: input.documentDate,
+      dueDate: input.documentDate,
+      description: input.description,
+      customerId: source.customerId,
+      warehouseId: source.warehouseId,
+      sourceInvoiceId: source.id,
+      currencyId: source.currencyId,
+      exchangeRate: source.exchangeRate.toFixed(8),
+      lines,
+    }, "POS", true);
+    return {
+      creditNoteId: credit.id,
+      customerId: credit.customerId,
+      customerName: credit.customerNameSnapshot,
+      currencyId: credit.currencyId,
+      total: credit.total,
+    };
+  }
+
+  async postReturnCreditInTransaction(
+    tx: Prisma.TransactionClient,
+    context: ActorContext,
+    creditNoteId: bigint,
+  ): Promise<PosReturnCreditResult> {
+    const credit = await tx.salesInvoice.findFirst({ where: { id: creditNoteId, companyId: context.companyId }, include: this.include() });
+    if (!credit) throw new SalesInvoiceError("NOT_FOUND");
+    const posted = await this.postInTransaction(tx, context, credit.id, credit.accountingDocument.version, credit);
+    await this.audit(tx, context, "POST_SALES_INVOICE", credit.id, { source: "POS", documentType: "SALES_CREDIT_NOTE" });
+    return {
+      documentNumber: posted.document.documentNumber,
+      documentStatus: posted.document.status,
+      journalEntryIds: posted.ids,
+    };
+  }
+
   async resolveImportedDraft(tx: Prisma.TransactionClient, companyId: bigint, group: SalesInvoiceImportGroup): Promise<SalesInvoiceInput> {
     const first = group.rows[0]!.values;
     const documentDate = asDate(first.document_date!);
@@ -612,18 +686,19 @@ export class SalesInvoiceService implements ProfessionalBillingSalesPort, SalesI
     context: ActorContext,
     input: SalesInvoiceInput,
     source: "DATA_IMPORT" | "POS" | "PROFESSIONAL_BILLING",
+    deferCreditLimit = false,
   ) {
     const period = await tx.fiscalPeriod.findFirst({ where: { id: input.fiscalPeriodId, companyId: context.companyId } });
     if (!period || period.status === "CLOSED") throw new SalesInvoiceError("PERIOD_CLOSED");
     this.validDate(period, input.documentDate);
-    const documentNumber = await this.reserveInTransaction(tx, context.companyId, period.fiscalYearId, "SALES_INVOICE");
-    const prepared = await this.prepare(tx, context.companyId, input);
-    const document = await tx.accountingDocument.create({ data: { companyId: context.companyId, fiscalPeriodId: input.fiscalPeriodId, documentType: "SALES_INVOICE", documentNumber, documentDate: asDate(input.documentDate), description: input.description, createdBy: context.userId } });
+    const documentNumber = await this.reserveInTransaction(tx, context.companyId, period.fiscalYearId, input.documentType);
+    const prepared = await this.prepare(tx, context.companyId, input, undefined, true, deferCreditLimit);
+    const document = await tx.accountingDocument.create({ data: { companyId: context.companyId, fiscalPeriodId: input.fiscalPeriodId, documentType: input.documentType, documentNumber, documentDate: asDate(input.documentDate), description: input.description, createdBy: context.userId } });
     const invoice = await tx.salesInvoice.create({
-      data: { companyId: context.companyId, accountingDocumentId: document.id, customerId: input.customerId, warehouseId: prepared.inventory.warehouse?.id ?? null, currencyId: input.currencyId, exchangeRate: decimal(input.exchangeRate), dueDate: asDate(input.dueDate), subtotal: prepared.calculation.subtotal, discountTotal: prepared.calculation.discountTotal, taxableTotal: prepared.calculation.taxableTotal, taxTotal: prepared.calculation.taxTotal, total: prepared.calculation.total, baseTotal: prepared.calculation.baseTotal, customerNameSnapshot: prepared.customer.nameAr, customerTaxLast4: prepared.customer.taxNumberLast4, customerAddressSnapshot: prepared.customerAddress, warehouseCodeSnapshot: prepared.inventory.warehouse?.code ?? null, warehouseNameSnapshot: prepared.inventory.warehouse?.nameAr ?? null, notes: input.notes ?? null, lines: { create: prepared.calculation.lines } },
+      data: { companyId: context.companyId, accountingDocumentId: document.id, customerId: input.customerId, warehouseId: prepared.inventory.warehouse?.id ?? null, sourceInvoiceId: input.documentType === "SALES_CREDIT_NOTE" ? input.sourceInvoiceId ?? null : null, currencyId: input.currencyId, exchangeRate: decimal(input.exchangeRate), dueDate: asDate(input.dueDate), subtotal: prepared.calculation.subtotal, discountTotal: prepared.calculation.discountTotal, taxableTotal: prepared.calculation.taxableTotal, taxTotal: prepared.calculation.taxTotal, total: prepared.calculation.total, baseTotal: prepared.calculation.baseTotal, customerNameSnapshot: prepared.customer.nameAr, customerTaxLast4: prepared.customer.taxNumberLast4, customerAddressSnapshot: prepared.customerAddress, warehouseCodeSnapshot: prepared.inventory.warehouse?.code ?? null, warehouseNameSnapshot: prepared.inventory.warehouse?.nameAr ?? null, notes: input.notes ?? null, lines: { create: prepared.calculation.lines } },
       include: this.include(),
     });
-    await this.audit(tx, context, "SALES_INVOICE_CREATED", invoice.id, { documentType: "SALES_INVOICE", source });
+    await this.audit(tx, context, "SALES_INVOICE_CREATED", invoice.id, { documentType: input.documentType, source });
     return invoice;
   }
 
@@ -888,6 +963,9 @@ export class SalesInvoiceService implements ProfessionalBillingSalesPort, SalesI
     input: SalesInvoiceInput,
     currentId?: bigint,
     lockRevenueAccounts = true,
+    // ADR-031: a POS return drafts its credit note before the refund re-opens the
+    // settled receivable; posting re-runs this check against the re-opened balance.
+    deferCreditLimit = false,
   ) {
     if (input.documentType === "SALES_CREDIT_NOTE" && !input.sourceInvoiceId) throw new SalesInvoiceError("SOURCE_INVOICE_REQUIRED");
     if (input.documentType === "SALES_INVOICE" && input.sourceInvoiceId) throw new SalesInvoiceError("INVALID_SOURCE_INVOICE");
@@ -979,7 +1057,7 @@ export class SalesInvoiceService implements ProfessionalBillingSalesPort, SalesI
         source.currencyId !== input.currencyId ||
         !source.exchangeRate.equals(decimal(input.exchangeRate))
       ) throw new SalesInvoiceError("INVALID_SOURCE_INVOICE");
-      await this.validateCreditLimit(tx, companyId, source.id, calculation.total, currentId);
+      if (!deferCreditLimit) await this.validateCreditLimit(tx, companyId, source.id, calculation.total, currentId);
       await this.validateCreditItemQuantities(tx, companyId, source.id, input.lines, currentId);
     }
     const preferredAddress = customer.addresses.find((address) => address.addressType === "BILLING") ?? customer.addresses[0];

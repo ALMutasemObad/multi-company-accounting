@@ -32,6 +32,7 @@ import { createRetailReceiptTransport } from "./retail-receipt-transport";
 import { initialPosReadinessFacts, readPosReadinessFacts } from "./retail-onboarding-read";
 import type { RetailSetupTarget } from "./retail-onboarding-model";
 import { isPosSessionDetailsComplete, posSessionCopy, PosSessionWizard } from "./PosSessionWizard";
+import { PosReturnPanel } from "./PosReturnPanel";
 import "./pos-experience-styles.css";
 
 type Notice = (message: string, tone?: "success" | "error") => void;
@@ -65,6 +66,8 @@ function PosExperience({ notify, onOpenSetupTarget }: { notify: Notice; onOpenSe
   const { permissionSet, moduleSet, user, selectedCompany, modules, permissions } = useAuthorization();
   const canCheckout = allows(permissionSet, posPermissionPolicies.checkout) && Boolean(selectedCompany);
   const canHistory = allows(permissionSet, posPermissionPolicies.history) && Boolean(selectedCompany);
+  const canReturn = canHistory && allows(permissionSet, posPermissionPolicies.returns);
+  const [returnSaleId, setReturnSaleId] = useState("");
   const canAccess = allows(permissionSet, posPermissionPolicies.access) && Boolean(selectedCompany);
   const navigationAccess = useMemo<NavigationAccess>(() => ({ permissionSet, moduleSet,
     hasSelectedCompany: Boolean(selectedCompany), platformOperations: false }), [moduleSet, permissionSet, selectedCompany]);
@@ -345,9 +348,15 @@ function PosExperience({ notify, onOpenSetupTarget }: { notify: Notice; onOpenSe
       <p><bdi>{cashierState.fields.warehouseId.reference?.label ?? "—"}</bdi> · <bdi>{cashierState.fields.cashBankAccountId.reference?.label ?? "—"}</bdi> · <bdi>{context.customerLabel || "—"}</bdi></p></div>
     <Button variant="secondary" icon="settings" aria-haspopup="dialog" onClick={() => setSessionWizardOpen(true)}>{sessionCopy["pos.sessionEdit"]}</Button>
   </section> : null;
+  function returnContext() {
+    const reviewed = cashier.getReviewed();
+    return reviewed ? { fiscalPeriodId: reviewed.fiscalPeriodId, documentDate: reviewed.documentDate, cashBankAccountId: reviewed.cashBankAccountId,
+      paymentMethodId: reviewed.paymentMethodId, referenceRequired: reviewed.paymentRequiresReference } : null;
+  }
   const historyPanel = canHistory ? <details className="panel pos-experience-history"><summary>{t("pos.recentSales")}</summary><p>{t("pos.recentDescription")}</p>
-    {historyError ? <div role="alert"><p>{t("pos.loadError")}</p><Button variant="secondary" onClick={() => setHistoryRevision((value) => value + 1)}>{t("common.retry")}</Button></div> : historyLoading ? <Spinner label={t("common.loading")} /> : sales.length === 0 ? <p>{t("pos.emptyDescription")}</p> : <><div className="data-table-wrap flat" role="region" tabIndex={0} aria-label={t("common.scrollableTable")}><table className="data-table"><thead><tr><th>{t("pos.invoice")}</th><th>{t("pos.receipt")}</th><th>{t("pos.customer")}</th><th>{t("pos.total")}</th><th>{t("pos.completedAt")}</th><th>{t("pos.status")}</th></tr></thead><tbody>{sales.map((sale) => <tr key={sale.id}><td><bdi>{sale.invoice.documentNumber}</bdi></td><td><bdi>{sale.receipt.documentNumber}</bdi></td><td>{sale.invoice.customerName}</td><td><bdi>{posMoneyText(sale.invoice.total)}</bdi></td><td>{new Date(sale.completedAt).toLocaleString(activeIntlLocale())}</td><td>{t("pos.invoice")}: {statusLabel(sale.invoice.status)} · {t("pos.receipt")}: {statusLabel(sale.receipt.status)}</td></tr>)}</tbody></table></div><Pagination {...meta} page={page} onChange={setPage} /></>}
-  </details> : null;
+    {historyError ? <div role="alert"><p>{t("pos.loadError")}</p><Button variant="secondary" onClick={() => setHistoryRevision((value) => value + 1)}>{t("common.retry")}</Button></div> : historyLoading ? <Spinner label={t("common.loading")} /> : sales.length === 0 ? <p>{t("pos.emptyDescription")}</p> : <><div className="data-table-wrap flat" role="region" tabIndex={0} aria-label={t("common.scrollableTable")}><table className="data-table"><thead><tr><th>{t("pos.invoice")}</th><th>{t("pos.receipt")}</th><th>{t("pos.customer")}</th><th>{t("pos.total")}</th><th>{t("pos.completedAt")}</th><th>{t("pos.status")}</th>{canReturn && <th>{t("posReturn.action")}</th>}</tr></thead><tbody>{sales.map((sale) => <tr key={sale.id}><td><bdi>{sale.invoice.documentNumber}</bdi></td><td><bdi>{sale.receipt.documentNumber}</bdi></td><td>{sale.invoice.customerName}</td><td><bdi>{posMoneyText(sale.invoice.total)}</bdi></td><td>{new Date(sale.completedAt).toLocaleString(activeIntlLocale())}</td><td>{t("pos.invoice")}: {statusLabel(sale.invoice.status)} · {t("pos.receipt")}: {statusLabel(sale.receipt.status)}</td>{canReturn && <td><Button variant="secondary" onClick={() => setReturnSaleId(sale.id)}>{t("posReturn.action")}</Button></td>}</tr>)}</tbody></table></div><Pagination {...meta} page={page} onChange={setPage} /></>}
+  {returnSaleId && <PosReturnPanel saleId={returnSaleId} request={scopeGate.request} context={returnContext()} onClose={() => setReturnSaleId("")}
+      onReturned={(message) => { setReturnSaleId(""); notify(message); setHistoryRevision((value) => value + 1); }} />}</details> : null;
   if (scopeState.status !== "ready") return <section className="workspace-page pos-experience">
     <PageHeader kicker={t("pos.kicker")} title={t("pos.title")} description={t("pos.cashierDescription")} />
     <PosScopePanel state={scopeState} locale={copyLocale} canVerify={canAccess} onVerify={() => {
