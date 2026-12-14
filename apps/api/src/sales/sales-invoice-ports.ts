@@ -98,10 +98,42 @@ export type PosSalesCheckoutResult = {
   journalEntryIds: string[];
 };
 
+export type PosReturnCreditInput = {
+  sourceInvoiceId: bigint;
+  fiscalPeriodId: bigint;
+  documentDate: string;
+  description: string;
+  lines: Array<{ sourceLineNumber: number; quantity: string }>;
+};
+export type PosReturnCreditDraft = {
+  creditNoteId: bigint;
+  customerId: bigint;
+  customerName: string;
+  currencyId: bigint;
+  total: Prisma.Decimal;
+};
+export type PosReturnCreditResult = {
+  documentNumber: string;
+  documentStatus: string;
+  journalEntryIds: string[];
+};
 export interface PosSalesCheckoutPort {
   checkoutInTransaction(
     tx: Prisma.TransactionClient,
     context: ActorContext,
     input: SalesInvoiceInput,
   ): Promise<PosSalesCheckoutResult>;
+}
+/** ADR-031 */
+export interface PosSalesReturnPort {
+  prepareReturnCreditInTransaction(
+    tx: Prisma.TransactionClient,
+    context: ActorContext,
+    input: PosReturnCreditInput,
+  ): Promise<PosReturnCreditDraft>;
+  postReturnCreditInTransaction(
+    tx: Prisma.TransactionClient,
+    context: ActorContext,
+    creditNoteId: bigint,
+  ): Promise<PosReturnCreditResult>;
 }

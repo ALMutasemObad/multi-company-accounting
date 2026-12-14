@@ -103,6 +103,7 @@ export function createReceiptService(
     fxAccounts: dependencies.fxAccounts ?? new RealizedFxAccountService(),
     receivables: dependencies.receivables ?? new ReceivableItemService(),
     accountReferences: dependencies.accountReferences ?? new PrismaAccountReferenceLockAdapter(),
+    refunds: new ReceivableItemService(),
   });
 }
 
@@ -146,6 +147,7 @@ export function createFinancialDocumentServices(
       fxAccounts,
       receivables,
       accountReferences: dependencies.accountReferences,
+      refunds: receivables,
     }),
     payments: new PaymentService(prisma, {
       treasury: dependencies.treasury,

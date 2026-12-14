@@ -63,6 +63,26 @@ export type ReceivableCreditInput = {
 
 export type ReceivableCreditReversalInput = Omit<ReceivableCreditInput, "overAllocation">;
 
+/** ADR-031: cash paid back to the customer re-opens a settled receivable until a credit note consumes it. */
+export type ReceivableRefundInput = {
+  companyId: bigint;
+  sourceInvoiceId: bigint;
+  customerId: bigint;
+  currencyId: bigint;
+  amount: Prisma.Decimal.Value;
+  baseAmount: Prisma.Decimal.Value;
+  invalid: () => Error;
+  overAllocation: () => Error;
+  conflict: () => Error;
+};
+
+export interface ReceivableRefundPort {
+  reopenForRefund(
+    tx: Prisma.TransactionClient,
+    input: ReceivableRefundInput,
+  ): Promise<{ receivableItemId: bigint }>;
+}
+
 export type ReceivableInvoiceReversalInput = {
   companyId: bigint;
   salesInvoiceId: bigint;
@@ -125,7 +145,7 @@ function statusFor(outstanding: Prisma.Decimal, original: Prisma.Decimal) {
 const money = (value: Prisma.Decimal.Value) =>
   new Prisma.Decimal(value).toDecimalPlaces(4, Prisma.Decimal.ROUND_HALF_UP);
 
-export class ReceivableItemService implements ReceivableSettlementPort, ReceivableInvoicePort {
+export class ReceivableItemService implements ReceivableSettlementPort, ReceivableInvoicePort, ReceivableRefundPort {
   async validateDraftTargets(
     tx: Prisma.TransactionClient,
     command: SettlementCommand,
@@ -225,6 +245,30 @@ export class ReceivableItemService implements ReceivableSettlementPort, Receivab
     )
       throw input.invalid();
     await this.updateItem(tx, item, restored, restoredBase, input.conflict);
+  }
+
+  async reopenForRefund(
+    tx: Prisma.TransactionClient,
+    input: ReceivableRefundInput,
+  ) {
+    const item = await this.lockByInvoice(
+      tx,
+      input.companyId,
+      input.sourceInvoiceId,
+      input.invalid,
+    );
+    const amount = new Prisma.Decimal(input.amount);
+    const baseAmount = money(input.baseAmount);
+    if (
+      amount.lte(0) || baseAmount.lte(0) || item.status === "REVERSED" ||
+      item.customerId !== input.customerId || item.currencyId !== input.currencyId
+    ) throw input.invalid();
+    const reopened = item.outstandingAmount.add(amount);
+    const reopenedBase = item.outstandingBaseAmount.add(baseAmount);
+    if (reopened.gt(item.originalAmount) || reopenedBase.gt(item.originalBaseAmount)) throw input.overAllocation();
+    if (reopened.equals(item.originalAmount) !== reopenedBase.equals(item.originalBaseAmount)) throw input.invalid();
+    await this.updateItem(tx, item, reopened, reopenedBase, input.conflict);
+    return { receivableItemId: item.id };
   }
 
   async reverseInvoice(

@@ -7,6 +7,7 @@ import { ReceiptError } from "../receipts/receipt-service.js";
 import { SalesInvoiceError } from "../sales/sales-invoice-ports.js";
 import { PosError, PosService } from "./pos-service.js";
 import type { PosRecoveryService } from "./recovery-service.js";
+import type { PosShiftService } from "./shift-service.js";
 import { IdempotentCommandRejection } from "../platform/idempotent-command-executor.js";
 import { readPosCheckoutRejection } from "./checkout-rejection.js";
 import { bindPosRequestContext, readWithPosContext } from "../platform/pos-request-context.js";
@@ -25,7 +26,7 @@ function sid(request: Request) {
   ).sid;
 }
 
-export function createPosRouter(auth: AuthService, service: PosService, recovery?: PosRecoveryService) {
+export function createPosRouter(auth: AuthService, service: PosService, recovery?: PosRecoveryService, shifts?: PosShiftService) {
   const router = Router();
   const authorize = (request: Request, permission: string, csrf: boolean) =>
     auth.authorize({
@@ -44,6 +45,63 @@ export function createPosRouter(auth: AuthService, service: PosService, recovery
       } };
     }, true));
   });
+
+  router.get("/pos/sales/:saleId", async (request, response) => {
+    response.json(await readWithPosContext(request, () => authorize(request, "pos.view", false), async context => {
+      const saleId = z.string().regex(/^[1-9][0-9]*$/).transform(BigInt).parse(request.params.saleId);
+      return PosService.detailJson(await service.get(context, saleId));
+    }, true));
+  });
+
+  router.post("/pos/sales/:saleId/returns", async (request, response) => {
+    const binding = bindPosRequestContext(request, () => authorize(request, "pos.returns", true), true);
+    const context = await binding.authorize();
+    const saleId = z.string().regex(/^[1-9][0-9]*$/).transform(BigInt).parse(request.params.saleId);
+    const key = z.string().min(8).max(200).parse(request.header("Idempotency-Key"));
+    const result = await service.returnSale(context, saleId, bodies.completePosReturn.parse(request.body), key);
+    await binding.authorize();
+    response.status(201).json(binding.response(result));
+  });
+
+  if (shifts) {
+    const shiftId = (request: Request) => z.string().regex(/^[1-9][0-9]*$/).transform(BigInt).parse(request.params.shiftId);
+    const shiftQuery = page.extend({ status: z.enum(["OPEN", "CLOSED"]).optional() });
+
+    router.get("/pos/shifts", async (request, response) => {
+      response.json(await readWithPosContext(request, () => authorize(request, "pos.view", false), async context => {
+        const parsed = shiftQuery.parse(request.query);
+        const result = await shifts.list(context, parsed);
+        return { data: result.data, meta: {
+          page: parsed.page, pageSize: parsed.pageSize, total: result.total, totalPages: Math.ceil(result.total / parsed.pageSize),
+        } };
+      }, true));
+    });
+
+    router.get("/pos/shifts/:shiftId", async (request, response) => {
+      response.json(await readWithPosContext(request, () => authorize(request, "pos.view", false), async context =>
+        shifts.get(context, shiftId(request)), true));
+    });
+
+    router.post("/pos/shifts", async (request, response) => {
+      const binding = bindPosRequestContext(request, () => authorize(request, "pos.shifts", true), true);
+      const context = await binding.authorize();
+      const key = z.string().min(8).max(200).parse(request.header("Idempotency-Key"));
+      const body = bodies.openPosShift.parse(request.body);
+      const result = await shifts.open(context, { cashBankAccountId: BigInt(body.cashBankAccountId), openingFloat: body.openingFloat }, key);
+      await binding.authorize();
+      response.status(201).json(binding.response(result));
+    });
+
+    router.post("/pos/shifts/:shiftId/close", async (request, response) => {
+      const binding = bindPosRequestContext(request, () => authorize(request, "pos.shifts", true), true);
+      const context = await binding.authorize();
+      const id = shiftId(request);
+      const key = z.string().min(8).max(200).parse(request.header("Idempotency-Key"));
+      const result = await shifts.close(context, id, bodies.closePosShift.parse(request.body), key);
+      await binding.authorize();
+      response.json(binding.response(result));
+    });
+  }
 
   router.post("/pos/checkouts", async (request, response) => {
     const binding = bindPosRequestContext(request, () => authorize(request, "pos.checkout", true), true);
@@ -83,14 +141,16 @@ export function createPosRouter(auth: AuthService, service: PosService, recovery
       const reason = error.reason;
       const status = reason === "NOT_FOUND"
         ? 404
-        : ["VERSION_CONFLICT", "IDEMPOTENCY_MISMATCH", "IDEMPOTENCY_IN_PROGRESS"].includes(reason)
+        : ["VERSION_CONFLICT", "IDEMPOTENCY_MISMATCH", "IDEMPOTENCY_IN_PROGRESS", "SHIFT_ALREADY_OPEN"].includes(reason)
           ? 409
           : 422;
       response.status(status).json({ status, code: "BUSINESS_RULE_VIOLATION", reason });
       return;
     }
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
-      response.status(409).json({ status: 409, code: "CONFLICT", reason: "DUPLICATE_VALUE" });
+      const target = JSON.stringify(error.meta ?? {});
+      const reason = target.includes("pos_open_shifts") ? "SHIFT_ALREADY_OPEN" : "DUPLICATE_VALUE";
+      response.status(409).json({ status: 409, code: reason === "DUPLICATE_VALUE" ? "CONFLICT" : "BUSINESS_RULE_VIOLATION", reason });
       return;
     }
     next(error);
