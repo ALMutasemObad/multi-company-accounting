@@ -57,7 +57,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-## fast-xml-parser 5.11.0
+## fast-xml-parser 5.12.1
 
 Source: https://github.com/NaturalIntelligence/fast-xml-parser
 
