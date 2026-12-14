@@ -3,7 +3,6 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createSalesInvoiceService } from "../src/composition/create-financial-document-services.js";
 import { createDatabase } from "../src/database.js";
 import {
-  ProfessionalProjectError,
   ProfessionalProjectService,
 } from "../src/projects/professional-project-service.js";
 import { ProfessionalCustomerAdapter } from "../src/sales/professional-customer-adapter.js";

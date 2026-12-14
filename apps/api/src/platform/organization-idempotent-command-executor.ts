@@ -10,7 +10,7 @@ export class OrganizationIdempotencyError extends Error {
 /** Infrastructure owns this store. expiresAt is a retention floor, never a replay reset. */
 export class OrganizationIdempotentCommandExecutor {
   private readonly transactions: TransactionExecutor;
-  constructor(private readonly prisma: PrismaClient) { this.transactions = new TransactionExecutor(prisma); }
+  constructor(prisma: PrismaClient) { this.transactions = new TransactionExecutor(prisma); }
 
   async execute<T extends Prisma.InputJsonObject>(options: {
     organizationId: bigint; userId: bigint; operation: string; key: string; fingerprint: string;

@@ -32,7 +32,7 @@ export class PasswordResetService {
     private readonly prisma: PrismaClient,
     private readonly passwords: PasswordHasher,
     private readonly outbox: OutboxAppender,
-    private readonly options: PasswordResetOptions,
+    options: PasswordResetOptions,
     private readonly security: SecurityEventAppendPort = new PrismaSecurityEventAppendAdapter(),
   ) {
     this.now = options.now ?? (() => new Date());
