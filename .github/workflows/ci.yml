@@ -615,6 +615,10 @@ jobs:
           console.log("Validated the Staging migration target without revealing its value.");
           NODE
 
+          # The host upgrades its Node 22 patch release on its own schedule, so the registered
+          # CloudLinux version is discovered here and handed to the activation step.
+          preflight_log=$(mktemp)
+          trap 'rm -f -- "$preflight_log"' EXIT
           ssh -i "$HOME/.ssh/id_ed25519" -p "$CPANEL_SSH_PORT" -o IdentitiesOnly=yes \
             "$CPANEL_SSH_USER@$CPANEL_SSH_HOST" \
             env \
@@ -624,8 +628,8 @@ jobs:
               MCAP_CLOUDLINUX_SELECTOR=/usr/sbin/cloudlinux-selector \
               MCAP_CLOUDLINUX_USER="$CPANEL_SSH_USER" \
               MCAP_CLOUDLINUX_DOMAIN=accounting.doralashab.com \
-              MCAP_CLOUDLINUX_VERSION=22.23.3 \
-              bash -s <<'REMOTE'
+              MCAP_CLOUDLINUX_NODE_MAJOR=22 \
+              bash -s <<'REMOTE' | tee "$preflight_log"
           set -Eeuo pipefail
 
           deploy_root=${MCAP_DEPLOY_ROOT:?}
@@ -637,13 +641,13 @@ jobs:
             "$deploy_root/shared/passenger.env" \
             "$passenger_config" \
             "$selector" \
-            "$MCAP_CLOUDLINUX_VERSION" \
+            "$MCAP_CLOUDLINUX_NODE_MAJOR" \
             "$MCAP_CLOUDLINUX_USER" \
             "$MCAP_CLOUDLINUX_DOMAIN" <<'NODE'
           import fs from "node:fs";
           import { spawnSync } from "node:child_process";
 
-          const [environmentFile, passengerConfig, selector, version, user, domain] = process.argv.slice(2);
+          const [environmentFile, passengerConfig, selector, nodeMajor, user, domain] = process.argv.slice(2);
           const retiredDatabaseBrand = new RegExp(["j", "[aeiou]", "wa{1,2}r"].join(""), "iu");
           const sources = [];
 
@@ -714,12 +718,20 @@ jobs:
             } catch {
               throw new Error("The CloudLinux runtime registry could not be parsed.");
             }
-            const applications = payload.available_versions?.[version]?.users?.[user]?.applications || {};
-            const matches = Object.values(applications).filter((application) => application?.domain === domain);
+            const registrations = Object.entries(payload.available_versions || {}).map(([candidate, entry]) => ({
+              version: candidate,
+              matches: Object.values(entry?.users?.[user]?.applications || {})
+                .filter((application) => application?.domain === domain),
+            }));
+            const matches = registrations
+              .filter(({ version }) => /^[0-9]+\.[0-9]+\.[0-9]+$/u.test(version) && version.split(".")[0] === nodeMajor)
+              .flatMap(({ version, matches: applications }) => applications.map((application) => ({ version, application })));
             if (payload.result !== "success" || matches.length !== 1) {
-              throw new Error("The active Staging CloudLinux registration is ambiguous or unavailable.");
+              const found = registrations.map(({ version, matches: applications }) => `${version}=${applications.length}`).join(", ");
+              throw new Error(`The active Staging CloudLinux registration is ambiguous or unavailable (domain registrations by Node version: ${found || "none"}).`);
             }
-            const activeEnvironment = matches[0].env_vars || {};
+            console.log(`MCAP_DETECTED_CLOUDLINUX_VERSION=${matches[0].version}`);
+            const activeEnvironment = matches[0].application.env_vars || {};
             validateStagingEmailSource(activeEnvironment);
             sources.push({ label: "CloudLinux registration", environment: activeEnvironment });
           }
@@ -757,6 +769,12 @@ jobs:
           console.log(`Validated ${sources.length} Staging runtime configuration source(s) and the public email activation prerequisites without revealing values.`);
           NODE
           REMOTE
+          detected_version=$(grep -oE '^MCAP_DETECTED_CLOUDLINUX_VERSION=[0-9]+\.[0-9]+\.[0-9]+$' "$preflight_log" | cut -d= -f2)
+          if [[ ! "$detected_version" =~ ^22\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::The preflight did not report exactly one Node 22 CloudLinux registration."
+            exit 1
+          fi
+          echo "MCAP_DETECTED_CLOUDLINUX_VERSION=$detected_version" >> "$GITHUB_ENV"
       - name: Upload the immutable staging artifact
         run: |
           test "${#GITHUB_SHA}" -eq 40
@@ -812,7 +830,7 @@ jobs:
                 MCAP_CLOUDLINUX_USER="$CPANEL_SSH_USER" \
                 MCAP_CLOUDLINUX_HOME=/home/doralash \
                 MCAP_CLOUDLINUX_DOMAIN=accounting.doralashab.com \
-                MCAP_CLOUDLINUX_VERSION=22.23.3 \
+                MCAP_CLOUDLINUX_VERSION="${MCAP_DETECTED_CLOUDLINUX_VERSION:?}" \
                 MCAP_CLOUDLINUX_PASSENGER_LOG_FILE=/home/doralash/logs/accounting-passenger.log \
                 MCAP_CLOUDLINUX_BACKUP_DIRECTORY="$CPANEL_DEPLOY_ROOT/recovery-backups" \
                 bash "$remote_dir/deploy-cpanel-release.sh" \
