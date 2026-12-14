@@ -216,7 +216,10 @@ test("CI deploys only staging from current main after all database and upgrade g
   assert.match(source, /cloudlinux-registration\.integration\.sh/u);
   assert.match(source, /SELF_REGISTRATION_ENABLED: 'false'/u);
   assert.match(source, /validateStagingEmailSource/u);
-  assert.match(source, /activeEnvironment = matches\[0\]\.env_vars \|\| \{\}/u);
+  assert.match(source, /activeEnvironment = matches\[0\]\.application\.env_vars \|\| \{\}/u);
+  assert.match(source, /MCAP_CLOUDLINUX_NODE_MAJOR=22/u);
+  assert.match(source, /MCAP_CLOUDLINUX_VERSION="\$\{MCAP_DETECTED_CLOUDLINUX_VERSION:\?\}"/u);
+  assert.doesNotMatch(source, /MCAP_CLOUDLINUX_VERSION=22\.[0-9]/u);
   assert.match(source, /REGISTRATION_EMAIL_MODE !== "resend"/u);
   assert.match(source, /REGISTRATION_EMAIL_FROM/u);
   assert.match(source, /RESEND_API_KEY/u);
