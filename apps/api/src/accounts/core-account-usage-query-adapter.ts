@@ -30,6 +30,12 @@ export class CoreAccountUsageQueryAdapter implements AccountUsageQueryPort {
       select: { id: true },
     });
 
+    // ADR-023: a company default mapping is a current reference; replacing the
+    // mapping is the only way to free the account.
+    const defaultMappingCount = await tx.companyAccountingDefaultMapping.count({
+      where: { companyId, accountId },
+    });
+
     return [
       {
         category: "CORE_ACCOUNT_CHILD" as const,
@@ -40,6 +46,11 @@ export class CoreAccountUsageQueryAdapter implements AccountUsageQueryPort {
         category: "CORE_JOURNAL_HISTORY" as const,
         count: journalCount,
         hasImmutableHistory: immutableJournalLine != null,
+      },
+      {
+        category: "CORE_DEFAULT_MAPPING" as const,
+        count: defaultMappingCount,
+        hasImmutableHistory: false,
       },
     ];
   }
