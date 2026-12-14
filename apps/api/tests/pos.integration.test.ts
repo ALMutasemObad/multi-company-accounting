@@ -15,6 +15,8 @@ import { InventoryMovementService } from "../src/inventory/inventory-movement-se
 import { PrismaPosSaleQueryAdapter } from "../src/pos/adapters/prisma-pos-sale-query-adapter.js";
 import { PosService } from "../src/pos/pos-service.js";
 import { PosRecoveryService } from "../src/pos/recovery-service.js";
+import { PosShiftService } from "../src/pos/shift-service.js";
+import { PrismaPosShiftTreasuryAdapter } from "../src/pos/adapters/prisma-pos-shift-treasury-adapter.js";
 import { PrismaPosRecoveryQueryAdapter } from "../src/platform/prisma-pos-recovery-query-adapter.js";
 import { TaxService } from "../src/tax/tax-service.js";
 import { PrismaAccountReferenceLockAdapter } from "../src/accounts/prisma-account-reference-lock-adapter.js";
@@ -95,8 +97,8 @@ describe.runIf(enabled)("POS cash-sale vertical slice with MariaDB", () => {
     currencyId = (await prisma!.company.findUniqueOrThrow({ where: { id: companyId } })).baseCurrencyId;
     const staleYear = await prisma!.fiscalYear.findFirst({ where: { companyId, name: "IT-POS-2048" } });
     if (staleYear) await removeYear(staleYear.id);
-    await prisma!.idempotencyRecord.deleteMany({ where: { companyId, operation: { in: ["COMPLETE_POS_CHECKOUT", "COMPLETE_POS_RETURN"] } } });
-    await prisma!.auditLog.deleteMany({ where: { companyId, entityType: { in: ["POS_SALE", "POS_RETURN", "CUSTOMER_REFUND"] } } });
+    await prisma!.idempotencyRecord.deleteMany({ where: { companyId, operation: { in: ["COMPLETE_POS_CHECKOUT", "COMPLETE_POS_RETURN", "OPEN_POS_SHIFT", "CLOSE_POS_SHIFT"] } } });
+    await prisma!.auditLog.deleteMany({ where: { companyId, entityType: { in: ["POS_SALE", "POS_RETURN", "CUSTOMER_REFUND", "POS_SHIFT"] } } });
 
     const staleItems = await prisma!.inventoryItem.findMany({ where: { companyId, code: "IT-POS-ITEM" }, select: { id: true } });
     if (staleItems.length) {
@@ -108,6 +110,8 @@ describe.runIf(enabled)("POS cash-sale vertical slice with MariaDB", () => {
     await prisma!.warehouse.deleteMany({ where: { companyId, code: "IT-POS-WH" } });
     await prisma!.customerAddress.deleteMany({ where: { companyId, customer: { code: "IT-POS-CUSTOMER" } } });
     await prisma!.customer.deleteMany({ where: { companyId, code: "IT-POS-CUSTOMER" } });
+    await prisma!.posOpenShift.deleteMany({ where: { companyId, cashBankAccount: { code: "IT-POS-CASH" } } });
+    await prisma!.posShift.deleteMany({ where: { companyId, cashBankAccount: { code: "IT-POS-CASH" } } });
     await prisma!.cashBankAccount.deleteMany({ where: { companyId, code: "IT-POS-CASH" } });
     await prisma!.account.deleteMany({ where: { companyId, code: { startsWith: "IT-POS-" } } });
 
@@ -161,13 +165,14 @@ describe.runIf(enabled)("POS cash-sale vertical slice with MariaDB", () => {
       PRE_AUTH_TTL_MINUTES: 10,
       SESSION_TTL_HOURS: 12,
       DATABASE_URL: databaseUrl,
-    }, { auth, pos, posRecovery: new PosRecoveryService(new PrismaPosRecoveryQueryAdapter(prisma!)), sellingProfiles: createSellingProfileService(prisma!) });
+    }, { auth, pos, posRecovery: new PosRecoveryService(new PrismaPosRecoveryQueryAdapter(prisma!)),
+      posShifts: new PosShiftService(prisma!, new PrismaPosShiftTreasuryAdapter()), sellingProfiles: createSellingProfileService(prisma!) });
   });
 
   afterAll(async () => {
     if (!prisma) return;
-    await prisma.idempotencyRecord.deleteMany({ where: { companyId, operation: { in: ["COMPLETE_POS_CHECKOUT", "COMPLETE_POS_RETURN"] } } });
-    await prisma.auditLog.deleteMany({ where: { companyId, entityType: { in: ["POS_SALE", "POS_RETURN", "CUSTOMER_REFUND", "SALES_INVOICE", "RECEIPT", "INVENTORY_MOVEMENT"] } } });
+    await prisma.idempotencyRecord.deleteMany({ where: { companyId, operation: { in: ["COMPLETE_POS_CHECKOUT", "COMPLETE_POS_RETURN", "OPEN_POS_SHIFT", "CLOSE_POS_SHIFT"] } } });
+    await prisma.auditLog.deleteMany({ where: { companyId, entityType: { in: ["POS_SALE", "POS_RETURN", "CUSTOMER_REFUND", "POS_SHIFT", "SALES_INVOICE", "RECEIPT", "INVENTORY_MOVEMENT"] } } });
     if (yearId) await removeYear(yearId);
     if (balanceId) await prisma.inventoryBalance.deleteMany({ where: { id: balanceId, companyId } });
     if (itemId) {
@@ -177,6 +182,10 @@ describe.runIf(enabled)("POS cash-sale vertical slice with MariaDB", () => {
     if (unitId) await prisma.unitOfMeasure.deleteMany({ where: { id: unitId, companyId } });
     if (warehouseId) await prisma.warehouse.deleteMany({ where: { id: warehouseId, companyId } });
     if (customerId) await prisma.customer.deleteMany({ where: { id: customerId, companyId } });
+    if (cashBankAccountId) {
+      await prisma.posOpenShift.deleteMany({ where: { companyId, cashBankAccountId } });
+      await prisma.posShift.deleteMany({ where: { companyId, cashBankAccountId } });
+    }
     if (cashBankAccountId) await prisma.cashBankAccount.deleteMany({ where: { id: cashBankAccountId, companyId } });
     if (accountIds.length) await prisma.account.deleteMany({ where: { companyId, id: { in: accountIds } } });
     await prisma.$disconnect();
@@ -391,5 +400,73 @@ describe.runIf(enabled)("POS cash-sale vertical slice with MariaDB", () => {
     expect((await prisma!.inventoryBalance.findUniqueOrThrow({ where: { id: balanceId } })).onHand.toFixed(6)).toBe("10.000000");
     const cashBalance = await prisma!.journalLine.aggregate({ where: { companyId, accountId: accountIds[1]! }, _sum: { debitAmount: true, creditAmount: true } });
     expect(cashBalance._sum?.debitAmount?.sub(cashBalance._sum?.creditAmount ?? 0).toFixed(4)).toBe("0.0000");
+  }, 30_000);
+
+  it("closes a cashier shift with a Z report built from its own sales and refunds (ADR-032)", async () => {
+    const agent = request.agent(app);
+    const csrf = await agent.get("/api/v1/auth/csrf").expect(200);
+    const login = await agent.post("/api/v1/auth/login").set("X-CSRF-Token", csrf.body.csrfToken)
+      .send({ email: "admin@mcap.local", password }).expect(200);
+    await agent.put("/api/v1/auth/context").set("X-CSRF-Token", login.body.csrfToken).send({ companyId: companyId.toString() }).expect(204);
+    const posHeaders = { "X-POS-Expected-User-Id": userId.toString(), "X-POS-Expected-Company-Id": companyId.toString() };
+    const post = (path: string, key: string, body: object) => agent.post(`/api/v1${path}`)
+      .set(posHeaders).set("X-CSRF-Token", login.body.csrfToken).set("Idempotency-Key", key).send(body);
+    const openBody = { cashBankAccountId: cashBankAccountId.toString(), openingFloat: "100.0000" };
+    const [opened, reopened] = await Promise.all([
+      post("/pos/shifts", "c50e8400-e29b-41d4-a716-446655440000", openBody),
+      post("/pos/shifts", "c50e8400-e29b-41d4-a716-446655440000", openBody),
+    ]);
+    expect([opened.status, reopened.status], JSON.stringify([opened.body, reopened.body])).toEqual([201, 201]);
+    expect(reopened.body).toEqual(opened.body);
+    expect(opened.body).toMatchObject({ status: "OPEN", openingFloat: "100.0000", expectedCash: "100.0000", salesCount: 0 });
+    const shiftId = opened.body.id as string;
+    await post("/pos/shifts", "d50e8400-e29b-41d4-a716-446655440000", openBody)
+      .expect(409).expect(({ body }) => expect(body.reason).toBe("SHIFT_ALREADY_OPEN"));
+
+    const sale = await post("/pos/checkouts", "e50e8400-e29b-41d4-a716-446655440000", {
+      fiscalPeriodId: periodId.toString(),
+      documentDate: "2048-08-29",
+      description: "بيع داخل وردية",
+      customerId: customerId.toString(),
+      warehouseId: warehouseId.toString(),
+      currencyId: currencyId.toString(),
+      exchangeRate: "1.00000000",
+      cashBankAccountId: cashBankAccountId.toString(),
+      paymentMethodId: paymentMethodId.toString(),
+      referenceNumber: null,
+      lines: [{ inventoryItemId: itemId.toString(), description: "صنف POS", quantity: "2.000000", unitPrice: "25.0000",
+        discountAmount: "0.0000", revenueAccountId: accountIds[2]!.toString(), costCenterId: null, taxRateId: null }],
+    }).expect(201);
+    expect((await prisma!.posSale.findUniqueOrThrow({ where: { id: BigInt(sale.body.id) } })).shiftId).toBe(BigInt(shiftId));
+    const returned = await post(`/pos/sales/${sale.body.id}/returns`, "f50e8400-e29b-41d4-a716-446655440000", {
+      fiscalPeriodId: periodId.toString(), documentDate: "2048-08-29", cashBankAccountId: cashBankAccountId.toString(),
+      paymentMethodId: paymentMethodId.toString(), referenceNumber: null, reason: "استبدال", lines: [{ sourceLineNumber: 1, quantity: "1.000000" }],
+    }).expect(201);
+    expect((await prisma!.posReturn.findUniqueOrThrow({ where: { id: BigInt(returned.body.id) } })).shiftId).toBe(BigInt(shiftId));
+
+    const live = await agent.get(`/api/v1/pos/shifts/${shiftId}`).set(posHeaders).expect(200);
+    expect(live.body).toMatchObject({ status: "OPEN", salesCount: 1, salesTotal: "50.0000", returnsCount: 1, refundsTotal: "25.0000", expectedCash: "125.0000", countedCash: null });
+    await post(`/pos/shifts/${shiftId}/close`, "150e8400-e29b-41d4-a716-446655440001", { countedCash: "124.0000" })
+      .expect(422).expect(({ body }) => expect(body.reason).toBe("SHIFT_VARIANCE_NOTE_REQUIRED"));
+    const closeBody = { countedCash: "124.0000", closingNote: "نقص عملة معدنية" };
+    const closed = await post(`/pos/shifts/${shiftId}/close`, "250e8400-e29b-41d4-a716-446655440001", closeBody).expect(200);
+    expect(closed.body).toMatchObject({ status: "CLOSED", salesTotal: "50.0000", refundsTotal: "25.0000", expectedCash: "125.0000",
+      countedCash: "124.0000", variance: "-1.0000", closingNote: "نقص عملة معدنية", version: 2 });
+    const replay = await post(`/pos/shifts/${shiftId}/close`, "250e8400-e29b-41d4-a716-446655440001", closeBody).expect(200);
+    expect(replay.body).toEqual(closed.body);
+    await post(`/pos/shifts/${shiftId}/close`, "350e8400-e29b-41d4-a716-446655440001", closeBody)
+      .expect(422).expect(({ body }) => expect(body.reason).toBe("SHIFT_NOT_OPEN"));
+    expect(await prisma!.posOpenShift.count({ where: { companyId, cashBankAccountId } })).toBe(0);
+
+    // After the close, cash on this account is no longer attributed to the closed shift.
+    const later = await post(`/pos/sales/${sale.body.id}/returns`, "450e8400-e29b-41d4-a716-446655440001", {
+      fiscalPeriodId: periodId.toString(), documentDate: "2048-08-30", cashBankAccountId: cashBankAccountId.toString(),
+      paymentMethodId: paymentMethodId.toString(), referenceNumber: null, reason: "بعد الإغلاق", lines: [{ sourceLineNumber: 1, quantity: "1.000000" }],
+    }).expect(201);
+    expect((await prisma!.posReturn.findUniqueOrThrow({ where: { id: BigInt(later.body.id) } })).shiftId).toBeNull();
+    const frozen = await agent.get(`/api/v1/pos/shifts/${shiftId}`).set(posHeaders).expect(200);
+    expect(frozen.body).toMatchObject({ refundsTotal: "25.0000", expectedCash: "125.0000" });
+    const listed = await agent.get("/api/v1/pos/shifts?status=CLOSED&page=1&pageSize=5").set(posHeaders).expect(200);
+    expect(listed.body.data.map((row: { id: string }) => row.id)).toContain(shiftId);
   }, 30_000);
 });

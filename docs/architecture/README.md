@@ -84,6 +84,7 @@ last_updated: "2026-09-04"
 69. [شريحة مركز الحسابات التشغيلية](CENTRAL_ACCOUNTING_MAPPINGS_SLICE_AR.md): materialization والحراس والمنافذ ونسخ الإقفال وتسلسل التحويل والاختبارات.
 70. [ADR-030 للأثر المالي للرواتب ومطالبات المصروفات](ADR-030-payroll-and-expense-financial-fulfillment.md): قيد استحقاق إجمالي عبر PostingEngine، ثم مسودة سند صرف يملكها Payments، والعكس الآمن.
 71. [ADR-031 لمرتجعات نقاط البيع](ADR-031-pos-returns.md): إشعار دائن وسند رد نقدي للعميل في معاملة واحدة، وإعادة فتح الذمة المسددة بمبلغ الرد فقط.
+72. [ADR-032 لورديات صندوق نقاط البيع](ADR-032-pos-cashier-shifts.md): وردية واحدة مفتوحة لكل صندوق، وتقرير Z من حقائق Treasury، وتسجيل فرق النقد المعدود دون حركة نقد.
 
 التقرير [ARCHITECTURE_AUDIT_DDD_EVENT_DRIVEN_AR.md](../ARCHITECTURE_AUDIT_DDD_EVENT_DRIVEN_AR.md) وثيقة تقييم وأدلة، وليس بديلًا عن القرارات الحاكمة أعلاه.
 
