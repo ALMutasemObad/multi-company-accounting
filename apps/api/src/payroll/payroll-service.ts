@@ -8,6 +8,11 @@ import { calculateEarningsOnlyPayrollPreview } from "./payroll-earnings-preview.
 import type { PayrollCompanyPort, PayrollEmployeePort, PayrollOwnerPort } from "./payroll-reference-ports.js";
 import { PayrollVault } from "./payroll-vault.js";
 import type { ApprovalSubjectReference } from "../approvals/approval-subject-port.js";
+import { SourceAccrualError, type SourceAccrualPort } from "../core-accounting/source-accruals/source-accrual-port.js";
+import { SourcePaymentDraftError, type SourcePaymentDraftPort } from "../payments/source-payment-draft-port.js";
+
+export type PayrollFinancialPorts = { accruals: SourceAccrualPort; payments: SourcePaymentDraftPort };
+const SETTLED_PAYMENT_STATES = new Set(["CANCELLED", "REVERSED"]);
 
 const termsSchema = z.object({ basicSalary: z.string(), fixedAllowance: z.string().nullable() }).strict();
 const snapshotSchema = z.object({
@@ -34,7 +39,115 @@ export class PayrollService {
   private readonly commands: IdempotentCommandExecutor;
   constructor(private readonly prisma: PrismaClient, private readonly company: PayrollCompanyPort,
     private readonly owners: PayrollOwnerPort, private readonly employees: PayrollEmployeePort,
-    private readonly vault: PayrollVault) { this.commands = new IdempotentCommandExecutor(prisma); }
+    private readonly vault: PayrollVault, private readonly financial?: PayrollFinancialPorts) { this.commands = new IdempotentCommandExecutor(prisma); }
+
+  private ports() {
+    if (!this.financial) throw new PayrollError("FINANCIAL_POSTING_UNAVAILABLE");
+    return this.financial;
+  }
+  private async financialState(tx: Prisma.TransactionClient, run: PayrollRun) {
+    const accrual = run.accrualDocumentId && this.financial
+      ? await this.financial.accruals.find(tx, run.companyId, run.accrualDocumentId) : null;
+    const payment = run.paymentId && this.financial
+      ? await this.financial.payments.find(tx, run.companyId, run.paymentId) : null;
+    return {
+      accrual: accrual ? { documentNumber: accrual.documentNumber, status: accrual.status, documentDate: accrual.documentDate } : null,
+      payment: payment ? { id: payment.paymentId.toString(), documentNumber: payment.documentNumber, status: payment.status } : null,
+    };
+  }
+  private async lockedRun(tx: Prisma.TransactionClient, context: ActorContext, publicId: string, expectedVersion: number) {
+    const run = await tx.payrollRun.findFirst({ where: { companyId: context.companyId, publicId } });
+    if (!run) throw new PayrollError("NOT_FOUND");
+    if (run.version !== expectedVersion) throw new PayrollError("VERSION_CONFLICT");
+    if (run.encryptedSnapshot && this.vault.snapshotHash(run.encryptedSnapshot) !== run.snapshotHash) throw new PayrollError("SNAPSHOT_CHANGED");
+    return run;
+  }
+  private async translateFinancial<T>(work: () => Promise<T>): Promise<T> {
+    try { return await work(); } catch (error) {
+      if (error instanceof SourceAccrualError) throw new PayrollError(error.reason);
+      if (error instanceof SourcePaymentDraftError) throw new PayrollError(`PAYMENT_${error.reason}`);
+      throw error;
+    }
+  }
+
+  /** ADR-030: owner posts the aggregate accrual of an approved run. */
+  postRun(context: ActorContext, publicId: string, input: { expectedVersion: number; idempotencyKey: string }) {
+    const ports = this.ports();
+    return this.command(context, "POST_PAYROLL_RUN", input.idempotencyKey, { publicId, ...input }, async tx => this.translateFinancial(async () => {
+      await this.configuration(tx, context, true);
+      await this.scope(tx, context.companyId);
+      const run = await this.lockedRun(tx, context, publicId, input.expectedVersion);
+      if (run.status !== "APPROVED" || !run.encryptedSnapshot || run.accrualDocumentId) throw new PayrollError("INVALID_STATE");
+      const snapshot = this.vault.open({ companyId: context.companyId, kind: "RUN", publicId }, run.encryptedSnapshot, snapshotSchema);
+      const period = iso(run.periodStart).slice(0, 7);
+      const documentDate = new Date(run.periodEndExclusive.getTime() - 86_400_000);
+      const accrual = await ports.accruals.post(tx, { companyId: context.companyId, actorUserId: context.userId,
+        documentType: "PAYROLL_ACCRUAL", documentDate, description: `Payroll ${period}`,
+        lines: [
+          { key: "PAYROLL_EXPENSE", side: "DEBIT", amount: snapshot.grossEarnings },
+          { key: "PAYROLL_PAYABLE", side: "CREDIT", amount: snapshot.netPayable },
+        ] });
+      const changed = await tx.payrollRun.updateMany({ where: { id: run.id, companyId: context.companyId, version: input.expectedVersion },
+        data: { status: "POSTED", accrualDocumentId: accrual.documentId, version: { increment: 1 } } });
+      if (changed.count !== 1) throw new PayrollError("VERSION_CONFLICT");
+      await this.audit(tx, context, "PAYROLL_RUN_POSTED", publicId, run.version + 1);
+      return { id: publicId, version: run.version + 1 };
+    }));
+  }
+
+  /** ADR-030: reverse the accrual while no payment voucher is live, returning the run to APPROVED. */
+  reverseRun(context: ActorContext, publicId: string, input: { expectedVersion: number; reversalDate: string; idempotencyKey: string }) {
+    const ports = this.ports();
+    return this.command(context, "REVERSE_PAYROLL_RUN", input.idempotencyKey, { publicId, ...input }, async tx => this.translateFinancial(async () => {
+      await this.configuration(tx, context, true);
+      await this.scope(tx, context.companyId);
+      const run = await this.lockedRun(tx, context, publicId, input.expectedVersion);
+      if (run.status !== "POSTED" || !run.accrualDocumentId) throw new PayrollError("INVALID_STATE");
+      if (run.paymentId) {
+        const payment = await ports.payments.find(tx, context.companyId, run.paymentId);
+        if (payment && !SETTLED_PAYMENT_STATES.has(payment.status)) throw new PayrollError("PAYMENT_EXISTS");
+      }
+      await ports.accruals.reverse(tx, { companyId: context.companyId, actorUserId: context.userId,
+        documentId: run.accrualDocumentId, reversalDate: date(input.reversalDate),
+        description: `Payroll ${iso(run.periodStart).slice(0, 7)} reversal` });
+      const changed = await tx.payrollRun.updateMany({ where: { id: run.id, companyId: context.companyId, version: input.expectedVersion },
+        data: { status: "APPROVED", accrualDocumentId: null, paymentId: null, version: { increment: 1 } } });
+      if (changed.count !== 1) throw new PayrollError("VERSION_CONFLICT");
+      await this.audit(tx, context, "PAYROLL_RUN_REVERSED", publicId, run.version + 1);
+      return { id: publicId, version: run.version + 1 };
+    }));
+  }
+
+  /** ADR-030: prepare a DRAFT payment voucher for the net payable; Payments posts it. */
+  preparePayment(context: ActorContext, publicId: string, input: { expectedVersion: number; documentDate: string;
+    cashBankAccountId: bigint; paymentMethodId: bigint; referenceNumber?: string | null | undefined; idempotencyKey: string }) {
+    const ports = this.ports();
+    const fingerprint = { publicId, ...input, cashBankAccountId: input.cashBankAccountId.toString(), paymentMethodId: input.paymentMethodId.toString() };
+    return this.command(context, "PREPARE_PAYROLL_PAYMENT", input.idempotencyKey, fingerprint, async tx => this.translateFinancial(async () => {
+      await this.configuration(tx, context, true);
+      await this.scope(tx, context.companyId);
+      const run = await this.lockedRun(tx, context, publicId, input.expectedVersion);
+      if (run.status !== "POSTED" || !run.accrualDocumentId || !run.encryptedSnapshot) throw new PayrollError("INVALID_STATE");
+      if (run.paymentId) {
+        const existing = await ports.payments.find(tx, context.companyId, run.paymentId);
+        if (existing && !SETTLED_PAYMENT_STATES.has(existing.status)) throw new PayrollError("PAYMENT_EXISTS");
+      }
+      const accrual = await ports.accruals.find(tx, context.companyId, run.accrualDocumentId);
+      if (!accrual || accrual.status !== "POSTED" || !accrual.liabilityAccountId) throw new PayrollError("INVALID_STATE");
+      if (date(input.documentDate) < date(accrual.documentDate)) throw new PayrollError("PAYMENT_BEFORE_ACCRUAL");
+      const snapshot = this.vault.open({ companyId: context.companyId, kind: "RUN", publicId }, run.encryptedSnapshot, snapshotSchema);
+      const period = iso(run.periodStart).slice(0, 7);
+      const payment = await ports.payments.createDraft(tx, context, { documentDate: input.documentDate,
+        description: `Payroll ${period}`, counterAccountId: accrual.liabilityAccountId,
+        cashBankAccountId: input.cashBankAccountId, paymentMethodId: input.paymentMethodId,
+        amount: snapshot.netPayable, referenceNumber: input.referenceNumber ?? null, counterpartyName: `Payroll ${period}` });
+      const changed = await tx.payrollRun.updateMany({ where: { id: run.id, companyId: context.companyId, version: input.expectedVersion },
+        data: { paymentId: payment.paymentId, version: { increment: 1 } } });
+      if (changed.count !== 1) throw new PayrollError("VERSION_CONFLICT");
+      await this.audit(tx, context, "PAYROLL_PAYMENT_PREPARED", publicId, run.version + 1);
+      return { id: publicId, version: run.version + 1, paymentId: payment.paymentId.toString() };
+    }));
+  }
 
   private async scope(tx: Prisma.TransactionClient, companyId: bigint) {
     await tx.payrollCompanyScope.upsert({ where: { companyId }, create: { companyId }, update: {} });
@@ -185,7 +298,7 @@ export class PayrollService {
       if (run.encryptedSnapshot && this.vault.snapshotHash(run.encryptedSnapshot) !== run.snapshotHash) throw new PayrollError("SNAPSHOT_CHANGED");
       const details = config.isOwner && run.encryptedSnapshot
         ? this.vault.open({ companyId: context.companyId, kind: "RUN", publicId }, run.encryptedSnapshot, snapshotSchema) : null;
-      return { run: metadata(run), details };
+      return { run: metadata(run), details, financial: await this.financialState(tx, run) };
     });
   }
 

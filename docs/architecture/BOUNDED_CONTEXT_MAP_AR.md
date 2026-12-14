@@ -13,7 +13,7 @@ last_updated: "2026-09-09"
 
 ## 2. قاعدة الملكية
 
-تحديث تنفيذ محلي 2026-10-05: يملك سياق Payroll الجداول `PayrollCompanyScope` و`PayrollPayAgreement` و`PayrollRun`، ويستهلك منافذ HR وIdentity وTenant للقراءة والتحقق فقط. يبقى قرار الاعتماد لدى Approvals؛ لا أثر تلقائي في Ledger. التفاصيل والخصوصية وبوابة المراجعة قبل الإطلاق في [ADR-029](ADR-029-private-payroll-operations.md).
+تحديث تنفيذ محلي 2026-10-05: يملك سياق Payroll الجداول `PayrollCompanyScope` و`PayrollPayAgreement` و`PayrollRun`، ويستهلك منافذ HR وIdentity وTenant للقراءة والتحقق فقط. يبقى قرار الاعتماد لدى Approvals؛ لا أثر تلقائي في Ledger. التفاصيل والخصوصية وبوابة المراجعة قبل الإطلاق في [ADR-029](ADR-029-private-payroll-operations.md). تحديث 2026-12-14: يرحّل المالك إجمالي المسير المعتمد عبر منفذ Core Accounting ويجهّز مسودة سند صرف عبر منفذ Payments، وكذلك مطالبات المصروفات؛ انظر [ADR-030](ADR-030-payroll-and-expense-financial-fulfillment.md).
 
 لكل Aggregate وجدول مالك كتابة واحد. وجود Foreign Key أو Prisma relation لا يمنح Context آخر حق تعديل الكيان مباشرة.
 

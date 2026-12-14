@@ -43,6 +43,7 @@ import { createProfessionalBillingRouter } from '../src/projects/professional-bi
 import { createProfessionalProjectAccessRouter } from '../src/projects/professional-project-access-router.js';
 import { createHrRouter } from '../src/hr/hr-router.js';
 import { createPayrollRouter } from '../src/payroll/payroll-router.js';
+import { createAccountingDefaultMappingRouter } from '../src/core-accounting/default-mappings/accounting-default-mapping-router.js';
 import { createServiceCatalogRouter } from '../src/service-catalog/service-catalog-router.js';
 import { createPlatformOperationsRouter } from '../src/platform-operations/platform-operations-router.js';
 import { createPlatformPaymentRouter } from '../src/platform-operations/payments/platform-payment-router.js';
@@ -88,6 +89,7 @@ const routers = [
   { prefix: '', router: createPayrollRouter(stub, stub) },
   { prefix: '', router: createServiceCatalogRouter(stub, stub) },
   { prefix: '', router: createEmployeeExpenseRouter(stub, stub) },
+  { prefix: '', router: createAccountingDefaultMappingRouter(stub, stub) },
   { prefix: '', router: createAccountRouter(stub, stub) },
   { prefix: '', router: createManualJournalRouter(stub, stub) },
   { prefix: '', router: createCustomerRouter(stub, stub) },

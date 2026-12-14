@@ -1557,7 +1557,7 @@ export type EmploymentContract = {
   updatedAt: string;
 };
 
-export type EmployeeExpenseClaimStatus = "DRAFT" | "AWAITING_APPROVAL" | "READY_FOR_PAYMENT";
+export type EmployeeExpenseClaimStatus = "DRAFT" | "AWAITING_APPROVAL" | "READY_FOR_PAYMENT" | "POSTED";
 export type EmployeeExpenseCostCenter = {
   id: string;
   code: string;
@@ -1589,4 +1589,8 @@ export type EmployeeExpenseClaim = {
   createdAt: string;
   updatedAt: string;
   lines: EmployeeExpenseLine[];
+  financial?: {
+    accrual: { documentNumber: string; status: "DRAFT" | "POSTED" | "REVERSED" | "CANCELLED"; documentDate: string } | null;
+    payment: { id: string; documentNumber: string; status: "DRAFT" | "POSTED" | "REVERSED" | "CANCELLED" } | null;
+  };
 };

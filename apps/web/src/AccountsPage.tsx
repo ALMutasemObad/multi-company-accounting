@@ -12,6 +12,7 @@ import { runAccountMutationOnce, runDefaultTemplateApplyOnce, versionedAccountBo
 import { accountPermissionPolicies } from "./account-permission-policies";
 import { allows, type PermissionPolicy } from "./authorization";
 import { Can, useAuthorization } from "./authorization-context";
+import { DefaultMappingsPanel } from "./DefaultMappingsPanel";
 import { flattenTree } from "./domain";
 import type { Account,
   AccountType,
@@ -28,7 +29,7 @@ import { Button,
 } from "./ui";
 
 type Notice = (message: string, tone?: "success" | "error") => void;
-type Tab = "accounts" | "centers";
+type Tab = "accounts" | "centers" | "defaults";
 
 async function allPages<T>(path: string) {
   const first = await api<ListResponse<T>>(`${path}${path.includes("?") ? "&" : "?"}page=1&pageSize=100`);
@@ -43,8 +44,8 @@ export function AccountsPage({ notify }: { notify: Notice }) {
   const canViewAccounts = allows(permissionSet, permissions.view);
   const canManageCenters = allows(permissionSet, permissions.manageCostCenters);
   const [requestedTab, setTab] = useState<Tab>(() => canViewAccounts ? "accounts" : "centers");
-  const tab: Tab = requestedTab === "accounts" && canViewAccounts
-    ? "accounts"
+  const tab: Tab = (requestedTab === "accounts" || requestedTab === "defaults") && canViewAccounts
+    ? requestedTab
     : requestedTab === "centers" && canManageCenters
       ? "centers"
       : canViewAccounts ? "accounts" : "centers";
@@ -76,9 +77,10 @@ export function AccountsPage({ notify }: { notify: Notice }) {
     ? <Can policy={permissions.create}><Button icon="plus" onClick={() => { if (allows(permissionSet, permissions.create)) setAccountForm("new"); }}>{t("pages.accounts.016")}</Button></Can>
     : <Can policy={permissions.manageCostCenters}><Button icon="plus" onClick={() => { if (allows(permissionSet, permissions.manageCostCenters)) setCenterForm("new"); }}>{t("pages.accounts.017")}</Button></Can>;
   return <section className="workspace-page"><PageHeader kicker={t("pages.accounts.013")} title={t("pages.accounts.014")} description={t("pages.accounts.015")} actions={createAction} />
-    <div className="section-tabs">{canViewAccounts && <button className={tab === "accounts" ? "active" : ""} onClick={() => setTab("accounts")}>{t("pages.accounts.018")}</button>}{canManageCenters && <button className={tab === "centers" ? "active" : ""} onClick={() => setTab("centers")}>{t("pages.accounts.019")}</button>}</div>
+    <div className="section-tabs">{canViewAccounts && <button className={tab === "accounts" ? "active" : ""} onClick={() => setTab("accounts")}>{t("pages.accounts.018")}</button>}{canManageCenters && <button className={tab === "centers" ? "active" : ""} onClick={() => setTab("centers")}>{t("pages.accounts.019")}</button>}{canViewAccounts && <button className={tab === "defaults" ? "active" : ""} onClick={() => setTab("defaults")}>{t("defaultMappings.tab")}</button>}</div>
+    {tab === "defaults" && canViewAccounts && !loading && !error && <DefaultMappingsPanel accounts={accounts} types={types} canManage={permissionSet.has("accounting_defaults.manage")} notify={notify} />}
     {tab === "accounts" && canViewAccounts && template && <div className={`chart-template-banner ${template.missing === 0 ? "complete" : ""}`}><div><strong>{localizedReferenceName(template)}</strong><p>{template.missing > 0 ? t("pages.accounts.020", { value1: template.missing.toLocaleString(activeIntlLocale()) }) : t("pages.accounts.021", { value1: template.total.toLocaleString(activeIntlLocale()) })}{template.inactive > 0 ? t("pages.accounts.022", { value1: template.inactive.toLocaleString(activeIntlLocale()) }) : ""}</p></div>{template.missing > 0 && <Can policy={permissions.applyTemplate}><Button icon="plus" disabled={applyingTemplate || !template.canApply} onClick={() => void applyTemplate()}>{applyingTemplate ? t("pages.accounts.023") : t("pages.accounts.024")}</Button></Can>}</div>}
-    <div className="toolbar accounting-filters"><form className="search-box" onSubmit={(e) => { e.preventDefault(); void load(); }}><Icon name="search" size={18} /><input aria-label={t("pages.accounts.025")} value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t("pages.accounts.025")} /><button type="submit">{t("pages.accounts.026")}</button></form><select aria-label={t("pages.accounts.027")} value={status} onChange={(e) => setStatus(e.target.value)}><option value="">{t("pages.accounts.027")}</option><option value="true">{t("pages.accounts.028")}</option><option value="false">{t("pages.accounts.029")}</option></select></div>
+    {tab !== "defaults" && <div className="toolbar accounting-filters"><form className="search-box" onSubmit={(e) => { e.preventDefault(); void load(); }}><Icon name="search" size={18} /><input aria-label={t("pages.accounts.025")} value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t("pages.accounts.025")} /><button type="submit">{t("pages.accounts.026")}</button></form><select aria-label={t("pages.accounts.027")} value={status} onChange={(e) => setStatus(e.target.value)}><option value="">{t("pages.accounts.027")}</option><option value="true">{t("pages.accounts.028")}</option><option value="false">{t("pages.accounts.029")}</option></select></div>}
     {error ? <div className="error-panel" role="alert"><p>{error}</p><Button variant="secondary" onClick={() => void load()}>{t("pages.accounts.030")}</Button></div> : loading ? <Spinner label={t("pages.accounts.031")} /> : tab === "accounts" && canViewAccounts ? <AccountTable rows={accountTree} types={types} onEdit={(item) => { if (allows(permissionSet, permissions.update)) setAccountForm(item); }} onDeactivate={(item) => void deactivate("accounts", item)} onDelete={(item) => void deleteAccount(item)} onCreate={() => { if (allows(permissionSet, permissions.create)) setAccountForm("new"); }} /> : tab === "centers" && canManageCenters ? <CenterTable rows={centerTree} onEdit={(item) => { if (allows(permissionSet, permissions.manageCostCenters)) setCenterForm(item); }} onDeactivate={(item) => void deactivate("centers", item)} onCreate={() => { if (allows(permissionSet, permissions.manageCostCenters)) setCenterForm("new"); }} /> : null}
     {accountForm && allows(permissionSet, accountForm === "new" ? permissions.create : permissions.update) && <AccountForm policy={accountForm === "new" ? permissions.create : permissions.update} account={accountForm === "new" ? null : accountForm} accounts={accounts} types={types} onClose={() => setAccountForm(null)} onVersionConflict={async (message) => { setAccountForm(null); notify(message, "error"); await load(); }} onSaved={async () => { setAccountForm(null); notify(accountForm === "new" ? t("pages.accounts.032") : t("pages.accounts.033")); await load(); }} />}
     {centerForm && allows(permissionSet, permissions.manageCostCenters) && <CenterForm policy={permissions.manageCostCenters} center={centerForm === "new" ? null : centerForm} centers={centers} onClose={() => setCenterForm(null)} onSaved={async () => { setCenterForm(null); notify(centerForm === "new" ? t("pages.accounts.034") : t("pages.accounts.035")); await load(); }} />}

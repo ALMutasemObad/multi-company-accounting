@@ -1,6 +1,6 @@
 ---
 title: "ADR-020 — Employee expense claims"
-status: "accepted; implemented locally; financial fulfillment deferred"
+status: "accepted; implemented locally; financial fulfillment added by ADR-030"
 date: "2026-09-04"
 ---
 
@@ -29,6 +29,8 @@ DRAFT -> AWAITING_APPROVAL -> READY_FOR_PAYMENT
 والفاعل والتوقيت اللازمين لحماية انتقالها.
 
 ## الحد المالي المتعمد
+
+> تحديث 2026-12-14: أُضيف الأثر المالي في [ADR-030](ADR-030-payroll-and-expense-financial-fulfillment.md) كحالة `POSTED` بعد `READY_FOR_PAYMENT`، دون تغيير الحد الموصوف هنا لما قبلها.
 
 ينتهي القبول عند `READY_FOR_PAYMENT`. لا تنشئ هذه الشريحة `Payment` أو
 `PayableItem` أو `AccountingDocument` أو `JournalEntry/JournalLine`، ولا تستدعي

@@ -82,6 +82,7 @@ last_updated: "2026-09-04"
 67. [شريحة دليل الخدمات](SERVICE_CATALOG_SLICE_AR.md): عقود الأسعار المؤرخة وCAS وRBAC والتفعيل والترحيل والاختبارات.
 68. [ADR-023 لمركز الحسابات التشغيلية](ADR-023-central-accounting-mappings.md): مفاتيح الحسابات الافتراضية المملوكة للمحاسبة وحدود استعمالها وتعطيلها والرجوع الآمن.
 69. [شريحة مركز الحسابات التشغيلية](CENTRAL_ACCOUNTING_MAPPINGS_SLICE_AR.md): materialization والحراس والمنافذ ونسخ الإقفال وتسلسل التحويل والاختبارات.
+70. [ADR-030 للأثر المالي للرواتب ومطالبات المصروفات](ADR-030-payroll-and-expense-financial-fulfillment.md): قيد استحقاق إجمالي عبر PostingEngine، ثم مسودة سند صرف يملكها Payments، والعكس الآمن.
 
 التقرير [ARCHITECTURE_AUDIT_DDD_EVENT_DRIVEN_AR.md](../ARCHITECTURE_AUDIT_DDD_EVENT_DRIVEN_AR.md) وثيقة تقييم وأدلة، وليس بديلًا عن القرارات الحاكمة أعلاه.
 

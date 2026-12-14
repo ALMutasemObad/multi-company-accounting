@@ -12,6 +12,11 @@ import type {
   EmployeeExpenseCurrencyPort,
   EmployeeExpenseEmployeePort,
 } from "./employee-expense-reference-ports.js";
+import { SourceAccrualError, type SourceAccrualPort } from "../core-accounting/source-accruals/source-accrual-port.js";
+import { SourcePaymentDraftError, type SourcePaymentDraftPort } from "../payments/source-payment-draft-port.js";
+
+export type EmployeeExpenseFinancialPorts = { accruals: SourceAccrualPort; payments: SourcePaymentDraftPort };
+const SETTLED_PAYMENT_STATES = new Set(["CANCELLED", "REVERSED"]);
 
 export type EmployeeExpenseFailureReason =
   | "NOT_FOUND"
@@ -27,7 +32,14 @@ export type EmployeeExpenseFailureReason =
   | "CLAIM_EMPTY"
   | "CLAIM_CHANGED"
   | "IDEMPOTENCY_MISMATCH"
-  | "IDEMPOTENCY_IN_PROGRESS";
+  | "IDEMPOTENCY_IN_PROGRESS"
+  | "FINANCIAL_POSTING_UNAVAILABLE"
+  | "ACCRUAL_BEFORE_EXPENSE"
+  | "PAYMENT_BEFORE_ACCRUAL"
+  | "PAYMENT_EXISTS"
+  | "CURRENCY_CHANGED"
+  | `ACCRUAL_${string}`
+  | `PAYMENT_${string}`;
 
 export class EmployeeExpenseError extends Error {
   constructor(public readonly reason: EmployeeExpenseFailureReason) {
@@ -44,7 +56,7 @@ export type EmployeeExpenseLineInput = {
   amount: string;
 };
 
-type ClaimStatus = "DRAFT" | "AWAITING_APPROVAL" | "READY_FOR_PAYMENT";
+type ClaimStatus = "DRAFT" | "AWAITING_APPROVAL" | "READY_FOR_PAYMENT" | "POSTED";
 type ClaimWithLines = Prisma.EmployeeExpenseClaimGetPayload<{
   include: { lines: true };
 }>;
@@ -131,6 +143,7 @@ export class EmployeeExpenseService {
     private readonly employees: EmployeeExpenseEmployeePort,
     private readonly costCenters: EmployeeExpenseCostCenterPort,
     private readonly currencies: EmployeeExpenseCurrencyPort,
+    private readonly financial?: EmployeeExpenseFinancialPorts,
   ) {
     this.transactions = new TransactionExecutor(prisma);
     this.commands = new IdempotentCommandExecutor(prisma, this.transactions);
@@ -158,8 +171,10 @@ export class EmployeeExpenseService {
         }),
         tx.employeeExpenseClaim.count({ where }),
       ]);
+      const data = [];
+      for (const claim of rows) data.push({ ...claimJson(claim, context.userId), financial: await this.financialState(tx, claim) });
       return {
-        data: rows.map((claim) => claimJson(claim, context.userId)),
+        data,
         meta: {
           page: input.page,
           pageSize: input.pageSize,
@@ -168,6 +183,138 @@ export class EmployeeExpenseService {
         },
       };
     }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
+  }
+
+  private ports() {
+    if (!this.financial) throw new EmployeeExpenseError("FINANCIAL_POSTING_UNAVAILABLE");
+    return this.financial;
+  }
+
+  private async financialState(tx: Prisma.TransactionClient, claim: ClaimWithLines) {
+    const accrual = claim.accrualDocumentId && this.financial
+      ? await this.financial.accruals.find(tx, claim.companyId, claim.accrualDocumentId) : null;
+    const payment = claim.paymentId && this.financial
+      ? await this.financial.payments.find(tx, claim.companyId, claim.paymentId) : null;
+    return {
+      accrual: accrual ? { documentNumber: accrual.documentNumber, status: accrual.status, documentDate: accrual.documentDate } : null,
+      payment: payment ? { id: payment.paymentId.toString(), documentNumber: payment.documentNumber, status: payment.status } : null,
+    };
+  }
+
+  private async translateFinancial<T>(work: () => Promise<T>): Promise<T> {
+    try { return await work(); } catch (error) {
+      if (error instanceof SourceAccrualError) throw new EmployeeExpenseError(`ACCRUAL_${error.reason}`);
+      if (error instanceof SourcePaymentDraftError) throw new EmployeeExpenseError(`PAYMENT_${error.reason}`);
+      throw error;
+    }
+  }
+
+  private async fulfillmentClaim(tx: Prisma.TransactionClient, context: ActorContext, publicId: string, version: number) {
+    const claim = await this.lockClaim(tx, context.companyId, publicId);
+    if (claim.version !== version) throw new EmployeeExpenseError("VERSION_CONFLICT");
+    return claim;
+  }
+
+  /** ADR-030: recognise an approved claim as an expense and a reimbursement liability. */
+  postClaim(context: ActorContext, publicId: string, input: { version: number; documentDate: string; idempotencyKey: string }) {
+    const ports = this.ports();
+    return this.executeCommand(context, "POST_EMPLOYEE_EXPENSE_CLAIM", input.idempotencyKey, { publicId, ...input }, 200,
+      async (tx) => this.translateFinancial(async () => {
+        const claim = await this.fulfillmentClaim(tx, context, publicId, input.version);
+        if (claim.status !== "READY_FOR_PAYMENT" || claim.accrualDocumentId) throw new EmployeeExpenseError("INVALID_STATE");
+        const currency = await this.currencies.findBaseCurrency(tx, context.companyId);
+        if (!currency || currency.code !== claim.currencyCode) throw new EmployeeExpenseError("CURRENCY_CHANGED");
+        const documentDate = dateValue(input.documentDate);
+        if (claim.lines.some((line) => line.incurredOn > documentDate)) throw new EmployeeExpenseError("ACCRUAL_BEFORE_EXPENSE");
+        const description = `Employee expense claim ${claim.employeeNumberSnapshot}`;
+        const accrual = await ports.accruals.post(tx, {
+          companyId: context.companyId,
+          actorUserId: context.userId,
+          documentType: "EMPLOYEE_EXPENSE_ACCRUAL",
+          documentDate,
+          description,
+          lines: [
+            ...claim.lines.map((line) => ({
+              key: "EMPLOYEE_EXPENSE_DEFAULT" as const,
+              side: "DEBIT" as const,
+              amount: line.amount.toFixed(4),
+              costCenterId: line.costCenterId,
+              description: line.description,
+            })),
+            { key: "EMPLOYEE_REIMBURSEMENT_PAYABLE" as const, side: "CREDIT" as const, amount: claim.totalAmount.toFixed(4) },
+          ],
+        });
+        const changed = await tx.employeeExpenseClaim.updateMany({
+          where: { id: claim.id, companyId: context.companyId, version: input.version },
+          data: { status: "POSTED", accrualDocumentId: accrual.documentId, updatedById: context.userId, version: { increment: 1 } },
+        });
+        if (changed.count !== 1) throw new EmployeeExpenseError("VERSION_CONFLICT");
+        await this.audit(tx, context, "EMPLOYEE_EXPENSE_CLAIM_POSTED", publicId, { documentNumber: accrual.documentNumber });
+        return { id: publicId, version: claim.version + 1 };
+      }));
+  }
+
+  /** ADR-030: reverse the accrual while no payment voucher is live. */
+  reverseClaim(context: ActorContext, publicId: string, input: { version: number; reversalDate: string; idempotencyKey: string }) {
+    const ports = this.ports();
+    return this.executeCommand(context, "REVERSE_EMPLOYEE_EXPENSE_CLAIM", input.idempotencyKey, { publicId, ...input }, 200,
+      async (tx) => this.translateFinancial(async () => {
+        const claim = await this.fulfillmentClaim(tx, context, publicId, input.version);
+        if (claim.status !== "POSTED" || !claim.accrualDocumentId) throw new EmployeeExpenseError("INVALID_STATE");
+        if (claim.paymentId) {
+          const payment = await ports.payments.find(tx, context.companyId, claim.paymentId);
+          if (payment && !SETTLED_PAYMENT_STATES.has(payment.status)) throw new EmployeeExpenseError("PAYMENT_EXISTS");
+        }
+        const reversal = await ports.accruals.reverse(tx, {
+          companyId: context.companyId,
+          actorUserId: context.userId,
+          documentId: claim.accrualDocumentId,
+          reversalDate: dateValue(input.reversalDate),
+          description: `Employee expense claim ${claim.employeeNumberSnapshot} reversal`,
+        });
+        const changed = await tx.employeeExpenseClaim.updateMany({
+          where: { id: claim.id, companyId: context.companyId, version: input.version },
+          data: { status: "READY_FOR_PAYMENT", accrualDocumentId: null, paymentId: null, updatedById: context.userId, version: { increment: 1 } },
+        });
+        if (changed.count !== 1) throw new EmployeeExpenseError("VERSION_CONFLICT");
+        await this.audit(tx, context, "EMPLOYEE_EXPENSE_CLAIM_REVERSED", publicId, { documentNumber: reversal.reversalDocumentNumber });
+        return { id: publicId, version: claim.version + 1 };
+      }));
+  }
+
+  /** ADR-030: prepare a DRAFT payment voucher that settles the reimbursement liability. */
+  preparePayment(context: ActorContext, publicId: string, input: { version: number; documentDate: string;
+    cashBankAccountId: bigint; paymentMethodId: bigint; referenceNumber?: string | null | undefined; idempotencyKey: string }) {
+    const ports = this.ports();
+    return this.executeCommand(context, "PREPARE_EMPLOYEE_EXPENSE_PAYMENT", input.idempotencyKey, { publicId, ...input }, 200,
+      async (tx) => this.translateFinancial(async () => {
+        const claim = await this.fulfillmentClaim(tx, context, publicId, input.version);
+        if (claim.status !== "POSTED" || !claim.accrualDocumentId) throw new EmployeeExpenseError("INVALID_STATE");
+        if (claim.paymentId) {
+          const existing = await ports.payments.find(tx, context.companyId, claim.paymentId);
+          if (existing && !SETTLED_PAYMENT_STATES.has(existing.status)) throw new EmployeeExpenseError("PAYMENT_EXISTS");
+        }
+        const accrual = await ports.accruals.find(tx, context.companyId, claim.accrualDocumentId);
+        if (!accrual || accrual.status !== "POSTED" || !accrual.liabilityAccountId) throw new EmployeeExpenseError("INVALID_STATE");
+        if (dateValue(input.documentDate) < dateValue(accrual.documentDate)) throw new EmployeeExpenseError("PAYMENT_BEFORE_ACCRUAL");
+        const payment = await ports.payments.createDraft(tx, context, {
+          documentDate: input.documentDate,
+          description: `Employee expense claim ${claim.employeeNumberSnapshot}`,
+          counterAccountId: accrual.liabilityAccountId,
+          cashBankAccountId: input.cashBankAccountId,
+          paymentMethodId: input.paymentMethodId,
+          amount: claim.totalAmount.toFixed(4),
+          referenceNumber: input.referenceNumber ?? null,
+          counterpartyName: claim.employeeNameArSnapshot,
+        });
+        const changed = await tx.employeeExpenseClaim.updateMany({
+          where: { id: claim.id, companyId: context.companyId, version: input.version },
+          data: { paymentId: payment.paymentId, updatedById: context.userId, version: { increment: 1 } },
+        });
+        if (changed.count !== 1) throw new EmployeeExpenseError("VERSION_CONFLICT");
+        await this.audit(tx, context, "EMPLOYEE_EXPENSE_PAYMENT_PREPARED", publicId, { paymentDocumentNumber: payment.documentNumber });
+        return { id: publicId, version: claim.version + 1, paymentId: payment.paymentId.toString() };
+      }));
   }
 
   async listCostCenters(context: ActorContext) {

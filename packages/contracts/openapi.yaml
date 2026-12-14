@@ -2,7 +2,7 @@ openapi: 3.1.0
 jsonSchemaDialect: https://json-schema.org/draft/2020-12/schema
 info:
   title: Core Accounting MVP API
-  version: 1.49.0
+  version: 1.50.0
   description: 'مواصفات REST API للنواة المحاسبية القابلة للتوسع.
 
 
@@ -272,6 +272,44 @@ paths:
         '422': { $ref: '#/components/responses/BusinessRuleViolation' }
         '503': { $ref: '#/components/responses/ConcurrencyRetryExhausted' }
         '504': { $ref: '#/components/responses/RequestDeadlineExceeded' }
+  /accounting/default-mappings:
+    get:
+      tags: [Accounts]
+      operationId: listAccountingDefaultMappings
+      summary: List the company's operational default accounts
+      x-permission: accounts.view
+      security: [{ SessionCookie: [] }]
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      responses:
+        '200':
+          description: Successful response
+          content: { application/json: { schema: { $ref: '#/components/schemas/AccountingDefaultMappingList' } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /accounting/default-mappings/{key}:
+    put:
+      tags: [Accounts]
+      operationId: setAccountingDefaultMapping
+      summary: Replace the account of an operational default
+      x-permission: accounting_defaults.manage
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - { name: key, in: path, required: true, schema: { type: string, pattern: '^[A-Z_]{3,64}$' } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/SetAccountingDefaultMapping' } } }
+      responses:
+        '200':
+          description: Successful response
+          content: { application/json: { schema: { $ref: '#/components/schemas/AccountingDefaultMappingResult' } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
   /payroll/runs/{runId}:
     get:
       tags: [Payroll]
@@ -312,6 +350,84 @@ paths:
         '200':
           description: Successful response
           content: { application/json: { schema: { $ref: '#/components/schemas/PayrollCommandResult' } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+        '503': { $ref: '#/components/responses/ConcurrencyRetryExhausted' }
+        '504': { $ref: '#/components/responses/RequestDeadlineExceeded' }
+  /payroll/runs/{runId}/post:
+    post:
+      tags: [Payroll]
+      operationId: postPayrollRun
+      summary: Post the aggregate accrual of an approved payroll run (owner only)
+      x-permission: payroll.runs.manage
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      - { name: runId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/PostPayrollRun' } } }
+      responses:
+        '200':
+          description: Successful response
+          content: { application/json: { schema: { $ref: '#/components/schemas/PayrollCommandResult' } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+        '503': { $ref: '#/components/responses/ConcurrencyRetryExhausted' }
+        '504': { $ref: '#/components/responses/RequestDeadlineExceeded' }
+  /payroll/runs/{runId}/reverse:
+    post:
+      tags: [Payroll]
+      operationId: reversePayrollRun
+      summary: Reverse a posted payroll accrual while no payment voucher is live (owner only)
+      x-permission: payroll.runs.manage
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      - { name: runId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/ReversePayrollRun' } } }
+      responses:
+        '200':
+          description: Successful response
+          content: { application/json: { schema: { $ref: '#/components/schemas/PayrollCommandResult' } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+        '503': { $ref: '#/components/responses/ConcurrencyRetryExhausted' }
+        '504': { $ref: '#/components/responses/RequestDeadlineExceeded' }
+  /payroll/runs/{runId}/payment:
+    post:
+      tags: [Payroll]
+      operationId: preparePayrollPayment
+      summary: Prepare a draft payment voucher for the net payroll payable (owner only)
+      x-permission: payroll.runs.manage
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      - { name: runId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/PrepareSourcePayment' } } }
+      responses:
+        '200':
+          description: Successful response
+          content: { application/json: { schema: { $ref: '#/components/schemas/SourcePaymentCommandResult' } } }
         '400': { $ref: '#/components/responses/ValidationError' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -5586,6 +5702,84 @@ paths:
       x-permission: employee_expenses.submit
       security: [{ SessionCookie: [], CsrfToken: [] }]
       x-idempotency-scope: user + company + operation + key
+  /employee-expense-claims/{claimId}/post:
+    post:
+      tags: [Employee Expenses]
+      operationId: postEmployeeExpenseClaim
+      summary: Post the expense accrual of an approved claim
+      x-permission: employee_expenses.fulfill
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      - { name: claimId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/PostEmployeeExpenseClaim' } } }
+      responses:
+        '200':
+          description: Successful response
+          content: { application/json: { schema: { $ref: '#/components/schemas/EmployeeExpenseCommandResult' } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+        '503': { $ref: '#/components/responses/ConcurrencyRetryExhausted' }
+        '504': { $ref: '#/components/responses/RequestDeadlineExceeded' }
+  /employee-expense-claims/{claimId}/reverse:
+    post:
+      tags: [Employee Expenses]
+      operationId: reverseEmployeeExpenseClaim
+      summary: Reverse a posted claim accrual while no payment voucher is live
+      x-permission: employee_expenses.fulfill
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      - { name: claimId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/ReverseEmployeeExpenseClaim' } } }
+      responses:
+        '200':
+          description: Successful response
+          content: { application/json: { schema: { $ref: '#/components/schemas/EmployeeExpenseCommandResult' } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+        '503': { $ref: '#/components/responses/ConcurrencyRetryExhausted' }
+        '504': { $ref: '#/components/responses/RequestDeadlineExceeded' }
+  /employee-expense-claims/{claimId}/payment:
+    post:
+      tags: [Employee Expenses]
+      operationId: prepareEmployeeExpensePayment
+      summary: Prepare a draft payment voucher that reimburses the employee
+      x-permission: employee_expenses.fulfill
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      - { name: claimId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/PrepareSourcePaymentWithVersion' } } }
+      responses:
+        '200':
+          description: Successful response
+          content: { application/json: { schema: { $ref: '#/components/schemas/SourcePaymentCommandResult' } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+        '503': { $ref: '#/components/responses/ConcurrencyRetryExhausted' }
+        '504': { $ref: '#/components/responses/RequestDeadlineExceeded' }
   /employee-expense-cost-centers:
     get:
       tags: [Employee Expenses]
@@ -13217,11 +13411,27 @@ components:
     CreatePayrollRun: {"type":"object","additionalProperties":false,"required":["periodStart","periodEndExclusive"],"properties":{"periodStart":{"type":"string","format":"date"},"periodEndExclusive":{"type":"string","format":"date"}}}
     CalculatePayrollRun: {"type":"object","additionalProperties":false,"required":["expectedVersion"],"properties":{"expectedVersion":{"type":"integer","minimum":0}}}
     EndPayrollAgreement: {"type":"object","additionalProperties":false,"required":["expectedVersion","endsBefore"],"properties":{"expectedVersion":{"type":"integer","minimum":0},"endsBefore":{"type":"string","format":"date"}}}
-    PayrollRun: {"type":"object","additionalProperties":false,"required":["id","periodStart","periodEndExclusive","status","version","employeeCount","makerUserId","approvedByUserId"],"properties":{"id":{"type":"string","format":"uuid"},"periodStart":{"type":"string","format":"date"},"periodEndExclusive":{"type":"string","format":"date"},"status":{"type":"string","enum":["DRAFT","CALCULATED","AWAITING_APPROVAL","APPROVED"]},"version":{"type":"integer","minimum":0},"employeeCount":{"type":"integer","minimum":0},"makerUserId":{"type":"string"},"approvedByUserId":{"type":["string","null"]}}}
+    PayrollRun: {"type":"object","additionalProperties":false,"required":["id","periodStart","periodEndExclusive","status","version","employeeCount","makerUserId","approvedByUserId"],"properties":{"id":{"type":"string","format":"uuid"},"periodStart":{"type":"string","format":"date"},"periodEndExclusive":{"type":"string","format":"date"},"status":{"type":"string","enum":["DRAFT","CALCULATED","AWAITING_APPROVAL","APPROVED","POSTED"]},"version":{"type":"integer","minimum":0},"employeeCount":{"type":"integer","minimum":0},"makerUserId":{"type":"string"},"approvedByUserId":{"type":["string","null"]}}}
     PayrollRunList: {"type":"object","additionalProperties":false,"required":["data","meta"],"properties":{"data":{"type":"array","items":{"$ref":"#/components/schemas/PayrollRun"}},"meta":{"$ref":"#/components/schemas/PaginationMeta"}}}
     PayrollPrivateEmployee: {"type":"object","additionalProperties":false,"required":["employeeId","employeeNumber","nameAr","agreementId","agreementVersion","basicSalary","fixedAllowance","netPayable"],"properties":{"employeeId":{"type":"string","format":"uuid"},"employeeNumber":{"type":"string"},"nameAr":{"type":"string"},"agreementId":{"type":"string","format":"uuid"},"agreementVersion":{"type":"integer","minimum":0},"basicSalary":{"type":"string","pattern":"^(?:0|[1-9][0-9]{0,18})(?:\\.[0-9]{1,8})?$"},"fixedAllowance":{"type":["string","null"],"pattern":"^(?:0|[1-9][0-9]{0,18})(?:\\.[0-9]{1,8})?$"},"netPayable":{"type":"string","pattern":"^(?:0|[1-9][0-9]{0,18})(?:\\.[0-9]{1,8})?$"}}}
     PayrollPrivateSnapshot: {"type":"object","additionalProperties":false,"required":["schemaVersion","currencyCode","grossEarnings","netPayable","employees"],"properties":{"schemaVersion":{"type":"integer","const":1},"currencyCode":{"type":"string"},"grossEarnings":{"type":"string","pattern":"^(?:0|[1-9][0-9]{0,18})(?:\\.[0-9]{1,8})?$"},"netPayable":{"type":"string","pattern":"^(?:0|[1-9][0-9]{0,18})(?:\\.[0-9]{1,8})?$"},"employees":{"type":"array","items":{"$ref":"#/components/schemas/PayrollPrivateEmployee"}}}}
-    PayrollRunDetail: {"type":"object","additionalProperties":false,"required":["run","details"],"properties":{"run":{"$ref":"#/components/schemas/PayrollRun"},"details":{"oneOf":[{"$ref":"#/components/schemas/PayrollPrivateSnapshot"},{"type":"null"}]}}}
+    PayrollRunDetail: {"type":"object","additionalProperties":false,"required":["run","details","financial"],"properties":{"run":{"$ref":"#/components/schemas/PayrollRun"},"details":{"oneOf":[{"$ref":"#/components/schemas/PayrollPrivateSnapshot"},{"type":"null"}]},"financial":{"$ref":"#/components/schemas/SourceFinancialState"}}}
+    PostPayrollRun: {"type":"object","additionalProperties":false,"required":["expectedVersion"],"properties":{"expectedVersion":{"type":"integer","minimum":0}}}
+    ReversePayrollRun: {"type":"object","additionalProperties":false,"required":["expectedVersion","reversalDate"],"properties":{"expectedVersion":{"type":"integer","minimum":0},"reversalDate":{"type":"string","format":"date"}}}
+    PrepareSourcePayment: {"type":"object","additionalProperties":false,"required":["expectedVersion","documentDate","cashBankAccountId","paymentMethodId"],"properties":{"expectedVersion":{"type":"integer","minimum":0},"documentDate":{"type":"string","format":"date"},"cashBankAccountId":{"type":"string","pattern":"^[1-9][0-9]*$"},"paymentMethodId":{"type":"string","pattern":"^[1-9][0-9]*$"},"referenceNumber":{"type":["string","null"],"maxLength":100}}}
+    PrepareSourcePaymentWithVersion: {"type":"object","additionalProperties":false,"required":["version","documentDate","cashBankAccountId","paymentMethodId"],"properties":{"version":{"type":"integer","minimum":0},"documentDate":{"type":"string","format":"date"},"cashBankAccountId":{"type":"string","pattern":"^[1-9][0-9]*$"},"paymentMethodId":{"type":"string","pattern":"^[1-9][0-9]*$"},"referenceNumber":{"type":["string","null"],"maxLength":100}}}
+    PostEmployeeExpenseClaim: {"type":"object","additionalProperties":false,"required":["version","documentDate"],"properties":{"version":{"type":"integer","minimum":0},"documentDate":{"type":"string","format":"date"}}}
+    ReverseEmployeeExpenseClaim: {"type":"object","additionalProperties":false,"required":["version","reversalDate"],"properties":{"version":{"type":"integer","minimum":0},"reversalDate":{"type":"string","format":"date"}}}
+    EmployeeExpenseCommandResult: {"type":"object","additionalProperties":false,"required":["id","version"],"properties":{"id":{"type":"string","format":"uuid"},"version":{"type":"integer","minimum":0}}}
+    SourcePaymentCommandResult: {"type":"object","additionalProperties":false,"required":["id","version","paymentId"],"properties":{"id":{"type":"string","format":"uuid"},"version":{"type":"integer","minimum":0},"paymentId":{"type":"string","pattern":"^[1-9][0-9]*$"}}}
+    SourceFinancialDocumentState: {"type":"object","additionalProperties":false,"required":["documentNumber","status","documentDate"],"properties":{"documentNumber":{"type":"string"},"status":{"type":"string","enum":["DRAFT","POSTED","REVERSED","CANCELLED"]},"documentDate":{"type":"string","format":"date"}}}
+    SourcePaymentState: {"type":"object","additionalProperties":false,"required":["id","documentNumber","status"],"properties":{"id":{"type":"string","pattern":"^[1-9][0-9]*$"},"documentNumber":{"type":"string"},"status":{"type":"string","enum":["DRAFT","POSTED","REVERSED","CANCELLED"]}}}
+    SourceFinancialState: {"type":"object","additionalProperties":false,"required":["accrual","payment"],"properties":{"accrual":{"oneOf":[{"$ref":"#/components/schemas/SourceFinancialDocumentState"},{"type":"null"}]},"payment":{"oneOf":[{"$ref":"#/components/schemas/SourcePaymentState"},{"type":"null"}]}}}
+    SetAccountingDefaultMapping: {"type":"object","additionalProperties":false,"required":["accountId","expectedVersion"],"properties":{"accountId":{"type":"string","pattern":"^[1-9][0-9]*$"},"expectedVersion":{"type":["integer","null"],"minimum":0}}}
+    AccountingDefaultMappingResult: {"type":"object","additionalProperties":false,"required":["key","accountId","version"],"properties":{"key":{"type":"string"},"accountId":{"type":"string","pattern":"^[1-9][0-9]*$"},"version":{"type":"integer","minimum":0}}}
+    AccountingDefaultMappingAccount: {"type":"object","additionalProperties":false,"required":["id","code","nameAr","nameEn"],"properties":{"id":{"type":"string","pattern":"^[1-9][0-9]*$"},"code":{"type":"string"},"nameAr":{"type":"string"},"nameEn":{"type":["string","null"]}}}
+    AccountingDefaultMapping: {"type":"object","additionalProperties":false,"required":["key","accountClass","requiresControlAccount","status","version","account"],"properties":{"key":{"type":"string"},"accountClass":{"type":"string","enum":["ASSET","LIABILITY","EQUITY","REVENUE","EXPENSE"]},"requiresControlAccount":{"type":"boolean"},"status":{"type":"string","enum":["CONFIGURED","UNMAPPED","INVALID"]},"version":{"type":["integer","null"],"minimum":0},"account":{"oneOf":[{"$ref":"#/components/schemas/AccountingDefaultMappingAccount"},{"type":"null"}]}}}
+    AccountingDefaultMappingList: {"type":"object","additionalProperties":false,"required":["data"],"properties":{"data":{"type":"array","items":{"$ref":"#/components/schemas/AccountingDefaultMapping"}}}}
     DataImportType:
       type: string
       enum: [CUSTOMERS, SUPPLIERS, SALES_INVOICES, PURCHASE_INVOICES]
@@ -16374,7 +16584,7 @@ components:
           - type: 'null'
     EmployeeExpenseClaimStatus:
       type: string
-      enum: [DRAFT, AWAITING_APPROVAL, READY_FOR_PAYMENT]
+      enum: [DRAFT, AWAITING_APPROVAL, READY_FOR_PAYMENT, POSTED]
     EmployeeExpenseEmployee:
       type: object
       additionalProperties: false
@@ -16491,6 +16701,7 @@ components:
         ownedByCurrentUser: { type: boolean }
         version: { type: integer, minimum: 0 }
         createdAt: { type: string, format: date-time }
+        financial: { $ref: '#/components/schemas/SourceFinancialState' }
         updatedAt: { type: string, format: date-time }
         lines:
           type: array

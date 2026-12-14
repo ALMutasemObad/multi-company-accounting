@@ -49,12 +49,24 @@ export function createPayrollRouter(auth: AuthService, payroll: PayrollService) 
     const context = await authorize(request, "payroll.runs.manage", true);
     response.json(await payroll.calculateRun(context, id.parse(request.params.runId), { ...bodies.calculatePayrollRun.parse(request.body), idempotencyKey: key(request) }));
   });
+  router.post("/payroll/runs/:runId/post", async (request, response) => {
+    const context = await authorize(request, "payroll.runs.manage", true);
+    response.json(await payroll.postRun(context, id.parse(request.params.runId), { ...bodies.postPayrollRun.parse(request.body), idempotencyKey: key(request) }));
+  });
+  router.post("/payroll/runs/:runId/reverse", async (request, response) => {
+    const context = await authorize(request, "payroll.runs.manage", true);
+    response.json(await payroll.reverseRun(context, id.parse(request.params.runId), { ...bodies.reversePayrollRun.parse(request.body), idempotencyKey: key(request) }));
+  });
+  router.post("/payroll/runs/:runId/payment", async (request, response) => {
+    const context = await authorize(request, "payroll.runs.manage", true);
+    response.json(await payroll.preparePayment(context, id.parse(request.params.runId), { ...bodies.preparePayrollPayment.parse(request.body), idempotencyKey: key(request) }));
+  });
   const errors: ErrorRequestHandler = (error, _request, response, next) => {
     if (error instanceof ZodError) { response.status(400).json({ status: 400, code: "VALIDATION_ERROR" }); return; }
     if (error instanceof PayrollError || error instanceof PayrollCalculationError) {
       const reason = error instanceof PayrollError ? error.reason : error.code;
       const status = reason === "OWNER_REQUIRED" ? 403 : reason.endsWith("NOT_FOUND") ? 404
-        : ["VERSION_CONFLICT", "IDEMPOTENCY_MISMATCH", "IDEMPOTENCY_IN_PROGRESS", "RUN_OVERLAP", "AGREEMENT_OVERLAP"].includes(reason) ? 409 : 422;
+        : ["VERSION_CONFLICT", "IDEMPOTENCY_MISMATCH", "IDEMPOTENCY_IN_PROGRESS", "RUN_OVERLAP", "AGREEMENT_OVERLAP", "PAYMENT_EXISTS", "ACCOUNTING_DEFAULT_MAPPING_CHANGED"].includes(reason) ? 409 : 422;
       response.status(status).json({ status, code: "BUSINESS_RULE_VIOLATION", reason }); return;
     }
     next(error);
