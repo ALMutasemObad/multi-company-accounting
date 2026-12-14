@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api, ApiError } from "./api";
 import { localizedReferenceName, useI18n, type TranslationKey } from "./i18n";
 import type { Account, AccountType } from "./types";
@@ -22,18 +22,17 @@ export function DefaultMappingsPanel({ accounts, types, canManage, notify }: Pro
   const [error, setError] = useState(false);
   const [saving, setSaving] = useState("");
   const [choice, setChoice] = useState<Record<string, string>>({});
+  const [refresh, setRefresh] = useState(0);
   const alive = useRef(true);
   useEffect(() => () => { alive.current = false; }, []);
-  const load = useCallback(async () => {
-    setError(false);
-    try {
-      const result = await api<{ data: Mapping[] }>("/accounting/default-mappings");
-      if (alive.current) { setRows(result.data); setChoice({}); }
-    } catch {
-      if (alive.current) setError(true);
-    }
-  }, []);
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    let active = true;
+    api<{ data: Mapping[] }>("/accounting/default-mappings")
+      .then(result => { if (active) { setRows(result.data); setChoice({}); } })
+      .catch(() => { if (active) setError(true); });
+    return () => { active = false; };
+  }, [refresh]);
+  const reload = () => { setError(false); setRefresh(value => value + 1); };
 
   const classOf = new Map(types.map(type => [type.id, type.code]));
   const eligible = (mapping: Mapping) => accounts.filter(account => account.isActive && account.allowsPosting
@@ -55,11 +54,11 @@ export function DefaultMappingsPanel({ accounts, types, canManage, notify }: Pro
       const conflict = cause instanceof ApiError && cause.status === 409;
       notify(t(conflict ? "defaultMappings.conflict" : "defaultMappings.error"), "error");
     } finally {
-      if (alive.current) { setSaving(""); await load(); }
+      if (alive.current) { setSaving(""); reload(); }
     }
   }
 
-  if (error) return <div className="error-panel" role="alert"><p>{t("defaultMappings.error")}</p><Button variant="secondary" onClick={() => void load()}>{t("common.retry")}</Button></div>;
+  if (error) return <div className="error-panel" role="alert"><p>{t("defaultMappings.error")}</p><Button variant="secondary" onClick={reload}>{t("common.retry")}</Button></div>;
   if (!rows) return <Spinner />;
   return <section className="panel default-mappings" aria-labelledby="default-mappings-title">
     <h2 id="default-mappings-title">{t("defaultMappings.title")}</h2>

@@ -60,11 +60,11 @@ export function SourceFinancePanel(props: Props) {
   useEffect(() => {
     if (!showPayment) return;
     const controller = new AbortController();
-    setTreasuryError(false);
     void Promise.all([
       api<ListResponse<CashBankAccount>>("/cash-bank-accounts?page=1&pageSize=100", { signal: controller.signal }),
       api<{ data: PaymentMethod[] }>("/payment-methods", { signal: controller.signal }),
     ]).then(([accounts, methods]) => {
+      if (!controller.signal.aborted) setTreasuryError(false);
       if (!controller.signal.aborted) setTreasury({ accounts: accounts.data.filter(row => row.isActive), methods: methods.data.filter(row => row.isActive) });
     }).catch(() => { if (!controller.signal.aborted) setTreasuryError(true); });
     return () => controller.abort();
