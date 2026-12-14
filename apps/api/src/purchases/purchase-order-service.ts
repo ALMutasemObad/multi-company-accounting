@@ -127,7 +127,7 @@ export class PurchaseOrderService {
         data: { companyId: context.companyId, code, ...prepared.header, createdById: context.userId },
       });
       await tx.purchaseOrderLine.createMany({ data: prepared.lines.map((line) => ({ ...line, companyId: context.companyId, purchaseOrderId: created.id })) });
-      const order = await tx.purchaseOrder.findUniqueOrThrow({ where: { id: created.id }, include });
+      const order = await tx.purchaseOrder.findUniqueOrThrow({ where: { id_companyId: { id: created.id, companyId: context.companyId } }, include });
       await this.audit(tx, context, "PURCHASE_ORDER_CREATED", order.id, { code });
       return PurchaseOrderService.json(order);
     });
@@ -140,9 +140,9 @@ export class PurchaseOrderService {
       if (current.version !== version) throw new PurchaseOrderError("VERSION_CONFLICT");
       const prepared = await this.prepare(tx, context.companyId, input);
       await tx.purchaseOrderLine.deleteMany({ where: { purchaseOrderId: id, companyId: context.companyId } });
-      await tx.purchaseOrder.update({ where: { id }, data: { ...prepared.header, version: { increment: 1 } } });
+      await tx.purchaseOrder.update({ where: { id_companyId: { id, companyId: context.companyId } }, data: { ...prepared.header, version: { increment: 1 } } });
       await tx.purchaseOrderLine.createMany({ data: prepared.lines.map((line) => ({ ...line, companyId: context.companyId, purchaseOrderId: id })) });
-      const order = await tx.purchaseOrder.findUniqueOrThrow({ where: { id }, include });
+      const order = await tx.purchaseOrder.findUniqueOrThrow({ where: { id_companyId: { id, companyId: context.companyId } }, include });
       await this.audit(tx, context, "PURCHASE_ORDER_UPDATED", order.id);
       return PurchaseOrderService.json(order);
     });
@@ -191,7 +191,7 @@ export class PurchaseOrderService {
         // Lock order: idempotency record, then this order, then the invoice's period and sequence.
         const current = await this.lock(tx, context.companyId, id);
         if (current.status !== "APPROVED") throw new PurchaseOrderError("INVALID_STATE");
-        const order = await tx.purchaseOrder.findUniqueOrThrow({ where: { id }, include });
+        const order = await tx.purchaseOrder.findUniqueOrThrow({ where: { id_companyId: { id, companyId: context.companyId } }, include });
         if (input.lines.length === 0 || new Set(input.lines.map((line) => line.lineNumber)).size !== input.lines.length) {
           throw new PurchaseOrderError("INVALID_LINE");
         }
@@ -244,7 +244,7 @@ export class PurchaseOrderService {
           })),
         });
         await this.audit(tx, context, "PURCHASE_ORDER_INVOICED", id, { purchaseInvoiceId: draft.id.toString() });
-        const refreshed = await tx.purchaseOrder.findUniqueOrThrow({ where: { id }, include });
+        const refreshed = await tx.purchaseOrder.findUniqueOrThrow({ where: { id_companyId: { id, companyId: context.companyId } }, include });
         return { purchaseInvoiceId: draft.id.toString(), order: PurchaseOrderService.json(refreshed) };
       },
     );
@@ -278,7 +278,7 @@ export class PurchaseOrderService {
     if (!from.includes(current.status)) throw new PurchaseOrderError("INVALID_STATE");
     if (current.version !== version) throw new PurchaseOrderError("VERSION_CONFLICT");
     const order = await tx.purchaseOrder.update({
-      where: { id: current.id },
+      where: { id_companyId: { id: current.id, companyId: context.companyId } },
       data: { ...data, status: to, version: { increment: 1 } },
       include,
     });
