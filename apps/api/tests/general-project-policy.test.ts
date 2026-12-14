@@ -55,7 +55,7 @@ describe("general project collaboration persistence boundary", () => {
 
 describe("general project plan persistence boundary", () => {
   it("applies the plan migration after its project register dependency", () => {
-    expect("20261005_general_project_plan" > "20261004_general_project_register").toBe(true);
+    expect("20261005_general_project_plan".localeCompare("20261004_general_project_register")).toBeGreaterThan(0);
   });
 
   it("adds phases, tasks and member assignments without activating the module", () => {
@@ -79,7 +79,7 @@ describe("general project plan persistence boundary", () => {
 
 describe("general project dependency persistence boundary", () => {
   it("applies after the plan and constrains both tasks to the same project and company", () => {
-    expect("20261006_general_project_dependencies" > "20261005_general_project_plan").toBe(true);
+    expect("20261006_general_project_dependencies".localeCompare("20261005_general_project_plan")).toBeGreaterThan(0);
     expect(schema).toContain("model GeneralProjectTaskDependency {");
     expect(dependencyMigration).toContain("FOREIGN KEY (`predecessor_task_id`, `project_id`, `company_id`) REFERENCES `general_project_tasks` (`id`, `project_id`, `company_id`)");
     expect(dependencyMigration).toContain("FOREIGN KEY (`successor_task_id`, `project_id`, `company_id`) REFERENCES `general_project_tasks` (`id`, `project_id`, `company_id`)");

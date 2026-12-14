@@ -11,7 +11,7 @@ export const can = (
 export const canAny = (
   permissions: ReadonlySet<string>,
   required: readonly string[],
-) => required.length > 0 && required.some((permission) => can(permissions, permission));
+) => required.some((permission) => can(permissions, permission));
 
 export const canAll = (
   permissions: ReadonlySet<string>,

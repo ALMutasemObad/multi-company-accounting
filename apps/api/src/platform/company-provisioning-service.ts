@@ -4,7 +4,6 @@ import { z } from 'zod';
 import type { AuditAppendPort } from './audit-append-port.js';
 import type { PlatformSubscriptionCompanyProvisioningPort } from '../platform-subscriptions/platform-entitlement-ports.js';
 import {
-  CompanyProvisioningError,
   type AccountingCompanyProvisioningPort,
   type AdministratorProvisioningInput,
   type IdentityCompanyProvisioningPort,

@@ -164,7 +164,6 @@ export class ProfessionalProjectPlanningService {
     }
 
     const taskIds = new Map(result.tasks.map((task) => [task.id, task.publicId]));
-    const stageIds = new Map(result.stages.map((stage) => [stage.id, stage.publicId]));
     const tasksByStage = new Map<bigint, ProfessionalProjectTask[]>();
     for (const task of result.tasks) {
       const rows = tasksByStage.get(task.stageId) ?? [];

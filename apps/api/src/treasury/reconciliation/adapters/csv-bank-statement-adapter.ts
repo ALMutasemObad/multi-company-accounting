@@ -25,7 +25,7 @@ const requireValidProfile = (profile: CsvBankStatementProfile) => {
   if (
     hasSignedAmount === hasSplitAmount
     || hasSignedAmount && profile.positiveAmountDirection === undefined
-    || profile.columns.debit !== undefined !== (profile.columns.credit !== undefined)
+    || (profile.columns.debit === undefined) !== (profile.columns.credit === undefined)
     || new Set(configuredColumnNames(profile)).size !== configuredColumnNames(profile).length
   ) {
     throw new BankStatementParseError("INVALID_PROFILE");

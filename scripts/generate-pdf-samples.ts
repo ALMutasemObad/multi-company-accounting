@@ -49,15 +49,13 @@ const purchaseSnapshot: PrintSnapshot = {
 
 async function main() {
   await mkdir(outputDirectory, { recursive: true });
+  const [receiptPdf, purchaseInvoicePdf] = await Promise.all([
+    renderDocumentPdf(printSnapshotFixture),
+    renderDocumentPdf(purchaseSnapshot),
+  ]);
   await Promise.all([
-    writeFile(
-      resolve(outputDirectory, "receipt-sample.pdf"),
-      await renderDocumentPdf(printSnapshotFixture),
-    ),
-    writeFile(
-      resolve(outputDirectory, "purchase-invoice-sample.pdf"),
-      await renderDocumentPdf(purchaseSnapshot),
-    ),
+    writeFile(resolve(outputDirectory, "receipt-sample.pdf"), receiptPdf),
+    writeFile(resolve(outputDirectory, "purchase-invoice-sample.pdf"), purchaseInvoicePdf),
   ]);
 }
 
