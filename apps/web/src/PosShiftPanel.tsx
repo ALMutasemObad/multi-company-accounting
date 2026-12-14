@@ -50,6 +50,8 @@ export function PosShiftPanel({ request, cashBankAccountId, cashBankAccountLabel
   const [loaded, setLoaded] = useState<string | null>(null);
   const [loadError, setLoadError] = useState(false);
   const [reload, setReload] = useState(0);
+  // Reads start only when the cashier expands the panel, so a sale never waits on shift reads.
+  const [expanded, setExpanded] = useState(false);
   const [amount, setAmount] = useState("");
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
@@ -57,7 +59,7 @@ export function PosShiftPanel({ request, cashBankAccountId, cashBankAccountLabel
   const attempt = useRef<{ body: string; key: string } | null>(null);
 
   useEffect(() => {
-    if (!cashBankAccountId) return;
+    if (!cashBankAccountId || !expanded) return;
     const controller = new AbortController();
     request<{ data: PosShift[] }>("/pos/shifts?status=OPEN&page=1&pageSize=100", { signal: controller.signal, timeoutMs: 10_000 })
       .then((page) => {
@@ -68,7 +70,7 @@ export function PosShiftPanel({ request, cashBankAccountId, cashBankAccountLabel
       })
       .catch(() => { if (!controller.signal.aborted) setLoadError(true); });
     return () => controller.abort();
-  }, [request, cashBankAccountId, revision, reload]);
+  }, [request, cashBankAccountId, expanded, revision, reload]);
 
   async function send(path: string, payload: object, prefix: string) {
     const body = JSON.stringify(payload);
@@ -116,7 +118,7 @@ export function PosShiftPanel({ request, cashBankAccountId, cashBankAccountLabel
 
   const current = loaded === cashBankAccountId ? shift : null;
   const mine = current?.openedBy.id === userId;
-  return <details className="panel pos-shift-panel">
+  return <details className="panel pos-shift-panel" onToggle={(event) => setExpanded(event.currentTarget.open)}>
     <summary>{t("posShift.title")}{current ? ` · ${t("posShift.openState")}` : ""}</summary>
     <p>{t("posShift.description")}</p>
     {!cashBankAccountId ? <p>{t("posShift.noAccount")}</p>
