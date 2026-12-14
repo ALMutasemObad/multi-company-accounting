@@ -69,7 +69,7 @@ export class WorkforceAccessService {
   private readonly commands: IdempotentCommandExecutor;
 
   constructor(
-    private readonly prisma: PrismaClient,
+    prisma: PrismaClient,
     private readonly employees: EmployeeAccountPort,
     private readonly identities: IdentityAccountPort,
   ) {

@@ -45,6 +45,7 @@ describe.runIf(enabled)("reviewed financial close workflow with MariaDB", () => 
     await prisma!.documentSequence.deleteMany({ where: { companyId: targetCompanyId } });
     await prisma!.fiscalPeriod.deleteMany({ where: { companyId: targetCompanyId } });
     await prisma!.fiscalYear.deleteMany({ where: { companyId: targetCompanyId } });
+    await prisma!.companyAccountingDefaultMapping.deleteMany({ where: { companyId: targetCompanyId } });
     await prisma!.account.deleteMany({ where: { companyId: targetCompanyId } });
     await prisma!.companyCurrency.deleteMany({ where: { companyId: targetCompanyId } });
     await prisma!.company.delete({ where: { id: targetCompanyId } });
@@ -127,6 +128,9 @@ describe.runIf(enabled)("reviewed financial close workflow with MariaDB", () => 
     revenueAccountId = accounts[1]!.id;
     expenseAccountId = accounts[2]!.id;
     retainedAccountId = accounts[3]!.id;
+    await prisma!.companyAccountingDefaultMapping.create({
+      data: { companyId, key: "RETAINED_EARNINGS", accountId: retainedAccountId, source: "MANUAL" },
+    });
     const year = await prisma!.fiscalYear.create({
       data: {
         companyId,
@@ -165,6 +169,31 @@ describe.runIf(enabled)("reviewed financial close workflow with MariaDB", () => 
     await cleanupCompany(companyId);
     await prisma.user.delete({ where: { id: checkerUserId } });
     await prisma.$disconnect();
+  });
+
+  it("blocks the annual close without a valid RETAINED_EARNINGS mapping and never falls back to code 3300", async () => {
+    await prisma!.companyAccountingDefaultMapping.delete({ where: { companyId_key: { companyId, key: "RETAINED_EARNINGS" } } });
+    const unmapped = await service.readiness(context(), periodId);
+    expect(unmapped.ready).toBe(false);
+    expect(unmapped.items.find((item) => item.code === "RETAINED_EARNINGS_READY")).toEqual({
+      code: "RETAINED_EARNINGS_READY", status: "BLOCKED", count: 1, details: ["UNMAPPED"],
+    });
+
+    await prisma!.companyAccountingDefaultMapping.create({
+      data: { companyId, key: "RETAINED_EARNINGS", accountId: revenueAccountId, source: "MANUAL" },
+    });
+    const invalid = await service.readiness(context(), periodId);
+    expect(invalid.items.find((item) => item.code === "RETAINED_EARNINGS_READY")?.details).toEqual(["INVALID"]);
+
+    await prisma!.companyAccountingDefaultMapping.update({
+      where: { companyId_key: { companyId, key: "RETAINED_EARNINGS" } },
+      data: { accountId: retainedAccountId },
+    });
+    const configured = await service.readiness(context(), periodId);
+    expect(configured.ready).toBe(true);
+    expect(configured.items.find((item) => item.code === "RETAINED_EARNINGS_READY")?.details).toEqual([
+      `account:${retainedAccountId}`, "mappingVersion:0",
+    ]);
   });
 
   it("requires a stable reviewed snapshot, closes annual results, and reverses the close on reopen", async () => {
@@ -261,6 +290,15 @@ describe.runIf(enabled)("reviewed financial close workflow with MariaDB", () => 
       idempotencyKey: "fc-approval-approve-final",
     });
     reviewed = { run: (await service.currentRun(context(), periodId))! };
+    const mappingKey = { companyId_key: { companyId, key: "RETAINED_EARNINGS" as const } };
+    await prisma!.companyAccountingDefaultMapping.update({ where: mappingKey, data: { version: { increment: 1 } } });
+    await expect(service.closePeriod(context(), periodId, {
+      periodVersion: 0,
+      closeRunId: reviewed.run.id,
+      closeRunVersion: reviewed.run.version,
+      idempotencyKey: "fc-close-mapping-changed",
+    })).rejects.toEqual(new FinancialCloseError("CHECKLIST_CHANGED"));
+    await prisma!.companyAccountingDefaultMapping.update({ where: mappingKey, data: { version: 0 } });
     const closed = await service.closePeriod(context(), periodId, {
       periodVersion: 0,
       closeRunId: reviewed.run.id,

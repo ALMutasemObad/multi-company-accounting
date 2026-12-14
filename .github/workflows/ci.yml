@@ -284,6 +284,8 @@ jobs:
         run: npm run audit:install-scripts
       - name: Block critical build dependency vulnerabilities
         run: npm run audit:critical
+      - name: Lint (correctness errors block; React warnings may only decrease)
+        run: npm run lint
       - name: Generate Prisma client
         run: npm run prisma:generate
       - name: Verify generated OpenAPI guards

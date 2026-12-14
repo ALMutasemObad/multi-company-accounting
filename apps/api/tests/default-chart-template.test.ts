@@ -76,7 +76,9 @@ describe('default chart template contract', () => {
         findMany: vi.fn(async ({ where }: { where?: { id?: { in: bigint[] } } } = {}) => where?.id ? accounts.filter(({ id }) => where.id!.in.includes(id)) : accounts), updateMany,
         findFirstOrThrow: vi.fn(async ({ where }) => accounts.find((account) => account.id === where.id && where.companyId === 71n)),
         create: vi.fn(),
+        findFirst: vi.fn(async () => null),
       },
+      companyAccountingDefaultMapping: { findMany: vi.fn(async () => []), createMany: vi.fn(async () => ({ count: 0 })) },
     };
 
     await expect(applyDefaultChartTemplate(tx as never, 71n)).resolves.toMatchObject({ linked: 1, existing: defaultChartDefinitions.length - 1 });
@@ -124,6 +126,8 @@ describe('default chart template contract', () => {
     }> = [existingRoot];
     const tx = {
       $queryRaw: vi.fn(async (_query: unknown) => { events.push('lock-parent'); existingRoot.level = 4; return [{ id: 10n }]; }),
+      // The company already has its default mappings; seeding must not touch accounts.
+      companyAccountingDefaultMapping: { findMany: vi.fn(async () => [{ key: 'RETAINED_EARNINGS' }]), createMany: vi.fn() },
       accountType: { findMany: vi.fn(async () => ['ASSET', 'LIABILITY', 'EQUITY', 'REVENUE', 'EXPENSE'].map((code, index) => ({ id: BigInt(index + 1), code }))) },
       account: {
         findMany: vi.fn(async ({ where }: { where?: { id?: { in: bigint[] } } }) => where?.id ? accounts.filter(({ id }) => where.id!.in.includes(id)) : accounts),

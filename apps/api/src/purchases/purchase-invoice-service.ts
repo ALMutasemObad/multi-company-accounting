@@ -1,4 +1,4 @@
-﻿import { createHash, randomUUID } from "node:crypto";
+﻿import { randomUUID } from "node:crypto";
 import { Prisma, type AccountingDocument, type PrismaClient } from "@prisma/client";
 import { appendAudit } from "../audit/prisma-audit-append-adapter.js";
 import {

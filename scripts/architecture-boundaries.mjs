@@ -269,7 +269,7 @@ async function resolveImport(root, source, specifier, manifest) {
     for (const ext of manifest.extensions) candidates.push(`${target}${ext}`);
     for (const ext of manifest.extensions) candidates.push(`${target}/index${ext}`);
   }
-  for (const candidate of [...new Set(candidates)]) {
+  for (const candidate of new Set(candidates)) {
     try {
       if (!(await stat(path.resolve(root, candidate))).isFile()) continue;
       const actual = slash(path.relative(root, await realpath(path.resolve(root, candidate))));

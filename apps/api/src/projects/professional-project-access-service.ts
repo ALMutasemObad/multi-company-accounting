@@ -36,7 +36,7 @@ export class ProfessionalProjectAccessService {
   private readonly access = new ProfessionalProjectAccessPolicy();
 
   constructor(
-    private readonly prisma: PrismaClient,
+    prisma: PrismaClient,
     private readonly people: ProfessionalPeoplePort,
   ) {
     this.transactions = new TransactionExecutor(prisma);
