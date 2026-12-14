@@ -25,6 +25,7 @@ describe.runIf(enabled)("tax summary report with MariaDB", () => {
     await prisma!.supplier.deleteMany({ where: { companyId: targetCompanyId } });
     await prisma!.fiscalPeriod.deleteMany({ where: { companyId: targetCompanyId } });
     await prisma!.fiscalYear.deleteMany({ where: { companyId: targetCompanyId } });
+    await prisma!.companyAccountingDefaultMapping.deleteMany({ where: { companyId: targetCompanyId } });
     await prisma!.account.deleteMany({ where: { companyId: targetCompanyId } });
     await prisma!.companyCurrency.deleteMany({ where: { companyId: targetCompanyId } });
     await prisma!.company.delete({ where: { id: targetCompanyId } });

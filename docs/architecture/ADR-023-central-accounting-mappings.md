@@ -1,6 +1,6 @@
 ---
 title: "ADR-023 — Central Accounting Default Mappings"
-status: "proposed for acceptance; ADM-1A implemented locally"
+status: "accepted; ADM-1 and ADM-5C (annual close) implemented"
 version: "1.4"
 date: "2026-09-21"
 decision_owner: "Core Accounting"
@@ -15,6 +15,14 @@ related:
 ---
 
 # ADR-023: مركز تعيين الحسابات التشغيلية الافتراضية
+
+> **حالة التنفيذ (2026-12-14):** نُفذ جدول `CompanyAccountingDefaultMapping` ومنافذ
+> Read/Command/Setup في `apps/api/src/core-accounting/default-mappings/`، ونُقل الإقفال
+> السنوي (ADM-5C) إلى الصف المادي `RETAINED_EARNINGS` وأزيل بحث `3300` من Runtime ومن
+> سجل الدين المعماري. **قرار تبسيط:** بوابة 13/13 ووضع dual-read التشخيصي لا تُشترط
+> قبل نقل مستهلك واحد؛ يُبذر ويُرحّل كل مفتاح في التغيير نفسه الذي ينقل مستهلكه مع
+> واجهة استبداله (`activeAccountingDefaultMappingKeys`). يبقى قيد «صف أو خطأ، بلا رجوع
+> إلى قالب أو رقم» كما هو. المتبقي: GET/PUT والواجهة، ثم ADM-4 وADM-5A/B.
 
 ## السياق
 

@@ -52,6 +52,7 @@ suite('multi-company provisioning integration', () => {
       await prisma.role.deleteMany({ where: { companyId: { in: companyIds } } });
       await prisma.userCompany.deleteMany({ where: { companyId: { in: companyIds } } });
       await prisma.account.updateMany({ where: { companyId: { in: companyIds } }, data: { parentAccountId: null } });
+      await prisma.companyAccountingDefaultMapping.deleteMany({ where: { companyId: { in: companyIds } } });
       await prisma.account.deleteMany({ where: { companyId: { in: companyIds } } });
       await prisma.company.deleteMany({ where: { id: { in: companyIds } } });
       await prisma.organization.delete({ where: { id: organization.id } });

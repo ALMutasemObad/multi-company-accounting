@@ -8,6 +8,13 @@ import {
 import { appendAudit } from "../audit/prisma-audit-append-adapter.js";
 import type { ActorContext } from "../platform/actor-context.js";
 import { PostingEngine, type PostingFailureReason, lockFiscalPeriod } from "../core-accounting/posting-engine.js";
+import {
+  AccountingDefaultMappingError,
+  inspectAccountingDefaultMapping,
+  resolveAccountingDefaultForCommand,
+  type AccountingDefaultMappingRef,
+  type AccountingDefaultMappingState,
+} from "../core-accounting/default-mappings/accounting-default-mappings.js";
 import { IdempotentCommandExecutor } from "../platform/idempotent-command-executor.js";
 import { TransactionExecutor } from "../platform/transaction-executor.js";
 import {
@@ -57,6 +64,21 @@ function readinessFacts(readiness: FinancialCloseReadiness) {
     ready: readiness.ready,
     items: readiness.items,
   };
+}
+
+// The mapping reference (account and mapping version) is part of the checklist
+// facts, so changing the mapping after review invalidates the hash.
+function retainedEarningsItem(state: AccountingDefaultMappingState | null): FinancialCloseChecklistItem {
+  if (!state) return { code: "RETAINED_EARNINGS_READY", status: "PASS", count: 0, details: [] };
+  if (state.status === "CONFIGURED") {
+    return {
+      code: "RETAINED_EARNINGS_READY",
+      status: "PASS",
+      count: 0,
+      details: [`account:${state.ref.accountId}`, `mappingVersion:${state.ref.mappingVersion}`],
+    };
+  }
+  return { code: "RETAINED_EARNINGS_READY", status: "BLOCKED", count: 1, details: [state.status] };
 }
 
 function serializeRun(run: FinancialCloseRun) {
@@ -362,7 +384,10 @@ export class FinancialCloseService {
         throw new FinancialCloseError("CHECKLIST_CHANGED");
       }
 
-      const closeDocumentId = await this.createAnnualCloseDocument(tx, context, period);
+      const retainedEarnings = readiness.isYearEnd
+        ? await this.lockRetainedEarnings(tx, context.companyId, readiness)
+        : null;
+      const closeDocumentId = await this.createAnnualCloseDocument(tx, context, period, retainedEarnings);
       const next = transitionFinancialClose("REVIEWED", "CLOSE");
       const now = new Date();
       const periodChanged = await tx.fiscalPeriod.updateMany({
@@ -512,16 +537,10 @@ export class FinancialCloseService {
     const currencies = await this.ports.currencies.summarizeForClose(tx, {
       companyId, currencyIds: usedCurrencies.map((row) => row.currencyId), asOf: period.endDate,
     });
-    const retainedEarnings = isYearEnd ? await tx.account.findFirst({
-      where: {
-        companyId,
-        code: "3300",
-        isActive: true,
-        allowsPosting: true,
-        accountType: { class: "EQUITY" },
-      },
-      select: { id: true },
-    }) : null;
+    // ADR-023: only the year-end branch depends on the RETAINED_EARNINGS mapping.
+    const retainedEarnings = isYearEnd
+      ? await inspectAccountingDefaultMapping(tx, companyId, "RETAINED_EARNINGS")
+      : null;
 
     const inventoryBlocking = inventory.negativeBalances + inventory.unvaluedBalances + inventory.uncostedMovements;
     const items: FinancialCloseChecklistItem[] = [
@@ -539,12 +558,7 @@ export class FinancialCloseService {
         `uncosted:${inventory.uncostedMovements}`,
       ]),
       this.item("EXCHANGE_RATES_AVAILABLE", currencies.missingRateCurrencyCodes.length, currencies.missingRateCurrencyCodes),
-      {
-        code: "RETAINED_EARNINGS_READY",
-        status: !isYearEnd || retainedEarnings ? "PASS" : "BLOCKED",
-        count: !isYearEnd || retainedEarnings ? 0 : 1,
-        details: isYearEnd ? ["3300"] : [],
-      },
+      retainedEarningsItem(retainedEarnings),
     ];
     return {
       periodId: period.id.toString(),
@@ -619,10 +633,38 @@ export class FinancialCloseService {
     };
   }
 
+  /**
+   * Annual branch only: lock the Account then the mapping row and prove they
+   * still match the reviewed checklist; any drift requires a new review.
+   */
+  private async lockRetainedEarnings(
+    tx: Prisma.TransactionClient,
+    companyId: bigint,
+    readiness: FinancialCloseReadiness,
+  ): Promise<AccountingDefaultMappingRef> {
+    let ref: AccountingDefaultMappingRef;
+    try {
+      ref = await resolveAccountingDefaultForCommand(tx, companyId, "RETAINED_EARNINGS");
+    } catch (error) {
+      if (error instanceof AccountingDefaultMappingError) {
+        throw new FinancialCloseError(
+          error.reason === "ACCOUNTING_DEFAULT_MAPPING_CHANGED" ? "CHECKLIST_CHANGED" : "RETAINED_EARNINGS_ACCOUNT_NOT_CONFIGURED",
+        );
+      }
+      throw error;
+    }
+    const reviewed = readiness.items.find((item) => item.code === "RETAINED_EARNINGS_READY")?.details ?? [];
+    if (reviewed[0] !== `account:${ref.accountId}` || reviewed[1] !== `mappingVersion:${ref.mappingVersion}`) {
+      throw new FinancialCloseError("CHECKLIST_CHANGED");
+    }
+    return ref;
+  }
+
   private async createAnnualCloseDocument(
     tx: Prisma.TransactionClient,
     context: ActorContext,
     period: PeriodWithYear,
+    retainedEarnings: AccountingDefaultMappingRef | null,
   ): Promise<bigint | null> {
     if (period.endDate.getTime() !== period.fiscalYear.endDate.getTime()) return null;
     const existing = await tx.accountingDocument.findFirst({
@@ -631,11 +673,8 @@ export class FinancialCloseService {
       orderBy: { id: "desc" },
     });
     if (existing) return existing.id;
-    const retained = await tx.account.findFirst({
-      where: { companyId: context.companyId, code: "3300", isActive: true, allowsPosting: true, accountType: { class: "EQUITY" } },
-      select: { id: true },
-    });
-    if (!retained) throw new FinancialCloseError("RETAINED_EARNINGS_ACCOUNT_NOT_CONFIGURED");
+    if (!retainedEarnings) throw new FinancialCloseError("RETAINED_EARNINGS_ACCOUNT_NOT_CONFIGURED");
+    const retained = { id: retainedEarnings.accountId };
     const rows = await tx.journalLine.groupBy({
       by: ["accountId"],
       where: {
