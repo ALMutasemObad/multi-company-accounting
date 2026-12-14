@@ -152,6 +152,8 @@ export const permissionDefinitions = [
   ['tax_rates.manage', 'sales_invoices', 'إدارة نسب ضريبة المبيعات'],
   ['reports.receivables.view', 'reports', 'عرض أرصدة العملاء وأعمار الديون'],
   ['purchase_invoices.view', 'purchase_invoices', 'عرض فواتير المشتريات والإشعارات المدينة'],
+  ['purchase_orders.view', 'purchase_orders', 'عرض أوامر الشراء'],
+  ['purchase_orders.manage', 'purchase_orders', 'إنشاء أوامر الشراء واعتمادها وإلغاؤها وإقفالها'],
   ['purchase_invoices.create', 'purchase_invoices', 'إنشاء فواتير المشتريات والإشعارات المدينة'],
   ['purchase_invoices.update', 'purchase_invoices', 'تعديل فواتير المشتريات والإشعارات المدينة'],
   ['purchase_invoices.post', 'purchase_invoices', 'ترحيل فواتير المشتريات والإشعارات المدينة'],

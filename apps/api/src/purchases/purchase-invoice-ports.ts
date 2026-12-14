@@ -82,5 +82,6 @@ export interface PurchaseInvoiceImportPort {
     tx: Prisma.TransactionClient,
     context: ActorContext,
     input: PurchaseInvoiceInput,
+    source?: "DATA_IMPORT" | "PURCHASE_ORDER",
   ): Promise<PurchaseInvoiceImportReference>;
 }

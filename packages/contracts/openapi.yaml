@@ -2,7 +2,7 @@ openapi: 3.1.0
 jsonSchemaDialect: https://json-schema.org/draft/2020-12/schema
 info:
   title: Core Accounting MVP API
-  version: 1.52.0
+  version: 1.53.0
   description: 'مواصفات REST API للنواة المحاسبية القابلة للتوسع.
 
 
@@ -11310,6 +11310,138 @@ paths:
         '504': { $ref: '#/components/responses/RequestDeadlineExceeded' }
       x-permission: sales_invoices.print
       security: [{ SessionCookie: [] }]
+  /purchase-orders:
+    get:
+      tags: [Purchase Invoices]
+      summary: عرض أوامر الشراء
+      description: ADR-033.
+      operationId: listPurchaseOrders
+      parameters:
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PageSize'
+      - { name: status, in: query, schema: { type: string, enum: [DRAFT, APPROVED, CLOSED, CANCELLED] } }
+      - { name: supplierId, in: query, schema: { type: string, pattern: '^[1-9][0-9]*$' } }
+      - { name: search, in: query, schema: { type: string, minLength: 1, maxLength: 100 } }
+      responses:
+        '200': { description: قائمة أوامر الشراء, content: { application/json: { schema: { type: object, required: [data, meta], properties: { data: { type: array, items: { $ref: '#/components/schemas/PurchaseOrder' } }, meta: { $ref: '#/components/schemas/PaginationMeta' } } } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+      x-permission: purchase_orders.view
+      security: [{ SessionCookie: [] }]
+    post:
+      tags: [Purchase Invoices]
+      summary: إنشاء مسودة أمر شراء
+      operationId: createPurchaseOrder
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/PurchaseOrderRequest' } } } }
+      responses:
+        '201': { description: تم الإنشاء, content: { application/json: { schema: { $ref: '#/components/schemas/PurchaseOrder' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+      x-permission: purchase_orders.manage
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+  /purchase-orders/{orderId}:
+    get:
+      tags: [Purchase Invoices]
+      summary: عرض أمر شراء بكمياته المفوترة وفواتيره
+      operationId: getPurchaseOrder
+      parameters:
+      - { name: orderId, in: path, required: true, schema: { type: string, pattern: '^[1-9][0-9]*$' } }
+      responses:
+        '200': { description: نجاح, content: { application/json: { schema: { $ref: '#/components/schemas/PurchaseOrder' } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+      x-permission: purchase_orders.view
+      security: [{ SessionCookie: [] }]
+    patch:
+      tags: [Purchase Invoices]
+      summary: تعديل مسودة أمر شراء
+      operationId: updatePurchaseOrder
+      parameters:
+      - { name: orderId, in: path, required: true, schema: { type: string, pattern: '^[1-9][0-9]*$' } }
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/PurchaseOrderUpdateRequest' } } } }
+      responses:
+        '200': { description: نجاح, content: { application/json: { schema: { $ref: '#/components/schemas/PurchaseOrder' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+      x-permission: purchase_orders.manage
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+  /purchase-orders/{orderId}/approve:
+    post:
+      tags: [Purchase Invoices]
+      summary: اعتماد أمر شراء
+      operationId: approvePurchaseOrder
+      parameters:
+      - { name: orderId, in: path, required: true, schema: { type: string, pattern: '^[1-9][0-9]*$' } }
+      requestBody: { required: true, content: { application/json: { schema: { type: object, additionalProperties: false, required: [version], properties: { version: { type: integer, minimum: 1 } } } } } }
+      responses:
+        '200': { description: نجاح, content: { application/json: { schema: { $ref: '#/components/schemas/PurchaseOrder' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+      x-permission: purchase_orders.manage
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+  /purchase-orders/{orderId}/close:
+    post:
+      tags: [Purchase Invoices]
+      summary: إقفال أمر شراء معتمد
+      operationId: closePurchaseOrder
+      parameters:
+      - { name: orderId, in: path, required: true, schema: { type: string, pattern: '^[1-9][0-9]*$' } }
+      requestBody: { required: true, content: { application/json: { schema: { type: object, additionalProperties: false, required: [version], properties: { version: { type: integer, minimum: 1 } } } } } }
+      responses:
+        '200': { description: نجاح, content: { application/json: { schema: { $ref: '#/components/schemas/PurchaseOrder' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+      x-permission: purchase_orders.manage
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+  /purchase-orders/{orderId}/cancel:
+    post:
+      tags: [Purchase Invoices]
+      summary: إلغاء أمر شراء لم يُفوتر
+      operationId: cancelPurchaseOrder
+      parameters:
+      - { name: orderId, in: path, required: true, schema: { type: string, pattern: '^[1-9][0-9]*$' } }
+      requestBody: { required: true, content: { application/json: { schema: { type: object, additionalProperties: false, required: [version, reason], properties: { version: { type: integer, minimum: 1 }, reason: { type: string, x-trim: true, minLength: 3, maxLength: 500 } } } } } }
+      responses:
+        '200': { description: نجاح, content: { application/json: { schema: { $ref: '#/components/schemas/PurchaseOrder' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+      x-permission: purchase_orders.manage
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+  /purchase-orders/{orderId}/invoices:
+    post:
+      tags: [Purchase Invoices]
+      summary: إنشاء مسودة فاتورة مشتريات من كميات أمر شراء معتمد
+      description: ADR-033. Requires purchase_orders.view as well; the draft is posted through the purchase invoice flow.
+      operationId: createPurchaseOrderInvoice
+      parameters:
+      - { name: orderId, in: path, required: true, schema: { type: string, pattern: '^[1-9][0-9]*$' } }
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/PurchaseOrderInvoiceRequest' } } } }
+      responses:
+        '201':
+          description: أُنشئت مسودة الفاتورة
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [purchaseInvoiceId, order]
+                properties:
+                  purchaseInvoiceId: { type: string }
+                  order: { $ref: '#/components/schemas/PurchaseOrder' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+        '503': { $ref: '#/components/responses/ConcurrencyRetryExhausted' }
+        '504': { $ref: '#/components/responses/RequestDeadlineExceeded' }
+      x-permission: purchase_invoices.create
+      security: [{ SessionCookie: [], CsrfToken: [] }]
   /purchase-invoices:
     get:
       tags: [Purchase Invoices]
@@ -20137,6 +20269,119 @@ components:
             displayName: { type: string, maxLength: 160 }
         invoice: { $ref: '#/components/schemas/PosSaleInvoiceSummary' }
         receipt: { $ref: '#/components/schemas/PosSaleDocumentSummary' }
+    PurchaseOrderLineRequest:
+      type: object
+      additionalProperties: false
+      required: [description, quantity, unitPrice, discountAmount, debitAccountId]
+      properties:
+        inventoryItemId: { type: [string, 'null'], pattern: '^[1-9][0-9]*$' }
+        description: { type: string, x-trim: true, minLength: 1, maxLength: 500 }
+        quantity: { type: string, pattern: '^(0|[1-9][0-9]{0,12})(\.[0-9]{1,6})?$' }
+        unitPrice: { type: string, pattern: '^(0|[1-9][0-9]{0,14})(\.[0-9]{1,4})?$' }
+        discountAmount: { type: string, pattern: '^(0|[1-9][0-9]{0,14})(\.[0-9]{1,4})?$' }
+        debitAccountId: { type: string, pattern: '^[1-9][0-9]*$' }
+        costCenterId: { type: [string, 'null'], pattern: '^[1-9][0-9]*$' }
+        taxRateId: { type: [string, 'null'], pattern: '^[1-9][0-9]*$' }
+    PurchaseOrderRequest:
+      type: object
+      additionalProperties: false
+      required: [supplierId, currencyId, orderDate, lines]
+      properties:
+        supplierId: { type: string, pattern: '^[1-9][0-9]*$' }
+        warehouseId: { type: [string, 'null'], pattern: '^[1-9][0-9]*$' }
+        currencyId: { type: string, pattern: '^[1-9][0-9]*$' }
+        orderDate: { type: string, format: date }
+        expectedDate: { type: [string, 'null'], format: date }
+        notes: { type: [string, 'null'], x-trim: true, maxLength: 1000 }
+        lines: { type: array, minItems: 1, maxItems: 200, items: { $ref: '#/components/schemas/PurchaseOrderLineRequest' } }
+    PurchaseOrderUpdateRequest:
+      type: object
+      additionalProperties: false
+      required: [version, supplierId, currencyId, orderDate, lines]
+      properties:
+        version: { type: integer, minimum: 1 }
+        supplierId: { type: string, pattern: '^[1-9][0-9]*$' }
+        warehouseId: { type: [string, 'null'], pattern: '^[1-9][0-9]*$' }
+        currencyId: { type: string, pattern: '^[1-9][0-9]*$' }
+        orderDate: { type: string, format: date }
+        expectedDate: { type: [string, 'null'], format: date }
+        notes: { type: [string, 'null'], x-trim: true, maxLength: 1000 }
+        lines: { type: array, minItems: 1, maxItems: 200, items: { $ref: '#/components/schemas/PurchaseOrderLineRequest' } }
+    PurchaseOrderInvoiceRequest:
+      type: object
+      additionalProperties: false
+      required: [fiscalPeriodId, documentDate, dueDate, exchangeRate, lines]
+      properties:
+        fiscalPeriodId: { type: string, pattern: '^[1-9][0-9]*$' }
+        documentDate: { type: string, format: date }
+        dueDate: { type: string, format: date }
+        exchangeRate: { type: string, pattern: '^[0-9]{1,11}\.[0-9]{8}$' }
+        supplierInvoiceNumber: { type: [string, 'null'], x-trim: true, maxLength: 100 }
+        lines:
+          type: array
+          minItems: 1
+          maxItems: 200
+          items:
+            type: object
+            additionalProperties: false
+            required: [lineNumber, quantity]
+            properties:
+              lineNumber: { type: integer, minimum: 1, maximum: 65535 }
+              quantity: { type: string, pattern: '^(0|[1-9][0-9]{0,12})(\.[0-9]{1,6})?$' }
+    PurchaseOrder:
+      type: object
+      required: [id, code, status, supplierId, supplierName, warehouse, currency, orderDate, expectedDate, total, notes, approvedAt, closedAt, cancelledAt, cancelReason, version, lines, invoices]
+      properties:
+        id: { type: string }
+        code: { type: string }
+        status: { type: string, enum: [DRAFT, APPROVED, CLOSED, CANCELLED] }
+        supplierId: { type: string }
+        supplierName: { type: string }
+        warehouse:
+          type: [object, 'null']
+          required: [id, code, nameAr]
+          properties: { id: { type: string }, code: { type: string }, nameAr: { type: string } }
+        currency:
+          type: object
+          required: [id, code]
+          properties: { id: { type: string }, code: { type: string } }
+        orderDate: { type: string, format: date }
+        expectedDate: { type: [string, 'null'], format: date }
+        total: { type: string }
+        notes: { type: [string, 'null'] }
+        approvedAt: { type: [string, 'null'], format: date-time }
+        closedAt: { type: [string, 'null'], format: date-time }
+        cancelledAt: { type: [string, 'null'], format: date-time }
+        cancelReason: { type: [string, 'null'] }
+        version: { type: integer, minimum: 1 }
+        lines:
+          type: array
+          items:
+            type: object
+            required: [lineNumber, inventoryItemId, description, quantity, unitPrice, discountAmount, netAmount, debitAccountId, costCenterId, taxRateId, invoicedQuantity]
+            properties:
+              lineNumber: { type: integer }
+              inventoryItemId: { type: [string, 'null'] }
+              description: { type: string }
+              quantity: { type: string }
+              unitPrice: { type: string }
+              discountAmount: { type: string }
+              netAmount: { type: string }
+              debitAccountId: { type: string }
+              costCenterId: { type: [string, 'null'] }
+              taxRateId: { type: [string, 'null'] }
+              invoicedQuantity: { type: string }
+        invoices:
+          type: array
+          items:
+            type: object
+            required: [purchaseInvoiceId, documentNumber, status, total, createdAt]
+            properties:
+              purchaseInvoiceId: { type: string }
+              documentNumber: { type: string }
+              status: { $ref: '#/components/schemas/AccountingDocumentStatus' }
+              total: { type: string }
+              createdAt: { type: string, format: date-time }
     PosShiftOpenRequest:
       type: object
       additionalProperties: false

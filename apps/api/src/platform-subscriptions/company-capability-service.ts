@@ -28,6 +28,7 @@ const permissionEntitlementPrefixes = [
   ['services.', 'SERVICE_CATALOG'],
   ['suppliers.', 'PURCHASES'],
   ['purchase_invoices.', 'PURCHASES'],
+  ['purchase_orders.', 'PURCHASES'],
   ['cash_bank_accounts.', 'TREASURY'],
   ['bank_reconciliation.', 'TREASURY'],
   ['receipts.', 'TREASURY'],
