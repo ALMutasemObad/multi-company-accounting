@@ -235,7 +235,7 @@ export class PosService {
         );
         if (locked.length !== 1) throw new PosError("NOT_FOUND");
         const sale = await tx.posSale.findUniqueOrThrow({
-          where: { id: saleId },
+          where: { id_companyId: { id: saleId, companyId: context.companyId } },
           include: { returns: { include: { lines: true } } },
         });
         if (input.lines.length === 0 || new Set(input.lines.map((line) => line.sourceLineNumber)).size !== input.lines.length) {
