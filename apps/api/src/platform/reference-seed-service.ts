@@ -3,6 +3,10 @@ import { paymentMethodDefinitions } from '../treasury/treasury-reference-data.js
 import { upsertGlobalPaymentMethods } from '../treasury/treasury-service.js';
 import { accountTypeDefinitions, currencyDefinitions, permissionDefinitions } from './reference-data.js';
 
+// Deploy-time seed: hundreds of sequential upserts over a remote MariaDB link
+// can exceed Prisma's 5s interactive-transaction default (deploy of 12ec09d failed).
+const REFERENCE_SEED_TRANSACTION = { maxWait: 10_000, timeout: 120_000 } as const;
+
 export async function seedReferenceData(prisma: PrismaClient) {
   return prisma.$transaction(async (tx) => {
     for (const definition of currencyDefinitions) {
@@ -66,5 +70,5 @@ export async function seedReferenceData(prisma: PrismaClient) {
       accountTypes: accountTypeDefinitions.length,
       paymentMethods: paymentMethodDefinitions.length,
     };
-  });
+  }, REFERENCE_SEED_TRANSACTION);
 }

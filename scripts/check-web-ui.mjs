@@ -165,7 +165,7 @@ for (const [pattern, description] of responsiveCssContracts) {
 }
 // POS has separate, mutually exclusive headings for scoped content and quarantine.
 if (pageHeaders !== 34) failures.push(`Expected 34 shared PageHeader usages; found ${pageHeaders}`);
-if (tableRegions !== 75) failures.push(`Expected 75 accessible table regions; found ${tableRegions}`);
+if (tableRegions !== 77) failures.push(`Expected 77 accessible table regions; found ${tableRegions}`);
 
 if (failures.length) {
   console.error("Web UI contract check failed:\n");
