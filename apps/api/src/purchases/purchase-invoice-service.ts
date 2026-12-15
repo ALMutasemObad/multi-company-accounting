@@ -593,7 +593,7 @@ export class PurchaseInvoiceService implements PurchaseInvoiceImportPort {
       const changed = await tx.accountingDocument.updateMany({ where: { id: invoice.accountingDocumentId, companyId: context.companyId, status: "DRAFT", version }, data: { status: "CANCELLED", version: { increment: 1 } } });
       if (changed.count !== 1) throw new PurchaseInvoiceError("VERSION_CONFLICT");
       await this.audit(tx, context, "PURCHASE_INVOICE_CANCELLED", id, { reason });
-      return { document: await tx.accountingDocument.findUniqueOrThrow({ where: { id: invoice.accountingDocumentId } }), ids: [] as string[], requestId: randomUUID() };
+      return { document: await tx.accountingDocument.findUniqueOrThrow({ where: { id_companyId: { id: invoice.accountingDocumentId, companyId: context.companyId } } }), ids: [] as string[], requestId: randomUUID() };
     });
   }
 
