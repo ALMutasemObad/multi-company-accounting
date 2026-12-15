@@ -671,6 +671,7 @@ model Currency {
   receivableItems   ReceivableItem[]
   payableItems      PayableItem[]
   companyCurrencies CompanyCurrency[]
+  purchaseOrders    PurchaseOrder[]
 
   @@unique([scopeKey, code])
   @@index([ownerCompanyId, isActive])
@@ -810,6 +811,7 @@ model Company {
   taxRegistrations                  CompanyTaxRegistration[]
   profileAddresses                  CompanyAddress[]
   accountingDefaultMappings         CompanyAccountingDefaultMapping[]
+  purchaseOrders                    PurchaseOrder[]
 
   @@unique([organizationId, code])
   @@index([organizationId])
@@ -1050,6 +1052,9 @@ model User {
   platformBillingRefundsRequested      PlatformBillingRefund[]            @relation("PlatformBillingRefundRequestedBy")
   platformSubscriptionChangesRequested PlatformSubscriptionChange[]       @relation("PlatformSubscriptionChangeRequestedBy")
   platformSubscriptionChangesDecided   PlatformSubscriptionChange[]       @relation("PlatformSubscriptionChangeDecidedBy")
+  purchaseOrdersCreated                PurchaseOrder[]                    @relation("PurchaseOrderCreatedBy")
+  purchaseOrdersApproved               PurchaseOrder[]                    @relation("PurchaseOrderApprovedBy")
+  purchaseOrderInvoicesCreated         PurchaseOrderInvoice[]             @relation("PurchaseOrderInvoiceCreatedBy")
 
   @@map("users")
 }
@@ -1855,6 +1860,7 @@ model Account {
   cashFlowMappings         CashFlowAccountMapping[]
   serviceRevenueVariants   ServiceOfferingVariant[]          @relation("ServiceVariantRevenueAccount")
   defaultMappings          CompanyAccountingDefaultMapping[]
+  purchaseOrderLines       PurchaseOrderLine[]               @relation("PurchaseOrderDebitAccount")
 
   @@unique([companyId, code])
   @@unique([companyId, sourceTemplateCode, sourceTemplateKey])
@@ -1922,6 +1928,7 @@ model CostCenter {
   salesInvoiceLines    SalesInvoiceLine[]
   purchaseInvoiceLines PurchaseInvoiceLine[]
   employeeExpenseLines EmployeeExpenseLine[]
+  purchaseOrderLines   PurchaseOrderLine[]
 
   @@unique([companyId, code])
   @@unique([id, companyId])
@@ -3121,6 +3128,7 @@ model Warehouse {
   inventoryBalances          InventoryBalance[]
   stockCountSessions         StockCountSession[]
   heldExternalStockPositions ExternalStockPosition[]
+  purchaseOrders             PurchaseOrder[]
 
   @@unique([companyId, code])
   @@unique([id, companyId])
@@ -3179,6 +3187,7 @@ model InventoryItem {
   barcodes               InventoryItemBarcode[]
   sellingProfiles        SalesItemSellingProfile[]
   image                  InventoryItemImage?
+  purchaseOrderLines     PurchaseOrderLine[]
 
   @@unique([companyId, code])
   @@unique([id, companyId])
@@ -3671,6 +3680,7 @@ model TaxRate {
   itemSellingProfiles   SalesItemSellingProfile[]
   purchaseInvoiceLines  PurchaseInvoiceLine[]
   serviceOutputVariants ServiceOfferingVariant[]  @relation("ServiceVariantOutputTax")
+  purchaseOrderLines    PurchaseOrderLine[]
 
   @@unique([companyId, code])
   @@unique([id, companyId])
@@ -3986,6 +3996,7 @@ model Supplier {
   payments         Payment[]
   purchaseInvoices PurchaseInvoice[]
   payableItems     PayableItem[]
+  purchaseOrders   PurchaseOrder[]
 
   @@unique([companyId, code])
   @@unique([id, companyId])
@@ -4027,6 +4038,7 @@ model PurchaseInvoice {
   payableItem             PayableItem?
   currency                Currency              @relation(fields: [currencyId], references: [id])
   lines                   PurchaseInvoiceLine[]
+  purchaseOrderInvoice    PurchaseOrderInvoice?
 
   @@unique([id, companyId])
   @@unique([accountingDocumentId, companyId])
@@ -4097,6 +4109,122 @@ model PurchaseInvoiceLine {
   @@index([companyId, inventoryItemId])
   @@index([companyId, taxRateId])
   @@map("purchase_invoice_lines")
+}
+
+enum PurchaseOrderStatus {
+  DRAFT
+  APPROVED
+  CLOSED
+  CANCELLED
+}
+
+/// ADR-033: a supplier commitment with no ledger effect; invoices are drafted from it.
+model PurchaseOrder {
+  id                   BigInt                 @id @default(autoincrement()) @db.UnsignedBigInt
+  companyId            BigInt                 @map("company_id") @db.UnsignedBigInt
+  code                 String                 @db.VarChar(40)
+  supplierId           BigInt                 @map("supplier_id") @db.UnsignedBigInt
+  warehouseId          BigInt?                @map("warehouse_id") @db.UnsignedBigInt
+  currencyId           BigInt                 @map("currency_id") @db.UnsignedBigInt
+  orderDate            DateTime               @map("order_date") @db.Date
+  expectedDate         DateTime?              @map("expected_date") @db.Date
+  status               PurchaseOrderStatus    @default(DRAFT)
+  supplierNameSnapshot String                 @map("supplier_name_snapshot") @db.VarChar(200)
+  total                Decimal                @db.Decimal(19, 4)
+  notes                String?                @db.VarChar(1000)
+  createdById          BigInt                 @map("created_by_id") @db.UnsignedBigInt
+  approvedById         BigInt?                @map("approved_by_id") @db.UnsignedBigInt
+  approvedAt           DateTime?              @map("approved_at")
+  closedAt             DateTime?              @map("closed_at")
+  cancelledAt          DateTime?              @map("cancelled_at")
+  cancelReason         String?                @map("cancel_reason") @db.VarChar(500)
+  version              Int                    @default(1) @db.UnsignedInt
+  createdAt            DateTime               @default(now()) @map("created_at")
+  updatedAt            DateTime               @updatedAt @map("updated_at")
+  company              Company                @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  supplier             Supplier               @relation(fields: [supplierId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  warehouse            Warehouse?             @relation(fields: [warehouseId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  currency             Currency               @relation(fields: [currencyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  createdBy            User                   @relation("PurchaseOrderCreatedBy", fields: [createdById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  approvedBy           User?                  @relation("PurchaseOrderApprovedBy", fields: [approvedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  lines                PurchaseOrderLine[]
+  invoices             PurchaseOrderInvoice[]
+
+  @@unique([companyId, code])
+  @@unique([id, companyId])
+  @@index([companyId, status, orderDate, id])
+  @@index([supplierId, companyId])
+  @@index([warehouseId, companyId])
+  @@index([currencyId])
+  @@index([createdById])
+  @@index([approvedById])
+  @@map("purchase_orders")
+}
+
+model PurchaseOrderLine {
+  id              BigInt                     @id @default(autoincrement()) @db.UnsignedBigInt
+  companyId       BigInt                     @map("company_id") @db.UnsignedBigInt
+  purchaseOrderId BigInt                     @map("purchase_order_id") @db.UnsignedBigInt
+  lineNumber      Int                        @map("line_number") @db.UnsignedSmallInt
+  inventoryItemId BigInt?                    @map("inventory_item_id") @db.UnsignedBigInt
+  description     String                     @db.VarChar(500)
+  quantity        Decimal                    @db.Decimal(19, 6)
+  unitPrice       Decimal                    @map("unit_price") @db.Decimal(19, 4)
+  discountAmount  Decimal                    @map("discount_amount") @db.Decimal(19, 4)
+  netAmount       Decimal                    @map("net_amount") @db.Decimal(19, 4)
+  debitAccountId  BigInt                     @map("debit_account_id") @db.UnsignedBigInt
+  costCenterId    BigInt?                    @map("cost_center_id") @db.UnsignedBigInt
+  taxRateId       BigInt?                    @map("tax_rate_id") @db.UnsignedBigInt
+  purchaseOrder   PurchaseOrder              @relation(fields: [purchaseOrderId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  inventoryItem   InventoryItem?             @relation(fields: [inventoryItemId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  debitAccount    Account                    @relation("PurchaseOrderDebitAccount", fields: [debitAccountId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  costCenter      CostCenter?                @relation(fields: [costCenterId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  taxRate         TaxRate?                   @relation(fields: [taxRateId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  invoiceLines    PurchaseOrderInvoiceLine[]
+
+  @@unique([purchaseOrderId, lineNumber])
+  @@unique([id, companyId])
+  @@index([purchaseOrderId, companyId])
+  @@index([inventoryItemId, companyId])
+  @@index([debitAccountId, companyId])
+  @@index([costCenterId, companyId])
+  @@index([taxRateId, companyId])
+  @@map("purchase_order_lines")
+}
+
+/// ADR-033: a purchase invoice drafted from an order, with the order quantities it consumed.
+model PurchaseOrderInvoice {
+  id                BigInt                     @id @default(autoincrement()) @db.UnsignedBigInt
+  companyId         BigInt                     @map("company_id") @db.UnsignedBigInt
+  purchaseOrderId   BigInt                     @map("purchase_order_id") @db.UnsignedBigInt
+  purchaseInvoiceId BigInt                     @unique @map("purchase_invoice_id") @db.UnsignedBigInt
+  createdById       BigInt                     @map("created_by_id") @db.UnsignedBigInt
+  createdAt         DateTime                   @default(now()) @map("created_at")
+  purchaseOrder     PurchaseOrder              @relation(fields: [purchaseOrderId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  purchaseInvoice   PurchaseInvoice            @relation(fields: [purchaseInvoiceId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  createdBy         User                       @relation("PurchaseOrderInvoiceCreatedBy", fields: [createdById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  lines             PurchaseOrderInvoiceLine[]
+
+  @@unique([id, companyId])
+  @@unique([purchaseInvoiceId, companyId])
+  @@index([purchaseOrderId, companyId])
+  @@index([createdById])
+  @@map("purchase_order_invoices")
+}
+
+model PurchaseOrderInvoiceLine {
+  id                     BigInt               @id @default(autoincrement()) @db.UnsignedBigInt
+  companyId              BigInt               @map("company_id") @db.UnsignedBigInt
+  purchaseOrderInvoiceId BigInt               @map("purchase_order_invoice_id") @db.UnsignedBigInt
+  purchaseOrderLineId    BigInt               @map("purchase_order_line_id") @db.UnsignedBigInt
+  quantity               Decimal              @db.Decimal(19, 6)
+  orderInvoice           PurchaseOrderInvoice @relation(fields: [purchaseOrderInvoiceId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  orderLine              PurchaseOrderLine    @relation(fields: [purchaseOrderLineId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([purchaseOrderInvoiceId, purchaseOrderLineId])
+  @@index([purchaseOrderInvoiceId, companyId])
+  @@index([purchaseOrderLineId, companyId])
+  @@map("purchase_order_invoice_lines")
 }
 
 model SupplierAddress {

@@ -570,7 +570,7 @@ export class PurchaseInvoiceService implements PurchaseInvoiceImportPort {
     return input;
   }
 
-  async createImportedDraft(tx: Prisma.TransactionClient, context: ActorContext, input: PurchaseInvoiceInput) {
+  async createImportedDraft(tx: Prisma.TransactionClient, context: ActorContext, input: PurchaseInvoiceInput, source: "DATA_IMPORT" | "PURCHASE_ORDER" = "DATA_IMPORT") {
     const period = await tx.fiscalPeriod.findFirst({ where: { id: input.fiscalPeriodId, companyId: context.companyId } });
     if (!period || period.status === "CLOSED") throw new PurchaseInvoiceError("PERIOD_CLOSED");
     this.validDate(period, input.documentDate);
@@ -581,7 +581,7 @@ export class PurchaseInvoiceService implements PurchaseInvoiceImportPort {
       data: { companyId: context.companyId, accountingDocumentId: document.id, supplierId: input.supplierId, supplierInvoiceNumber: input.supplierInvoiceNumber?.trim() || null, warehouseId: prepared.inventory.warehouse?.id ?? null, currencyId: input.currencyId, exchangeRate: decimal(input.exchangeRate), dueDate: asDate(input.dueDate), subtotal: prepared.calculation.subtotal, discountTotal: prepared.calculation.discountTotal, taxableTotal: prepared.calculation.taxableTotal, taxTotal: prepared.calculation.taxTotal, total: prepared.calculation.total, baseTotal: prepared.calculation.baseTotal, supplierNameSnapshot: prepared.supplier.nameAr, supplierTaxLast4: prepared.supplier.taxNumberLast4, supplierAddressSnapshot: prepared.supplierAddress, warehouseCodeSnapshot: prepared.inventory.warehouse?.code ?? null, warehouseNameSnapshot: prepared.inventory.warehouse?.nameAr ?? null, notes: input.notes ?? null, lines: { create: prepared.calculation.lines } },
       include: this.include(),
     });
-    await this.audit(tx, context, "PURCHASE_INVOICE_CREATED", invoice.id, { documentType: "PURCHASE_INVOICE", source: "DATA_IMPORT" });
+    await this.audit(tx, context, "PURCHASE_INVOICE_CREATED", invoice.id, { documentType: "PURCHASE_INVOICE", source });
     return invoice;
   }
 
