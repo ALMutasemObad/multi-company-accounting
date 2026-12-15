@@ -117,7 +117,7 @@ export class PosShiftService {
             details: { cashBankAccountId: account.id.toString(), openingFloat: openingFloat.toFixed(4) },
           },
         });
-        const row = await tx.posShift.findUniqueOrThrow({ where: { id: shift.id }, include });
+        const row = await tx.posShift.findUniqueOrThrow({ where: { id_companyId: { id: shift.id, companyId: context.companyId } }, include });
         return PosShiftService.json(row, { salesCount: 0, salesTotal: new Prisma.Decimal(0), returnsCount: 0, refundsTotal: new Prisma.Decimal(0) });
       },
     );
@@ -169,7 +169,7 @@ export class PosShiftService {
           },
         });
         if (updated.count !== 1) throw new PosError("SHIFT_NOT_OPEN");
-        await tx.posOpenShift.delete({ where: { cashBankAccountId: shift.cashBankAccountId } });
+        await tx.posOpenShift.delete({ where: { cashBankAccountId: shift.cashBankAccountId, companyId: context.companyId } });
         await appendAudit(tx, {
           data: {
             companyId: context.companyId,
@@ -184,7 +184,7 @@ export class PosShiftService {
             },
           },
         });
-        const row = await tx.posShift.findUniqueOrThrow({ where: { id: shift.id }, include });
+        const row = await tx.posShift.findUniqueOrThrow({ where: { id_companyId: { id: shift.id, companyId: context.companyId } }, include });
         return PosShiftService.json(row, null);
       },
     );
