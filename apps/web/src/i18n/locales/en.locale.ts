@@ -4015,7 +4015,23 @@ export const localeDictionary = {
   "branches.save": "Save",
   "branches.branch": "Branch",
   "branches.sharedByAll": "Shared by all branches",
-  "branches.headOfficeDefault": "Head office (default)"
+  "branches.headOfficeDefault": "Head office (default)",
+  "branches.context": "Working branch",
+  "branches.allMyBranches": "All my branches",
+  "branches.contextError": "Could not change the working branch",
+  "branches.accessTitle": "User branches",
+  "branches.accessDescription": "Choose the branches each user works in. A user with no choice works in every branch.",
+  "branches.user": "User",
+  "branches.userBranches": "Branches",
+  "branches.allBranches": "All branches",
+  "branches.editAccess": "Edit branches",
+  "branches.accessFormTitle": "Branches for {name}",
+  "branches.accessFormDescription": "A limited user only works with their own branches.",
+  "branches.accessAll": "Works in every branch",
+  "branches.accessPickOne": "Choose at least one branch",
+  "branches.accessSaved": "User branches saved",
+  "branches.accessLoadError": "Could not load user branches",
+  "branches.accessEmpty": "No users"
 } as const;
 
 const locale = { metadata: localeMetadata, dictionary: localeDictionary } satisfies LocaleDefinition;

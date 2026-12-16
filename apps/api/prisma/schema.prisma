@@ -1415,6 +1415,7 @@ model UserCompany {
   employee                        Employee?
   generalProjectFollowers         GeneralProjectFollower[]
   generalProjectComments          GeneralProjectComment[]
+  branchAccess                    UserBranchAccess[]
 
   @@id([userId, companyId])
   @@index([companyId])
@@ -3119,28 +3120,62 @@ model CashBankAccount {
 
 // ADR-035: an operating location inside one legal company. Not a ledger.
 model Branch {
-  id               BigInt            @id @default(autoincrement()) @db.UnsignedBigInt
-  companyId        BigInt            @map("company_id") @db.UnsignedBigInt
-  code             String            @db.VarChar(40)
-  nameAr           String            @map("name_ar") @db.VarChar(160)
-  nameEn           String?           @map("name_en") @db.VarChar(160)
-  address          String?           @db.VarChar(300)
-  isHeadOffice     Boolean           @default(false) @map("is_head_office")
+  id                BigInt                   @id @default(autoincrement()) @db.UnsignedBigInt
+  companyId         BigInt                   @map("company_id") @db.UnsignedBigInt
+  code              String                   @db.VarChar(40)
+  nameAr            String                   @map("name_ar") @db.VarChar(160)
+  nameEn            String?                  @map("name_en") @db.VarChar(160)
+  address           String?                  @db.VarChar(300)
+  isHeadOffice      Boolean                  @default(false) @map("is_head_office")
   // Non-null only on the head office, so the unique index allows one per company.
-  headOfficeKey    Boolean?          @map("head_office_key")
-  isActive         Boolean           @default(true) @map("is_active")
-  version          Int               @default(0) @db.UnsignedInt
-  createdAt        DateTime          @default(now()) @map("created_at")
-  updatedAt        DateTime          @updatedAt @map("updated_at")
-  company          Company           @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  warehouses       Warehouse[]
-  cashBankAccounts CashBankAccount[]
+  headOfficeKey     Boolean?                 @map("head_office_key")
+  isActive          Boolean                  @default(true) @map("is_active")
+  version           Int                      @default(0) @db.UnsignedInt
+  createdAt         DateTime                 @default(now()) @map("created_at")
+  updatedAt         DateTime                 @updatedAt @map("updated_at")
+  company           Company                  @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  warehouses        Warehouse[]
+  cashBankAccounts  CashBankAccount[]
+  userAccess        UserBranchAccess[]
+  sessionSelections SessionBranchSelection[]
 
   @@unique([companyId, code])
   @@unique([id, companyId])
   @@unique([companyId, headOfficeKey])
   @@index([companyId, isActive, nameAr])
   @@map("branches")
+}
+
+// ADR-035 phase 1b: a user with no rows here may work in every branch of the
+// company; rows restrict them to the listed branches.
+model UserBranchAccess {
+  companyId  BigInt      @map("company_id") @db.UnsignedBigInt
+  userId     BigInt      @map("user_id") @db.UnsignedBigInt
+  branchId   BigInt      @map("branch_id") @db.UnsignedBigInt
+  createdAt  DateTime    @default(now()) @map("created_at")
+  assignment UserCompany @relation(fields: [userId, companyId], references: [userId, companyId], onDelete: Cascade, onUpdate: Restrict)
+  branch     Branch      @relation(fields: [branchId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+
+  @@id([companyId, userId, branchId])
+  @@index([branchId, companyId])
+  @@index([userId, companyId])
+  @@map("user_branch_access")
+}
+
+// ADR-035 phase 1b: the branch a session works in, kept per company so that
+// switching back to a company restores its branch. No row means "all the
+// branches the user may access".
+model SessionBranchSelection {
+  sessionId  BigInt   @map("session_id") @db.UnsignedBigInt
+  companyId  BigInt   @map("company_id") @db.UnsignedBigInt
+  branchId   BigInt   @map("branch_id") @db.UnsignedBigInt
+  selectedAt DateTime @default(now()) @map("selected_at")
+  session    Session  @relation(fields: [sessionId], references: [id], onDelete: Cascade, onUpdate: Restrict)
+  branch     Branch   @relation(fields: [branchId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+
+  @@id([sessionId, companyId])
+  @@index([branchId, companyId])
+  @@map("session_branch_selections")
 }
 
 model Warehouse {
@@ -4875,6 +4910,7 @@ model Session {
   selectedCompany                 Company?                         @relation(fields: [selectedCompanyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   socialAuthorizationTransactions SocialAuthorizationTransaction[]
   socialOnboardingContinuations   SocialOnboardingContinuation[]
+  branchSelections                SessionBranchSelection[]
 
   @@index([userId, revokedAt, expiresAt])
   @@index([selectedCompanyId])

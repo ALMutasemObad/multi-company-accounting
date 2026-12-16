@@ -21,6 +21,7 @@ import {
   type View,
 } from "./app-navigation";
 import { AuthorizationProvider } from "./authorization-context";
+import { BranchSwitcher } from "./BranchSwitcher";
 import { effectivePermissionSet } from './module-entitlements';
 import { authorizedPageRoute, pageRouteHash, parsePageRoute, type PageRoute } from './page-section-navigation';
 import { createSubscriptionUpgradeDismissals } from './subscription-upgrade-dismissal';
@@ -472,6 +473,8 @@ export default function App() {
             aria-controls="app-sidebar" aria-expanded={sidebarMode === "expanded"} onClick={toggleSidebar}><Icon name="menu" /></button>
           <button type="button" className="menu-button" aria-label={t("app.openNavigation")} aria-controls="app-sidebar" aria-expanded={mobileNav} onClick={() => setMobileNav(true)}><Icon name="menu" /></button>
           <div className="topbar-title"><span>{t(viewTitleKey[activeView])}</span><small>{activeView === "platform" || activeView === "platformSubscriptions" ? t("app.platformScope") : activeView === "organizationOwner" ? t("app.organizationScope") : company?.name}</small></div>
+          {company && activeView !== "platform" && activeView !== "platformSubscriptions" && activeView !== "organizationOwner"
+            && navigationAccess.permissionSet.has("branches.view") && <BranchSwitcher key={company.id} />}
           <div className="user-menu">
             <div className="avatar">{user.displayName.slice(0, 1) || brand.mark.slice(0, 1)}</div>
             <span>{user.displayName || t("app.currentUser")}</span>

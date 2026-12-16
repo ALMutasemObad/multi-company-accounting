@@ -4015,7 +4015,23 @@ export const localeDictionary = {
   "branches.save": "حفظ",
   "branches.branch": "الفرع",
   "branches.sharedByAll": "مشترك بين كل الفروع",
-  "branches.headOfficeDefault": "الفرع الرئيسي (افتراضي)"
+  "branches.headOfficeDefault": "الفرع الرئيسي (افتراضي)",
+  "branches.context": "فرع العمل",
+  "branches.allMyBranches": "كل فروعي",
+  "branches.contextError": "تعذر تغيير فرع العمل",
+  "branches.accessTitle": "فروع المستخدمين",
+  "branches.accessDescription": "حدد الفروع التي يعمل فيها كل مستخدم. المستخدم بلا تحديد يعمل في كل الفروع.",
+  "branches.user": "المستخدم",
+  "branches.userBranches": "الفروع",
+  "branches.allBranches": "كل الفروع",
+  "branches.editAccess": "تعديل الفروع",
+  "branches.accessFormTitle": "فروع المستخدم {name}",
+  "branches.accessFormDescription": "المستخدم المقيد لا يرى ولا يعدل إلا ما يخص فروعه.",
+  "branches.accessAll": "يعمل في كل الفروع",
+  "branches.accessPickOne": "اختر فرعًا واحدًا على الأقل",
+  "branches.accessSaved": "تم حفظ فروع المستخدم",
+  "branches.accessLoadError": "تعذر تحميل فروع المستخدمين",
+  "branches.accessEmpty": "لا يوجد مستخدمون"
 } as const;
 
 const locale = { metadata: localeMetadata, dictionary: localeDictionary } satisfies LocaleDefinition;

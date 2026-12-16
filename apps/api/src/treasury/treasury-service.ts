@@ -1,6 +1,6 @@
 import { Prisma, type PrismaClient } from "@prisma/client";
 import { appendAudit } from "../audit/prisma-audit-append-adapter.js";
-import { BranchReferenceError, resolveOptionalBranch } from "../branches/branch-reference.js";
+import { assertBranchAccess, BranchReferenceError, resolveOptionalBranch } from "../branches/branch-reference.js";
 import { reserveMasterDataCode } from "../platform/master-data-code-service.js";
 import { TransactionExecutor } from "../platform/transaction-executor.js";
 import type { ActorContext } from "../platform/actor-context.js";
@@ -13,6 +13,7 @@ export type TreasuryErrorReason =
   | "NOT_FOUND"
   | "BRANCH_NOT_FOUND"
   | "BRANCH_INACTIVE"
+  | "BRANCH_ACCESS_DENIED"
   | "CODE_EXISTS"
   | "VERSION_CONFLICT"
   | "INVALID_ACCOUNT"
@@ -28,10 +29,23 @@ export class TreasuryError extends Error {
   }
 }
 
-// ADR-035: null keeps a cash or bank account shared by every branch.
-async function cashBankBranch(tx: Prisma.TransactionClient, companyId: bigint, branchId: bigint | null | undefined) {
+// ADR-035: null keeps a cash or bank account shared by every branch. A user
+// limited to some branches may only link an account to one of them, and so
+// may not create or change a shared one.
+async function cashBankBranch(tx: Prisma.TransactionClient, context: ActorContext, branchId: bigint | null | undefined) {
   try {
-    return await resolveOptionalBranch(tx, companyId, branchId);
+    const resolved = await resolveOptionalBranch(tx, context.companyId, branchId);
+    await assertBranchAccess(tx, context.companyId, context.userId, resolved);
+    return resolved;
+  } catch (error) {
+    if (error instanceof BranchReferenceError) throw new TreasuryError(error.reason);
+    throw error;
+  }
+}
+
+async function cashBankAccess(tx: Prisma.TransactionClient, context: ActorContext, branchId: bigint | null) {
+  try {
+    await assertBranchAccess(tx, context.companyId, context.userId, branchId);
   } catch (error) {
     if (error instanceof BranchReferenceError) throw new TreasuryError(error.reason);
     throw error;
@@ -184,7 +198,7 @@ export class TreasuryService implements TreasuryInstrumentPort {
           );
           await this.lockLedgerAccounts(tx, context.companyId, [input.ledgerAccountId]);
           await this.validatePostingAccount(tx, context.companyId, input.ledgerAccountId);
-          const branchId = await cashBankBranch(tx, context.companyId, input.branchId);
+          const branchId = await cashBankBranch(tx, context, input.branchId);
           const value = await tx.cashBankAccount.create({
             data: {
               companyId: context.companyId,
@@ -222,6 +236,7 @@ export class TreasuryService implements TreasuryInstrumentPort {
             where: { id, companyId: context.companyId },
           });
           if (!current) throw new TreasuryError("NOT_FOUND");
+          await cashBankAccess(tx, context, current.branchId);
           const ledgerAccountId = input.ledgerAccountId ?? current.ledgerAccountId;
           if (input.ledgerAccountId !== undefined) {
             await this.lockLedgerAccounts(tx, context.companyId, [input.ledgerAccountId]);
@@ -233,7 +248,7 @@ export class TreasuryService implements TreasuryInstrumentPort {
           });
           const branchId = input.branchId === undefined
             ? undefined
-            : await cashBankBranch(tx, context.companyId, input.branchId);
+            : await cashBankBranch(tx, context, input.branchId);
           const changed = await tx.cashBankAccount.updateMany({
             where: { id, companyId: context.companyId, version: input.version },
             data: {
@@ -282,6 +297,7 @@ export class TreasuryService implements TreasuryInstrumentPort {
           where: { id, companyId: context.companyId },
         });
         if (!current) throw new TreasuryError("NOT_FOUND");
+        await cashBankAccess(tx, context, current.branchId);
         const changed = await tx.cashBankAccount.updateMany({
           where: { id, companyId: context.companyId, version: input.version },
           data: { isActive: false, version: { increment: 1 } },

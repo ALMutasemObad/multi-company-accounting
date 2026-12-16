@@ -3,7 +3,7 @@ import { appendAudit } from "../audit/prisma-audit-append-adapter.js";
 import { reserveMasterDataCode } from "../platform/master-data-code-service.js";
 import { TransactionExecutor } from "../platform/transaction-executor.js";
 import type { ActorContext } from "../platform/actor-context.js";
-import { ensureHeadOfficeBranch } from "./branch-reference.js";
+import { ensureHeadOfficeBranch, userBranchScope } from "./branch-reference.js";
 
 // ADR-035: branches are operating locations inside one legal company.
 
@@ -13,7 +13,9 @@ export type BranchErrorReason =
   | "VERSION_CONFLICT"
   | "BRANCH_INACTIVE"
   | "HEAD_OFFICE_REQUIRED"
-  | "BRANCH_IN_USE";
+  | "BRANCH_IN_USE"
+  | "BRANCH_ACCESS_DENIED"
+  | "BRANCH_REQUIRED";
 
 export class BranchError extends Error {
   constructor(public readonly reason: BranchErrorReason) {
@@ -102,6 +104,7 @@ export class BranchService {
         async (tx) => {
           // A company created before ADR-035 gets its head office first, so the
           // first branch an admin adds is never the only one.
+          await this.requireScope(tx, context, null);
           await ensureHeadOfficeBranch(tx, context.companyId);
           const code = await reserveMasterDataCode(tx, context.companyId, "BRANCH");
           const value = await tx.branch.create({
@@ -129,6 +132,7 @@ export class BranchService {
       async (tx) => {
         const current = await tx.branch.findFirst({ where: { id, companyId: context.companyId } });
         if (!current) throw new BranchError("NOT_FOUND");
+        await this.requireScope(tx, context, id);
         const changed = await tx.branch.updateMany({
           where: { id, companyId: context.companyId, version: input.version },
           data: {
@@ -157,13 +161,15 @@ export class BranchService {
         `;
         const current = await tx.branch.findFirst({ where: { id, companyId: context.companyId } });
         if (!current) throw new BranchError("NOT_FOUND");
+        await this.requireScope(tx, context, null);
         if (!current.isActive) throw new BranchError("BRANCH_INACTIVE");
         if (current.isHeadOffice) throw new BranchError("HEAD_OFFICE_REQUIRED");
-        const [warehouse, cashAccount] = await Promise.all([
+        const [warehouse, cashAccount, onlyBranchOfUser] = await Promise.all([
           tx.warehouse.findFirst({ where: { companyId: context.companyId, branchId: id, isActive: true }, select: { id: true } }),
           tx.cashBankAccount.findFirst({ where: { companyId: context.companyId, branchId: id, isActive: true }, select: { id: true } }),
+          this.isOnlyActiveBranchOfSomeUser(tx, context.companyId, id),
         ]);
-        if (warehouse || cashAccount) throw new BranchError("BRANCH_IN_USE");
+        if (warehouse || cashAccount || onlyBranchOfUser) throw new BranchError("BRANCH_IN_USE");
         const changed = await tx.branch.updateMany({
           where: { id, companyId: context.companyId, version: input.version, isActive: true },
           data: { isActive: false, version: { increment: 1 } },
@@ -191,6 +197,31 @@ export class BranchService {
       isActive: value.isActive,
       version: value.version,
     };
+  }
+
+  /**
+   * ADR-035 phase 1b: a user limited to some branches may edit only those
+   * branches (branchId) and may not add or deactivate any (null).
+   */
+  private async requireScope(tx: Prisma.TransactionClient, context: ActorContext, branchId: bigint | null) {
+    const scope = await userBranchScope(tx, context.companyId, context.userId);
+    if (scope === null) return;
+    if (branchId === null || !scope.includes(branchId)) throw new BranchError("BRANCH_ACCESS_DENIED");
+  }
+
+  /** True when deactivating the branch would leave a limited user with none. */
+  private async isOnlyActiveBranchOfSomeUser(tx: Prisma.TransactionClient, companyId: bigint, branchId: bigint) {
+    const users = await tx.userBranchAccess.findMany({
+      where: { companyId, branchId },
+      select: { userId: true },
+    });
+    for (const { userId } of users) {
+      const others = await tx.userBranchAccess.count({
+        where: { companyId, userId, branchId: { not: branchId }, branch: { isActive: true } },
+      });
+      if (others === 0) return true;
+    }
+    return false;
   }
 
   private audit(

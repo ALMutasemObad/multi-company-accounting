@@ -2,7 +2,7 @@ import { type FormEvent, useCallback, useEffect, useState } from "react";
 import { api } from "./api";
 import { useAuthorization } from "./authorization-context";
 import { localizedReferenceName, translate as t } from "./i18n";
-import type { Branch, ListResponse } from "./types";
+import type { Branch, BranchSummary, ListResponse, UserBranchAccess } from "./types";
 import { Button, EmptyState, Modal, Spinner } from "./ui";
 
 type Notice = (message: string, tone?: "success" | "error") => void;
@@ -29,7 +29,7 @@ export function useActiveBranches() {
   return branches;
 }
 
-export function branchLabel(branch: Branch) {
+export function branchLabel(branch: BranchSummary) {
   return `${branch.code} — ${localizedReferenceName(branch)}`;
 }
 
@@ -96,6 +96,7 @@ export function BranchesPanel({ notify }: { notify: Notice }) {
         </tr>)}</tbody>
       </table>
     </div>}
+    {canManage && <UserBranchAccessSection branches={items.filter((item) => item.isActive)} notify={notify} />}
     {form && canManage && <BranchForm branch={form === "new" ? null : form} onClose={() => setForm(null)} onSaved={async () => { const created = form === "new"; setForm(null); notify(t(created ? "branches.created" : "branches.updated")); load(); }} />}
   </section>;
 }
@@ -132,6 +133,97 @@ function BranchForm({ branch, onClose, onSaved }: { branch: Branch | null; onClo
         <label><span>{t("branches.nameAr")}</span><input value={nameAr} onChange={(event) => setNameAr(event.target.value)} maxLength={160} required /></label>
         <label><span>{t("branches.nameEn")}</span><input dir="ltr" value={nameEn} onChange={(event) => setNameEn(event.target.value)} maxLength={160} /></label>
         <label className="full"><span>{t("branches.address")}</span><textarea value={address} onChange={(event) => setAddress(event.target.value)} maxLength={300} rows={3} /></label>
+      </div>
+      <div className="form-actions"><Button type="button" variant="ghost" onClick={onClose}>{t("branches.cancel")}</Button><Button type="submit" disabled={saving}>{saving ? t("branches.saving") : t("branches.save")}</Button></div>
+    </form>
+  </Modal>;
+}
+
+function UserBranchAccessSection({ branches, notify }: { branches: Branch[]; notify: Notice }) {
+  const [rows, setRows] = useState<UserBranchAccess[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [editing, setEditing] = useState<UserBranchAccess | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
+
+  useEffect(() => {
+    let active = true;
+    api<{ data: UserBranchAccess[] }>("/branch-access/users")
+      .then((result) => { if (active) setRows(result.data); })
+      .catch((cause: unknown) => { if (active) setError(cause instanceof Error ? cause.message : t("branches.accessLoadError")); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [reloadKey]);
+
+  const names = new Map(branches.map((branch) => [branch.id, localizedReferenceName(branch)]));
+  const summary = (row: UserBranchAccess) => row.allBranches
+    ? t("branches.allBranches")
+    : row.branchIds.map((id) => names.get(id) ?? id).join("، ");
+
+  return <div className="settings-subsection">
+    <div className="card-heading">
+      <div>
+        <h3>{t("branches.accessTitle")}</h3>
+        <p>{t("branches.accessDescription")}</p>
+      </div>
+    </div>
+    {error ? <div className="form-error" role="alert">{error}</div> : loading ? <Spinner label={t("branches.loading")} /> : !rows.length ? <EmptyState title={t("branches.accessEmpty")} description={t("branches.accessDescription")} /> : <div className="data-table-wrap" role="region" tabIndex={0} aria-label={t("common.scrollableTable")}>
+      <table className="data-table">
+        <thead><tr><th>{t("branches.user")}</th><th>{t("branches.userBranches")}</th><th>{t("branches.actions")}</th></tr></thead>
+        <tbody>{rows.map((row) => <tr key={row.userId}>
+          <td><strong>{row.displayName}</strong></td>
+          <td>{summary(row)}</td>
+          <td><Button variant="ghost" icon="edit" onClick={() => setEditing(row)}>{t("branches.editAccess")}</Button></td>
+        </tr>)}</tbody>
+      </table>
+    </div>}
+    {editing && <UserBranchAccessForm row={editing} branches={branches} onClose={() => setEditing(null)}
+      onSaved={() => { setEditing(null); notify(t("branches.accessSaved")); setLoading(true); setError(""); setReloadKey((key) => key + 1); }} />}
+  </div>;
+}
+
+function UserBranchAccessForm({ row, branches, onClose, onSaved }: {
+  row: UserBranchAccess;
+  branches: Branch[];
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const [allBranches, setAllBranches] = useState(row.allBranches);
+  const [selected, setSelected] = useState<string[]>(row.branchIds);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (!allBranches && !selected.length) {
+      setError(t("branches.accessPickOne"));
+      return;
+    }
+    setSaving(true);
+    setError("");
+    try {
+      await api(`/branch-access/users/${row.userId}`, {
+        method: "PUT",
+        body: JSON.stringify(allBranches ? { allBranches: true } : { allBranches: false, branchIds: selected }),
+      });
+      onSaved();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : t("branches.saveError"));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return <Modal title={t("branches.accessFormTitle", { name: row.displayName })} description={t("branches.accessFormDescription")} onClose={onClose}>
+    <form className="document-form" onSubmit={submit}>
+      {error && <div className="form-error" role="alert">{error}</div>}
+      <div className="selection-list">
+        <label className="check-field"><input type="checkbox" checked={allBranches} onChange={(event) => setAllBranches(event.target.checked)} /><span><strong>{t("branches.accessAll")}</strong></span></label>
+        {!allBranches && branches.map((branch) => <label className="check-field" key={branch.id}>
+          <input type="checkbox" checked={selected.includes(branch.id)}
+            onChange={(event) => setSelected(event.target.checked ? [...selected, branch.id] : selected.filter((id) => id !== branch.id))} />
+          <span><strong>{localizedReferenceName(branch)}</strong><small dir="ltr">{branch.code}</small></span>
+        </label>)}
       </div>
       <div className="form-actions"><Button type="button" variant="ghost" onClick={onClose}>{t("branches.cancel")}</Button><Button type="submit" disabled={saving}>{saving ? t("branches.saving") : t("branches.save")}</Button></div>
     </form>

@@ -1,8 +1,9 @@
 import { Router, type ErrorRequestHandler, type Request } from "express";
 import { z, ZodError } from "zod";
-import type { AuthService } from "../auth/auth-service.js";
+import { AuthError, type AuthService } from "../auth/auth-service.js";
 import { openApiRequestBodySchemas as bodies } from "../generated/openapi-request-guards.js";
 import { BranchError, BranchService } from "./branch-service.js";
+import { BranchAccessService } from "./branch-access-service.js";
 
 const id = z.string().regex(/^[1-9][0-9]*$/u).transform(BigInt);
 const page = z.object({
@@ -22,7 +23,7 @@ function sid(request: Request) {
 }
 
 // ADR-035: company branches.
-export function createBranchRouter(auth: AuthService, service: BranchService) {
+export function createBranchRouter(auth: AuthService, service: BranchService, access?: BranchAccessService) {
   const router = Router();
   const authorize = (request: Request, permission: string, csrf: boolean) =>
     auth.authorize({
@@ -83,6 +84,46 @@ export function createBranchRouter(auth: AuthService, service: BranchService) {
     ));
   });
 
+  // ADR-035 phase 1b: every member of the company reads and picks their own
+  // branch context; no permission beyond a selected company is needed.
+  const sessionActor = async (request: Request, csrf: boolean) => {
+    const actor = await auth.authenticate({
+      sid: sid(request),
+      csrfToken: request.header("X-CSRF-Token") ?? undefined,
+      requireCsrf: csrf,
+    });
+    if (!actor.companyId) throw new AuthError("FORBIDDEN");
+    return { sessionId: actor.sessionId, userId: actor.userId, companyId: actor.companyId };
+  };
+
+  if (access) mountAccessRoutes(access);
+
+  function mountAccessRoutes(access: BranchAccessService) {
+    router.get("/branch-context", async (request, response) => {
+      response.json(await access.context(await sessionActor(request, false)));
+    });
+
+    router.post("/branch-context", async (request, response) => {
+      const actor = await sessionActor(request, true);
+      const body = bodies.selectBranchContext.parse(request.body);
+      response.json(await access.select(actor, body.branchId === null ? null : BigInt(body.branchId)));
+    });
+
+    router.get("/branch-access/users", async (request, response) => {
+      const context = await authorize(request, "branches.manage", false);
+      response.json({ data: await access.listUserAccess(context) });
+    });
+
+    router.put("/branch-access/users/:userId", async (request, response) => {
+      const context = await authorize(request, "branches.manage", true);
+      const body = bodies.setUserBranchAccess.parse(request.body);
+      response.json(await access.setUserAccess(context, id.parse(request.params.userId), {
+        allBranches: body.allBranches,
+        branchIds: body.branchIds?.map(BigInt),
+      }));
+    });
+  }
+
   const errors: ErrorRequestHandler = (error, _request, response, next) => {
     if (error instanceof ZodError) {
       response.status(400).json({ status: 400, code: "VALIDATION_ERROR", errors: error.issues });
@@ -91,12 +132,14 @@ export function createBranchRouter(auth: AuthService, service: BranchService) {
     if (error instanceof BranchError) {
       const status = error.reason === "NOT_FOUND"
         ? 404
-        : ["CODE_EXISTS", "VERSION_CONFLICT"].includes(error.reason)
-          ? 409
-          : 422;
+        : error.reason === "BRANCH_ACCESS_DENIED"
+          ? 403
+          : ["CODE_EXISTS", "VERSION_CONFLICT"].includes(error.reason)
+            ? 409
+            : 422;
       response.status(status).json({
         status,
-        code: "BUSINESS_RULE_VIOLATION",
+        code: status === 403 ? "FORBIDDEN" : "BUSINESS_RULE_VIOLATION",
         reason: error.reason,
       });
       return;

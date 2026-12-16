@@ -6,7 +6,7 @@ import { reserveMasterDataCode } from "../platform/master-data-code-service.js";
 // never write the branches table.
 
 export class BranchReferenceError extends Error {
-  constructor(public readonly reason: "BRANCH_NOT_FOUND" | "BRANCH_INACTIVE") {
+  constructor(public readonly reason: "BRANCH_NOT_FOUND" | "BRANCH_INACTIVE" | "BRANCH_ACCESS_DENIED") {
     super(reason);
   }
 }
@@ -65,4 +65,37 @@ export async function resolveOptionalBranch(
 ) {
   if (branchId === undefined || branchId === null) return null;
   return resolveActiveBranch(tx, companyId, branchId);
+}
+
+/**
+ * ADR-035 phase 1b: the branches a user may work in. null means every branch
+ * of the company (the user has no access rows); otherwise the listed ids.
+ */
+export async function userBranchScope(
+  tx: Prisma.TransactionClient,
+  companyId: bigint,
+  userId: bigint,
+): Promise<bigint[] | null> {
+  const rows = await tx.userBranchAccess.findMany({
+    where: { companyId, userId },
+    select: { branchId: true },
+  });
+  return rows.length === 0 ? null : rows.map((row) => row.branchId);
+}
+
+/**
+ * Refuses a row linked to a branch the user may not work in. A null branch
+ * (shared cash account) needs access to every branch.
+ */
+export async function assertBranchAccess(
+  tx: Prisma.TransactionClient,
+  companyId: bigint,
+  userId: bigint,
+  branchId: bigint | null,
+) {
+  const scope = await userBranchScope(tx, companyId, userId);
+  if (scope === null) return;
+  if (branchId === null || !scope.includes(branchId)) {
+    throw new BranchReferenceError("BRANCH_ACCESS_DENIED");
+  }
 }
