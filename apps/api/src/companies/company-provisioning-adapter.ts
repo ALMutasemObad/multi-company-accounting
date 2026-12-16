@@ -5,6 +5,7 @@ import {
   type TenantProvisioningInput,
 } from "../platform/company-provisioning-ports.js";
 import { BusinessProfileProvisioningError, provisionCompanyBusinessProfile } from "./business-profile-provisioning.js";
+import { ensureHeadOfficeBranch } from "../branches/branch-reference.js";
 
 export class TenantCompanyProvisioningAdapter implements TenantCompanyProvisioningPort {
   async provisionTenant(tx: Prisma.TransactionClient, input: TenantProvisioningInput) {
@@ -74,6 +75,7 @@ export class TenantCompanyProvisioningAdapter implements TenantCompanyProvisioni
         throw error;
       }
     }
+    await ensureHeadOfficeBranch(tx, company.id);
     await tx.companyCurrency.upsert({
       where: { companyId_currencyId: { companyId: company.id, currencyId: currency.id } },
       update: { isActive: true },

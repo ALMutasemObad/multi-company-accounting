@@ -1,5 +1,6 @@
 import { Prisma, type PrismaClient } from "@prisma/client";
 import { appendAudit } from "../audit/prisma-audit-append-adapter.js";
+import { BranchReferenceError, resolveOptionalBranch } from "../branches/branch-reference.js";
 import { reserveMasterDataCode } from "../platform/master-data-code-service.js";
 import { TransactionExecutor } from "../platform/transaction-executor.js";
 import type { ActorContext } from "../platform/actor-context.js";
@@ -10,6 +11,8 @@ import type { AccountReferenceLockPort } from "../accounts/account-reference-loc
 
 export type TreasuryErrorReason =
   | "NOT_FOUND"
+  | "BRANCH_NOT_FOUND"
+  | "BRANCH_INACTIVE"
   | "CODE_EXISTS"
   | "VERSION_CONFLICT"
   | "INVALID_ACCOUNT"
@@ -25,6 +28,16 @@ export class TreasuryError extends Error {
   }
 }
 
+// ADR-035: null keeps a cash or bank account shared by every branch.
+async function cashBankBranch(tx: Prisma.TransactionClient, companyId: bigint, branchId: bigint | null | undefined) {
+  try {
+    return await resolveOptionalBranch(tx, companyId, branchId);
+  } catch (error) {
+    if (error instanceof BranchReferenceError) throw new TreasuryError(error.reason);
+    throw error;
+  }
+}
+
 export type CashBankInput = {
   ledgerAccountId: bigint;
   accountType: "CASH" | "BANK";
@@ -33,6 +46,7 @@ export type CashBankInput = {
   bankName?: string | null | undefined;
   accountNumber?: string | null | undefined;
   iban?: string | null | undefined;
+  branchId?: bigint | null | undefined;
 };
 
 export type CashBankUpdate = {
@@ -44,6 +58,7 @@ export type CashBankUpdate = {
   bankName?: string | null | undefined;
   accountNumber?: string | null | undefined;
   iban?: string | null | undefined;
+  branchId?: bigint | null | undefined;
 };
 
 export type PaymentMethodInput = {
@@ -169,9 +184,11 @@ export class TreasuryService implements TreasuryInstrumentPort {
           );
           await this.lockLedgerAccounts(tx, context.companyId, [input.ledgerAccountId]);
           await this.validatePostingAccount(tx, context.companyId, input.ledgerAccountId);
+          const branchId = await cashBankBranch(tx, context.companyId, input.branchId);
           const value = await tx.cashBankAccount.create({
             data: {
               companyId: context.companyId,
+              branchId,
               ledgerAccountId: input.ledgerAccountId,
               accountType: input.accountType,
               code,
@@ -214,9 +231,13 @@ export class TreasuryService implements TreasuryInstrumentPort {
             accountType: input.accountType ?? current.accountType,
             bankName: input.bankName === undefined ? current.bankName : input.bankName,
           });
+          const branchId = input.branchId === undefined
+            ? undefined
+            : await cashBankBranch(tx, context.companyId, input.branchId);
           const changed = await tx.cashBankAccount.updateMany({
             where: { id, companyId: context.companyId, version: input.version },
             data: {
+              ...(branchId === undefined ? {} : { branchId }),
               ...(input.ledgerAccountId === undefined ? {} : { ledgerAccountId: input.ledgerAccountId }),
               ...(input.accountType === undefined ? {} : { accountType: input.accountType }),
               ...(input.nameAr === undefined ? {} : { nameAr: input.nameAr.trim() }),
@@ -236,6 +257,9 @@ export class TreasuryService implements TreasuryInstrumentPort {
           await this.audit(tx, context, "CASH_BANK_ACCOUNT_UPDATED", "CASH_BANK_ACCOUNT", id, {
             fromVersion: input.version,
             toVersion: value.version,
+            ...(branchId === undefined || branchId === current.branchId
+              ? {}
+              : { fromBranchId: current.branchId?.toString() ?? null, toBranchId: branchId?.toString() ?? null }),
           });
           return value;
         },
@@ -433,6 +457,7 @@ export class TreasuryService implements TreasuryInstrumentPort {
     ibanLast4: string | null;
     isActive: boolean;
     version: number;
+    branchId?: bigint | null;
   }) {
     return {
       id: value.id.toString(),
@@ -445,6 +470,7 @@ export class TreasuryService implements TreasuryInstrumentPort {
       accountNumberMasked: value.accountNumberLast4 ? `****${value.accountNumberLast4}` : null,
       ibanMasked: value.ibanLast4 ? `****${value.ibanLast4}` : null,
       isActive: value.isActive,
+      branchId: value.branchId?.toString() ?? null,
       version: value.version,
     };
   }

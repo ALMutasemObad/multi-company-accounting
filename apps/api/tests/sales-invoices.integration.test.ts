@@ -15,6 +15,7 @@ import { TaxService } from "../src/tax/tax-service.js";
 import { PrismaAccountReferenceLockAdapter } from "../src/accounts/prisma-account-reference-lock-adapter.js";
 import { TreasuryService } from "../src/treasury/treasury-service.js";
 import { testAuthOptions } from "./helpers/test-auth-options.js";
+import { ensureHeadOfficeBranch } from "../src/branches/branch-reference.js";
 
 const enabled = process.env.RUN_DB_TESTS === "true";
 const databaseUrl = process.env.DATABASE_URL ?? "";
@@ -114,7 +115,7 @@ describe.runIf(enabled)("sales invoices and receivables with MariaDB", () => {
     cashBankId = (await prisma!.cashBankAccount.create({ data: { companyId, ledgerAccountId: cashLedgerId, accountType: "CASH", code: "IT-SALES-CASH", nameAr: "صندوق مبيعات اختباري" } })).id;
     paymentMethodId = (await prisma!.paymentMethod.findFirstOrThrow({ where: { code: "CASH" } })).id;
     taxRateId = (await prisma!.taxRate.create({ data: { companyId, outputTaxAccountId: taxAccountId, code: "IT-VAT15", nameAr: "ضريبة 15% اختبارية", rate: "15.0000" } })).id;
-    warehouseId = (await prisma!.warehouse.create({ data: { companyId, code: "IT-SALES-WH", nameAr: "مستودع مبيعات اختباري" } })).id;
+    warehouseId = (await prisma!.warehouse.create({ data: { companyId, branchId: await prisma!.$transaction((tx) => ensureHeadOfficeBranch(tx, companyId)), code: "IT-SALES-WH", nameAr: "مستودع مبيعات اختباري" } })).id;
     unitOfMeasureId = (await prisma!.unitOfMeasure.create({ data: { companyId, code: "ITS3", nameAr: "وحدة ثلاثية", decimalPlaces: 3 } })).id;
     inventoryItemId = (await prisma!.inventoryItem.create({ data: { companyId, unitOfMeasureId, code: "IT-SALES-ITEM", nameAr: "صنف مبيعات اختباري" } })).id;
     const year = await prisma!.fiscalYear.create({ data: { companyId, name: "IT-SALES-2044", startDate: new Date("2044-01-01T00:00:00.000Z"), endDate: new Date("2044-12-31T00:00:00.000Z"), periods: { create: { periodNumber: 1, name: "السنة الاختبارية", startDate: new Date("2044-01-01T00:00:00.000Z"), endDate: new Date("2044-12-31T00:00:00.000Z") } } }, include: { periods: true } });

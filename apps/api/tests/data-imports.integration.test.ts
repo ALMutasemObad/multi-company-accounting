@@ -11,6 +11,7 @@ import { CustomerService } from "../src/sales/customer-service.js";
 import { SupplierService } from "../src/suppliers/supplier-service.js";
 import { TaxService } from "../src/tax/tax-service.js";
 import { PrismaAccountReferenceLockAdapter } from "../src/accounts/prisma-account-reference-lock-adapter.js";
+import { ensureHeadOfficeBranch } from "../src/branches/branch-reference.js";
 
 const enabled = process.env.RUN_DB_TESTS === "true";
 const prisma = enabled ? createDatabase(process.env.DATABASE_URL ?? "") : null;
@@ -62,7 +63,7 @@ describe.runIf(enabled)("atomic data imports with MariaDB/MySQL", () => {
     liabilityId = (await prisma!.account.create({ data: { companyId, accountTypeId: types.LIABILITY!, code: "IT-IMPORT-AP", nameAr: "دائنون استيراد", level: 1, allowsPosting: true } })).id;
     revenueId = (await prisma!.account.create({ data: { companyId, accountTypeId: types.REVENUE!, code: "IT-IMPORT-REV", nameAr: "إيراد استيراد", level: 1, allowsPosting: true } })).id;
     expenseId = (await prisma!.account.create({ data: { companyId, accountTypeId: types.EXPENSE!, code: "IT-IMPORT-EXP", nameAr: "مصروف استيراد", level: 1, allowsPosting: true } })).id;
-    warehouseId = (await prisma!.warehouse.create({ data: { companyId, code: "IT-IMPORT-WH", nameAr: "مستودع استيراد" } })).id;
+    warehouseId = (await prisma!.warehouse.create({ data: { companyId, branchId: await prisma!.$transaction((tx) => ensureHeadOfficeBranch(tx, companyId)), code: "IT-IMPORT-WH", nameAr: "مستودع استيراد" } })).id;
     unitOfMeasureId = (await prisma!.unitOfMeasure.create({ data: { companyId, code: "ITIMP", nameAr: "وحدة استيراد", decimalPlaces: 3 } })).id;
     inventoryItemId = (await prisma!.inventoryItem.create({ data: { companyId, unitOfMeasureId, code: "IT-IMPORT-ITEM", nameAr: "صنف استيراد" } })).id;
     const company = await prisma!.company.findUniqueOrThrow({ where: { id: companyId }, include: { baseCurrency: true } });

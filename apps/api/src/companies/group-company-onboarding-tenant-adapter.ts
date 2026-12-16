@@ -3,6 +3,7 @@ import type { Prisma, PrismaClient } from "@prisma/client";
 import { GroupCompanyOnboardingError, type GroupCompanyInput, type GroupCompanyTenantPort } from "../organizations/group-company-onboarding-ports.js";
 import { BusinessProfileProvisioningError, provisionCompanyBusinessProfile } from "./business-profile-provisioning.js";
 import { companyCountryOptions } from "./company-profile-policy.js";
+import { ensureHeadOfficeBranch } from "../branches/branch-reference.js";
 
 export class GroupCompanyOnboardingTenantAdapter implements GroupCompanyTenantPort {
   constructor(private readonly prisma: PrismaClient) {}
@@ -22,6 +23,7 @@ export class GroupCompanyOnboardingTenantAdapter implements GroupCompanyTenantPo
       organizationId, baseCurrencyId: currency.id, code: randomUUID(), name: input.companyName, timezone: input.timezone,
     }, select: { id: true, code: true, name: true, timezone: true, createdAt: true } });
     await tx.companyCurrency.create({ data: { companyId: company.id, currencyId: currency.id } });
+    await ensureHeadOfficeBranch(tx, company.id);
     try {
       await provisionCompanyBusinessProfile(tx, company.id, company.name, {
         phone: input.phone, countryCode: input.countryCode,

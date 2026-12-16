@@ -7,6 +7,7 @@ const permissionEntitlementPrefixes = [
   ['audit_logs.', PLATFORM_FOUNDATION],
   ['security_events.', PLATFORM_FOUNDATION],
   ['companies.', PLATFORM_FOUNDATION],
+  ['branches.', PLATFORM_FOUNDATION],
   ['settings.', PLATFORM_FOUNDATION],
   ['subscriptions.', PLATFORM_FOUNDATION],
   ['currencies.', PLATFORM_FOUNDATION],

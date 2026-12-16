@@ -1,0 +1,68 @@
+import type { Prisma } from "@prisma/client";
+import { reserveMasterDataCode } from "../platform/master-data-code-service.js";
+
+// ADR-035: the read/provisioning port other contexts use for branches.
+// Inventory and Treasury link their own rows to a branch through it; they
+// never write the branches table.
+
+export class BranchReferenceError extends Error {
+  constructor(public readonly reason: "BRANCH_NOT_FOUND" | "BRANCH_INACTIVE") {
+    super(reason);
+  }
+}
+
+export const headOfficeNames = { nameAr: "الفرع الرئيسي", nameEn: "Head office" } as const;
+
+/**
+ * Returns the company's head office branch, creating it when the company was
+ * provisioned before it had one. Safe to call inside any company transaction.
+ */
+export async function ensureHeadOfficeBranch(tx: Prisma.TransactionClient, companyId: bigint) {
+  const existing = await tx.branch.findFirst({
+    where: { companyId, isHeadOffice: true },
+    select: { id: true },
+  });
+  if (existing) return existing.id;
+  const code = await reserveMasterDataCode(tx, companyId, "BRANCH");
+  const created = await tx.branch.create({
+    data: {
+      companyId,
+      code,
+      nameAr: headOfficeNames.nameAr,
+      nameEn: headOfficeNames.nameEn,
+      isHeadOffice: true,
+      headOfficeKey: true,
+    },
+    select: { id: true },
+  });
+  return created.id;
+}
+
+/**
+ * Resolves the branch a new warehouse or cash account belongs to: the given
+ * branch when it is active in the same company, otherwise the head office.
+ */
+export async function resolveActiveBranch(
+  tx: Prisma.TransactionClient,
+  companyId: bigint,
+  branchId: bigint | null | undefined,
+) {
+  if (branchId === undefined || branchId === null) return ensureHeadOfficeBranch(tx, companyId);
+  const branch = await tx.branch.findFirst({
+    where: { id: branchId, companyId },
+    select: { id: true, isActive: true },
+  });
+  if (!branch) throw new BranchReferenceError("BRANCH_NOT_FOUND");
+  if (!branch.isActive) throw new BranchReferenceError("BRANCH_INACTIVE");
+  return branch.id;
+}
+
+/** Validates an optional branch link; null means "shared by every branch". */
+export async function resolveOptionalBranch(
+  tx: Prisma.TransactionClient,
+  companyId: bigint,
+  branchId: bigint | null | undefined,
+) {
+  if (branchId === undefined || branchId === null) return null;
+  return resolveActiveBranch(tx, companyId, branchId);
+}

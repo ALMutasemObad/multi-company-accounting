@@ -15,6 +15,7 @@ import { PrismaAccountReferenceLockAdapter } from "../src/accounts/prisma-accoun
 import { PrintService } from "../src/printing/print-service.js";
 import { TreasuryService } from "../src/treasury/treasury-service.js";
 import { testAuthOptions } from "./helpers/test-auth-options.js";
+import { ensureHeadOfficeBranch } from "../src/branches/branch-reference.js";
 
 const enabled = process.env.RUN_DB_TESTS === "true";
 const databaseUrl = process.env.DATABASE_URL ?? "";
@@ -100,7 +101,7 @@ describe.runIf(enabled)("purchase invoices and payables with MariaDB", () => {
     cashBankId = (await prisma!.cashBankAccount.create({ data: { companyId, ledgerAccountId: cashLedgerId, accountType: "CASH", code: "IT-PURCHASE-CASH", nameAr: "صندوق مشتريات اختباري" } })).id;
     paymentMethodId = (await prisma!.paymentMethod.findFirstOrThrow({ where: { code: "CASH" } })).id;
     taxRateId = (await prisma!.taxRate.create({ data: { companyId, inputTaxAccountId: inputTaxId, code: "IT-PURCHASE-VAT15", nameAr: "ضريبة مدخلات 15% اختبارية", rate: "15.0000" } })).id;
-    warehouseId = (await prisma!.warehouse.create({ data: { companyId, code: "IT-PURCHASE-WH", nameAr: "مستودع مشتريات اختباري" } })).id;
+    warehouseId = (await prisma!.warehouse.create({ data: { companyId, branchId: await prisma!.$transaction((tx) => ensureHeadOfficeBranch(tx, companyId)), code: "IT-PURCHASE-WH", nameAr: "مستودع مشتريات اختباري" } })).id;
     unitOfMeasureId = (await prisma!.unitOfMeasure.create({ data: { companyId, code: "ITP2", nameAr: "وحدة ثنائية", decimalPlaces: 2 } })).id;
     inventoryItemId = (await prisma!.inventoryItem.create({ data: { companyId, unitOfMeasureId, code: "IT-PURCHASE-ITEM", nameAr: "صنف مشتريات اختباري" } })).id;
     const year = await prisma!.fiscalYear.create({ data: { companyId, name: "IT-PURCHASE-2045", startDate: new Date("2045-01-01T00:00:00.000Z"), endDate: new Date("2045-12-31T00:00:00.000Z"), periods: { create: { periodNumber: 1, name: "السنة الاختبارية", startDate: new Date("2045-01-01T00:00:00.000Z"), endDate: new Date("2045-12-31T00:00:00.000Z") } } }, include: { periods: true } });

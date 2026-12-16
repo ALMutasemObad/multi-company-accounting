@@ -10,6 +10,7 @@ import { TaxService } from "../src/tax/tax-service.js";
 import { PrismaAccountReferenceLockAdapter } from "../src/accounts/prisma-account-reference-lock-adapter.js";
 import { PurchaseOrderService } from "../src/purchases/purchase-order-service.js";
 import { testAuthOptions } from "./helpers/test-auth-options.js";
+import { ensureHeadOfficeBranch } from "../src/branches/branch-reference.js";
 
 const enabled = process.env.RUN_DB_TESTS === "true";
 const databaseUrl = process.env.DATABASE_URL ?? "";
@@ -64,7 +65,7 @@ describe.runIf(enabled)("purchase orders drafting purchase invoices (ADR-033/034
     apId = (await prisma!.account.create({ data: { companyId, accountTypeId: types.LIABILITY!, code: "IT-PO-AP", nameAr: "ذمم موردي أوامر الشراء", level: 1, allowsPosting: true } })).id;
     expenseId = (await prisma!.account.create({ data: { companyId, accountTypeId: types.EXPENSE!, code: "IT-PO-EXP", nameAr: "مصروف أوامر الشراء", level: 1, allowsPosting: true } })).id;
     supplierId = (await prisma!.supplier.create({ data: { companyId, payableAccountId: apId, code: "IT-PO-SUP", nameAr: "مورد أوامر الشراء" } })).id;
-    warehouseId = (await prisma!.warehouse.create({ data: { companyId, code: "IT-PO-WH", nameAr: "مستودع أوامر الشراء" } })).id;
+    warehouseId = (await prisma!.warehouse.create({ data: { companyId, branchId: await prisma!.$transaction((tx) => ensureHeadOfficeBranch(tx, companyId)), code: "IT-PO-WH", nameAr: "مستودع أوامر الشراء" } })).id;
     unitOfMeasureId = (await prisma!.unitOfMeasure.create({ data: { companyId, code: "ITPO", nameAr: "وحدة أوامر الشراء", decimalPlaces: 3 } })).id;
     itemId = (await prisma!.inventoryItem.create({ data: { companyId, unitOfMeasureId, code: "IT-PO-ITEM", nameAr: "صنف أوامر الشراء" } })).id;
     const year = await prisma!.fiscalYear.create({ data: { companyId, name: "IT-PO-2046", startDate: new Date("2046-01-01T00:00:00.000Z"), endDate: new Date("2046-12-31T00:00:00.000Z"), periods: { create: { periodNumber: 1, name: "سنة أوامر الشراء", startDate: new Date("2046-01-01T00:00:00.000Z"), endDate: new Date("2046-12-31T00:00:00.000Z") } } }, include: { periods: true } });
