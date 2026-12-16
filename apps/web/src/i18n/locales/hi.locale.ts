@@ -3970,7 +3970,20 @@ export const localeDictionary = {
   "purchaseOrders.supplierInvoiceNumber": "आपूर्तिकर्ता चालान संख्या",
   "purchaseOrders.approve": "स्वीकृत करें",
   "purchaseOrders.closeOrder": "आदेश बंद करें",
-  "purchaseOrders.cancel": "आदेश रद्द करें"
+  "purchaseOrders.cancel": "आदेश रद्द करें",
+  "purchaseOrders.warehouseRequired": "आदेश में स्टॉक वाले आइटम हों तो गोदाम चुनें।",
+  "purchaseOrders.received": "माल की प्राप्ति दर्ज की गई।",
+  "purchaseOrders.cancelReceiptReason": "प्राप्ति रद्द करने का कारण (कम से कम 3 अक्षर):",
+  "purchaseOrders.receivedQuantity": "प्राप्त",
+  "purchaseOrders.receipts": "माल प्राप्ति",
+  "purchaseOrders.receiptHint": "प्राप्ति वास्तव में आया माल दर्ज करती है; यह स्टॉक नहीं बदलती और कोई प्रविष्टि नहीं लिखती। स्टॉक चालान पोस्ट होने पर आता है। स्टॉक आइटम प्राप्त मात्रा से अधिक बिल नहीं होते।",
+  "purchaseOrders.receiptStatus.RECEIVED": "प्राप्त",
+  "purchaseOrders.receiptStatus.CANCELLED": "रद्द",
+  "purchaseOrders.cancelReceipt": "प्राप्ति रद्द करें",
+  "purchaseOrders.receiptDate": "प्राप्ति तिथि",
+  "purchaseOrders.deliveryNote": "आपूर्तिकर्ता डिलीवरी नोट",
+  "purchaseOrders.receiveQuantity": "प्राप्त मात्रा",
+  "purchaseOrders.receive": "प्राप्ति दर्ज करें"
 } as const;
 
 const locale = { metadata: localeMetadata, dictionary: localeDictionary } satisfies LocaleDefinition;

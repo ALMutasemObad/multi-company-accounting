@@ -9,6 +9,11 @@ import type { PurchaseInvoiceImportPort } from "./purchase-invoice-ports.js";
  * ADR-033: a purchase order is a supplier commitment with no ledger effect.
  * Invoices are drafted from approved orders through the Purchases invoice port;
  * the order only remembers which quantities each draft consumed.
+ *
+ * ADR-034: goods receipts record what physically arrived against an approved
+ * order. They move no stock and post nothing; stock and value still enter at
+ * purchase invoice posting. Their job is the three-way match: a stocked line
+ * cannot be invoiced beyond what was received.
  */
 export type PurchaseOrderErrorReason =
   | "NOT_FOUND"
@@ -25,6 +30,10 @@ export type PurchaseOrderErrorReason =
   | "INVALID_DISCOUNT"
   | "INVALID_DATE"
   | "INVOICE_EXCEEDS_ORDER"
+  | "INVOICE_EXCEEDS_RECEIPT"
+  | "RECEIPT_EXCEEDS_ORDER"
+  | "RECEIPT_ALREADY_INVOICED"
+  | "RECEIPT_NOT_FOUND"
   | "IDEMPOTENCY_MISMATCH"
   | "IDEMPOTENCY_IN_PROGRESS";
 
@@ -55,6 +64,13 @@ export type PurchaseOrderInput = {
   lines: PurchaseOrderLineInput[];
 };
 
+export type PurchaseReceiptInput = {
+  receiptDate: string;
+  supplierDeliveryNote?: string | null | undefined;
+  notes?: string | null | undefined;
+  lines: Array<{ lineNumber: number; quantity: string }>;
+};
+
 export type PurchaseOrderInvoiceInput = {
   fiscalPeriodId: bigint;
   documentDate: string;
@@ -82,6 +98,7 @@ const include = {
       purchaseInvoice: { select: { id: true, total: true, accountingDocument: { select: { documentNumber: true, status: true } } } },
     },
   },
+  receipts: { orderBy: { id: "asc" as const }, include: { lines: true } },
 } satisfies Prisma.PurchaseOrderInclude;
 
 type OrderRecord = Prisma.PurchaseOrderGetPayload<{ include: typeof include }>;
@@ -196,11 +213,15 @@ export class PurchaseOrderService {
           throw new PurchaseOrderError("INVALID_LINE");
         }
         const used = PurchaseOrderService.invoicedByLine(order);
+        const received = PurchaseOrderService.receivedByLine(order);
         const chosen = input.lines.map((requested) => {
           const line = order.lines.find((candidate) => candidate.lineNumber === requested.lineNumber);
           const quantity = decimal(requested.quantity);
           if (!line || quantity.lte(0)) throw new PurchaseOrderError("INVALID_LINE");
-          if ((used.get(line.id) ?? decimal(0)).add(quantity).gt(line.quantity)) throw new PurchaseOrderError("INVOICE_EXCEEDS_ORDER");
+          const after = (used.get(line.id) ?? decimal(0)).add(quantity);
+          if (after.gt(line.quantity)) throw new PurchaseOrderError("INVOICE_EXCEEDS_ORDER");
+          // Three-way match (ADR-034): stocked lines are billed only for what arrived.
+          if (line.inventoryItemId && after.gt(received.get(line.id) ?? decimal(0))) throw new PurchaseOrderError("INVOICE_EXCEEDS_RECEIPT");
           const full = quantity.eq(line.quantity);
           return {
             line,
@@ -248,6 +269,89 @@ export class PurchaseOrderService {
         return { purchaseInvoiceId: draft.id.toString(), order: PurchaseOrderService.json(refreshed) };
       },
     );
+  }
+
+  /** Records goods that arrived against an approved order (ADR-034). No stock or ledger effect. */
+  createReceipt(context: ActorContext, id: bigint, input: PurchaseReceiptInput, idempotencyKey: string) {
+    const deadlineAt = Date.now() + 15_000;
+    return this.commands.execute(
+      {
+        context,
+        operation: "CREATE_PURCHASE_RECEIPT",
+        key: idempotencyKey,
+        fingerprint: JSON.stringify({ id: id.toString(), ...input, supplierDeliveryNote: input.supplierDeliveryNote ?? null, notes: input.notes ?? null }),
+        errors: {
+          mismatch: () => new PurchaseOrderError("IDEMPOTENCY_MISMATCH"),
+          inProgress: () => new PurchaseOrderError("IDEMPOTENCY_IN_PROGRESS"),
+        },
+        responseStatus: 201,
+        transaction: { deadlineAt, maxWaitMs: 2_000, timeoutMs: 12_000 },
+      },
+      async (tx) => {
+        // Lock order: idempotency record, then this order, then the code sequence.
+        const current = await this.lock(tx, context.companyId, id);
+        if (current.status !== "APPROVED") throw new PurchaseOrderError("INVALID_STATE");
+        const order = await tx.purchaseOrder.findUniqueOrThrow({ where: { id_companyId: { id, companyId: context.companyId } }, include });
+        if (!/^\d{4}-\d{2}-\d{2}$/u.test(input.receiptDate) || asDate(input.receiptDate) < order.orderDate) throw new PurchaseOrderError("INVALID_DATE");
+        if (input.lines.length === 0 || new Set(input.lines.map((line) => line.lineNumber)).size !== input.lines.length) {
+          throw new PurchaseOrderError("INVALID_LINE");
+        }
+        const received = PurchaseOrderService.receivedByLine(order);
+        const chosen = input.lines.map((requested) => {
+          const line = order.lines.find((candidate) => candidate.lineNumber === requested.lineNumber);
+          const quantity = decimal(requested.quantity);
+          if (!line || quantity.lte(0)) throw new PurchaseOrderError("INVALID_LINE");
+          if ((received.get(line.id) ?? decimal(0)).add(quantity).gt(line.quantity)) throw new PurchaseOrderError("RECEIPT_EXCEEDS_ORDER");
+          return { line, quantity };
+        });
+        const code = await reserveMasterDataCode(tx, context.companyId, "PURCHASE_RECEIPT");
+        const receipt = await tx.purchaseReceipt.create({
+          data: {
+            companyId: context.companyId,
+            purchaseOrderId: id,
+            code,
+            receiptDate: asDate(input.receiptDate),
+            supplierDeliveryNote: input.supplierDeliveryNote?.trim() || null,
+            notes: input.notes?.trim() || null,
+            createdById: context.userId,
+          },
+        });
+        await tx.purchaseReceiptLine.createMany({
+          data: chosen.map(({ line, quantity }) => ({ companyId: context.companyId, purchaseReceiptId: receipt.id, purchaseOrderLineId: line.id, quantity })),
+        });
+        await this.audit(tx, context, "PURCHASE_ORDER_RECEIVED", id, { purchaseReceiptId: receipt.id.toString(), code });
+        const refreshed = await tx.purchaseOrder.findUniqueOrThrow({ where: { id_companyId: { id, companyId: context.companyId } }, include });
+        return { purchaseReceiptId: receipt.id.toString(), order: PurchaseOrderService.json(refreshed) };
+      },
+    );
+  }
+
+  /** Cancels a receipt unless live invoices already rely on its quantities. */
+  cancelReceipt(context: ActorContext, id: bigint, receiptId: bigint, version: number, reason: string) {
+    return this.prisma.$transaction(async (tx) => {
+      const current = await this.lock(tx, context.companyId, id);
+      if (current.status !== "APPROVED") throw new PurchaseOrderError("INVALID_STATE");
+      const order = await tx.purchaseOrder.findUniqueOrThrow({ where: { id_companyId: { id, companyId: context.companyId } }, include });
+      const receipt = order.receipts.find((candidate) => candidate.id === receiptId);
+      if (!receipt) throw new PurchaseOrderError("RECEIPT_NOT_FOUND");
+      if (receipt.status !== "RECEIVED") throw new PurchaseOrderError("INVALID_STATE");
+      if (receipt.version !== version) throw new PurchaseOrderError("VERSION_CONFLICT");
+      const received = PurchaseOrderService.receivedByLine(order);
+      const invoiced = PurchaseOrderService.invoicedByLine(order);
+      for (const line of receipt.lines) {
+        const orderLine = order.lines.find((candidate) => candidate.id === line.purchaseOrderLineId);
+        if (!orderLine?.inventoryItemId) continue;
+        const left = (received.get(line.purchaseOrderLineId) ?? decimal(0)).sub(line.quantity);
+        if (left.lt(invoiced.get(line.purchaseOrderLineId) ?? decimal(0))) throw new PurchaseOrderError("RECEIPT_ALREADY_INVOICED");
+      }
+      await tx.purchaseReceipt.update({
+        where: { id_companyId: { id: receiptId, companyId: context.companyId } },
+        data: { status: "CANCELLED", cancelledAt: new Date(), cancelledById: context.userId, cancelReason: reason.trim(), version: { increment: 1 } },
+      });
+      await this.audit(tx, context, "PURCHASE_RECEIPT_CANCELLED", id, { purchaseReceiptId: receiptId.toString() });
+      const refreshed = await tx.purchaseOrder.findUniqueOrThrow({ where: { id_companyId: { id, companyId: context.companyId } }, include });
+      return PurchaseOrderService.json(refreshed);
+    });
   }
 
   private async transition(
@@ -385,8 +489,19 @@ export class PurchaseOrderService {
     return used;
   }
 
+  /** Quantities on receipts that are not cancelled. */
+  static receivedByLine(order: OrderRecord) {
+    const received = new Map<bigint, Prisma.Decimal>();
+    for (const receipt of order.receipts) {
+      if (receipt.status !== "RECEIVED") continue;
+      for (const line of receipt.lines) received.set(line.purchaseOrderLineId, (received.get(line.purchaseOrderLineId) ?? decimal(0)).add(line.quantity));
+    }
+    return received;
+  }
+
   static json(order: OrderRecord) {
     const used = PurchaseOrderService.invoicedByLine(order);
+    const received = PurchaseOrderService.receivedByLine(order);
     return {
       id: order.id.toString(),
       code: order.code,
@@ -416,6 +531,7 @@ export class PurchaseOrderService {
         costCenterId: line.costCenterId?.toString() ?? null,
         taxRateId: line.taxRateId?.toString() ?? null,
         invoicedQuantity: (used.get(line.id) ?? decimal(0)).toFixed(6),
+        receivedQuantity: (received.get(line.id) ?? decimal(0)).toFixed(6),
       })),
       invoices: order.invoices.map((invoice) => ({
         purchaseInvoiceId: invoice.purchaseInvoice.id.toString(),
@@ -424,6 +540,22 @@ export class PurchaseOrderService {
         total: invoice.purchaseInvoice.total.toFixed(4),
         createdAt: invoice.createdAt.toISOString(),
       })),
+      receipts: order.receipts.map((receipt) => {
+        const numbers = new Map(order.lines.map((line) => [line.id, line.lineNumber]));
+        return {
+          id: receipt.id.toString(),
+          code: receipt.code,
+          status: receipt.status,
+          receiptDate: day(receipt.receiptDate)!,
+          supplierDeliveryNote: receipt.supplierDeliveryNote,
+          notes: receipt.notes,
+          cancelledAt: receipt.cancelledAt?.toISOString() ?? null,
+          cancelReason: receipt.cancelReason,
+          version: receipt.version,
+          createdAt: receipt.createdAt.toISOString(),
+          lines: receipt.lines.map((line) => ({ lineNumber: numbers.get(line.purchaseOrderLineId)!, quantity: line.quantity.toFixed(6) })),
+        };
+      }),
     };
   }
 }

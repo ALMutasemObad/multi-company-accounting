@@ -71,13 +71,26 @@ export function createPurchaseOrderRouter(auth: AuthService, service: PurchaseOr
     response.status(201).json(await service.createInvoice(context, orderId(request), bodies.createPurchaseOrderInvoice.parse(request.body), key));
   });
 
+  // ADR-034: goods receipts against an approved order.
+  router.post("/purchase-orders/:orderId/receipts", async (request, response) => {
+    const context = await authorize(request, "purchase_orders.receive", true);
+    const key = z.string().min(8).max(200).parse(request.header("Idempotency-Key"));
+    response.status(201).json(await service.createReceipt(context, orderId(request), bodies.createPurchaseReceipt.parse(request.body), key));
+  });
+
+  router.post("/purchase-orders/:orderId/receipts/:receiptId/cancel", async (request, response) => {
+    const context = await authorize(request, "purchase_orders.receive", true);
+    const body = bodies.cancelPurchaseReceipt.parse(request.body);
+    response.json(await service.cancelReceipt(context, orderId(request), id.parse(request.params.receiptId), body.version, body.reason));
+  });
+
   const errors: ErrorRequestHandler = (error, _request, response, next) => {
     if (error instanceof ZodError) {
       response.status(400).json({ status: 400, code: "VALIDATION_ERROR", errors: error.issues });
       return;
     }
     if (error instanceof PurchaseOrderError || error instanceof PurchaseInvoiceError) {
-      const status = error.reason === "NOT_FOUND" ? 404 : ["VERSION_CONFLICT", "IDEMPOTENCY_MISMATCH", "IDEMPOTENCY_IN_PROGRESS"].includes(error.reason) ? 409 : 422;
+      const status = ["NOT_FOUND", "RECEIPT_NOT_FOUND"].includes(error.reason) ? 404 : ["VERSION_CONFLICT", "IDEMPOTENCY_MISMATCH", "IDEMPOTENCY_IN_PROGRESS"].includes(error.reason) ? 409 : 422;
       response.status(status).json({ status, code: "BUSINESS_RULE_VIOLATION", reason: error.reason });
       return;
     }
