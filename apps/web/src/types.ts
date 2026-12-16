@@ -611,7 +611,7 @@ export type Branch = {
 export type Warehouse = {
   id: string;
   code: string;
-  branchId?: string;
+  branchId?: string | null;
   nameAr: string;
   nameEn: string | null;
   address: string | null;

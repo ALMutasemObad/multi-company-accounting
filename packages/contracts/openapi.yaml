@@ -18352,7 +18352,9 @@ components:
           maxLength: 40
           description: رمز ثابت يولده النظام تلقائيًا داخل الشركة.
         branchId:
-          type: string
+          type:
+          - string
+          - 'null'
           pattern: ^[1-9][0-9]*$
           description: الفرع الذي يتبعه المستودع (ADR-035).
         nameAr:

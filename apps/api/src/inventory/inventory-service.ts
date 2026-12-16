@@ -162,7 +162,7 @@ export class InventoryService {
           toVersion: value.version,
           ...(branchId === undefined || branchId === current.branchId
             ? {}
-            : { fromBranchId: current.branchId.toString(), toBranchId: branchId.toString() }),
+            : { fromBranchId: current.branchId?.toString() ?? null, toBranchId: branchId.toString() }),
         });
         return value;
       },
@@ -212,7 +212,7 @@ export class InventoryService {
 
   static warehouseJson(value: {
     id: bigint;
-    branchId: bigint;
+    branchId: bigint | null;
     code: string;
     nameAr: string;
     nameEn: string | null;
@@ -223,7 +223,7 @@ export class InventoryService {
     return {
       id: value.id.toString(),
       code: value.code,
-      branchId: value.branchId.toString(),
+      branchId: value.branchId?.toString() ?? null,
       nameAr: value.nameAr,
       nameEn: value.nameEn,
       address: value.address,

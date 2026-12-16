@@ -45,7 +45,10 @@ UPDATE `warehouses` w
 JOIN `branches` b ON b.`company_id` = w.`company_id` AND b.`is_head_office` = true
 SET w.`branch_id` = b.`id`;
 
-ALTER TABLE `warehouses` MODIFY `branch_id` BIGINT UNSIGNED NOT NULL;
+-- Expand only: the column stays NULL-able so the previous application, which
+-- does not know branches, can still create warehouses during and after the
+-- deploy. The current application always sets it; a later migration fills any
+-- remaining NULL with the head office and makes it NOT NULL (ADR-035).
 
 CREATE INDEX `warehouses_branch_id_company_id_idx` ON `warehouses`(`branch_id`, `company_id`);
 
