@@ -318,6 +318,10 @@ h1, h2, h3, .brand strong { font-family: "Cairo", "Noto Sans Devanagari", Tahoma
 .topbar-title { display: flex; min-width: 0; flex-direction: column; }
 .topbar-title span { overflow: hidden; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
 .topbar-title small { color: var(--muted); }
+/* ADR-035: the session's working branch, beside the user menu. */
+.branch-switcher { display: flex; min-width: 0; margin-inline-start: auto; }
+.branch-switcher select { max-width: 220px; min-height: 36px; padding: 0 10px; border: 1px solid var(--border, #d9dee7); border-radius: 10px; background: #fff; font: inherit; font-size: .85rem; }
+.settings-subsection { margin-top: 24px; padding-top: 18px; border-top: 1px solid var(--border, #e5e7eb); }
 .user-menu { display: flex; align-items: center; gap: 9px; }
 .user-menu > span { font-size: .85rem; }
 .user-menu > button, .menu-button, .sidebar-collapse-button {

@@ -67,6 +67,7 @@ describe("TreasuryService ownership and instrument policy", () => {
   it("rejects a cross-company ledger relation as an invalid treasury instrument", async () => {
     const service = new TreasuryService({} as never, accountReferences());
     const tx = {
+      userBranchAccess: { findMany: vi.fn().mockResolvedValue([]) },
       cashBankAccount: {
         findFirst: vi.fn().mockResolvedValue({
           id: 8n,
@@ -85,6 +86,7 @@ describe("TreasuryService ownership and instrument policy", () => {
 
   it("requires company and expected version in every cash-account mutation", async () => {
     const tx = {
+      userBranchAccess: { findMany: vi.fn().mockResolvedValue([]) },
       cashBankAccount: {
         findFirst: vi.fn().mockResolvedValue({
           id: 8n,
@@ -119,6 +121,7 @@ describe("TreasuryService ownership and instrument policy", () => {
   it("locks a supplied ledger account even when it matches the snapshot and before the CAS write", async () => {
     const updateMany = vi.fn().mockResolvedValue({ count: 1 });
     const tx = {
+      userBranchAccess: { findMany: vi.fn().mockResolvedValue([]) },
       cashBankAccount: {
         findFirst: vi.fn().mockResolvedValue({
           id: 8n,
@@ -158,6 +161,7 @@ describe("TreasuryService ownership and instrument policy", () => {
     const queryRaw = vi.fn().mockResolvedValue([{ prefix: "CB-", padding: 6, nextNumber: 2n }]);
     const create = vi.fn().mockResolvedValue({ id: 8n });
     const tx = {
+      userBranchAccess: { findMany: vi.fn().mockResolvedValue([]) },
       $executeRaw: executeRaw,
       $queryRaw: queryRaw,
       account: { findFirst: vi.fn().mockResolvedValue(postingAccount(12n, 81n)) },
@@ -203,6 +207,7 @@ describe("TreasuryService ownership and instrument policy", () => {
 
   it("does not reveal another company's payment method and keeps global methods read-only", async () => {
     const tx = {
+      userBranchAccess: { findMany: vi.fn().mockResolvedValue([]) },
       paymentMethod: { findFirst: vi.fn().mockResolvedValueOnce(null).mockResolvedValueOnce({ scope: "GLOBAL" }) },
     };
     const prisma = {

@@ -1,6 +1,6 @@
 import { Prisma, type PrismaClient } from "@prisma/client";
 import { appendAudit } from "../audit/prisma-audit-append-adapter.js";
-import { BranchReferenceError, resolveActiveBranch } from "../branches/branch-reference.js";
+import { assertBranchAccess, BranchReferenceError, resolveActiveBranch } from "../branches/branch-reference.js";
 import { reserveMasterDataCode } from "../platform/master-data-code-service.js";
 import { TransactionExecutor } from "../platform/transaction-executor.js";
 import type { ActorContext } from "../platform/actor-context.js";
@@ -12,7 +12,8 @@ export type InventoryErrorReason =
   | "WAREHOUSE_INACTIVE"
   | "WAREHOUSE_HAS_STOCK"
   | "BRANCH_NOT_FOUND"
-  | "BRANCH_INACTIVE";
+  | "BRANCH_INACTIVE"
+  | "BRANCH_ACCESS_DENIED";
 
 export class InventoryError extends Error {
   constructor(public readonly reason: InventoryErrorReason) {
@@ -42,9 +43,21 @@ const nullableTrimmed = (value: string | null | undefined) => {
 };
 
 // ADR-035: branch problems surface as inventory business-rule violations.
-async function warehouseBranch(tx: Prisma.TransactionClient, companyId: bigint, branchId: bigint | undefined) {
+// A user limited to some branches may only place a warehouse in one of them.
+async function warehouseBranch(tx: Prisma.TransactionClient, context: ActorContext, branchId: bigint | undefined) {
   try {
-    return await resolveActiveBranch(tx, companyId, branchId);
+    const resolved = await resolveActiveBranch(tx, context.companyId, branchId);
+    await assertBranchAccess(tx, context.companyId, context.userId, resolved);
+    return resolved;
+  } catch (error) {
+    if (error instanceof BranchReferenceError) throw new InventoryError(error.reason);
+    throw error;
+  }
+}
+
+async function warehouseAccess(tx: Prisma.TransactionClient, context: ActorContext, branchId: bigint | null) {
+  try {
+    await assertBranchAccess(tx, context.companyId, context.userId, branchId);
   } catch (error) {
     if (error instanceof BranchReferenceError) throw new InventoryError(error.reason);
     throw error;
@@ -108,7 +121,7 @@ export class InventoryService {
       return await this.transactions.execute(
         { operation: "CREATE_WAREHOUSE", companyId: context.companyId },
         async (tx) => {
-          const branchId = await warehouseBranch(tx, context.companyId, input.branchId);
+          const branchId = await warehouseBranch(tx, context, input.branchId);
           const code = await reserveMasterDataCode(tx, context.companyId, "WAREHOUSE");
           const value = await tx.warehouse.create({
             data: {
@@ -138,11 +151,12 @@ export class InventoryService {
           where: { id, companyId: context.companyId },
         });
         if (!current) throw new InventoryError("NOT_FOUND");
+        await warehouseAccess(tx, context, current.branchId);
         // Until journal lines carry the branch (ADR-035 phase 2) moving a
         // warehouse changes no posted figure, so reassignment stays allowed.
         const branchId = input.branchId === undefined
           ? undefined
-          : await warehouseBranch(tx, context.companyId, input.branchId);
+          : await warehouseBranch(tx, context, input.branchId);
         const changed = await tx.warehouse.updateMany({
           where: { id, companyId: context.companyId, version: input.version },
           data: {
@@ -186,6 +200,7 @@ export class InventoryService {
           where: { id, companyId: context.companyId },
         });
         if (!current) throw new InventoryError("NOT_FOUND");
+        await warehouseAccess(tx, context, current.branchId);
         if (!current.isActive) throw new InventoryError("WAREHOUSE_INACTIVE");
         const stocked = await tx.inventoryBalance.findFirst({
           where: { companyId: context.companyId, warehouseId: id, onHand: { gt: 0 } },

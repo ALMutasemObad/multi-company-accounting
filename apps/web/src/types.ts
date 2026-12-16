@@ -608,6 +608,21 @@ export type Branch = {
   version: number;
 };
 
+export type BranchSummary = Pick<Branch, "id" | "code" | "nameAr" | "nameEn" | "isHeadOffice">;
+
+export type BranchContext = {
+  allBranches: boolean;
+  branches: BranchSummary[];
+  selectedBranchId: string | null;
+};
+
+export type UserBranchAccess = {
+  userId: string;
+  displayName: string;
+  allBranches: boolean;
+  branchIds: string[];
+};
+
 export type Warehouse = {
   id: string;
   code: string;

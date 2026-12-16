@@ -4015,7 +4015,23 @@ export const localeDictionary = {
   "branches.save": "सहेजें",
   "branches.branch": "शाखा",
   "branches.sharedByAll": "सभी शाखाओं में साझा",
-  "branches.headOfficeDefault": "मुख्य कार्यालय (डिफ़ॉल्ट)"
+  "branches.headOfficeDefault": "मुख्य कार्यालय (डिफ़ॉल्ट)",
+  "branches.context": "कार्य शाखा",
+  "branches.allMyBranches": "मेरी सभी शाखाएँ",
+  "branches.contextError": "कार्य शाखा नहीं बदली जा सकी",
+  "branches.accessTitle": "उपयोगकर्ता शाखाएँ",
+  "branches.accessDescription": "चुनें कि प्रत्येक उपयोगकर्ता किन शाखाओं में काम करता है। बिना चयन वाला उपयोगकर्ता सभी शाखाओं में काम करता है।",
+  "branches.user": "उपयोगकर्ता",
+  "branches.userBranches": "शाखाएँ",
+  "branches.allBranches": "सभी शाखाएँ",
+  "branches.editAccess": "शाखाएँ संपादित करें",
+  "branches.accessFormTitle": "{name} की शाखाएँ",
+  "branches.accessFormDescription": "सीमित उपयोगकर्ता केवल अपनी शाखाओं के साथ काम करता है।",
+  "branches.accessAll": "सभी शाखाओं में काम करता है",
+  "branches.accessPickOne": "कम से कम एक शाखा चुनें",
+  "branches.accessSaved": "उपयोगकर्ता शाखाएँ सहेजी गईं",
+  "branches.accessLoadError": "उपयोगकर्ता शाखाएँ लोड नहीं हो सकीं",
+  "branches.accessEmpty": "कोई उपयोगकर्ता नहीं"
 } as const;
 
 const locale = { metadata: localeMetadata, dictionary: localeDictionary } satisfies LocaleDefinition;

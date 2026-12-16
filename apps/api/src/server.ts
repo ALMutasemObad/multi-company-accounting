@@ -70,6 +70,7 @@ import { PrismaPosShiftTreasuryAdapter } from "./pos/adapters/prisma-pos-shift-t
 import { PosShiftService } from "./pos/shift-service.js";
 import { PurchaseOrderService } from "./purchases/purchase-order-service.js";
 import { BranchService } from "./branches/branch-service.js";
+import { BranchAccessService } from "./branches/branch-access-service.js";
 import { ApprovalService } from './approvals/approval-service.js';
 import { PayrollService } from './payroll/payroll-service.js';
 import { PayrollVault } from './payroll/payroll-vault.js';
@@ -289,6 +290,7 @@ const posSaleQueries = new PrismaPosSaleQueryAdapter(database);
 const pos = new PosService(database, salesInvoices, receipts, posSaleQueries, { credits: salesInvoices, refunds: receipts, detail: posSaleQueries });
 const purchaseOrders = new PurchaseOrderService(database, purchaseInvoices);
 const branches = new BranchService(database);
+const branchAccess = new BranchAccessService(database);
 const posShifts = new PosShiftService(database, new PrismaPosShiftTreasuryAdapter());
 const posRecovery = new PosRecoveryService(new PrismaPosRecoveryQueryAdapter(database));
 const dataImports = new DataImportService(database, customers, suppliers, salesInvoices, purchaseInvoices, outboxAppender);
@@ -459,6 +461,7 @@ async function startServer() {
     posShifts,
     purchaseOrders,
     branches,
+    branchAccess,
     posContext: createCashierContextService(database),
     sellingProfiles: createSellingProfileService(database, accountReferenceLocks),
   });

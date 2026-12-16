@@ -7784,6 +7784,144 @@ paths:
       security:
       - SessionCookie: []
         CsrfToken: []
+  /branch-context:
+    get:
+      tags:
+      - Companies
+      summary: الفروع المتاحة للمستخدم والفرع المختار في الجلسة
+      description: ADR-035. يعيد الفروع النشطة التي يحق للمستخدم العمل فيها داخل الشركة المختارة، والفرع الذي اختارته الجلسة أو null لكل فروعه.
+      operationId: getBranchContext
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      responses:
+        '200':
+          description: سياق الفرع الحالي
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BranchContext'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      security:
+      - SessionCookie: []
+    post:
+      tags:
+      - Companies
+      summary: اختيار فرع العمل في الجلسة
+      description: ADR-035. branchId null يعيد الجلسة إلى كل الفروع المتاحة للمستخدم. اختيار فرع غير متاح له يرفض بـ403.
+      operationId: selectBranchContext
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SelectBranchContextRequest'
+      responses:
+        '200':
+          description: سياق الفرع بعد الاختيار
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BranchContext'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/BusinessRuleViolation'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      security:
+      - SessionCookie: []
+        CsrfToken: []
+  /branch-access/users:
+    get:
+      tags:
+      - Companies
+      summary: فروع كل مستخدم في الشركة
+      operationId: listUserBranchAccess
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      responses:
+        '200':
+          description: صلاحيات الفروع للمستخدمين
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required:
+                - data
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/UserBranchAccess'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      x-permission: branches.manage
+      security:
+      - SessionCookie: []
+  /branch-access/users/{userId}:
+    put:
+      tags:
+      - Companies
+      summary: تحديد الفروع التي يعمل فيها مستخدم
+      description: ADR-035. allBranches true يعطيه كل الفروع. لا يغيّرها إلا مستخدم يعمل في كل الفروع.
+      operationId: setUserBranchAccess
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - name: userId
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[1-9][0-9]*$
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SetUserBranchAccessRequest'
+      responses:
+        '200':
+          description: صلاحية الفروع بعد التغيير
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserBranchAccess'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/BusinessRuleViolation'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      x-permission: branches.manage
+      security:
+      - SessionCookie: []
+        CsrfToken: []
   /warehouses:
     get:
       tags:
@@ -18329,6 +18467,99 @@ components:
           x-trim: true
           minLength: 3
           maxLength: 500
+    BranchSummary:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - code
+      - nameAr
+      - nameEn
+      - isHeadOffice
+      properties:
+        id:
+          type: string
+          pattern: ^[1-9][0-9]*$
+        code:
+          type: string
+          pattern: ^BR-[0-9]+$
+        nameAr:
+          type: string
+        nameEn:
+          type:
+          - string
+          - 'null'
+        isHeadOffice:
+          type: boolean
+    BranchContext:
+      type: object
+      additionalProperties: false
+      required:
+      - allBranches
+      - branches
+      - selectedBranchId
+      properties:
+        allBranches:
+          type: boolean
+          description: true إذا كان المستخدم يعمل في كل فروع الشركة.
+        branches:
+          type: array
+          items:
+            $ref: '#/components/schemas/BranchSummary'
+        selectedBranchId:
+          type:
+          - string
+          - 'null'
+          pattern: ^[1-9][0-9]*$
+          description: الفرع المختار في الجلسة، أو null لكل الفروع المتاحة.
+    SelectBranchContextRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - branchId
+      properties:
+        branchId:
+          type:
+          - string
+          - 'null'
+          pattern: ^[1-9][0-9]*$
+    UserBranchAccess:
+      type: object
+      additionalProperties: false
+      required:
+      - userId
+      - displayName
+      - allBranches
+      - branchIds
+      properties:
+        userId:
+          type: string
+          pattern: ^[1-9][0-9]*$
+        displayName:
+          type: string
+        allBranches:
+          type: boolean
+        branchIds:
+          type: array
+          items:
+            type: string
+            pattern: ^[1-9][0-9]*$
+    SetUserBranchAccessRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - allBranches
+      properties:
+        allBranches:
+          type: boolean
+        branchIds:
+          type: array
+          maxItems: 200
+          uniqueItems: true
+          items:
+            type: string
+            pattern: ^[1-9][0-9]*$
+          description: مطلوب بعنصر واحد على الأقل عندما تكون allBranches false.
     Warehouse:
       type: object
       required:

@@ -56,6 +56,7 @@ import { createPurchaseInvoiceRouter } from './purchases/purchase-invoice-router
 import { createPurchaseOrderRouter } from './purchases/purchase-order-router.js';
 import { createBranchRouter } from './branches/branch-router.js';
 import type { BranchService } from './branches/branch-service.js';
+import type { BranchAccessService } from './branches/branch-access-service.js';
 import type { PurchaseOrderService } from './purchases/purchase-order-service.js';
 import type { SecurityEventService } from './security/security-event-service.js';
 import { createSecurityEventRouter } from './security/security-event-router.js';
@@ -255,6 +256,7 @@ export type AppServices = {
   purchaseInvoices?: PurchaseInvoiceService;
   purchaseOrders?: PurchaseOrderService;
   branches?: BranchService;
+  branchAccess?: BranchAccessService;
   dataImports?: DataImportService;
   pos?: PosService;
   posRecovery?: PosRecoveryService;
@@ -489,7 +491,7 @@ export function createApp(config: AppConfig, services: AppServices = {}) {
   if (services.auth && services.salesInvoices) app.use('/api/v1', createSalesInvoiceRouter(services.auth, services.salesInvoices));
   if (services.auth && services.purchaseInvoices) app.use('/api/v1', createPurchaseInvoiceRouter(services.auth, services.purchaseInvoices));
   if (services.auth && services.purchaseOrders) app.use('/api/v1', createPurchaseOrderRouter(services.auth, services.purchaseOrders));
-  if (services.auth && services.branches) app.use('/api/v1', createBranchRouter(services.auth, services.branches));
+  if (services.auth && services.branches) app.use('/api/v1', createBranchRouter(services.auth, services.branches, services.branchAccess));
   if (services.auth && services.reports) app.use('/api/v1', createReportRouter(services.auth, services.reports, services.cashFlow, services.taxSummary, services.costCenterActivity, services.inventoryMovements?.inventoryCount));
   if (services.auth && services.dataImports) app.use('/api/v1', createDataImportRouter(services.auth, services.dataImports));
   if (services.auth && services.pos) app.use('/api/v1', createPosRouter(services.auth, services.pos, services.posRecovery, services.posShifts));
