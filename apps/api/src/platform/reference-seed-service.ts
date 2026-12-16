@@ -36,13 +36,16 @@ export async function seedReferenceData(prisma: PrismaClient) {
       }
     }
     const permissionByCode = new Map((await tx.permission.findMany({
-      where: { code: { in: ['cash_bank_accounts.view', 'settings.manage', 'currencies.view', 'currencies.manage', 'currencies.create'] } },
+      where: { code: { in: ['cash_bank_accounts.view', 'settings.manage', 'currencies.view', 'currencies.manage', 'currencies.create', 'warehouses.view', 'branches.view'] } },
       select: { id: true, code: true },
     })).map((permission) => [permission.code, permission.id]));
     const inheritedPermissions = [
       { from: permissionByCode.get('cash_bank_accounts.view'), to: permissionByCode.get('currencies.view') },
       { from: permissionByCode.get('settings.manage'), to: permissionByCode.get('currencies.manage') },
       { from: permissionByCode.get('currencies.manage'), to: permissionByCode.get('currencies.create') },
+      // ADR-035: whoever picks a warehouse or a cash account sees the branch it belongs to.
+      { from: permissionByCode.get('warehouses.view'), to: permissionByCode.get('branches.view') },
+      { from: permissionByCode.get('cash_bank_accounts.view'), to: permissionByCode.get('branches.view') },
     ];
     for (const inheritance of inheritedPermissions) {
       if (!inheritance.from || !inheritance.to) continue;

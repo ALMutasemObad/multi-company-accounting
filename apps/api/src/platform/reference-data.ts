@@ -10,6 +10,8 @@ export const permissionDefinitions = [
   ['payments.print', 'payments', 'طباعة وأرشفة سندات الصرف'],
   ['manual_journals.print', 'manual_journals', 'طباعة وأرشفة القيود اليدوية'],
   ['companies.view', 'companies', 'عرض بيانات الشركة'],
+  ['branches.view', 'branches', 'عرض فروع الشركة'],
+  ['branches.manage', 'branches', 'إدارة فروع الشركة'],
   ['companies.update', 'companies', 'تعديل بيانات الشركة'],
   ['settings.manage', 'settings', 'إدارة إعدادات الشركة'],
   ['companies.profile.view', 'companies', 'عرض الملف التجاري للمنشأة'],

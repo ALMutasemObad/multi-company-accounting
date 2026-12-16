@@ -22,6 +22,7 @@ import { TaxService } from "../src/tax/tax-service.js";
 import { PrismaAccountReferenceLockAdapter } from "../src/accounts/prisma-account-reference-lock-adapter.js";
 import { testAuthOptions } from "./helpers/test-auth-options.js";
 import { TreasuryService } from "../src/treasury/treasury-service.js";
+import { ensureHeadOfficeBranch } from "../src/branches/branch-reference.js";
 
 const enabled = process.env.RUN_DB_TESTS === "true" && Boolean(process.env.DATABASE_URL);
 const databaseUrl = process.env.DATABASE_URL ?? "";
@@ -123,7 +124,7 @@ describe.runIf(enabled)("POS cash-sale vertical slice with MariaDB", () => {
     customerId = (await prisma!.customer.create({ data: { companyId, receivableAccountId: ar.id, code: "IT-POS-CUSTOMER", nameAr: "عميل POS اختباري" } })).id;
     cashBankAccountId = (await prisma!.cashBankAccount.create({ data: { companyId, ledgerAccountId: cash.id, accountType: "CASH", code: "IT-POS-CASH", nameAr: "صندوق POS" } })).id;
     paymentMethodId = (await prisma!.paymentMethod.findUniqueOrThrow({ where: { code: "CASH" } })).id;
-    warehouseId = (await prisma!.warehouse.create({ data: { companyId, code: "IT-POS-WH", nameAr: "مستودع POS" } })).id;
+    warehouseId = (await prisma!.warehouse.create({ data: { companyId, branchId: await prisma!.$transaction((tx) => ensureHeadOfficeBranch(tx, companyId)), code: "IT-POS-WH", nameAr: "مستودع POS" } })).id;
     unitId = (await prisma!.unitOfMeasure.create({ data: { companyId, code: "ITP6", nameAr: "وحدة POS", decimalPlaces: 6 } })).id;
     itemId = (await prisma!.inventoryItem.create({ data: { companyId, unitOfMeasureId: unitId, code: "IT-POS-ITEM", nameAr: "صنف POS" } })).id;
     balanceId = (await prisma!.inventoryBalance.create({ data: {

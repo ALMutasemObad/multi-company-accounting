@@ -1,5 +1,6 @@
 import { Prisma, type PrismaClient } from "@prisma/client";
 import { appendAudit } from "../audit/prisma-audit-append-adapter.js";
+import { BranchReferenceError, resolveActiveBranch } from "../branches/branch-reference.js";
 import { reserveMasterDataCode } from "../platform/master-data-code-service.js";
 import { TransactionExecutor } from "../platform/transaction-executor.js";
 import type { ActorContext } from "../platform/actor-context.js";
@@ -9,7 +10,9 @@ export type InventoryErrorReason =
   | "CODE_EXISTS"
   | "VERSION_CONFLICT"
   | "WAREHOUSE_INACTIVE"
-  | "WAREHOUSE_HAS_STOCK";
+  | "WAREHOUSE_HAS_STOCK"
+  | "BRANCH_NOT_FOUND"
+  | "BRANCH_INACTIVE";
 
 export class InventoryError extends Error {
   constructor(public readonly reason: InventoryErrorReason) {
@@ -18,6 +21,7 @@ export class InventoryError extends Error {
 }
 
 export type WarehouseInput = {
+  branchId?: bigint | undefined;
   nameAr: string;
   nameEn?: string | null | undefined;
   address?: string | null | undefined;
@@ -25,6 +29,7 @@ export type WarehouseInput = {
 
 export type WarehouseUpdate = {
   version: number;
+  branchId?: bigint | undefined;
   nameAr?: string | undefined;
   nameEn?: string | null | undefined;
   address?: string | null | undefined;
@@ -35,6 +40,16 @@ const nullableTrimmed = (value: string | null | undefined) => {
   if (value === null) return null;
   return value.trim() || null;
 };
+
+// ADR-035: branch problems surface as inventory business-rule violations.
+async function warehouseBranch(tx: Prisma.TransactionClient, companyId: bigint, branchId: bigint | undefined) {
+  try {
+    return await resolveActiveBranch(tx, companyId, branchId);
+  } catch (error) {
+    if (error instanceof BranchReferenceError) throw new InventoryError(error.reason);
+    throw error;
+  }
+}
 
 const isUniqueConflict = (error: unknown) =>
   error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002";
@@ -93,10 +108,12 @@ export class InventoryService {
       return await this.transactions.execute(
         { operation: "CREATE_WAREHOUSE", companyId: context.companyId },
         async (tx) => {
+          const branchId = await warehouseBranch(tx, context.companyId, input.branchId);
           const code = await reserveMasterDataCode(tx, context.companyId, "WAREHOUSE");
           const value = await tx.warehouse.create({
             data: {
               companyId: context.companyId,
+              branchId,
               code,
               nameAr: input.nameAr.trim(),
               nameEn: nullableTrimmed(input.nameEn) ?? null,
@@ -121,9 +138,15 @@ export class InventoryService {
           where: { id, companyId: context.companyId },
         });
         if (!current) throw new InventoryError("NOT_FOUND");
+        // Until journal lines carry the branch (ADR-035 phase 2) moving a
+        // warehouse changes no posted figure, so reassignment stays allowed.
+        const branchId = input.branchId === undefined
+          ? undefined
+          : await warehouseBranch(tx, context.companyId, input.branchId);
         const changed = await tx.warehouse.updateMany({
           where: { id, companyId: context.companyId, version: input.version },
           data: {
+            ...(branchId === undefined ? {} : { branchId }),
             ...(input.nameAr === undefined ? {} : { nameAr: input.nameAr.trim() }),
             ...(input.nameEn === undefined ? {} : { nameEn: nullableTrimmed(input.nameEn) ?? null }),
             ...(input.address === undefined ? {} : { address: nullableTrimmed(input.address) ?? null }),
@@ -137,6 +160,9 @@ export class InventoryService {
         await this.audit(tx, context, "WAREHOUSE_UPDATED", id, {
           fromVersion: input.version,
           toVersion: value.version,
+          ...(branchId === undefined || branchId === current.branchId
+            ? {}
+            : { fromBranchId: current.branchId.toString(), toBranchId: branchId.toString() }),
         });
         return value;
       },
@@ -186,6 +212,7 @@ export class InventoryService {
 
   static warehouseJson(value: {
     id: bigint;
+    branchId: bigint;
     code: string;
     nameAr: string;
     nameEn: string | null;
@@ -196,6 +223,7 @@ export class InventoryService {
     return {
       id: value.id.toString(),
       code: value.code,
+      branchId: value.branchId.toString(),
       nameAr: value.nameAr,
       nameEn: value.nameEn,
       address: value.address,

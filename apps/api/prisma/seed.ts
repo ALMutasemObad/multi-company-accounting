@@ -2,6 +2,7 @@ import 'dotenv/config';
 import { hash } from 'argon2';
 import { applyDefaultChartTemplate } from '../src/accounts/default-chart-template.js';
 import { createDatabase } from '../src/database.js';
+import { ensureHeadOfficeBranch } from '../src/branches/branch-reference.js';
 import { currencyDefinitions } from '../src/platform/reference-data.js';
 import { paymentMethodDefinitions } from '../src/treasury/treasury-reference-data.js';
 import { PrismaCompanySubscriptionProvisioningAdapter } from '../src/platform-subscriptions/prisma-company-subscription-provisioning-adapter.js';
@@ -30,6 +31,7 @@ try {
   const company = existingCompany
     ? await prisma.company.update({ where: { id: existingCompany.id }, data: { code: 'MCAP-DEMO' } })
     : await prisma.company.create({ data: { organizationId: organization.id, baseCurrencyId: currency.id, code: 'MCAP-DEMO', name: 'الشركة التجريبية', timezone: 'Asia/Riyadh' } });
+  await prisma.$transaction((tx) => ensureHeadOfficeBranch(tx, company.id));
   await prisma.companyCurrency.upsert({
     where: { companyId_currencyId: { companyId: company.id, currencyId: currency.id } },
     update: { isActive: true },
@@ -158,6 +160,8 @@ try {
     ['bank_reconciliation.import', 'bank_reconciliation', 'معاينة واعتماد استيراد كشوف البنك'],
     ['bank_reconciliation.review', 'bank_reconciliation', 'مراجعة واعتماد وفك وتصنيف المطابقات البنكية'],
     ['bank_reconciliation.close', 'bank_reconciliation', 'إقفال جلسات المطابقة البنكية'],
+    ['branches.view', 'branches', 'عرض فروع الشركة'],
+    ['branches.manage', 'branches', 'إدارة فروع الشركة'],
     ['warehouses.view', 'inventory', 'عرض المستودعات'],
     ['warehouses.manage', 'inventory', 'إدارة المستودعات'],
     ['inventory_catalog.view', 'inventory', 'عرض وحدات القياس وكتالوج الأصناف'],
