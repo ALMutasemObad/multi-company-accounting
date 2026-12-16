@@ -812,6 +812,7 @@ model Company {
   profileAddresses                  CompanyAddress[]
   accountingDefaultMappings         CompanyAccountingDefaultMapping[]
   purchaseOrders                    PurchaseOrder[]
+  purchaseReceipts                  PurchaseReceipt[]
 
   @@unique([organizationId, code])
   @@index([organizationId])
@@ -1053,6 +1054,8 @@ model User {
   platformSubscriptionChangesRequested PlatformSubscriptionChange[]       @relation("PlatformSubscriptionChangeRequestedBy")
   platformSubscriptionChangesDecided   PlatformSubscriptionChange[]       @relation("PlatformSubscriptionChangeDecidedBy")
   purchaseOrdersCreated                PurchaseOrder[]                    @relation("PurchaseOrderCreatedBy")
+  purchaseReceiptsCreated              PurchaseReceipt[]                  @relation("PurchaseReceiptCreatedBy")
+  purchaseReceiptsCancelled            PurchaseReceipt[]                  @relation("PurchaseReceiptCancelledBy")
   purchaseOrdersApproved               PurchaseOrder[]                    @relation("PurchaseOrderApprovedBy")
   purchaseOrderInvoicesCreated         PurchaseOrderInvoice[]             @relation("PurchaseOrderInvoiceCreatedBy")
 
@@ -4111,6 +4114,11 @@ model PurchaseInvoiceLine {
   @@map("purchase_invoice_lines")
 }
 
+enum PurchaseReceiptStatus {
+  RECEIVED
+  CANCELLED
+}
+
 enum PurchaseOrderStatus {
   DRAFT
   APPROVED
@@ -4149,6 +4157,7 @@ model PurchaseOrder {
   approvedBy           User?                  @relation("PurchaseOrderApprovedBy", fields: [approvedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
   lines                PurchaseOrderLine[]
   invoices             PurchaseOrderInvoice[]
+  receipts             PurchaseReceipt[]
 
   @@unique([companyId, code])
   @@unique([id, companyId])
@@ -4181,6 +4190,7 @@ model PurchaseOrderLine {
   costCenter      CostCenter?                @relation(fields: [costCenterId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
   taxRate         TaxRate?                   @relation(fields: [taxRateId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
   invoiceLines    PurchaseOrderInvoiceLine[]
+  receiptLines    PurchaseReceiptLine[]
 
   @@unique([purchaseOrderId, lineNumber])
   @@unique([id, companyId])
@@ -4941,4 +4951,48 @@ model IdempotencyRecord {
   @@unique([companyId, userId, operation, keyHash])
   @@index([expiresAt])
   @@map("idempotency_records")
+}
+
+model PurchaseReceipt {
+  id                   BigInt                @id @default(autoincrement()) @db.UnsignedBigInt
+  companyId            BigInt                @map("company_id") @db.UnsignedBigInt
+  purchaseOrderId      BigInt                @map("purchase_order_id") @db.UnsignedBigInt
+  code                 String                @db.VarChar(40)
+  receiptDate          DateTime              @map("receipt_date") @db.Date
+  supplierDeliveryNote String?               @map("supplier_delivery_note") @db.VarChar(100)
+  notes                String?               @db.VarChar(1000)
+  status               PurchaseReceiptStatus @default(RECEIVED)
+  createdById          BigInt                @map("created_by_id") @db.UnsignedBigInt
+  createdAt            DateTime              @default(now()) @map("created_at")
+  cancelledById        BigInt?               @map("cancelled_by_id") @db.UnsignedBigInt
+  cancelledAt          DateTime?             @map("cancelled_at")
+  cancelReason         String?               @map("cancel_reason") @db.VarChar(500)
+  version              Int                   @default(1) @db.UnsignedInt
+  company              Company               @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  purchaseOrder        PurchaseOrder         @relation(fields: [purchaseOrderId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  createdBy            User                  @relation("PurchaseReceiptCreatedBy", fields: [createdById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  cancelledBy          User?                 @relation("PurchaseReceiptCancelledBy", fields: [cancelledById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  lines                PurchaseReceiptLine[]
+
+  @@unique([companyId, code])
+  @@unique([id, companyId])
+  @@index([purchaseOrderId, companyId])
+  @@index([createdById])
+  @@index([cancelledById])
+  @@map("purchase_receipts")
+}
+
+model PurchaseReceiptLine {
+  id                  BigInt            @id @default(autoincrement()) @db.UnsignedBigInt
+  companyId           BigInt            @map("company_id") @db.UnsignedBigInt
+  purchaseReceiptId   BigInt            @map("purchase_receipt_id") @db.UnsignedBigInt
+  purchaseOrderLineId BigInt            @map("purchase_order_line_id") @db.UnsignedBigInt
+  quantity            Decimal           @db.Decimal(19, 6)
+  receipt             PurchaseReceipt   @relation(fields: [purchaseReceiptId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  orderLine           PurchaseOrderLine @relation(fields: [purchaseOrderLineId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([purchaseReceiptId, purchaseOrderLineId])
+  @@index([purchaseReceiptId, companyId])
+  @@index([purchaseOrderLineId, companyId])
+  @@map("purchase_receipt_lines")
 }

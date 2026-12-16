@@ -3970,7 +3970,20 @@ export const localeDictionary = {
   "purchaseOrders.supplierInvoiceNumber": "سپلائر انوائس نمبر",
   "purchaseOrders.approve": "منظور کریں",
   "purchaseOrders.closeOrder": "آرڈر بند کریں",
-  "purchaseOrders.cancel": "آرڈر منسوخ کریں"
+  "purchaseOrders.cancel": "آرڈر منسوخ کریں",
+  "purchaseOrders.warehouseRequired": "آرڈر میں اسٹاک والی اشیاء ہوں تو گودام منتخب کریں۔",
+  "purchaseOrders.received": "سامان کی وصولی درج ہو گئی۔",
+  "purchaseOrders.cancelReceiptReason": "وصولی منسوخ کرنے کی وجہ (کم از کم 3 حروف):",
+  "purchaseOrders.receivedQuantity": "موصول",
+  "purchaseOrders.receipts": "سامان کی وصولی",
+  "purchaseOrders.receiptHint": "وصولی وہ درج کرتی ہے جو واقعی پہنچا؛ یہ اسٹاک نہیں بدلتی اور کوئی اندراج نہیں لکھتی۔ اسٹاک انوائس پوسٹ ہونے پر آتا ہے۔ اسٹاک والی اشیاء موصول مقدار سے زیادہ بل نہیں ہوتیں۔",
+  "purchaseOrders.receiptStatus.RECEIVED": "موصول",
+  "purchaseOrders.receiptStatus.CANCELLED": "منسوخ",
+  "purchaseOrders.cancelReceipt": "وصولی منسوخ کریں",
+  "purchaseOrders.receiptDate": "وصولی کی تاریخ",
+  "purchaseOrders.deliveryNote": "سپلائر کا ڈلیوری نوٹ",
+  "purchaseOrders.receiveQuantity": "موصول مقدار",
+  "purchaseOrders.receive": "وصولی درج کریں"
 } as const;
 
 const locale = { metadata: localeMetadata, dictionary: localeDictionary } satisfies LocaleDefinition;
