@@ -25,6 +25,7 @@ import { archiveDocument } from "../printing/print-archive.js";
 import type { AccountReferenceLockPort } from "../accounts/account-reference-lock-port.js";
 
 export type PaymentErrorReason =
+  | "INVALID_BRANCH"
   | "NOT_FOUND"
   | "INVALID_STATE"
   | "VERSION_CONFLICT"

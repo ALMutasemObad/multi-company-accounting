@@ -4018,6 +4018,7 @@ export const localeDictionary = {
   "branches.headOfficeDefault": "مرکزی دفتر (طے شدہ)",
   "branches.context": "کام کی شاخ",
   "branches.allMyBranches": "میری تمام شاخیں",
+  "branches.reportFilter": "شاخ",
   "branches.contextError": "کام کی شاخ تبدیل نہیں ہو سکی",
   "branches.accessTitle": "صارفین کی شاخیں",
   "branches.accessDescription": "منتخب کریں کہ ہر صارف کن شاخوں میں کام کرتا ہے۔ بغیر انتخاب والا صارف تمام شاخوں میں کام کرتا ہے۔",

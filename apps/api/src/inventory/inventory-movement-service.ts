@@ -18,6 +18,7 @@ import {
 } from "./inventory-count/count-cutoff-policy.js";
 
 export type InventoryMovementErrorReason =
+  | "INVALID_BRANCH"
   | "NOT_FOUND"
   | "INVALID_WAREHOUSE"
   | "WAREHOUSE_INACTIVE"

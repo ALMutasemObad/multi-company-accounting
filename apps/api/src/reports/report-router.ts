@@ -18,20 +18,21 @@ const query = z.object({ dateFrom: isoDate, dateTo: isoDate })
   .refine((value) => (Date.parse(`${value.dateTo}T00:00:00Z`) - Date.parse(`${value.dateFrom}T00:00:00Z`)) / 86_400_000 <= 365, { message: "Report range cannot exceed 366 days" });
 const taxSummaryQuery = query.and(z.object({ status: z.enum(["POSTED", "REVERSED", "DRAFT", "CANCELLED"]).optional() }));
 const financialPositionQuery = z.object({ asOf: isoDate, compareAsOf: isoDate.optional(), includeZeroBalances: queryBoolean });
-const incomeStatementQuery = z.object({ dateFrom: isoDate, dateTo: isoDate, compareDateFrom: isoDate.optional(), compareDateTo: isoDate.optional(), includeZeroBalances: queryBoolean })
+const incomeStatementQuery = z.object({ dateFrom: isoDate, dateTo: isoDate, compareDateFrom: isoDate.optional(), compareDateTo: isoDate.optional(), includeZeroBalances: queryBoolean, branchId: id.optional() })
   .refine((value) => value.dateFrom <= value.dateTo, { message: "dateFrom must be before or equal to dateTo" })
   .refine((value) => (value.compareDateFrom == null) === (value.compareDateTo == null), { message: "Both comparison dates are required" })
   .refine((value) => !value.compareDateFrom || value.compareDateFrom <= value.compareDateTo!, { message: "compareDateFrom must be before or equal to compareDateTo" })
   .refine((value) => (Date.parse(`${value.dateTo}T00:00:00Z`) - Date.parse(`${value.dateFrom}T00:00:00Z`)) / 86_400_000 <= 365, { message: "Report range cannot exceed 366 days" })
   .refine((value) => !value.compareDateFrom || (Date.parse(`${value.compareDateTo}T00:00:00Z`) - Date.parse(`${value.compareDateFrom}T00:00:00Z`)) / 86_400_000 <= 365, { message: "Comparison range cannot exceed 366 days" });
+const branchQuery = query.and(z.object({ branchId: id.optional() }));
 const costCenterActivityQuery = query.and(z.object({ costCenterId: id.optional() }));
-const ledgerQuery = query.and(z.object({ accountId: id.optional(), customerId: id.optional(), supplierId: id.optional(), costCenterId: id.optional(), page: z.coerce.number().int().min(1).default(1), pageSize: z.coerce.number().int().min(1).max(100).default(50) }))
+const ledgerQuery = query.and(z.object({ accountId: id.optional(), customerId: id.optional(), supplierId: id.optional(), costCenterId: id.optional(), branchId: id.optional(), page: z.coerce.number().int().min(1).default(1), pageSize: z.coerce.number().int().min(1).max(100).default(50) }))
   .refine((value) => [value.accountId, value.customerId, value.supplierId].filter((item) => item != null).length === 1, { message: "Exactly one report subject is required" })
   .refine((value) => value.costCenterId == null || value.accountId != null, { message: "costCenterId is only available for ledger accounts" });
 const journalQuery = query.and(z.object({
   documentType: z.enum(["MANUAL_JOURNAL", "INVENTORY_ADJUSTMENT", "RECEIPT", "PAYMENT", "SALES_INVOICE", "SALES_CREDIT_NOTE", "PURCHASE_INVOICE", "PURCHASE_DEBIT_NOTE", "PERIOD_CLOSE"]).optional(),
   status: z.enum(["POSTED", "REVERSED"]).optional(),
-  accountId: id.optional(), search: z.string().trim().min(1).max(200).optional(),
+  accountId: id.optional(), branchId: id.optional(), search: z.string().trim().min(1).max(200).optional(),
   page: z.coerce.number().int().min(1).default(1), pageSize: z.coerce.number().int().min(1).max(100).default(25),
 }));
 const inventoryCountListQuery = z.object({ page: z.coerce.number().int().min(1).default(1), pageSize: z.coerce.number().int().min(1).max(100).default(25) });
@@ -66,7 +67,7 @@ export function createReportRouter(auth: AuthService, service: ReportService, ca
   });
   router.get("/reports/trial-balance", async (request, response) => {
     const context = await authorize(request, "reports.trial_balance.view");
-    response.json(await service.trialBalance(context, query.parse(request.query)));
+    response.json(await service.trialBalance(context, branchQuery.parse(request.query)));
   });
   if (cashFlow) {
     router.get("/reports/cash-flow", async (request, response) => {
@@ -204,7 +205,8 @@ export function createReportRouter(auth: AuthService, service: ReportService, ca
       return;
     }
     if (error instanceof ReportError) {
-      response.status(404).json({ status: 404, code: error.reason });
+      const status = error.reason === "BRANCH_ACCESS_DENIED" ? 403 : 404;
+      response.status(status).json({ status, code: status === 403 ? "FORBIDDEN" : error.reason, ...(status === 403 ? { reason: error.reason } : {}) });
       return;
     }
     if (error instanceof InventoryCountError) {

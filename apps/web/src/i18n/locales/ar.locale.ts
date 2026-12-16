@@ -4018,6 +4018,7 @@ export const localeDictionary = {
   "branches.headOfficeDefault": "الفرع الرئيسي (افتراضي)",
   "branches.context": "فرع العمل",
   "branches.allMyBranches": "كل فروعي",
+  "branches.reportFilter": "الفرع",
   "branches.contextError": "تعذر تغيير فرع العمل",
   "branches.accessTitle": "فروع المستخدمين",
   "branches.accessDescription": "حدد الفروع التي يعمل فيها كل مستخدم. المستخدم بلا تحديد يعمل في كل الفروع.",

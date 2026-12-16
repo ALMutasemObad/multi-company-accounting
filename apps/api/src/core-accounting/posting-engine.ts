@@ -5,6 +5,7 @@ import {
   type JournalEntry,
   type JournalLine,
 } from "@prisma/client";
+import { branchesBelongToCompany, ensureHeadOfficeBranch } from "../branches/branch-reference.js";
 
 export type PostingFailureReason =
   | "NOT_FOUND"
@@ -14,6 +15,7 @@ export type PostingFailureReason =
   | "DATE_OUTSIDE_PERIOD"
   | "INVALID_ACCOUNT"
   | "INVALID_COST_CENTER"
+  | "INVALID_BRANCH"
   | "INVALID_CURRENCY"
   | "INVALID_LINE"
   | "UNBALANCED"
@@ -23,6 +25,8 @@ export type PostingLinePlan = {
   lineNumber: number;
   accountId: bigint;
   costCenterId?: bigint | null;
+  // ADR-035 phase 2: omitted or null means the document's branch.
+  branchId?: bigint | null;
   customerId?: bigint | null;
   supplierId?: bigint | null;
   description?: string | null;
@@ -196,7 +200,8 @@ export class PostingEngine {
     const preparedEntries = command.beforeLedger
       ? await command.beforeLedger(tx, document)
       : undefined;
-    const postingEntries = this.snapshotEntries(preparedEntries ?? command.entries);
+    const documentBranchId = await this.documentBranch(tx, command.companyId, document);
+    const postingEntries = this.snapshotEntries(preparedEntries ?? command.entries, documentBranchId);
     await lockPostingAccounts(
       tx,
       command.companyId,
@@ -237,7 +242,7 @@ export class PostingEngine {
       );
     }
     if (command.afterEntries) await command.afterEntries(tx, entries);
-    const posted = await this.markPosted(tx, command, document.id);
+    const posted = await this.markPosted(tx, command, document.id, documentBranchId);
     return { document: posted, entries };
   }
 
@@ -247,7 +252,8 @@ export class PostingEngine {
   ): Promise<PostingResult> {
     const { document, period } = await this.lockPostingScope(tx, command);
     if (command.beforeLedger) await command.beforeLedger(tx, document);
-    const entries = await tx.journalEntry.findMany({
+    const documentBranchId = await this.documentBranch(tx, command.companyId, document);
+    const draftEntries = await tx.journalEntry.findMany({
       where: {
         accountingDocumentId: document.id,
         companyId: command.companyId,
@@ -258,20 +264,33 @@ export class PostingEngine {
     await lockPostingAccounts(
       tx,
       command.companyId,
-      entries.flatMap((entry) => entry.lines.map((line) => line.accountId)),
+      draftEntries.flatMap((entry) => entry.lines.map((line) => line.accountId)),
       command.error,
     );
     const lockedLines = await lockJournalLines(
       tx,
       command.companyId,
-      entries.flatMap((entry) => entry.lines.map((line) => line.id)),
+      draftEntries.flatMap((entry) => entry.lines.map((line) => line.id)),
     );
     if (
       lockedLines.length !==
-      entries.reduce((count, entry) => count + entry.lines.length, 0)
+      draftEntries.reduce((count, entry) => count + entry.lines.length, 0)
     ) {
       throw command.error("INVALID_LINE");
     }
+    // Draft lines saved without a branch take the document's (ADR-035).
+    const unbranchedLineIds = draftEntries.flatMap((entry) =>
+      entry.lines.filter((line) => line.branchId === null).map((line) => line.id));
+    if (unbranchedLineIds.length > 0) {
+      await tx.journalLine.updateMany({
+        where: { companyId: command.companyId, id: { in: unbranchedLineIds }, branchId: null },
+        data: { branchId: documentBranchId },
+      });
+    }
+    const entries = draftEntries.map((entry) => ({
+      ...entry,
+      lines: entry.lines.map((line) => ({ ...line, branchId: line.branchId ?? documentBranchId })),
+    }));
     await this.validateEntries(
       tx,
       command.companyId,
@@ -285,7 +304,7 @@ export class PostingEngine {
       })),
       command.error,
     );
-    const posted = await this.markPosted(tx, command, document.id);
+    const posted = await this.markPosted(tx, command, document.id, documentBranchId);
     return { document: posted, entries };
   }
 
@@ -381,10 +400,13 @@ export class PostingEngine {
       "HISTORICAL",
     );
 
+    // The reversal belongs to the original's branch, line by line (ADR-035).
+    const originalBranchId = await this.documentBranch(tx, command.companyId, original);
     const reversalDocument = await tx.accountingDocument.create({
       data: {
         companyId: command.companyId,
         fiscalPeriodId: period.id,
+        branchId: originalBranchId,
         documentType: original.documentType,
         documentNumber,
         documentDate: command.reversalDate,
@@ -410,6 +432,7 @@ export class PostingEngine {
               create: entry.lines.map((line) =>
                 this.lineData({
                   ...line,
+                  branchId: line.branchId ?? originalBranchId,
                   debitAmount: line.creditAmount,
                   creditAmount: line.debitAmount,
                   baseDebitAmount: line.baseCreditAmount,
@@ -494,10 +517,23 @@ export class PostingEngine {
     return { document, period };
   }
 
+  /**
+   * ADR-035: the document's branch, or the head office for a document saved
+   * without one (sources gain their own branch in phase 3).
+   */
+  private async documentBranch(
+    tx: Prisma.TransactionClient,
+    companyId: bigint,
+    document: AccountingDocument,
+  ) {
+    return document.branchId ?? ensureHeadOfficeBranch(tx, companyId);
+  }
+
   private async markPosted(
     tx: Prisma.TransactionClient,
     command: PostingCommandBase,
     documentId: bigint,
+    branchId: bigint,
   ) {
     const changed = await tx.accountingDocument.updateMany({
       where: {
@@ -508,6 +544,7 @@ export class PostingEngine {
       },
       data: {
         status: "POSTED",
+        branchId,
         postedBy: command.actorUserId,
         postedAt: new Date(),
         version: { increment: 1 },
@@ -522,6 +559,7 @@ export class PostingEngine {
       lineNumber: line.lineNumber,
       accountId: line.accountId,
       costCenterId: line.costCenterId ?? null,
+      branchId: line.branchId ?? null,
       customerId: line.customerId ?? null,
       supplierId: line.supplierId ?? null,
       description: line.description ?? null,
@@ -536,12 +574,14 @@ export class PostingEngine {
 
   private snapshotEntries(
     entries: PostingEntryPlan[],
+    documentBranchId: bigint,
   ) {
     return entries.map((entry) => ({
       ...entry,
       entryDate: new Date(entry.entryDate.getTime()),
       lines: entry.lines.map((line) => ({
         ...line,
+        branchId: line.branchId ?? documentBranchId,
         exchangeRate: decimal(line.exchangeRate),
         debitAmount: decimal(line.debitAmount),
         creditAmount: decimal(line.creditAmount),
@@ -628,6 +668,13 @@ export class PostingEngine {
       })) !== costCenterIds.length
     ) {
       throw error("INVALID_COST_CENTER");
+    }
+
+    // ADR-035: every line's branch belongs to the company; a new posting may
+    // only use an active branch, a reversal keeps the original's.
+    const branchIds = uniqueBigInts(allLines.map((line) => line.branchId));
+    if (!(await branchesBelongToCompany(tx, companyId, branchIds, accountEligibility === "CURRENT"))) {
+      throw error("INVALID_BRANCH");
     }
 
     const currencyIds = uniqueBigInts(allLines.map((line) => line.currencyId));

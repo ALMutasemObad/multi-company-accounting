@@ -26,6 +26,7 @@ import { TransactionExecutor } from "../platform/transaction-executor.js";
 import type { AccountReferenceLockPort } from "../accounts/account-reference-lock-port.js";
 
 export type ReceiptErrorReason =
+  | "INVALID_BRANCH"
   | "NOT_FOUND"
   | "INVALID_STATE"
   | "VERSION_CONFLICT"

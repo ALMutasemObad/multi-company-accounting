@@ -13104,6 +13104,7 @@ paths:
           $ref: '#/components/responses/InternalError'
       description: أقصى نطاق تفاعلي 366 يوماً؛ النطاق الأكبر يحتاج مسار تصدير لاحق.
       parameters:
+      - $ref: '#/components/parameters/BranchFilter'
       - $ref: '#/components/parameters/RequestId'
       - name: dateFrom
         in: query
@@ -13141,6 +13142,7 @@ paths:
       summary: تصدير دفتر اليومية بصيغة CSV عربية آمنة
       operationId: exportJournalReportCsv
       parameters:
+      - $ref: '#/components/parameters/BranchFilter'
       - { name: dateFrom, in: query, required: true, schema: { type: string, format: date } }
       - { name: dateTo, in: query, required: true, schema: { type: string, format: date } }
       - { name: documentType, in: query, schema: { $ref: '#/components/schemas/AccountingDocumentType' } }
@@ -13150,6 +13152,8 @@ paths:
       responses:
         '200': { description: 'ملف CSV حتى 10,000 قيد', content: { text/csv: { schema: { type: string } } } }
         '400': { $ref: '#/components/responses/ValidationError' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
       x-permission: reports.journal.export
       security: [{ SessionCookie: [] }]
   /reports/inventory-counts:
@@ -13208,6 +13212,8 @@ paths:
       responses:
         '200': { description: نجاح, content: { application/json: { schema: { type: object } } } }
         '400': { $ref: '#/components/responses/ValidationError' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
       x-permission: reports.financial_position.view
       security: [{ SessionCookie: [] }]
   /reports/financial-position/{format}:
@@ -13222,6 +13228,8 @@ paths:
       responses:
         '200': { description: ملف القائمة المالية }
         '400': { $ref: '#/components/responses/ValidationError' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
       x-permission: reports.financial_statements.export
       security: [{ SessionCookie: [] }]
   /reports/income-statement:
@@ -13230,6 +13238,7 @@ paths:
       summary: قائمة الدخل مع مقارنة اختيارية
       operationId: getIncomeStatement
       parameters:
+      - $ref: '#/components/parameters/BranchFilter'
       - { name: dateFrom, in: query, required: true, schema: { type: string, format: date } }
       - { name: dateTo, in: query, required: true, schema: { type: string, format: date } }
       - { name: compareDateFrom, in: query, schema: { type: string, format: date } }
@@ -13238,6 +13247,8 @@ paths:
       responses:
         '200': { description: نجاح, content: { application/json: { schema: { type: object } } } }
         '400': { $ref: '#/components/responses/ValidationError' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
       x-permission: reports.income_statement.view
       security: [{ SessionCookie: [] }]
   /reports/income-statement/{format}:
@@ -13246,12 +13257,15 @@ paths:
       summary: تصدير قائمة الدخل
       operationId: exportIncomeStatement
       parameters:
+      - $ref: '#/components/parameters/BranchFilter'
       - { name: format, in: path, required: true, schema: { type: string, enum: [csv, xlsx, pdf] } }
       - { name: dateFrom, in: query, required: true, schema: { type: string, format: date } }
       - { name: dateTo, in: query, required: true, schema: { type: string, format: date } }
       responses:
         '200': { description: ملف القائمة المالية }
         '400': { $ref: '#/components/responses/ValidationError' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
       x-permission: reports.financial_statements.export
       security: [{ SessionCookie: [] }]
   /reports/ledger:
@@ -13285,6 +13299,7 @@ paths:
           $ref: '#/components/responses/InternalError'
       description: يجب توفير واحد فقط من accountId أو customerId أو supplierId.
       parameters:
+      - $ref: '#/components/parameters/BranchFilter'
       - $ref: '#/components/parameters/RequestId'
       - name: accountId
         in: query
@@ -13340,6 +13355,7 @@ paths:
       operationId: exportLedgerReport
       description: يجب توفير واحد فقط من accountId أو customerId أو supplierId. يقتصر ملف التصدير على أول 10000 حركة ويعلن العدد الكامل وحالة الاقتطاع في ترويسات الاستجابة.
       parameters:
+      - $ref: '#/components/parameters/BranchFilter'
       - $ref: '#/components/parameters/RequestId'
       - name: format
         in: path
@@ -13417,6 +13433,7 @@ paths:
         '500':
           $ref: '#/components/responses/InternalError'
       parameters:
+      - $ref: '#/components/parameters/BranchFilter'
       - $ref: '#/components/parameters/RequestId'
       - name: dateFrom
         in: query
@@ -14011,6 +14028,14 @@ components:
         type: string
         minLength: 16
         maxLength: 100
+    BranchFilter:
+      name: branchId
+      in: query
+      required: false
+      description: ADR-035. يقصر التقرير على أسطر قيود فرع واحد. المستخدم المقيد بفروع يرى فروعه فقط، وطلب فرع خارجها يرفض بـ403.
+      schema:
+        type: string
+        pattern: ^[1-9][0-9]*$
     RequestId:
       name: X-Request-Id
       in: header
