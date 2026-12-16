@@ -360,7 +360,7 @@ function SettleForm({ copy, session, lines, onClose, onSettled }: { copy: Invent
       const updated = await api<CountSession>(`/inventory-count-sessions/${session.id}`);
       await onSettled(updated);
     } catch (cause) {
-      setError(cause instanceof ApiError && cause.reason === "COUNT_MOVED_SINCE_SNAPSHOT" ? copy.movedSinceSnapshot : cause instanceof ApiError && cause.reason === "MISSING_SURPLUS_COST" ? copy.surplusCostRequired : cause instanceof Error ? cause.message : copy.settlementError);
+      setError(cause instanceof ApiError && cause.reason === "MISSING_SURPLUS_COST" ? copy.surplusCostRequired : cause instanceof Error ? cause.message : copy.settlementError);
     } finally { setSaving(false); }
   }
   return <Modal title={copy.settlementTitle} description={copy.settlementDescription} onClose={onClose}><form className="document-form" onSubmit={submit}>{error && <div className="form-error" role="alert">{error}</div>}<div className="form-grid"><label><span>{copy.settlementDate}</span><input type="date" value={settlementDate} onChange={(event) => setSettlementDate(event.target.value)} required /></label>{needsCost.map((line) => <label key={line.id}><span>{copy.surplusUnitCost.replace("{title}", line.title)}</span><input dir="ltr" inputMode="decimal" value={costs[line.inventoryItemId] ?? ""} onChange={(event) => setCosts((current) => ({ ...current, [line.inventoryItemId]: normalizeQuantity(event.target.value) }))} required /></label>)}</div><div className="inline-notice neutral">{copy.settlementNotice}</div><div className="form-actions"><Button type="button" variant="ghost" onClick={onClose}>{copy.cancel}</Button><Button type="submit" disabled={saving}>{saving ? copy.settling : copy.confirmSettlement}</Button></div></form></Modal>;
