@@ -41,19 +41,22 @@ export function BranchesPanel({ notify }: { notify: Notice }) {
   const [error, setError] = useState("");
   const [form, setForm] = useState<Branch | "new" | null>(null);
 
-  const load = useCallback(async () => {
+  const [reloadKey, setReloadKey] = useState(0);
+  const load = useCallback(() => {
     setLoading(true);
     setError("");
-    try {
-      setItems((await api<ListResponse<Branch>>("/branches?page=1&pageSize=100")).data);
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : t("branches.loadError"));
-    } finally {
-      setLoading(false);
-    }
+    setReloadKey((key) => key + 1);
   }, []);
 
-  useEffect(() => { if (canView) void load(); }, [canView, load]);
+  useEffect(() => {
+    if (!canView) return;
+    let active = true;
+    api<ListResponse<Branch>>("/branches?page=1&pageSize=100")
+      .then((result) => { if (active) setItems(result.data); })
+      .catch((cause: unknown) => { if (active) setError(cause instanceof Error ? cause.message : t("branches.loadError")); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [canView, reloadKey]);
 
   async function deactivate(item: Branch) {
     if (!canManage) return;
@@ -62,7 +65,7 @@ export function BranchesPanel({ notify }: { notify: Notice }) {
     try {
       await api(`/branches/${item.id}/deactivate`, { method: "POST", body: JSON.stringify({ version: item.version, reason: reason.trim() }) });
       notify(t("branches.deactivated"));
-      await load();
+      load();
     } catch (cause) {
       notify(cause instanceof Error ? cause.message : t("branches.deactivateError"), "error");
     }
@@ -93,7 +96,7 @@ export function BranchesPanel({ notify }: { notify: Notice }) {
         </tr>)}</tbody>
       </table>
     </div>}
-    {form && canManage && <BranchForm branch={form === "new" ? null : form} onClose={() => setForm(null)} onSaved={async () => { const created = form === "new"; setForm(null); notify(t(created ? "branches.created" : "branches.updated")); await load(); }} />}
+    {form && canManage && <BranchForm branch={form === "new" ? null : form} onClose={() => setForm(null)} onSaved={async () => { const created = form === "new"; setForm(null); notify(t(created ? "branches.created" : "branches.updated")); load(); }} />}
   </section>;
 }
 
