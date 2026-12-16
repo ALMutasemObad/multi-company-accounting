@@ -16,6 +16,7 @@ import { Button,
   PageHeader,
 } from "./ui";
 import { CompanyProfilePanel } from "./company-profile/CompanyProfilePanel";
+import { BranchesPanel } from "./BranchesPanel";
 import { useAuthorization } from "./authorization-context";
 
 type Notice = (message: string, tone?: "success" | "error") => void;
@@ -227,6 +228,8 @@ export function CompanySettingsPage({ notify }: { notify: Notice }) {
       {error && <div className="form-error" role="alert">{error}</div>}
 
       <CompanyProfilePanel notify={notify} />
+
+      <BranchesPanel notify={notify} />
 
       {canViewCompanyConfiguration && company && <form className="settings-card" onSubmit={submitCompany}>
         <div className="form-grid">

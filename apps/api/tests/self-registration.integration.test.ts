@@ -113,6 +113,8 @@ describe.runIf(enabled)('self-registration with MariaDB', () => {
       await prisma.account.updateMany({ where: { companyId: { in: companyIds } }, data: { parentAccountId: null } });
       await prisma.companyAccountingDefaultMapping.deleteMany({ where: { companyId: { in: companyIds } } });
       await prisma.account.deleteMany({ where: { companyId: { in: companyIds } } });
+      await prisma.branch.deleteMany({ where: { companyId: { in: companyIds } } });
+      await prisma.masterDataCodeSequence.deleteMany({ where: { companyId: { in: companyIds } } });
       await prisma.company.deleteMany({ where: { id: { in: companyIds } } });
     }
     if (organizationIds.length) {
