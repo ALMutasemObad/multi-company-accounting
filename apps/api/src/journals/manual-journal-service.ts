@@ -14,6 +14,7 @@ import type { ActorContext } from "../platform/actor-context.js";
 import { archiveDocument } from "../printing/print-archive.js";
 
 export type JournalErrorReason =
+  | "INVALID_BRANCH"
   | "NOT_FOUND"
   | "INVALID_STATE"
   | "VERSION_CONFLICT"

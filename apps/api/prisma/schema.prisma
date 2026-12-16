@@ -1701,6 +1701,9 @@ model AccountingDocument {
   id                     BigInt                   @id @default(autoincrement()) @db.UnsignedBigInt
   companyId              BigInt                   @map("company_id") @db.UnsignedBigInt
   fiscalPeriodId         BigInt                   @map("fiscal_period_id") @db.UnsignedBigInt
+  // ADR-035 phase 2: the branch the document belongs to. Nullable until the
+  // contract migration; the posting engine always sets it.
+  branchId               BigInt?                  @map("branch_id") @db.UnsignedBigInt
   documentType           AccountingDocumentType   @map("document_type")
   documentNumber         String                   @map("document_number") @db.VarChar(60)
   documentDate           DateTime                 @map("document_date") @db.Date
@@ -1715,6 +1718,7 @@ model AccountingDocument {
   updatedAt              DateTime                 @updatedAt @map("updated_at")
   company                Company                  @relation(fields: [companyId], references: [id])
   fiscalPeriod           FiscalPeriod             @relation(fields: [fiscalPeriodId, companyId], references: [id, companyId])
+  branch                 Branch?                  @relation(fields: [branchId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
   creator                User                     @relation("DocumentCreatedBy", fields: [createdBy], references: [id])
   poster                 User?                    @relation("DocumentPostedBy", fields: [postedBy], references: [id], onDelete: Restrict, onUpdate: Restrict)
   reversedByDocument     AccountingDocument?      @relation("DocumentReversal", fields: [reversedByDocumentId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
@@ -1736,6 +1740,7 @@ model AccountingDocument {
   @@unique([reversedByDocumentId, companyId])
   @@index([companyId, documentDate, status])
   @@index([fiscalPeriodId, status])
+  @@index([branchId, companyId])
   @@map("accounting_documents")
 }
 
@@ -1790,6 +1795,8 @@ model JournalLine {
   lineNumber       Int              @map("line_number") @db.UnsignedSmallInt
   accountId        BigInt           @map("account_id") @db.UnsignedBigInt
   costCenterId     BigInt?          @map("cost_center_id") @db.UnsignedBigInt
+  // ADR-035 phase 2: the branch of this line; defaults to its document's.
+  branchId         BigInt?          @map("branch_id") @db.UnsignedBigInt
   customerId       BigInt?          @map("customer_id") @db.UnsignedBigInt
   supplierId       BigInt?          @map("supplier_id") @db.UnsignedBigInt
   description      String?          @db.VarChar(500)
@@ -1804,6 +1811,7 @@ model JournalLine {
   currency         Currency         @relation(fields: [currencyId], references: [id])
   account          Account          @relation(fields: [accountId, companyId], references: [id, companyId])
   costCenter       CostCenter?      @relation(fields: [costCenterId, companyId], references: [id, companyId])
+  branch           Branch?          @relation(fields: [branchId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
   customer         Customer?        @relation(fields: [customerId, companyId], references: [id, companyId])
   supplier         Supplier?        @relation(fields: [supplierId, companyId], references: [id, companyId])
   invoiceArLine    SalesInvoice?    @relation("SalesInvoiceArLine")
@@ -1814,6 +1822,8 @@ model JournalLine {
   @@index([companyId, accountId])
   @@index([companyId, customerId])
   @@index([companyId, supplierId])
+  @@index([companyId, branchId, accountId])
+  @@index([branchId, companyId])
   @@map("journal_lines")
 }
 
@@ -3120,24 +3130,26 @@ model CashBankAccount {
 
 // ADR-035: an operating location inside one legal company. Not a ledger.
 model Branch {
-  id                BigInt                   @id @default(autoincrement()) @db.UnsignedBigInt
-  companyId         BigInt                   @map("company_id") @db.UnsignedBigInt
-  code              String                   @db.VarChar(40)
-  nameAr            String                   @map("name_ar") @db.VarChar(160)
-  nameEn            String?                  @map("name_en") @db.VarChar(160)
-  address           String?                  @db.VarChar(300)
-  isHeadOffice      Boolean                  @default(false) @map("is_head_office")
+  id                  BigInt                   @id @default(autoincrement()) @db.UnsignedBigInt
+  companyId           BigInt                   @map("company_id") @db.UnsignedBigInt
+  code                String                   @db.VarChar(40)
+  nameAr              String                   @map("name_ar") @db.VarChar(160)
+  nameEn              String?                  @map("name_en") @db.VarChar(160)
+  address             String?                  @db.VarChar(300)
+  isHeadOffice        Boolean                  @default(false) @map("is_head_office")
   // Non-null only on the head office, so the unique index allows one per company.
-  headOfficeKey     Boolean?                 @map("head_office_key")
-  isActive          Boolean                  @default(true) @map("is_active")
-  version           Int                      @default(0) @db.UnsignedInt
-  createdAt         DateTime                 @default(now()) @map("created_at")
-  updatedAt         DateTime                 @updatedAt @map("updated_at")
-  company           Company                  @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  warehouses        Warehouse[]
-  cashBankAccounts  CashBankAccount[]
-  userAccess        UserBranchAccess[]
-  sessionSelections SessionBranchSelection[]
+  headOfficeKey       Boolean?                 @map("head_office_key")
+  isActive            Boolean                  @default(true) @map("is_active")
+  version             Int                      @default(0) @db.UnsignedInt
+  createdAt           DateTime                 @default(now()) @map("created_at")
+  updatedAt           DateTime                 @updatedAt @map("updated_at")
+  company             Company                  @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  warehouses          Warehouse[]
+  cashBankAccounts    CashBankAccount[]
+  userAccess          UserBranchAccess[]
+  sessionSelections   SessionBranchSelection[]
+  accountingDocuments AccountingDocument[]
+  journalLines        JournalLine[]
 
   @@unique([companyId, code])
   @@unique([id, companyId])

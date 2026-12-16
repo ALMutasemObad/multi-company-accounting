@@ -288,12 +288,14 @@
         "apps/api/src/companies/company-provisioning-adapter.ts",
         "apps/api/src/companies/group-company-onboarding-tenant-adapter.ts",
         "apps/api/src/inventory/inventory-service.ts",
-        "apps/api/src/treasury/treasury-service.ts"
+        "apps/api/src/treasury/treasury-service.ts",
+        "apps/api/src/core-accounting/posting-engine.ts",
+        "apps/api/src/reports/report-service.ts"
       ],
       "toPaths": ["apps/api/src/branches/branch-reference.ts"],
       "typeOnly": false,
       "status": "implemented",
-      "reason": "ADR-035: tenant provisioning creates the head office, and Inventory/Treasury validate the branch their own rows link to. Only branch-reference.ts writes or reads branches for them."
+      "reason": "ADR-035: tenant provisioning creates the head office, Inventory/Treasury validate the branch their own rows link to, the posting engine resolves a document's default branch, and reports apply the user's branch scope. Only branch-reference.ts writes or reads branches for them."
     }
   ],
   "forbiddenImports": [

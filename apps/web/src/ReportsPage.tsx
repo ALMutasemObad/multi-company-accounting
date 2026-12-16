@@ -17,6 +17,7 @@ import { currentYearRange,
   trialBalanceCsv,
   type AccountStatementSubjectType } from "./reporting";
 import type { Account,
+  BranchContext,
   CashFlowMapping,
   CashFlowMappingClassification,
   CashFlowReportLine,
@@ -51,7 +52,7 @@ const reportTabOrder: readonly Tab[] = ["cash", "tax", "costCenters", "trial", "
 const reportTabId = (tab: Tab) => `reports-tab-${tab}`;
 const reportPanelId = "reports-panel";
 
-export function ReportsPage({ canViewFinancialReports = true, canManageInventoryCounts = false, canExportInventoryCountExcel = false }: { canViewFinancialReports?: boolean; canManageInventoryCounts?: boolean; canExportInventoryCountExcel?: boolean }) {
+export function ReportsPage({ canViewFinancialReports = true, canManageInventoryCounts = false, canExportInventoryCountExcel = false, canFilterBranches = false }: { canViewFinancialReports?: boolean; canManageInventoryCounts?: boolean; canExportInventoryCountExcel?: boolean; canFilterBranches?: boolean }) {
   const { locale } = useI18n();
   const reportLabels = localizedCopyFor(reportCenterCopy, locale, "ar");
   const initial = currentYearRange();
@@ -79,7 +80,17 @@ export function ReportsPage({ canViewFinancialReports = true, canManageInventory
   const [statementSubjectLabel, setStatementSubjectLabel] = useState("");
   const [statementPage, setStatementPage] = useState(1);
   const [accounts, setAccounts] = useState<Account[]>([]);
-  const [applied, setApplied] = useState({ dateFrom: initial.dateFrom, dateTo: initial.dateTo, compareEnabled: false, compareDateFrom: previousYear(initial.dateFrom), compareDateTo: previousYear(initial.dateTo), includeZeroBalances: false, taxStatus: "" as "" | TaxSummaryStatus, costCenterId: "", journalDocumentType: "", journalStatus: "", journalAccountId: "", journalSearch: "", statementSubjectType: "customer" as AccountStatementSubjectType, statementSubjectId: "" });
+  const [branchId, setBranchId] = useState("");
+  const [branches, setBranches] = useState<BranchContext["branches"]>([]);
+  useEffect(() => {
+    if (!canFilterBranches) return;
+    let active = true;
+    api<BranchContext>("/branch-context")
+      .then((result) => { if (active && Array.isArray(result?.branches)) setBranches(result.branches); })
+      .catch(() => { if (active) setBranches([]); });
+    return () => { active = false; };
+  }, [canFilterBranches]);
+  const [applied, setApplied] = useState({ dateFrom: initial.dateFrom, dateTo: initial.dateTo, compareEnabled: false, compareDateFrom: previousYear(initial.dateFrom), compareDateTo: previousYear(initial.dateTo), includeZeroBalances: false, taxStatus: "" as "" | TaxSummaryStatus, costCenterId: "", journalDocumentType: "", journalStatus: "", journalAccountId: "", journalSearch: "", statementSubjectType: "customer" as AccountStatementSubjectType, statementSubjectId: "", branchId: "" });
   const [cashFlow, setCashFlow] = useState<IndirectCashFlowReport | null>(null);
   const [mappingOpen, setMappingOpen] = useState(false);
   const [taxSummary, setTaxSummary] = useState<TaxSummaryReport | null>(null);
@@ -107,13 +118,14 @@ export function ReportsPage({ canViewFinancialReports = true, canManageInventory
         if (applied.costCenterId) parameters.set("costCenterId", applied.costCenterId);
         setCostCenterActivity(await api<CostCenterActivityReport>(`/reports/cost-centers?${parameters}`));
       }
-      if (tab === "trial") setTrial(await api<TrialBalanceReport>(`/reports/trial-balance?${rangeQuery(applied)}`));
+      if (tab === "trial") setTrial(await api<TrialBalanceReport>(`/reports/trial-balance?${withBranch(rangeQuery(applied), applied.branchId)}`));
       if (tab === "journal") {
         const query = new URLSearchParams({ dateFrom: applied.dateFrom, dateTo: applied.dateTo, page: String(journalPage), pageSize: "25" });
         if (applied.journalDocumentType) query.set("documentType", applied.journalDocumentType);
         if (applied.journalStatus) query.set("status", applied.journalStatus);
         if (applied.journalAccountId) query.set("accountId", applied.journalAccountId);
         if (applied.journalSearch) query.set("search", applied.journalSearch);
+        withBranch(query, applied.branchId);
         const [report, accountResult] = await Promise.all([
           api<JournalReport>(`/reports/journal?${query}`),
           accounts.length ? Promise.resolve({ data: accounts }) : api<{ data: Account[] }>("/accounts?page=1&pageSize=100&active=true"),
@@ -122,7 +134,7 @@ export function ReportsPage({ canViewFinancialReports = true, canManageInventory
       }
       if (tab === "ledger" && applied.statementSubjectId) {
         const query = accountStatementQuery({ subjectType: applied.statementSubjectType, subjectId: applied.statementSubjectId, dateFrom: applied.dateFrom, dateTo: applied.dateTo, page: statementPage, pageSize: 25 });
-        setLedger(await api<LedgerReport>(`/reports/ledger?${query}`));
+        setLedger(await api<LedgerReport>(`/reports/ledger?${withBranch(query, applied.branchId)}`));
       }
       if (tab === "position") {
         const query = new URLSearchParams({ asOf: applied.dateTo, includeZeroBalances: String(applied.includeZeroBalances) });
@@ -132,14 +144,14 @@ export function ReportsPage({ canViewFinancialReports = true, canManageInventory
       if (tab === "income") {
         const query = new URLSearchParams({ dateFrom: applied.dateFrom, dateTo: applied.dateTo, includeZeroBalances: String(applied.includeZeroBalances) });
         if (applied.compareEnabled) { query.set("compareDateFrom", applied.compareDateFrom); query.set("compareDateTo", applied.compareDateTo); }
-        setIncome(await api<IncomeStatementReport>(`/reports/income-statement?${query}`));
+        setIncome(await api<IncomeStatementReport>(`/reports/income-statement?${withBranch(query, applied.branchId)}`));
       }
     } catch (cause) { setError(cause instanceof Error ? cause.message : t("pages.reports.001")); }
     finally { setLoading(false); }
   }, [accounts, applied, journalPage, statementPage, tab]);
   useEffect(() => { void load(); }, [load]);
 
-  function applyFilters() { setJournalPage(1); setStatementPage(1); setApplied({ dateFrom, dateTo, compareEnabled, compareDateFrom, compareDateTo, includeZeroBalances, taxStatus, costCenterId, journalDocumentType, journalStatus, journalAccountId, journalSearch: journalSearch.trim(), statementSubjectType, statementSubjectId }); }
+  function applyFilters() { setJournalPage(1); setStatementPage(1); setApplied({ dateFrom, dateTo, compareEnabled, compareDateFrom, compareDateTo, includeZeroBalances, taxStatus, costCenterId, journalDocumentType, journalStatus, journalAccountId, journalSearch: journalSearch.trim(), statementSubjectType, statementSubjectId, branchId }); }
   function downloadTrialCsv() {
     if (!trial) return;
     const blob = new Blob(["\uFEFF", trialBalanceCsv(trial.data)], { type: "text/csv;charset=utf-8" });
@@ -150,6 +162,7 @@ export function ReportsPage({ canViewFinancialReports = true, canManageInventory
     try {
       const parameters = new URLSearchParams({ accountId, dateFrom: applied.dateFrom, dateTo: applied.dateTo, page: "1", pageSize: "100" });
       if (scopedCostCenterId) parameters.set("costCenterId", scopedCostCenterId);
+      if (tab === "trial" || tab === "income") withBranch(parameters, applied.branchId);
       setLedger(await api<LedgerReport>(`/reports/ledger?${parameters}`));
     }
     catch (cause) { setError(cause instanceof Error ? cause.message : t("pages.reports.002")); }
@@ -164,6 +177,7 @@ export function ReportsPage({ canViewFinancialReports = true, canManageInventory
       if (isPosition) query.set("compareAsOf", applied.compareDateTo);
       else { query.set("compareDateFrom", applied.compareDateFrom); query.set("compareDateTo", applied.compareDateTo); }
     }
+    if (!isPosition) withBranch(query, applied.branchId);
     const name = isPosition ? "financial-position" : "income-statement";
     await downloadFile(`/reports/${name}/${format}?${query}`, `${name}.${format}`);
   }
@@ -173,11 +187,13 @@ export function ReportsPage({ canViewFinancialReports = true, canManageInventory
     if (applied.journalStatus) query.set("status", applied.journalStatus);
     if (applied.journalAccountId) query.set("accountId", applied.journalAccountId);
     if (applied.journalSearch) query.set("search", applied.journalSearch);
+    withBranch(query, applied.branchId);
     await downloadFile(`/reports/journal/csv?${query}`, `journal-report-${applied.dateFrom}-${applied.dateTo}.csv`);
   }
   async function exportAccountStatement(format: "csv" | "xlsx" | "pdf") {
     if (!applied.statementSubjectId) return;
     const query = accountStatementQuery({ subjectType: applied.statementSubjectType, subjectId: applied.statementSubjectId, dateFrom: applied.dateFrom, dateTo: applied.dateTo });
+    withBranch(query, applied.branchId);
     await downloadFile(`/reports/ledger/${format}?${query}`, `account-statement-${applied.dateFrom}-${applied.dateTo}.${format}`);
   }
   async function exportCashFlow(format: "csv" | "xlsx" | "pdf") {
@@ -268,6 +284,7 @@ export function ReportsPage({ canViewFinancialReports = true, canManageInventory
               : <ReferenceCombobox<Account> endpoint="/accounts?allowsPosting=true" value={statementSubjectId} selectedLabel={statementSubjectLabel} onChange={(value) => { setStatementSubjectId(value?.id ?? ""); setStatementSubjectLabel(value ? `${value.code} — ${localizedReferenceName(value)}` : ""); }} optionLabel={(value) => `${value.code} — ${localizedReferenceName(value)}`} placeholder={t("accountStatement.selectAccount")} searchLabel={t("pages.accounts.025")} required />}
         </label>
       </>}
+      {branchFilterTabs.has(tab) && branches.length > 1 && <label><span>{t("branches.reportFilter")}</span><select value={branchId} onChange={(event) => setBranchId(event.target.value)}><option value="">{t("branches.allMyBranches")}</option>{branches.map((branch) => <option key={branch.id} value={branch.id}>{branch.code} — {localizedReferenceName(branch)}</option>)}</select></label>}
       <Button disabled={invalid} onClick={applyFilters}>{t("pages.purchase-invoices.114")}</Button>
     </div>
     {loading && !hasData ? <Spinner label={t("pages.reports.034")} /> : error && !hasData ? <div className="error-panel" role="alert"><h3>{t("pages.reports.035")}</h3><p>{error}</p><Button onClick={() => void load()}>{t("pages.accounts.030")}</Button></div> : <>
@@ -407,4 +424,7 @@ function ExportActions({ onExport }: { onExport: (format: "csv" | "xlsx" | "pdf"
 const classLabel = (value: string) => ({ ASSET: t("pages.reports.097"), LIABILITY: t("pages.reports.098"), EQUITY: t("pages.reports.099"), REVENUE: t("pages.reports.100"), EXPENSE: t("pages.reports.101") }[value] ?? value);
 const documentTypeLabel = (value: string) => ({ MANUAL_JOURNAL: t("pages.reports.021"), INVENTORY_ADJUSTMENT: t("pages.reports.025"), RECEIPT: t("pages.reports.022"), PAYMENT: t("pages.reports.023"), SALES_INVOICE: t("pages.sales-invoices.025"), SALES_CREDIT_NOTE: t("pages.sales-invoices.015"), PURCHASE_INVOICE: t("pages.purchase-invoices.025"), PURCHASE_DEBIT_NOTE: t("pages.purchase-invoices.015"), PERIOD_CLOSE: t("pages.reports.024") }[value] ?? value);
 const previousYear = (value: string) => `${Number(value.slice(0, 4)) - 1}${value.slice(4)}`;
+/** ADR-035 phase 2: reports whose journal lines can be narrowed to one branch. */
+const branchFilterTabs: ReadonlySet<Tab> = new Set<Tab>(["trial", "income", "journal", "ledger"]);
+function withBranch(query: URLSearchParams, branchId: string) { if (branchId) query.set("branchId", branchId); return query; }
 const rangeQuery = (value: { dateFrom: string; dateTo: string }) => new URLSearchParams({ dateFrom: value.dateFrom, dateTo: value.dateTo });

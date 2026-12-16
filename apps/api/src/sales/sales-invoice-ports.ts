@@ -2,6 +2,7 @@ import type { Prisma } from "@prisma/client";
 import type { ActorContext } from "../platform/actor-context.js";
 
 export type SalesInvoiceErrorReason =
+  | "INVALID_BRANCH"
   | "NOT_FOUND"
   | "INVALID_STATE"
   | "VERSION_CONFLICT"

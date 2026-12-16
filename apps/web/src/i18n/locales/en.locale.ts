@@ -4018,6 +4018,7 @@ export const localeDictionary = {
   "branches.headOfficeDefault": "Head office (default)",
   "branches.context": "Working branch",
   "branches.allMyBranches": "All my branches",
+  "branches.reportFilter": "Branch",
   "branches.contextError": "Could not change the working branch",
   "branches.accessTitle": "User branches",
   "branches.accessDescription": "Choose the branches each user works in. A user with no choice works in every branch.",

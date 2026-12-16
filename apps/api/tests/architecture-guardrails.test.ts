@@ -920,7 +920,7 @@ describe("Reporting ownership boundary guardrails", () => {
       expect(body).toMatch(/\.count\(\{ where: filteredWhere \}\)/u);
       expect(body).not.toMatch(/(?:rows|all)\.(?:slice|filter)\(/u);
     }
-    expect(ledgerBody).toContain("this.ledgerPage(context.companyId, input)");
+    expect(ledgerBody).toContain("this.ledgerPage(context.companyId, input, branches)");
     expect(ledgerBody).not.toContain("journalLine.findMany");
     expect(reports).toContain("OVER (ORDER BY entry.entry_date ASC, line.id ASC ROWS UNBOUNDED PRECEDING)");
     expect(reports).toContain("GROUP BY DATE_FORMAT(events.document_date, '%Y-%m')");

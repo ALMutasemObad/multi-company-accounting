@@ -12,6 +12,7 @@ import { ExternalStockPositionService } from "./stock-position/external-stock-po
 import { InventoryCountService } from "./inventory-count/inventory-count-service.js";
 
 export type InventoryMovementErrorReason =
+  | "INVALID_BRANCH"
   | "NOT_FOUND"
   | "INVALID_WAREHOUSE"
   | "WAREHOUSE_INACTIVE"
