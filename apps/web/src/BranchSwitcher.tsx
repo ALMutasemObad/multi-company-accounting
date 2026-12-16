@@ -6,6 +6,7 @@ import type { BranchContext } from "./types";
 /**
  * ADR-035 phase 1b: the session's working branch. Shown only when the user
  * may work in more than one branch; "all my branches" clears the choice.
+ * The shell mounts it only for users who can see branches (branches.view).
  */
 export function BranchSwitcher() {
   const [context, setContext] = useState<BranchContext | null>(null);
