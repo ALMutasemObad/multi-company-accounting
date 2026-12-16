@@ -121,7 +121,7 @@ test("guard generation reflects request constraints from the contract", () => {
 
 test("guard generation covers request transforms and response schemas", () => {
   const generated = buildGeneratedSource();
-  assert.match(generated, /openApiContractCoverage = \{ operations: 489, requestBodies: 252, responseBodies: 3173 \}/u);
+  assert.match(generated, /openApiContractCoverage = \{ operations: 489, requestBodies: 252, responseBodies: 3183 \}/u);
   assert.match(generated, /"receivableItemId": z\.string\(\).*\.transform\(\(value\) => BigInt\(value\)\)/u);
   assert.match(generated, /export const openApiResponseBodySchemas = \{/u);
 });

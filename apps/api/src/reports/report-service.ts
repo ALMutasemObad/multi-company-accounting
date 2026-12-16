@@ -1,14 +1,17 @@
 import { Prisma, type AccountingDocumentType, type PrismaClient } from "@prisma/client";
 import { appendAudit } from "../audit/prisma-audit-append-adapter.js";
+import { branchesBelongToCompany, userBranchScope } from "../branches/branch-reference.js";
 import type { ActorContext } from "../platform/actor-context.js";
 import { buildStatementRows, decimalMoney, syntheticStatementRow, type AccountBalanceInput } from "./financial-statement-calculator.js";
 
 export type ReportRange = { dateFrom: string; dateTo: string };
+// ADR-035 phase 2: optional single-branch filter on journal-line reports.
+export type BranchFilter = { branchId?: bigint | undefined };
 export type FinancialPositionQuery = { asOf: string; compareAsOf?: string | undefined; includeZeroBalances?: boolean | undefined };
-export type IncomeStatementQuery = ReportRange & { compareDateFrom?: string | undefined; compareDateTo?: string | undefined; includeZeroBalances?: boolean | undefined };
-export type LedgerQuery = ReportRange & { accountId?: bigint | undefined; customerId?: bigint | undefined; supplierId?: bigint | undefined; costCenterId?: bigint | undefined; page: number; pageSize: number };
+export type IncomeStatementQuery = ReportRange & BranchFilter & { compareDateFrom?: string | undefined; compareDateTo?: string | undefined; includeZeroBalances?: boolean | undefined };
+export type LedgerQuery = ReportRange & BranchFilter & { accountId?: bigint | undefined; customerId?: bigint | undefined; supplierId?: bigint | undefined; costCenterId?: bigint | undefined; page: number; pageSize: number };
 export type LedgerExportQuery = Omit<LedgerQuery, "page" | "pageSize">;
-export type JournalReportQuery = ReportRange & {
+export type JournalReportQuery = ReportRange & BranchFilter & {
   documentType?: AccountingDocumentType | undefined;
   status?: "POSTED" | "REVERSED" | undefined;
   accountId?: bigint | undefined;
@@ -16,7 +19,7 @@ export type JournalReportQuery = ReportRange & {
   page: number;
   pageSize: number;
 };
-export class ReportError extends Error { constructor(public readonly reason: "NOT_FOUND") { super(reason); } }
+export class ReportError extends Error { constructor(public readonly reason: "NOT_FOUND" | "BRANCH_ACCESS_DENIED") { super(reason); } }
 
 type CashMovement = { documentDate: Date; baseAmount: Prisma.Decimal };
 type RecentCashActivity = {
@@ -131,10 +134,12 @@ export class ReportService {
     };
   }
 
-  async trialBalance(context: ActorContext, range: ReportRange) {
+  async trialBalance(context: ActorContext, input: ReportRange & BranchFilter) {
+    const range = { dateFrom: input.dateFrom, dateTo: input.dateTo };
+    const branches = await this.branchLines(context, input.branchId);
     const rows = await this.prisma.journalLine.groupBy({
       by: ["accountId"],
-      where: { companyId: context.companyId, journalEntry: { entryDate: { gte: asDate(range.dateFrom), lte: asDate(range.dateTo) }, accountingDocument: { status: { in: ["POSTED", "REVERSED"] } } } },
+      where: { companyId: context.companyId, ...branches, journalEntry: { entryDate: { gte: asDate(range.dateFrom), lte: asDate(range.dateTo) }, accountingDocument: { status: { in: ["POSTED", "REVERSED"] } } } },
       _sum: { baseDebitAmount: true, baseCreditAmount: true },
       orderBy: { accountId: "asc" },
     });
@@ -150,20 +155,21 @@ export class ReportService {
   }
 
   async journalReport(context: ActorContext, input: JournalReportQuery) {
-    const where = this.journalReportWhere(context.companyId, input);
+    const branches = await this.branchLines(context, input.branchId);
+    const where = this.journalReportWhere(context.companyId, input, branches);
     const [entries, total, totals] = await this.prisma.$transaction([
       this.prisma.journalEntry.findMany({
         where,
         include: {
           accountingDocument: { select: { id: true, documentNumber: true, documentType: true, documentDate: true, status: true } },
-          lines: { select: { baseDebitAmount: true, baseCreditAmount: true } },
+          lines: { where: branches, select: { baseDebitAmount: true, baseCreditAmount: true } },
         },
         orderBy: [{ entryDate: "desc" }, { accountingDocumentId: "desc" }, { entryNumber: "asc" }],
         skip: (input.page - 1) * input.pageSize,
         take: input.pageSize,
       }),
       this.prisma.journalEntry.count({ where }),
-      this.prisma.journalLine.aggregate({ where: { companyId: context.companyId, journalEntry: where }, _sum: { baseDebitAmount: true, baseCreditAmount: true } }),
+      this.prisma.journalLine.aggregate({ where: { companyId: context.companyId, ...branches, journalEntry: where }, _sum: { baseDebitAmount: true, baseCreditAmount: true } }),
     ]);
     return {
       range: { dateFrom: input.dateFrom, dateTo: input.dateTo },
@@ -174,14 +180,15 @@ export class ReportService {
   }
 
   async journalReportExport(context: ActorContext, input: Omit<JournalReportQuery, "page" | "pageSize">) {
-    const where = this.journalReportWhere(context.companyId, { ...input, page: 1, pageSize: 100 });
+    const branches = await this.branchLines(context, input.branchId);
+    const where = this.journalReportWhere(context.companyId, { ...input, page: 1, pageSize: 100 }, branches);
     const total = await this.prisma.journalEntry.count({ where });
     const limit = 10_000;
     const entries = await this.prisma.journalEntry.findMany({
       where,
       include: {
         accountingDocument: { select: { id: true, documentNumber: true, documentType: true, documentDate: true, status: true } },
-        lines: { select: { baseDebitAmount: true, baseCreditAmount: true } },
+        lines: { where: branches, select: { baseDebitAmount: true, baseCreditAmount: true } },
       },
       orderBy: [{ entryDate: "desc" }, { accountingDocumentId: "desc" }, { entryNumber: "asc" }],
       take: limit,
@@ -190,6 +197,9 @@ export class ReportService {
   }
 
   async financialPosition(context: ActorContext, input: FinancialPositionQuery) {
+    // ADR-035: a per-branch balance sheet waits for inter-branch accounts
+    // (phase 4), so a user limited to some branches cannot read the company's.
+    if ((await this.branchLines(context, undefined)).branchId) throw new ReportError("BRANCH_ACCESS_DENIED");
     const hasComparison = Boolean(input.compareAsOf);
     const [company, accounts, currentRows, comparisonRows] = await this.prisma.$transaction([
       this.companyCurrency(context.companyId),
@@ -230,6 +240,7 @@ export class ReportService {
   }
 
   async incomeStatement(context: ActorContext, input: IncomeStatementQuery) {
+    const branches = await this.branchLines(context, input.branchId);
     const hasComparison = Boolean(input.compareDateFrom && input.compareDateTo);
     const [company, accounts, currentRows, comparisonRows] = await this.prisma.$transaction([
       this.companyCurrency(context.companyId),
@@ -238,8 +249,8 @@ export class ReportService {
         select: { id: true, parentAccountId: true, code: true, nameAr: true, level: true, accountType: { select: { class: true } } },
         orderBy: { code: "asc" },
       }),
-      this.balanceRows(context.companyId, { gte: asDate(input.dateFrom), lte: asDate(input.dateTo) }),
-      hasComparison ? this.balanceRows(context.companyId, { gte: asDate(input.compareDateFrom!), lte: asDate(input.compareDateTo!) }) : this.balanceRows(context.companyId, { lt: asDate("1900-01-01") }),
+      this.balanceRows(context.companyId, { gte: asDate(input.dateFrom), lte: asDate(input.dateTo) }, branches),
+      hasComparison ? this.balanceRows(context.companyId, { gte: asDate(input.compareDateFrom!), lte: asDate(input.compareDateTo!) }, branches) : this.balanceRows(context.companyId, { lt: asDate("1900-01-01") }, branches),
     ]);
     const balances = this.mergeBalances(accounts, currentRows, comparisonRows);
     const revenues = buildStatementRows(balances, "REVENUE", hasComparison, input.includeZeroBalances);
@@ -273,10 +284,12 @@ export class ReportService {
       select: { id: true, code: true, nameAr: true, nameEn: true },
     });
     if (!subject || (input.costCenterId != null && (!costCenter || input.accountId == null))) throw new ReportError("NOT_FOUND");
+    const branches = await this.branchLines(context, input.branchId);
     const documentStatus = { in: ["POSTED" as const, "REVERSED" as const] };
     const lineWhere: Prisma.JournalLineWhereInput = {
       companyId: context.companyId,
       ...selector,
+      ...branches,
       journalEntry: {
         entryDate: { gte: asDate(input.dateFrom), lte: asDate(input.dateTo) },
         accountingDocument: { status: documentStatus },
@@ -284,10 +297,10 @@ export class ReportService {
     };
     const [company, opening, rangeTotals, total, lines] = await this.prisma.$transaction([
       this.companyCurrency(context.companyId),
-      this.prisma.journalLine.aggregate({ where: { companyId: context.companyId, ...selector, journalEntry: { entryDate: { lt: asDate(input.dateFrom) }, accountingDocument: { status: documentStatus } } }, _sum: { baseDebitAmount: true, baseCreditAmount: true } }),
+      this.prisma.journalLine.aggregate({ where: { companyId: context.companyId, ...selector, ...branches, journalEntry: { entryDate: { lt: asDate(input.dateFrom) }, accountingDocument: { status: documentStatus } } }, _sum: { baseDebitAmount: true, baseCreditAmount: true } }),
       this.prisma.journalLine.aggregate({ where: lineWhere, _sum: { baseDebitAmount: true, baseCreditAmount: true } }),
       this.prisma.journalLine.count({ where: lineWhere }),
-      this.ledgerPage(context.companyId, input),
+      this.ledgerPage(context.companyId, input, branches),
     ]);
     const openingBalance = new Prisma.Decimal(opening._sum.baseDebitAmount ?? 0).sub(opening._sum.baseCreditAmount ?? 0);
     const openingSplit = this.splitBalance(openingBalance);
@@ -321,6 +334,22 @@ export class ReportService {
   async recordExport(context: ActorContext, report: string, format: string, parameters: Record<string, unknown>) {
     const safeParameters = JSON.parse(JSON.stringify(parameters, (_key, value) => typeof value === "bigint" ? value.toString() : value)) as Prisma.InputJsonObject;
     await appendAudit(this.prisma, { data: { companyId: context.companyId, actorUserId: context.userId, action: "FINANCIAL_REPORT_EXPORTED", entityType: "REPORT", entityId: report, details: { format, parameters: safeParameters } as Prisma.InputJsonObject } });
+  }
+
+  /**
+   * ADR-035: the journal-line filter for a report. A requested branch must
+   * belong to the company and be one the user may see; a user limited to some
+   * branches only ever sees those. {} means every line of the company.
+   */
+  private async branchLines(context: ActorContext, branchId: bigint | undefined): Promise<Prisma.JournalLineWhereInput> {
+    const scope = await userBranchScope(this.prisma, context.companyId, context.userId);
+    if (branchId != null) {
+      const exists = await branchesBelongToCompany(this.prisma, context.companyId, [branchId], false);
+      if (!exists) throw new ReportError("NOT_FOUND");
+      if (scope !== null && !scope.includes(branchId)) throw new ReportError("BRANCH_ACCESS_DENIED");
+      return { branchId: { in: [branchId] } };
+    }
+    return scope === null ? {} : { branchId: { in: scope } };
   }
 
   private activityJson(type: "RECEIPT" | "PAYMENT", row: RecentCashActivity) {
@@ -361,7 +390,9 @@ export class ReportService {
       ORDER BY month ASC
     `);
   }
-  private ledgerPage(companyId: bigint, input: LedgerQuery) {
+  private ledgerPage(companyId: bigint, input: LedgerQuery, branches: Prisma.JournalLineWhereInput) {
+    const branchIds = (branches.branchId as { in?: bigint[] } | undefined)?.in;
+    const branchSql = branchIds ? Prisma.sql` AND line.branch_id IN (${Prisma.join(branchIds)})` : Prisma.empty;
     const selector = input.accountId != null
       ? Prisma.sql`line.account_id = ${input.accountId}${input.costCenterId != null ? Prisma.sql` AND line.cost_center_id = ${input.costCenterId}` : Prisma.empty}`
       : input.customerId != null
@@ -389,17 +420,17 @@ export class ReportService {
         ON document.id = entry.accounting_document_id
        AND document.company_id = entry.company_id
       WHERE line.company_id = ${companyId}
-        AND ${selector}
+        AND ${selector}${branchSql}
         AND entry.entry_date BETWEEN ${asDate(input.dateFrom)} AND ${asDate(input.dateTo)}
         AND document.status IN ('POSTED', 'REVERSED')
       ORDER BY entry.entry_date ASC, line.id ASC
       LIMIT ${input.pageSize} OFFSET ${offset}
     `);
   }
-  private balanceRows(companyId: bigint, entryDate: Prisma.DateTimeFilter) {
-    return this.prisma.journalLine.groupBy({ by: ["accountId"], where: { companyId, journalEntry: { entryDate, accountingDocument: { status: { in: ["POSTED", "REVERSED"] } } } }, _sum: { baseDebitAmount: true, baseCreditAmount: true } });
+  private balanceRows(companyId: bigint, entryDate: Prisma.DateTimeFilter, branches: Prisma.JournalLineWhereInput = {}) {
+    return this.prisma.journalLine.groupBy({ by: ["accountId"], where: { companyId, ...branches, journalEntry: { entryDate, accountingDocument: { status: { in: ["POSTED", "REVERSED"] } } } }, _sum: { baseDebitAmount: true, baseCreditAmount: true } });
   }
-  private journalReportWhere(companyId: bigint, input: JournalReportQuery): Prisma.JournalEntryWhereInput {
+  private journalReportWhere(companyId: bigint, input: JournalReportQuery, branches: Prisma.JournalLineWhereInput = {}): Prisma.JournalEntryWhereInput {
     const documentFilter: Prisma.AccountingDocumentWhereInput = {
       companyId,
       status: input.status ?? { in: ["POSTED", "REVERSED"] },
@@ -409,7 +440,9 @@ export class ReportService {
       companyId,
       entryDate: { gte: asDate(input.dateFrom), lte: asDate(input.dateTo) },
       accountingDocument: documentFilter,
-      ...(input.accountId != null ? { lines: { some: { accountId: input.accountId } } } : {}),
+      ...(input.accountId != null || branches.branchId
+        ? { lines: { some: { ...(input.accountId != null ? { accountId: input.accountId } : {}), ...branches } } }
+        : {}),
       ...(input.search ? { OR: [
         { description: { contains: input.search } },
         { accountingDocument: { documentNumber: { contains: input.search } } },

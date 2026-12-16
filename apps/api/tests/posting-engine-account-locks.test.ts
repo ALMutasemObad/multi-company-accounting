@@ -94,6 +94,9 @@ function postingTransaction(accountLockRows: Array<{ id: bigint }> = [{ id: 3n }
       ]),
     },
     costCenter: { count: vi.fn() },
+    // ADR-035: the document's branch defaults to the head office.
+    branch: { findFirst: vi.fn().mockResolvedValue({ id: 11n }), count: vi.fn().mockResolvedValue(1) },
+    journalLine: { updateMany: vi.fn().mockResolvedValue({ count: 0 }) },
     companyCurrency: { findMany: vi.fn().mockResolvedValue([{ currencyId: 1n }]) },
     company: { findUniqueOrThrow: vi.fn().mockResolvedValue({ baseCurrencyId: 1n }) },
     customer: { count: vi.fn() },

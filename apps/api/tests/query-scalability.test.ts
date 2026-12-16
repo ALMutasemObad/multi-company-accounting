@@ -121,6 +121,7 @@ describe('bounded reporting reads', () => {
     const prisma = {
       account: { findFirst: vi.fn((_query: unknown) => Promise.resolve({ id: 5n, code: '1110', nameAr: 'النقد', nameEn: 'Cash' })) },
       costCenter: { findFirst: vi.fn((_query: unknown) => Promise.resolve(null)) },
+      userBranchAccess: { findMany: vi.fn((_query: unknown) => Promise.resolve([])) },
       company: { findUniqueOrThrow: vi.fn((_query: unknown) => Promise.resolve({ name: 'شركة', baseCurrency: { id: 1n, code: 'SAR', nameAr: 'ريال', decimals: 2 } })) },
       journalLine: { aggregate, count: vi.fn((_query: unknown) => Promise.resolve(5)) },
       $queryRaw: queryRaw,

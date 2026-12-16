@@ -23,7 +23,16 @@ export async function ensureHeadOfficeBranch(tx: Prisma.TransactionClient, compa
     select: { id: true },
   });
   if (existing) return existing.id;
+  // Reserving the code locks the company's BRANCH sequence row, so concurrent
+  // callers queue here. A locking read then sees a head office the other
+  // caller committed meanwhile, which a plain snapshot read would miss.
   const code = await reserveMasterDataCode(tx, companyId, "BRANCH");
+  const raced = await tx.$queryRaw<Array<{ id: bigint }>>`
+    SELECT id FROM branches
+    WHERE company_id = ${companyId} AND is_head_office = true
+    FOR UPDATE
+  `;
+  if (raced[0]) return raced[0].id;
   const created = await tx.branch.create({
     data: {
       companyId,
@@ -98,4 +107,21 @@ export async function assertBranchAccess(
   if (branchId === null || !scope.includes(branchId)) {
     throw new BranchReferenceError("BRANCH_ACCESS_DENIED");
   }
+}
+
+/**
+ * ADR-035 phase 2: true when every id is a branch of the company (and active,
+ * when asked). The posting engine checks journal-line branches through this.
+ */
+export async function branchesBelongToCompany(
+  tx: Prisma.TransactionClient,
+  companyId: bigint,
+  branchIds: bigint[],
+  activeOnly: boolean,
+) {
+  if (branchIds.length === 0) return true;
+  const found = await tx.branch.count({
+    where: { id: { in: branchIds }, companyId, ...(activeOnly ? { isActive: true } : {}) },
+  });
+  return found === branchIds.length;
 }

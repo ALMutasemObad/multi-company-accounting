@@ -48,6 +48,9 @@ describe.runIf(enabled)("reviewed financial close workflow with MariaDB", () => 
     await prisma!.companyAccountingDefaultMapping.deleteMany({ where: { companyId: targetCompanyId } });
     await prisma!.account.deleteMany({ where: { companyId: targetCompanyId } });
     await prisma!.companyCurrency.deleteMany({ where: { companyId: targetCompanyId } });
+    // Posting gives a company created without one its head office (ADR-035).
+    await prisma!.branch.deleteMany({ where: { companyId: targetCompanyId } });
+    await prisma!.masterDataCodeSequence.deleteMany({ where: { companyId: targetCompanyId } });
     await prisma!.company.delete({ where: { id: targetCompanyId } });
   }
 

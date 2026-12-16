@@ -4018,6 +4018,7 @@ export const localeDictionary = {
   "branches.headOfficeDefault": "मुख्य कार्यालय (डिफ़ॉल्ट)",
   "branches.context": "कार्य शाखा",
   "branches.allMyBranches": "मेरी सभी शाखाएँ",
+  "branches.reportFilter": "शाखा",
   "branches.contextError": "कार्य शाखा नहीं बदली जा सकी",
   "branches.accessTitle": "उपयोगकर्ता शाखाएँ",
   "branches.accessDescription": "चुनें कि प्रत्येक उपयोगकर्ता किन शाखाओं में काम करता है। बिना चयन वाला उपयोगकर्ता सभी शाखाओं में काम करता है।",

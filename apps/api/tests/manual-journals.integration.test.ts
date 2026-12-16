@@ -10,6 +10,7 @@ import { PrismaAuthStore } from '../src/auth/prisma-auth-store.js';
 import { createDatabase } from '../src/database.js';
 import { FiscalError, FiscalService } from '../src/fiscal/fiscal-service.js';
 import { ManualJournalService, type JournalCreateInput } from '../src/journals/manual-journal-service.js';
+import { ReportService } from '../src/reports/report-service.js';
 import { testAuthOptions } from './helpers/test-auth-options.js';
 
 const enabled = process.env.RUN_DB_TESTS === 'true';
@@ -35,6 +36,7 @@ describe.runIf(enabled)('manual journal lifecycle with MariaDB', () => {
   let maker: ReturnType<typeof request.agent>;
   let adminCsrf = '';
   let makerCsrf = '';
+  const branchIds: bigint[] = [];
 
   function apiPayload(description = 'IT-JRN قيد متوازن') {
     return {
@@ -104,7 +106,7 @@ describe.runIf(enabled)('manual journal lifecycle with MariaDB', () => {
     yearId = year.id; periodId = year.periods[0]!.id;
     service = new ManualJournalService(prisma!, new PrismaAccountReferenceLockAdapter());
     const auth = new AuthService(new PrismaAuthStore(prisma!), { verify }, testAuthOptions(prisma!));
-    app = createApp({ NODE_ENV: 'test', PORT: 3000, WEB_ORIGIN: 'http://localhost:5173', SESSION_COOKIE_SECURE: false, PRE_AUTH_TTL_MINUTES: 10, SESSION_TTL_HOURS: 12, DATABASE_URL: databaseUrl }, { auth, journals: service });
+    app = createApp({ NODE_ENV: 'test', PORT: 3000, WEB_ORIGIN: 'http://localhost:5173', SESSION_COOKIE_SECURE: false, PRE_AUTH_TTL_MINUTES: 10, SESSION_TTL_HOURS: 12, DATABASE_URL: databaseUrl }, { auth, journals: service, reports: new ReportService(prisma!) });
     ({ agent: admin, csrf: adminCsrf } = await login('admin@mcap.local', adminPassword));
     ({ agent: maker, csrf: makerCsrf } = await login(makerEmail, makerPassword));
   });
@@ -114,6 +116,7 @@ describe.runIf(enabled)('manual journal lifecycle with MariaDB', () => {
     await prisma.idempotencyRecord.deleteMany({ where: { companyId, operation: { in: ['POST_MANUAL_JOURNAL', 'REVERSE_MANUAL_JOURNAL'] } } });
     await prisma.auditLog.deleteMany({ where: { companyId, entityType: 'MANUAL_JOURNAL' } });
     if (yearId) await removeYear(yearId);
+    if (branchIds.length) await prisma.branch.deleteMany({ where: { id: { in: branchIds }, companyId } });
     if (debitId && creditId) await prisma.account.deleteMany({ where: { id: { in: [debitId, creditId] } } });
     if (costCenterId) await prisma.costCenter.delete({ where: { id: costCenterId } });
     if (makerId) {
@@ -156,6 +159,54 @@ describe.runIf(enabled)('manual journal lifecycle with MariaDB', () => {
     expect(reversed.body.document.status).toBe('REVERSED');
     const reversal = await prisma!.accountingDocument.findUniqueOrThrow({ where: { id: BigInt(reversed.body.document.reversedByDocumentId) }, include: { journalEntries: { include: { lines: true } } } });
     expect(reversal.journalEntries[0]!.lines[0]!.creditAmount.toFixed(4)).toBe('125.0000');
+  });
+
+  it('stamps the document branch on posted lines and keeps it on reversal (ADR-035)', async () => {
+    const headOffice = await prisma!.branch.findFirstOrThrow({ where: { companyId, isHeadOffice: true } });
+    const defaulted = await maker.post('/api/v1/manual-journals').set('X-CSRF-Token', makerCsrf).send(apiPayload('IT-JRN فرع افتراضي')).expect(201);
+    await admin.post(`/api/v1/manual-journals/${defaulted.body.document.id}/post`).set('X-CSRF-Token', adminCsrf).set('Idempotency-Key', 'post-branch-default').send({ version: 0 }).expect(200);
+    const defaultedDocument = await prisma!.accountingDocument.findUniqueOrThrow({ where: { id: BigInt(defaulted.body.document.id) }, include: { journalEntries: { include: { lines: true } } } });
+    expect(defaultedDocument.branchId).toBe(headOffice.id);
+    expect(defaultedDocument.journalEntries.flatMap((entry) => entry.lines).map((line) => line.branchId)).toEqual([headOffice.id, headOffice.id]);
+
+    const branch = await prisma!.branch.create({ data: { companyId, code: `BR-IT-JRN-${Date.now()}`, nameAr: 'فرع قيود اختباري' } });
+    branchIds.push(branch.id);
+    const placed = await maker.post('/api/v1/manual-journals').set('X-CSRF-Token', makerCsrf).send(apiPayload('IT-JRN فرع محدد')).expect(201);
+    await prisma!.accountingDocument.update({ where: { id: BigInt(placed.body.document.id) }, data: { branchId: branch.id } });
+    await admin.post(`/api/v1/manual-journals/${placed.body.document.id}/post`).set('X-CSRF-Token', adminCsrf).set('Idempotency-Key', 'post-branch-placed').send({ version: 0 }).expect(200);
+    const reversed = await admin.post(`/api/v1/manual-journals/${placed.body.document.id}/reverse`).set('X-CSRF-Token', adminCsrf).set('Idempotency-Key', 'reverse-branch-placed').send({ version: 1, reversalDate: '2042-04-02', reason: 'عكس قيد الفرع' }).expect(200);
+    const reversal = await prisma!.accountingDocument.findUniqueOrThrow({ where: { id: BigInt(reversed.body.document.reversedByDocumentId) }, include: { journalEntries: { include: { lines: true } } } });
+    expect(reversal.branchId).toBe(branch.id);
+    expect(new Set(reversal.journalEntries.flatMap((entry) => entry.lines).map((line) => line.branchId))).toEqual(new Set([branch.id]));
+
+    // Branch-filtered reports see only that branch's lines: posted + reversed nets to zero.
+    const range = 'dateFrom=2042-01-01&dateTo=2042-12-31';
+    const branchTrial = await admin.get(`/api/v1/reports/trial-balance?${range}&branchId=${branch.id}`).expect(200);
+    const branchDebit = branchTrial.body.data.find((row: { accountId: string }) => row.accountId === debitId.toString());
+    expect(branchDebit).toMatchObject({ debit: '125.0000', credit: '125.0000', balance: '0.0000' });
+    const headTrial = await admin.get(`/api/v1/reports/trial-balance?${range}&branchId=${headOffice.id}`).expect(200);
+    expect(headTrial.body.data.find((row: { accountId: string }) => row.accountId === debitId.toString()).balance).toBe('125.0000');
+    const branchLedger = await admin.get(`/api/v1/reports/ledger?${range}&accountId=${debitId}&branchId=${branch.id}`).expect(200);
+    expect(branchLedger.body.meta.total).toBe(2);
+    await admin.get(`/api/v1/reports/income-statement?${range}&branchId=${branch.id}`).expect(200);
+    await admin.get(`/api/v1/reports/trial-balance?${range}&branchId=999999999`).expect(404);
+
+    // A user limited to the head office cannot read another branch or the company balance sheet.
+    await prisma!.userBranchAccess.create({ data: { companyId, userId: adminUserId, branchId: headOffice.id } });
+    try {
+      await admin.get(`/api/v1/reports/trial-balance?${range}&branchId=${branch.id}`).expect(403);
+      await admin.get('/api/v1/reports/financial-position?asOf=2042-12-31').expect(403);
+      const scoped = await admin.get(`/api/v1/reports/ledger?${range}&accountId=${debitId}`).expect(200);
+      expect(scoped.body.data.every((row: { documentId: string }) => row.documentId !== placed.body.document.id)).toBe(true);
+    } finally {
+      await prisma!.userBranchAccess.deleteMany({ where: { companyId, userId: adminUserId } });
+    }
+
+    await prisma!.branch.update({ where: { id: branch.id }, data: { isActive: false } });
+    const blocked = await maker.post('/api/v1/manual-journals').set('X-CSRF-Token', makerCsrf).send(apiPayload('IT-JRN فرع معطل')).expect(201);
+    await prisma!.accountingDocument.update({ where: { id: BigInt(blocked.body.document.id) }, data: { branchId: branch.id } });
+    const refused = await admin.post(`/api/v1/manual-journals/${blocked.body.document.id}/post`).set('X-CSRF-Token', adminCsrf).set('Idempotency-Key', 'post-branch-inactive').send({ version: 0 }).expect(422);
+    expect(refused.body.reason).toBe('INVALID_BRANCH');
   });
 
   it('reserves unique numbers concurrently and isolates companies', async () => {
