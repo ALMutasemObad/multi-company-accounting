@@ -3970,7 +3970,20 @@ export const localeDictionary = {
   "purchaseOrders.supplierInvoiceNumber": "رقم فاتورة المورد",
   "purchaseOrders.approve": "اعتماد",
   "purchaseOrders.closeOrder": "إقفال الأمر",
-  "purchaseOrders.cancel": "إلغاء الأمر"
+  "purchaseOrders.cancel": "إلغاء الأمر",
+  "purchaseOrders.warehouseRequired": "اختر المستودع عند وجود أصناف مخزنية في الأمر.",
+  "purchaseOrders.received": "سُجّل استلام البضاعة.",
+  "purchaseOrders.cancelReceiptReason": "سبب إلغاء الاستلام (3 أحرف على الأقل):",
+  "purchaseOrders.receivedQuantity": "المستلم",
+  "purchaseOrders.receipts": "استلام البضاعة",
+  "purchaseOrders.receiptHint": "الاستلام يسجل ما وصل فعلًا ولا يحرك المخزون ولا يكتب قيدًا؛ المخزون يدخل عند ترحيل الفاتورة. الأصناف المخزنية لا تُفوتر بأكثر من المستلم.",
+  "purchaseOrders.receiptStatus.RECEIVED": "مستلم",
+  "purchaseOrders.receiptStatus.CANCELLED": "ملغى",
+  "purchaseOrders.cancelReceipt": "إلغاء الاستلام",
+  "purchaseOrders.receiptDate": "تاريخ الاستلام",
+  "purchaseOrders.deliveryNote": "رقم إشعار التسليم من المورد",
+  "purchaseOrders.receiveQuantity": "الكمية المستلمة",
+  "purchaseOrders.receive": "تسجيل الاستلام"
 } as const;
 
 const locale = { metadata: localeMetadata, dictionary: localeDictionary } satisfies LocaleDefinition;

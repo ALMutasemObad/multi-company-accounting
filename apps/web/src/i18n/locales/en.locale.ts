@@ -3970,7 +3970,20 @@ export const localeDictionary = {
   "purchaseOrders.supplierInvoiceNumber": "Supplier invoice number",
   "purchaseOrders.approve": "Approve",
   "purchaseOrders.closeOrder": "Close order",
-  "purchaseOrders.cancel": "Cancel order"
+  "purchaseOrders.cancel": "Cancel order",
+  "purchaseOrders.warehouseRequired": "Choose a warehouse when the order has stocked items.",
+  "purchaseOrders.received": "The goods receipt was recorded.",
+  "purchaseOrders.cancelReceiptReason": "Reason for cancelling the receipt (at least 3 characters):",
+  "purchaseOrders.receivedQuantity": "Received",
+  "purchaseOrders.receipts": "Goods receipts",
+  "purchaseOrders.receiptHint": "A receipt records what actually arrived; it moves no stock and writes no entry. Stock enters when the invoice is posted. Stocked items cannot be invoiced beyond what was received.",
+  "purchaseOrders.receiptStatus.RECEIVED": "Received",
+  "purchaseOrders.receiptStatus.CANCELLED": "Cancelled",
+  "purchaseOrders.cancelReceipt": "Cancel receipt",
+  "purchaseOrders.receiptDate": "Receipt date",
+  "purchaseOrders.deliveryNote": "Supplier delivery note",
+  "purchaseOrders.receiveQuantity": "Quantity received",
+  "purchaseOrders.receive": "Record receipt"
 } as const;
 
 const locale = { metadata: localeMetadata, dictionary: localeDictionary } satisfies LocaleDefinition;
