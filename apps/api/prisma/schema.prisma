@@ -714,6 +714,7 @@ model Company {
   customers                         Customer[]
   customerAddresses                 CustomerAddress[]
   cashBankAccounts                  CashBankAccount[]
+  branches                          Branch[]
   warehouses                        Warehouse[]
   unitsOfMeasure                    UnitOfMeasure[]
   inventoryItems                    InventoryItem[]
@@ -3106,15 +3107,46 @@ model CashBankAccount {
   payments                   Payment[]
   bankStatementImports       BankStatementImport[]
   bankReconciliationSessions BankReconciliationSession[]
+  // ADR-035: null = shared by every branch (e.g. the central bank account).
+  branchId                   BigInt?                     @map("branch_id") @db.UnsignedBigInt
+  branch                     Branch?                     @relation(fields: [branchId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
 
   @@unique([companyId, code])
   @@unique([id, companyId])
+  @@index([branchId, companyId])
   @@map("cash_bank_accounts")
+}
+
+// ADR-035: an operating location inside one legal company. Not a ledger.
+model Branch {
+  id               BigInt            @id @default(autoincrement()) @db.UnsignedBigInt
+  companyId        BigInt            @map("company_id") @db.UnsignedBigInt
+  code             String            @db.VarChar(40)
+  nameAr           String            @map("name_ar") @db.VarChar(160)
+  nameEn           String?           @map("name_en") @db.VarChar(160)
+  address          String?           @db.VarChar(300)
+  isHeadOffice     Boolean           @default(false) @map("is_head_office")
+  // Non-null only on the head office, so the unique index allows one per company.
+  headOfficeKey    Boolean?          @map("head_office_key")
+  isActive         Boolean           @default(true) @map("is_active")
+  version          Int               @default(0) @db.UnsignedInt
+  createdAt        DateTime          @default(now()) @map("created_at")
+  updatedAt        DateTime          @updatedAt @map("updated_at")
+  company          Company           @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  warehouses       Warehouse[]
+  cashBankAccounts CashBankAccount[]
+
+  @@unique([companyId, code])
+  @@unique([id, companyId])
+  @@unique([companyId, headOfficeKey])
+  @@index([companyId, isActive, nameAr])
+  @@map("branches")
 }
 
 model Warehouse {
   id                         BigInt                  @id @default(autoincrement()) @db.UnsignedBigInt
   companyId                  BigInt                  @map("company_id") @db.UnsignedBigInt
+  branchId                   BigInt?                 @map("branch_id") @db.UnsignedBigInt
   code                       String                  @db.VarChar(40)
   nameAr                     String                  @map("name_ar") @db.VarChar(160)
   nameEn                     String?                 @map("name_en") @db.VarChar(160)
@@ -3124,6 +3156,7 @@ model Warehouse {
   createdAt                  DateTime                @default(now()) @map("created_at")
   updatedAt                  DateTime                @updatedAt @map("updated_at")
   company                    Company                 @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  branch                     Branch?                 @relation(fields: [branchId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
   salesInvoices              SalesInvoice[]
   purchaseInvoices           PurchaseInvoice[]
   movementLinesFrom          InventoryMovementLine[] @relation("InventoryMovementFromWarehouse")
@@ -3136,6 +3169,7 @@ model Warehouse {
   @@unique([companyId, code])
   @@unique([id, companyId])
   @@index([companyId, isActive, nameAr])
+  @@index([branchId, companyId])
   @@map("warehouses")
 }
 

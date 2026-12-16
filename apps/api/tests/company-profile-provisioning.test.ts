@@ -33,6 +33,7 @@ function fixture(profileOverrides: Record<string, unknown> = {}) {
     businessActivity: { findUnique: vi.fn() },
     companyRegistration: { count: vi.fn().mockResolvedValue(1) },
     companyCurrency: { upsert: vi.fn().mockResolvedValue({}) },
+    branch: { findFirst: vi.fn().mockResolvedValue({ id: 9n }), create: vi.fn() },
   };
   return { tx, company };
 }

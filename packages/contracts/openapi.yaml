@@ -7584,6 +7584,206 @@ paths:
         '504': { $ref: '#/components/responses/RequestDeadlineExceeded' }
       x-permission: currencies.view
       security: [{ SessionCookie: [] }]
+  /branches:
+    get:
+      tags:
+      - Companies
+      summary: عرض فروع الشركة الحالية
+      operationId: listBranches
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PageSize'
+      - $ref: '#/components/parameters/Search'
+      - name: active
+        in: query
+        schema:
+          type: boolean
+      responses:
+        '200':
+          description: قائمة الفروع
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Branch'
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      x-permission: branches.view
+      security:
+      - SessionCookie: []
+    post:
+      tags:
+      - Companies
+      summary: إنشاء فرع
+      operationId: createBranch
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BranchCreateRequest'
+      responses:
+        '201':
+          description: تم إنشاء الفرع
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Branch'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/BusinessRuleViolation'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      x-permission: branches.manage
+      security:
+      - SessionCookie: []
+        CsrfToken: []
+  /branches/{branchId}:
+    get:
+      tags:
+      - Companies
+      summary: عرض فرع
+      operationId: getBranch
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - name: branchId
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[1-9][0-9]*$
+      responses:
+        '200':
+          description: بيانات الفرع
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Branch'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      x-permission: branches.view
+      security:
+      - SessionCookie: []
+    patch:
+      tags:
+      - Companies
+      summary: تعديل فرع
+      operationId: updateBranch
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - name: branchId
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[1-9][0-9]*$
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BranchUpdateRequest'
+      responses:
+        '200':
+          description: تم تعديل الفرع
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Branch'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/BusinessRuleViolation'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      x-permission: branches.manage
+      security:
+      - SessionCookie: []
+        CsrfToken: []
+  /branches/{branchId}/deactivate:
+    post:
+      tags:
+      - Companies
+      summary: تعطيل فرع
+      operationId: deactivateBranch
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - name: branchId
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[1-9][0-9]*$
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BranchDeactivateRequest'
+      responses:
+        '200':
+          description: تم تعطيل الفرع
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Branch'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/BusinessRuleViolation'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      x-permission: branches.manage
+      security:
+      - SessionCookie: []
+        CsrfToken: []
   /warehouses:
     get:
       tags:
@@ -18036,11 +18236,105 @@ components:
           - 'null'
           writeOnly: true
           maxLength: 64
+    Branch:
+      type: object
+      required:
+      - id
+      - code
+      - nameAr
+      - nameEn
+      - address
+      - isHeadOffice
+      - isActive
+      - version
+      properties:
+        id:
+          type: string
+          pattern: ^[1-9][0-9]*$
+          description: معرّف BIGINT يُنقل كنص لتجنب فقدان الدقة في JavaScript.
+        code:
+          type: string
+          readOnly: true
+          pattern: ^BR-[0-9]+$
+          maxLength: 40
+          description: رمز ثابت يولده النظام تلقائيًا داخل الشركة.
+        nameAr:
+          type: string
+          minLength: 1
+          maxLength: 160
+        nameEn:
+          type: [string, 'null']
+          maxLength: 160
+        address:
+          type: [string, 'null']
+          maxLength: 300
+        isHeadOffice:
+          type: boolean
+          readOnly: true
+          description: الفرع الرئيسي ينشأ مع الشركة ولا يعطل.
+        isActive:
+          type: boolean
+        version:
+          type: integer
+          minimum: 0
+    BranchCreateRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - nameAr
+      properties:
+        nameAr:
+          type: string
+          x-trim: true
+          minLength: 1
+          maxLength: 160
+        nameEn:
+          type: [string, 'null']
+          maxLength: 160
+        address:
+          type: [string, 'null']
+          maxLength: 300
+    BranchUpdateRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - version
+      properties:
+        version:
+          type: integer
+          minimum: 0
+        nameAr:
+          type: string
+          x-trim: true
+          minLength: 1
+          maxLength: 160
+        nameEn:
+          type: [string, 'null']
+          maxLength: 160
+        address:
+          type: [string, 'null']
+          maxLength: 300
+    BranchDeactivateRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - version
+      - reason
+      properties:
+        version:
+          type: integer
+          minimum: 0
+        reason:
+          type: string
+          x-trim: true
+          minLength: 3
+          maxLength: 500
     Warehouse:
       type: object
       required:
       - id
       - code
+      - branchId
       - nameAr
       - nameEn
       - address
@@ -18057,6 +18351,12 @@ components:
           pattern: ^WH-[0-9]+$
           maxLength: 40
           description: رمز ثابت يولده النظام تلقائيًا داخل الشركة.
+        branchId:
+          type:
+          - string
+          - 'null'
+          pattern: ^[1-9][0-9]*$
+          description: الفرع الذي يتبعه المستودع (ADR-035).
         nameAr:
           type: string
           minLength: 1
@@ -18078,6 +18378,10 @@ components:
       required:
       - nameAr
       properties:
+        branchId:
+          type: string
+          pattern: ^[1-9][0-9]*$
+          description: الفرع؛ يُستخدم الفرع الرئيسي عند غيابه.
         nameAr:
           type: string
           x-trim: true
@@ -18109,6 +18413,10 @@ components:
         address:
           type: [string, 'null']
           maxLength: 300
+        branchId:
+          type: string
+          pattern: ^[1-9][0-9]*$
+          description: نقل المستودع إلى فرع نشط آخر في الشركة نفسها.
     WarehouseDeactivateRequest:
       type: object
       additionalProperties: false
@@ -19630,6 +19938,12 @@ components:
           - 'null'
         isActive:
           type: boolean
+        branchId:
+          type:
+          - string
+          - 'null'
+          pattern: ^[1-9][0-9]*$
+          description: الفرع الذي يتبعه الصندوق، أو null لحساب مشترك بين الفروع (ADR-035).
     CashBankAccountCreateRequest:
       type: object
       additionalProperties: false
@@ -19672,6 +19986,12 @@ components:
           - 'null'
           writeOnly: true
           maxLength: 100
+        branchId:
+          type:
+          - string
+          - 'null'
+          pattern: ^[1-9][0-9]*$
+          description: الفرع الذي يتبعه الصندوق، أو null لحساب مشترك بين الفروع (ADR-035).
     CashBankAccountUpdateRequest:
       type: object
       additionalProperties: false
@@ -19715,6 +20035,12 @@ components:
           - 'null'
           writeOnly: true
           maxLength: 100
+        branchId:
+          type:
+          - string
+          - 'null'
+          pattern: ^[1-9][0-9]*$
+          description: الفرع الذي يتبعه الصندوق، أو null لحساب مشترك بين الفروع (ADR-035).
     EnabledCurrencyOption:
       type: object
       additionalProperties: false

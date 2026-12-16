@@ -447,6 +447,7 @@ export type CashBankAccount = {
   ibanMasked: string | null;
   isActive: boolean;
   version: number;
+  branchId?: string | null;
 };
 
 export type BankReconciliationRolloutStage = "OFF" | "SHADOW" | "REVIEW" | "CLOSE";
@@ -595,9 +596,22 @@ export type BankReconciliationSessionDetail = BankReconciliationSession & {
   matches: BankReconciliationMatch[];
 };
 
+// ADR-035: an operating branch inside the selected company.
+export type Branch = {
+  id: string;
+  code: string;
+  nameAr: string;
+  nameEn: string | null;
+  address: string | null;
+  isHeadOffice: boolean;
+  isActive: boolean;
+  version: number;
+};
+
 export type Warehouse = {
   id: string;
   code: string;
+  branchId?: string | null;
   nameAr: string;
   nameEn: string | null;
   address: string | null;

@@ -73,6 +73,7 @@ describe.runIf(enabled)("Inventory warehouse ownership, concurrency and company 
     }
     if (foreignCompanyId) {
       await prisma.warehouse.deleteMany({ where: { companyId: foreignCompanyId } });
+      await prisma.branch.deleteMany({ where: { companyId: foreignCompanyId } });
       await prisma.masterDataCodeSequence.deleteMany({ where: { companyId: foreignCompanyId } });
       await prisma.company.delete({ where: { id: foreignCompanyId } });
     }
