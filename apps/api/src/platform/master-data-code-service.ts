@@ -18,7 +18,8 @@ export type MasterDataEntityType =
   | "CRM_LEAD"
   | "CRM_OPPORTUNITY"
   | "SERVICE_OFFERING"
-  | "PURCHASE_ORDER";
+  | "PURCHASE_ORDER"
+  | "PURCHASE_RECEIPT";
 
 const defaults: Record<
   MasterDataEntityType,
@@ -48,6 +49,7 @@ const defaults: Record<
   CRM_OPPORTUNITY: { prefix: "OPP-", padding: 6 },
   SERVICE_OFFERING: { prefix: "SVC-", padding: 6 },
   PURCHASE_ORDER: { prefix: "PO-", padding: 6 },
+  PURCHASE_RECEIPT: { prefix: "GRN-", padding: 6 },
 };
 
 type ReservedSequenceRow = {
