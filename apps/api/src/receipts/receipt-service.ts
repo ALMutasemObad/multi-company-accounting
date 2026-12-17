@@ -1,3 +1,4 @@
+import { resolveDocumentBranch } from "../branches/branch-reference.js";
 import { randomUUID } from "node:crypto";
 import { Prisma, type AccountingDocument, type PrismaClient } from "@prisma/client";
 import { appendAudit } from "../audit/prisma-audit-append-adapter.js";
@@ -288,8 +289,10 @@ export class ReceiptService implements PosRefundPort {
         if (!currentPeriod || currentPeriod.status === "CLOSED")
           throw new ReceiptError("PERIOD_CLOSED");
         this.validDate(currentPeriod, input.documentDate);
+        const documentBranchId = await resolveDocumentBranch(tx, context, { cashBankAccountIds: [input.cashBankAccountId] });
         const document = await tx.accountingDocument.create({
           data: {
+            branchId: documentBranchId,
             companyId: context.companyId,
             fiscalPeriodId: input.fiscalPeriodId,
             documentType: "RECEIPT",
@@ -387,6 +390,7 @@ export class ReceiptService implements PosRefundPort {
           input.counterAccountId !== undefined,
         );
         if (input.counterpartyTaxNumber === undefined) prepared.counterpartyTaxLast4 = current.counterpartyTaxLast4;
+        const documentBranchId = await resolveDocumentBranch(tx, context, { cashBankAccountIds: [merged.cashBankAccountId] });
         const changed = await tx.accountingDocument.updateMany({
           where: {
             id: current.accountingDocumentId,
@@ -395,6 +399,7 @@ export class ReceiptService implements PosRefundPort {
             version: input.version,
           },
           data: {
+            branchId: documentBranchId,
             fiscalPeriodId: merged.fiscalPeriodId,
             documentDate: date(merged.documentDate),
             description: merged.description,
@@ -531,8 +536,10 @@ export class ReceiptService implements PosRefundPort {
     if (!period || period.status === "CLOSED") throw new ReceiptError("PERIOD_CLOSED");
     this.validDate(period, input.documentDate);
     const prepared = await this.prepare(tx, context.companyId, input);
+    const documentBranchId = await resolveDocumentBranch(tx, context, { cashBankAccountIds: [input.cashBankAccountId] });
     const document = await tx.accountingDocument.create({
       data: {
+        branchId: documentBranchId,
         companyId: context.companyId,
         fiscalPeriodId: input.fiscalPeriodId,
         documentType: "RECEIPT",
@@ -650,8 +657,10 @@ export class ReceiptService implements PosRefundPort {
       throw error;
     }
     const documentNumber = await this.reserveInTransaction(tx, context.companyId, period.fiscalYearId, "CUSTOMER_REFUND");
+    const documentBranchId = await resolveDocumentBranch(tx, context, { cashBankAccountIds: [input.cashBankAccountId] });
     const document = await tx.accountingDocument.create({
       data: {
+        branchId: documentBranchId,
         companyId: context.companyId,
         fiscalPeriodId: period.id,
         documentType: "CUSTOMER_REFUND",

@@ -1,3 +1,4 @@
+import { resolveDocumentBranch } from "../branches/branch-reference.js";
 import { randomUUID } from "node:crypto";
 import { Prisma, type AccountingDocument, type PrismaClient } from "@prisma/client";
 import { appendAudit } from "../audit/prisma-audit-append-adapter.js";
@@ -198,8 +199,10 @@ export class ManualJournalService {
           context.companyId,
           input.entries,
         );
+        const documentBranchId = await resolveDocumentBranch(tx, context);
         const value = await tx.accountingDocument.create({
           data: {
+            branchId: documentBranchId,
             companyId: context.companyId,
             fiscalPeriodId: input.fiscalPeriodId,
             documentType: "MANUAL_JOURNAL",
