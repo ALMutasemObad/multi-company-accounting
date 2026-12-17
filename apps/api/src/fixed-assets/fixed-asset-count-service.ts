@@ -244,7 +244,7 @@ export class FixedAssetCountService {
           scannedAt: new Date(),
         };
         const line = existing
-          ? await tx.fixedAssetCountLine.update({ where: { id: existing.id }, data: facts, include: lineInclude })
+          ? await tx.fixedAssetCountLine.update({ where: { id: existing.id, companyId: context.companyId }, data: facts, include: lineInclude })
           : await tx.fixedAssetCountLine.create({
               data: {
                 companyId: context.companyId,
@@ -306,11 +306,11 @@ export class FixedAssetCountService {
         const line = await tx.fixedAssetCountLine.findFirst({ where: { id: lineId, companyId: context.companyId, countId } });
         if (!line) throw new FixedAssetError("LINE_NOT_FOUND");
         if (!line.inScope || line.result === "UNREGISTERED") {
-          await tx.fixedAssetCountLine.delete({ where: { id: line.id } });
+          await tx.fixedAssetCountLine.delete({ where: { id: line.id, companyId: context.companyId } });
           return null;
         }
         return tx.fixedAssetCountLine.update({
-          where: { id: line.id },
+          where: { id: line.id, companyId: context.companyId },
           data: { result: "PENDING", observedLocation: null, observedCustodian: null, note: null, scannedById: null, scannedAt: null },
           include: lineInclude,
         });
@@ -362,7 +362,7 @@ export class FixedAssetCountService {
             const changes = changesBetween(before, after);
             if (!Object.keys(changes).length) continue;
             await tx.fixedAsset.update({
-              where: { id: asset.id },
+              where: { id: asset.id, companyId: context.companyId },
               data: { ...next, version: { increment: 1 } },
             });
             await appendAudit(tx, {
