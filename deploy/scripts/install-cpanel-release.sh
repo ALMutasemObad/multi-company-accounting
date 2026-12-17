@@ -64,6 +64,8 @@ previous_link="$deploy_root/previous"
 mkdir -p -- "$releases_dir"
 exec 9>"$releases_dir/.deploy.lock"
 flock -n 9 || fail "another deployment operation is running"
+# Free the hosting quota held by old releases before unpacking a new one.
+bash "$(dirname -- "${BASH_SOURCE[0]}")/prune-cpanel-releases.sh" "$releases_dir" "$current_link" "$previous_link"
 
 tar -tzf "$archive" | while IFS= read -r entry; do
   clean=${entry#./}

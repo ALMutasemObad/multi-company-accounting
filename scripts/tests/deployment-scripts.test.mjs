@@ -572,3 +572,36 @@ test("manual staging DR stores immutable offsite recovery points and can run a r
   assert.match(restoreSource, /loadEnvFile/u);
   assert.doesNotMatch(source, /echo[^\n]*(BACKUP_ENCRYPTION_PASSPHRASE|MIGRATION_DATABASE_URL)/u);
 });
+
+test("cPanel release pruning keeps only the current and previous releases", async () => {
+  const { mkdtemp, mkdir, writeFile, symlink, readdir, rm } = await import("node:fs/promises");
+  const { tmpdir } = await import("node:os");
+  const { execFileSync } = await import("node:child_process");
+  const script = path.join(repositoryRoot, "deploy", "scripts", "prune-cpanel-releases.sh");
+  const root = await mkdtemp(path.join(tmpdir(), "mcap-prune-"));
+  try {
+    const releases = path.join(root, "releases");
+    for (const name of ["0.1.0-aaa", "0.1.0-bbb", "0.1.0-ccc", "0.1.0-ddd", ".incoming.AbC123"]) {
+      await mkdir(path.join(releases, name, "node_modules"), { recursive: true });
+    }
+    await writeFile(path.join(releases, ".deploy.lock"), "");
+    const run = () => execFileSync("bash", [script, releases, path.join(root, "current"), path.join(root, "previous")], { encoding: "utf8" });
+
+    // No current link: nothing is known to be safe, so nothing is removed.
+    assert.match(run(), /nothing pruned/u);
+    assert.equal((await readdir(releases)).length, 6);
+
+    await symlink(path.join(releases, "0.1.0-ccc"), path.join(root, "current"));
+    await symlink(path.join(releases, "0.1.0-bbb"), path.join(root, "previous"));
+    assert.match(run(), /pruned 3 unused release directories/u);
+    assert.deepEqual((await readdir(releases)).sort(), [".deploy.lock", "0.1.0-bbb", "0.1.0-ccc"]);
+
+    const installer = await readFile(path.join(repositoryRoot, "deploy", "scripts", "install-cpanel-release.sh"), "utf8");
+    const lockIndex = installer.indexOf('flock -n 9');
+    const pruneIndex = installer.indexOf("prune-cpanel-releases.sh");
+    const unpackIndex = installer.indexOf('tar -xzf "$archive"');
+    assert.ok(lockIndex > 0 && pruneIndex > lockIndex && unpackIndex > pruneIndex, "pruning must run under the deploy lock before unpacking");
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
