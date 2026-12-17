@@ -4,6 +4,8 @@ import { useAuthorization } from "../authorization-context";
 import { branchLabel, useActiveBranches } from "../BranchesPanel";
 import { activeIntlLocale, localizedCopyFor, localizedReferenceName, useI18n } from "../i18n";
 import { fixedAssetsCopy } from "../i18n/locales/fixed-assets";
+import { fixedAssetCountsCopy } from "../i18n/locales/fixed-asset-counts";
+import { FixedAssetCountsSection } from "./FixedAssetCountsSection";
 import type { Account, FixedAsset, FixedAssetCategory, FixedAssetReference, FixedAssetStatus, ListResponse } from "../types";
 import { Button, EmptyState, Modal, Pagination, Spinner } from "../ui";
 
@@ -51,7 +53,9 @@ export function FixedAssetsPanel({ notify }: { notify: Notice }) {
   const copy = useFixedAssetsCopy();
   const { permissionSet } = useAuthorization();
   const { canView, canManage } = fixedAssetAccess(permissionSet);
-  const [view, setView] = useState<"assets" | "categories">("assets");
+  const [view, setView] = useState<"assets" | "categories" | "counts">("assets");
+  const { locale } = useI18n();
+  const countsTab = localizedCopyFor(fixedAssetCountsCopy, locale, "ar").view;
   const [categories, setCategories] = useState<FixedAssetCategory[]>([]);
   const [categoriesKey, setCategoriesKey] = useState(0);
 
@@ -70,10 +74,13 @@ export function FixedAssetsPanel({ notify }: { notify: Notice }) {
     <div className="toolbar">
       <Button variant={view === "assets" ? "primary" : "secondary"} onClick={() => setView("assets")}>{copy.assetsView}</Button>
       <Button variant={view === "categories" ? "primary" : "secondary"} onClick={() => setView("categories")}>{copy.categoriesView}</Button>
+      <Button variant={view === "counts" ? "primary" : "secondary"} onClick={() => setView("counts")}>{countsTab}</Button>
     </div>
     {view === "assets"
       ? <AssetsSection copy={copy} canManage={canManage} categories={categories} notify={notify} />
-      : <CategoriesSection copy={copy} canManage={canManage} categories={categories} notify={notify} onChanged={() => setCategoriesKey((key) => key + 1)} />}
+      : view === "counts"
+        ? <FixedAssetCountsSection permissionSet={permissionSet} categories={categories} notify={notify} />
+        : <CategoriesSection copy={copy} canManage={canManage} categories={categories} notify={notify} onChanged={() => setCategoriesKey((key) => key + 1)} />}
   </>;
 }
 

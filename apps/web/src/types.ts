@@ -645,6 +645,45 @@ export type FixedAsset = {
   version: number;
 };
 
+// ADR-038: field counts of fixed-asset cards.
+export type FixedAssetCountStatus = "OPEN" | "COMPLETED" | "CANCELLED";
+export type FixedAssetCountResult = "PENDING" | "FOUND" | "FOUND_ELSEWHERE" | "MISSING" | "UNREGISTERED";
+export type FixedAssetCountSummary = Record<"expected" | "pending" | "found" | "foundElsewhere" | "missing" | "unregistered" | "outOfScope", number>;
+
+export type FixedAssetCount = {
+  id: string;
+  code: string;
+  branch: FixedAssetReference;
+  category: FixedAssetReference | null;
+  locationFilter: string | null;
+  notes: string | null;
+  status: FixedAssetCountStatus;
+  applyMoves: boolean;
+  cancelReason: string | null;
+  openedAt: string;
+  completedAt: string | null;
+  version: number;
+  summary: FixedAssetCountSummary;
+};
+
+export type FixedAssetCountLine = {
+  id: string;
+  asset: (FixedAssetReference & { serialNumber: string | null; status: FixedAssetStatus }) | null;
+  inScope: boolean;
+  expectedLocation: string | null;
+  expectedCustodian: string | null;
+  result: FixedAssetCountResult;
+  observedLocation: string | null;
+  observedCustodian: string | null;
+  unregisteredDescription: string | null;
+  unregisteredSerial: string | null;
+  note: string | null;
+  scannedAt: string | null;
+};
+
+export type FixedAssetCountDetail = FixedAssetCount & { lines: FixedAssetCountLine[] };
+export type FixedAssetCountCompletion = FixedAssetCountDetail & { moved: string[]; skipped: string[] };
+
 export type BranchContext = {
   allBranches: boolean;
   branches: BranchSummary[];

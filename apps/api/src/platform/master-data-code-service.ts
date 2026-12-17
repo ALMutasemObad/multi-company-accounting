@@ -22,7 +22,8 @@ export type MasterDataEntityType =
   | "PURCHASE_RECEIPT"
   | "BRANCH"
   | "FIXED_ASSET_CATEGORY"
-  | "FIXED_ASSET";
+  | "FIXED_ASSET"
+  | "FIXED_ASSET_COUNT";
 
 const defaults: Record<
   MasterDataEntityType,
@@ -56,6 +57,7 @@ const defaults: Record<
   BRANCH: { prefix: "BR-", padding: 6 },
   FIXED_ASSET_CATEGORY: { prefix: "FAC-", padding: 4 },
   FIXED_ASSET: { prefix: "FA-", padding: 6 },
+  FIXED_ASSET_COUNT: { prefix: "FAK-", padding: 6 },
 };
 
 type ReservedSequenceRow = {
