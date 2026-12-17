@@ -181,7 +181,7 @@ describe("fixed-asset counts (ADR-038)", () => {
       where: { companyId: 7n, OR: [{ code: "FA-000007" }, { serialNumber: "FA-000007" }] },
     }));
     expect(tx.fixedAssetCountLine.update).toHaveBeenCalledWith(expect.objectContaining({
-      where: { id: 60n },
+      where: { id: 60n, companyId: 7n },
       data: expect.objectContaining({ result: "FOUND", observedLocation: "مكتب 12", scannedById: 3n }),
     }));
   });
@@ -225,7 +225,7 @@ describe("fixed-asset counts (ADR-038)", () => {
 
     const extra = setup({ line: { id: 61n, inScope: false, result: "FOUND_ELSEWHERE" } });
     await expect(extra.service.resetLine(context, 40n, 61n)).resolves.toBeNull();
-    expect(extra.tx.fixedAssetCountLine.delete).toHaveBeenCalledWith({ where: { id: 61n } });
+    expect(extra.tx.fixedAssetCountLine.delete).toHaveBeenCalledWith({ where: { id: 61n, companyId: 7n } });
 
     await expect(setup().service.resetLine(context, 40n, 62n)).rejects.toMatchObject({ reason: "LINE_NOT_FOUND" });
   });
@@ -261,7 +261,7 @@ describe("fixed-asset counts (ADR-038)", () => {
 
     expect(tx.fixedAsset.update).toHaveBeenCalledTimes(1);
     expect(tx.fixedAsset.update).toHaveBeenCalledWith({
-      where: { id: 91n },
+      where: { id: 91n, companyId: 7n },
       data: { branchId: 1n, location: "مستودع", custodianName: "محمد", version: { increment: 1 } },
     });
     const moved = audit.mock.calls.find(([call]) => call.data.action === "FIXED_ASSET_UPDATED")![0].data;
