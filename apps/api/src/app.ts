@@ -61,6 +61,8 @@ import { createFixedAssetRouter } from './fixed-assets/fixed-asset-router.js';
 import type { FixedAssetService } from './fixed-assets/fixed-asset-service.js';
 import { createFixedAssetCountRouter } from './fixed-assets/fixed-asset-count-router.js';
 import type { FixedAssetCountService } from './fixed-assets/fixed-asset-count-service.js';
+import { createFixedAssetLabelRouter } from './fixed-assets/fixed-asset-label-router.js';
+import type { FixedAssetLabelService } from './fixed-assets/fixed-asset-label-service.js';
 import type { PurchaseOrderService } from './purchases/purchase-order-service.js';
 import type { SecurityEventService } from './security/security-event-service.js';
 import { createSecurityEventRouter } from './security/security-event-router.js';
@@ -263,6 +265,7 @@ export type AppServices = {
   branchAccess?: BranchAccessService;
   fixedAssets?: FixedAssetService;
   fixedAssetCounts?: FixedAssetCountService;
+  fixedAssetLabels?: FixedAssetLabelService;
   dataImports?: DataImportService;
   pos?: PosService;
   posRecovery?: PosRecoveryService;
@@ -500,6 +503,7 @@ export function createApp(config: AppConfig, services: AppServices = {}) {
   if (services.auth && services.branches) app.use('/api/v1', createBranchRouter(services.auth, services.branches, services.branchAccess));
   if (services.auth && services.fixedAssets) app.use('/api/v1', createFixedAssetRouter(services.auth, services.fixedAssets));
   if (services.auth && services.fixedAssetCounts) app.use('/api/v1', createFixedAssetCountRouter(services.auth, services.fixedAssetCounts));
+  if (services.auth && services.fixedAssetLabels) app.use('/api/v1', createFixedAssetLabelRouter(services.auth, services.fixedAssetLabels));
   if (services.auth && services.reports) app.use('/api/v1', createReportRouter(services.auth, services.reports, services.cashFlow, services.taxSummary, services.costCenterActivity, services.inventoryMovements?.inventoryCount));
   if (services.auth && services.dataImports) app.use('/api/v1', createDataImportRouter(services.auth, services.dataImports));
   if (services.auth && services.pos) app.use('/api/v1', createPosRouter(services.auth, services.pos, services.posRecovery, services.posShifts));
