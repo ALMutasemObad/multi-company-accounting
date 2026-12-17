@@ -1,3 +1,4 @@
+import { resolveDocumentBranch } from "../branches/branch-reference.js";
 import { Prisma, type InventoryMovementType, type PrismaClient } from "@prisma/client";
 import { appendAudit } from "../audit/prisma-audit-append-adapter.js";
 import {
@@ -825,8 +826,10 @@ export class InventoryMovementService implements InventoryInvoiceStockPort {
       lockedPeriod.fiscalYearId,
       "INVENTORY_ADJUSTMENT",
     );
+    const documentBranchId = await resolveDocumentBranch(tx, context, { warehouseIds: input.lines.flatMap((line) => [line.fromWarehouseId, line.toWarehouseId]) });
     const document = await tx.accountingDocument.create({
       data: {
+        branchId: documentBranchId,
         companyId: context.companyId,
         fiscalPeriodId: lockedPeriod.id,
         documentType: "INVENTORY_ADJUSTMENT",

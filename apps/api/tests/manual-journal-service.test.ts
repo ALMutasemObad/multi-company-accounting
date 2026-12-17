@@ -1,3 +1,4 @@
+import { documentBranchMocks } from "./helpers/document-branch-mocks.js";
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { describe, expect, it, vi } from "vitest";
 import type { AccountReferenceLockPort } from "../src/accounts/account-reference-lock-port.js";
@@ -134,6 +135,7 @@ describe("ManualJournal account writer protocol", () => {
         endDate: new Date("2050-12-31T00:00:00.000Z"),
       }) },
       documentSequence: { upsert: vi.fn().mockResolvedValue({ id: 6n, padding: 6 }) },
+      ...documentBranchMocks(),
       accountingDocument: { create: accountingDocumentCreate },
       auditLog: { create: vi.fn().mockResolvedValue({ id: 90n }) },
       ...preparedQueries,

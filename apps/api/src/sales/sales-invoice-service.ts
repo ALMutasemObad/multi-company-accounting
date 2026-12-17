@@ -1,3 +1,4 @@
+import { resolveDocumentBranch } from "../branches/branch-reference.js";
 import { randomUUID } from "node:crypto";
 import { Prisma, type AccountingDocument, type PrismaClient } from "@prisma/client";
 import { appendAudit } from "../audit/prisma-audit-append-adapter.js";
@@ -238,8 +239,10 @@ export class SalesInvoiceService implements ProfessionalBillingSalesPort, SalesI
       if (!currentPeriod || currentPeriod.status === "CLOSED") throw new SalesInvoiceError("PERIOD_CLOSED");
       this.validDate(currentPeriod, input.documentDate);
       const prepared = await this.prepare(tx, context.companyId, input);
+      const documentBranchId = await resolveDocumentBranch(tx, context, { warehouseIds: [prepared.inventory.warehouse?.id] });
       const document = await tx.accountingDocument.create({
         data: {
+          branchId: documentBranchId,
           companyId: context.companyId,
           fiscalPeriodId: input.fiscalPeriodId,
           documentType: input.documentType,
@@ -320,9 +323,10 @@ export class SalesInvoiceService implements ProfessionalBillingSalesPort, SalesI
       if (!period || period.status === "CLOSED") throw new SalesInvoiceError("PERIOD_CLOSED");
       this.validDate(period, merged.documentDate);
       const prepared = await this.prepare(tx, context.companyId, merged, id);
+      const documentBranchId = await resolveDocumentBranch(tx, context, { warehouseIds: [prepared.inventory.warehouse?.id] });
       const changed = await tx.accountingDocument.updateMany({
         where: { id: current.accountingDocumentId, companyId: context.companyId, status: "DRAFT", version: input.version },
-        data: { fiscalPeriodId: merged.fiscalPeriodId, documentDate: asDate(merged.documentDate), description: merged.description, version: { increment: 1 } },
+        data: { branchId: documentBranchId, fiscalPeriodId: merged.fiscalPeriodId, documentDate: asDate(merged.documentDate), description: merged.description, version: { increment: 1 } },
       });
       if (changed.count !== 1) throw new SalesInvoiceError("VERSION_CONFLICT");
       await tx.salesInvoiceLine.deleteMany({ where: { salesInvoiceId: id, companyId: context.companyId } });
@@ -693,7 +697,8 @@ export class SalesInvoiceService implements ProfessionalBillingSalesPort, SalesI
     this.validDate(period, input.documentDate);
     const documentNumber = await this.reserveInTransaction(tx, context.companyId, period.fiscalYearId, input.documentType);
     const prepared = await this.prepare(tx, context.companyId, input, undefined, true, deferCreditLimit);
-    const document = await tx.accountingDocument.create({ data: { companyId: context.companyId, fiscalPeriodId: input.fiscalPeriodId, documentType: input.documentType, documentNumber, documentDate: asDate(input.documentDate), description: input.description, createdBy: context.userId } });
+    const documentBranchId = await resolveDocumentBranch(tx, context, { warehouseIds: [prepared.inventory.warehouse?.id] });
+    const document = await tx.accountingDocument.create({ data: { companyId: context.companyId, branchId: documentBranchId, fiscalPeriodId: input.fiscalPeriodId, documentType: input.documentType, documentNumber, documentDate: asDate(input.documentDate), description: input.description, createdBy: context.userId } });
     const invoice = await tx.salesInvoice.create({
       data: { companyId: context.companyId, accountingDocumentId: document.id, customerId: input.customerId, warehouseId: prepared.inventory.warehouse?.id ?? null, sourceInvoiceId: input.documentType === "SALES_CREDIT_NOTE" ? input.sourceInvoiceId ?? null : null, currencyId: input.currencyId, exchangeRate: decimal(input.exchangeRate), dueDate: asDate(input.dueDate), subtotal: prepared.calculation.subtotal, discountTotal: prepared.calculation.discountTotal, taxableTotal: prepared.calculation.taxableTotal, taxTotal: prepared.calculation.taxTotal, total: prepared.calculation.total, baseTotal: prepared.calculation.baseTotal, customerNameSnapshot: prepared.customer.nameAr, customerTaxLast4: prepared.customer.taxNumberLast4, customerAddressSnapshot: prepared.customerAddress, warehouseCodeSnapshot: prepared.inventory.warehouse?.code ?? null, warehouseNameSnapshot: prepared.inventory.warehouse?.nameAr ?? null, notes: input.notes ?? null, lines: { create: prepared.calculation.lines } },
       include: this.include(),
