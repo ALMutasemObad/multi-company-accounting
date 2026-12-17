@@ -20,7 +20,9 @@ export type InventoryCountErrorReason =
   | "IDEMPOTENCY_MISMATCH"
   | "IDEMPOTENCY_IN_PROGRESS"
   | "ENTRY_ALREADY_REVERSED"
-  | "INVALID_THRESHOLD";
+  | "INVALID_THRESHOLD"
+  | "INVALID_REOPEN_REASON"
+  | "APPROVAL_PENDING";
 
 export class InventoryCountError extends Error {
   constructor(public readonly reason: InventoryCountErrorReason) {
@@ -834,6 +836,57 @@ export class InventoryCountService {
     return this.transition(context, sessionId, expectedVersion, "SUBMITTED", async (tx, now) => {
       await this.committeeApprovalGate(tx, context.companyId, sessionId);
       return { status: "APPROVED" as const, approvedById: context.userId, approvedByName: name, approvedAt: now };
+    });
+  }
+
+  // ADR-043: a submitted or approved count goes back to DRAFT so the
+  // committee can correct it. Settled counts are posted and stay closed; a
+  // submitted count waiting on the approval engine must be decided there first.
+  async reopen(context: ActorContext, sessionId: bigint, expectedVersion: number, reason: string) {
+    const why = trimmed(reason, 500);
+    if (!why) throw new InventoryCountError("INVALID_REOPEN_REASON");
+    return this.transactions.execute({ operation: "STOCK_COUNT_REOPEN", companyId: context.companyId }, async (tx) => {
+      await tx.$queryRaw(Prisma.sql`SELECT id FROM stock_count_sessions WHERE id = ${sessionId} AND company_id = ${context.companyId} FOR UPDATE`);
+      const session = await tx.stockCountSession.findFirst({
+        where: { id: sessionId, companyId: context.companyId },
+        select: {
+          status: true, version: true, approvedByName: true, approvedAt: true,
+          approvalSnapshotHashSha256: true, approvalVarianceValueBase: true,
+        },
+      });
+      if (!session) throw new InventoryCountError("NOT_FOUND");
+      if (session.status !== "SUBMITTED" && session.status !== "APPROVED") throw new InventoryCountError("INVALID_STATE");
+      if (session.version !== expectedVersion) throw new InventoryCountError("VERSION_CONFLICT");
+      if (session.status === "SUBMITTED" && session.approvalSnapshotHashSha256) throw new InventoryCountError("APPROVAL_PENDING");
+      const updated = await tx.stockCountSession.updateMany({
+        where: { id: sessionId, companyId: context.companyId, version: expectedVersion, status: session.status },
+        data: {
+          status: "DRAFT",
+          submittedById: null,
+          submittedAt: null,
+          approvedById: null,
+          approvedByName: null,
+          approvedAt: null,
+          approvalSnapshotHashSha256: null,
+          approvalVarianceValueBase: null,
+          version: { increment: 1 },
+        },
+      });
+      if (updated.count !== 1) throw new InventoryCountError("VERSION_CONFLICT");
+      await appendAudit(tx, { data: {
+        companyId: context.companyId, actorUserId: context.userId, action: "STOCK_COUNT_REOPENED",
+        entityType: "STOCK_COUNT_SESSION", entityId: sessionId.toString(),
+        details: {
+          previousStatus: session.status,
+          previousVersion: session.version,
+          reason: why,
+          previousApproverName: session.approvedByName,
+          previousApprovedAt: session.approvedAt?.toISOString() ?? null,
+          approvedThroughEngine: session.status === "APPROVED" && session.approvalSnapshotHashSha256 !== null,
+          approvedVarianceValueBase: session.approvalVarianceValueBase?.toFixed(4) ?? null,
+        },
+      } });
+      return toSessionDto((await tx.stockCountSession.findFirst({ where: { id: sessionId, companyId: context.companyId }, select: sessionSelect }))!);
     });
   }
 
