@@ -2,6 +2,7 @@ import type { Prisma, PrismaClient } from "@prisma/client";
 import { describe, expect, it, vi } from "vitest";
 import { PaymentService, type PaymentInput } from "../src/payments/payment-service.js";
 import { ReceiptService, type ReceiptInput } from "../src/receipts/receipt-service.js";
+import { documentBranchMocks } from "./helpers/document-branch-mocks.js";
 
 const directCounterpartyInput = {
   fiscalPeriodId: 1n,
@@ -156,6 +157,7 @@ describe("Treasury document account reference writer handshake", () => {
         startDate: new Date("2050-01-01T00:00:00.000Z"),
         endDate: new Date("2050-12-31T00:00:00.000Z"),
       }) },
+      ...documentBranchMocks(),
       accountingDocument: { create: vi.fn().mockResolvedValue({ id: 51n }) },
       receipt: { create: vi.fn().mockResolvedValue({ id: 61n }) },
       auditLog: { create: vi.fn().mockResolvedValue({ id: 71n }) },
@@ -192,6 +194,7 @@ describe("Treasury document account reference writer handshake", () => {
         startDate: new Date("2050-01-01T00:00:00.000Z"),
         endDate: new Date("2050-12-31T00:00:00.000Z"),
       }) },
+      ...documentBranchMocks(),
       accountingDocument: { create: vi.fn().mockResolvedValue({ id: 51n }) },
       payment: { create: vi.fn().mockResolvedValue({ id: 61n }) },
       auditLog: { create: vi.fn().mockResolvedValue({ id: 71n }) },

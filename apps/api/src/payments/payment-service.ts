@@ -1,3 +1,4 @@
+import { resolveDocumentBranch } from "../branches/branch-reference.js";
 import { randomUUID } from "node:crypto";
 import { Prisma, type AccountingDocument, type PrismaClient } from "@prisma/client";
 import { appendAudit } from "../audit/prisma-audit-append-adapter.js";
@@ -214,8 +215,10 @@ export class PaymentService {
         if (!currentPeriod || currentPeriod.status === "CLOSED")
           throw new PaymentError("PERIOD_CLOSED");
         this.validDate(currentPeriod, input.documentDate);
+        const documentBranchId = await resolveDocumentBranch(tx, context, { cashBankAccountIds: [input.cashBankAccountId] });
         const document = await tx.accountingDocument.create({
           data: {
+            branchId: documentBranchId,
             companyId: context.companyId,
             fiscalPeriodId: input.fiscalPeriodId,
             documentType: "PAYMENT",
@@ -262,8 +265,10 @@ export class PaymentService {
     };
     const prepared = await this.prepare(tx, context.companyId, fullInput);
     const documentNumber = await this.reserveInTransaction(tx, context.companyId, period.fiscalYearId, "PAYMENT");
+    const documentBranchId = await resolveDocumentBranch(tx, context, { cashBankAccountIds: [fullInput.cashBankAccountId] });
     const document = await tx.accountingDocument.create({
       data: {
+        branchId: documentBranchId,
         companyId: context.companyId,
         fiscalPeriodId: period.id,
         documentType: "PAYMENT",
@@ -355,6 +360,7 @@ export class PaymentService {
           input.counterAccountId !== undefined,
         );
         if (input.counterpartyTaxNumber === undefined) prepared.counterpartyTaxLast4 = current.counterpartyTaxLast4;
+        const documentBranchId = await resolveDocumentBranch(tx, context, { cashBankAccountIds: [merged.cashBankAccountId] });
         const changed = await tx.accountingDocument.updateMany({
           where: {
             id: current.accountingDocumentId,
@@ -363,6 +369,7 @@ export class PaymentService {
             version: input.version,
           },
           data: {
+            branchId: documentBranchId,
             fiscalPeriodId: merged.fiscalPeriodId,
             documentDate: date(merged.documentDate),
             description: merged.description,

@@ -1,6 +1,7 @@
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { describe, expect, it, vi } from "vitest";
 import { SalesInvoiceService } from "../src/sales/sales-invoice-service.js";
+import { documentBranchMocks } from "./helpers/document-branch-mocks.js";
 
 describe("Sales account reference writer handshake", () => {
   it("locks deduplicated revenue accounts before prepare reads or invoice writes", async () => {
@@ -40,6 +41,7 @@ describe("Sales account reference writer handshake", () => {
       account: { findFirst: accountFindFirst, findMany: accountFindMany },
       company: { findUniqueOrThrow: vi.fn().mockResolvedValue({ id: 7n, baseCurrencyId: 1n }) },
       companyCurrency: { findFirst: vi.fn().mockResolvedValue({ companyId: 7n, currencyId: 1n }) },
+      ...documentBranchMocks(),
       accountingDocument: { create: accountingDocumentCreate },
       salesInvoice: { create: salesInvoiceCreate },
       auditLog: { create: vi.fn().mockResolvedValue({ id: 71n }) },

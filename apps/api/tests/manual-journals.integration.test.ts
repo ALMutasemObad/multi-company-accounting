@@ -11,6 +11,9 @@ import { createDatabase } from '../src/database.js';
 import { FiscalError, FiscalService } from '../src/fiscal/fiscal-service.js';
 import { ManualJournalService, type JournalCreateInput } from '../src/journals/manual-journal-service.js';
 import { ReportService } from '../src/reports/report-service.js';
+import { BranchAccessService } from '../src/branches/branch-access-service.js';
+import { BranchService } from '../src/branches/branch-service.js';
+import { resolveDocumentBranch } from '../src/branches/branch-reference.js';
 import { testAuthOptions } from './helpers/test-auth-options.js';
 
 const enabled = process.env.RUN_DB_TESTS === 'true';
@@ -106,7 +109,7 @@ describe.runIf(enabled)('manual journal lifecycle with MariaDB', () => {
     yearId = year.id; periodId = year.periods[0]!.id;
     service = new ManualJournalService(prisma!, new PrismaAccountReferenceLockAdapter());
     const auth = new AuthService(new PrismaAuthStore(prisma!), { verify }, testAuthOptions(prisma!));
-    app = createApp({ NODE_ENV: 'test', PORT: 3000, WEB_ORIGIN: 'http://localhost:5173', SESSION_COOKIE_SECURE: false, PRE_AUTH_TTL_MINUTES: 10, SESSION_TTL_HOURS: 12, DATABASE_URL: databaseUrl }, { auth, journals: service, reports: new ReportService(prisma!) });
+    app = createApp({ NODE_ENV: 'test', PORT: 3000, WEB_ORIGIN: 'http://localhost:5173', SESSION_COOKIE_SECURE: false, PRE_AUTH_TTL_MINUTES: 10, SESSION_TTL_HOURS: 12, DATABASE_URL: databaseUrl }, { auth, journals: service, reports: new ReportService(prisma!), branches: new BranchService(prisma!), branchAccess: new BranchAccessService(prisma!) });
     ({ agent: admin, csrf: adminCsrf } = await login('admin@mcap.local', adminPassword));
     ({ agent: maker, csrf: makerCsrf } = await login(makerEmail, makerPassword));
   });
@@ -169,7 +172,7 @@ describe.runIf(enabled)('manual journal lifecycle with MariaDB', () => {
     expect(defaultedDocument.branchId).toBe(headOffice.id);
     expect(defaultedDocument.journalEntries.flatMap((entry) => entry.lines).map((line) => line.branchId)).toEqual([headOffice.id, headOffice.id]);
 
-    const branch = await prisma!.branch.create({ data: { companyId, code: `BR-IT-JRN-${Date.now()}`, nameAr: 'فرع قيود اختباري' } });
+    const branch = await prisma!.branch.create({ data: { companyId, code: `BR-7${String(Date.now()).slice(-8)}`, nameAr: 'فرع قيود اختباري' } });
     branchIds.push(branch.id);
     const placed = await maker.post('/api/v1/manual-journals').set('X-CSRF-Token', makerCsrf).send(apiPayload('IT-JRN فرع محدد')).expect(201);
     await prisma!.accountingDocument.update({ where: { id: BigInt(placed.body.document.id) }, data: { branchId: branch.id } });
@@ -207,6 +210,44 @@ describe.runIf(enabled)('manual journal lifecycle with MariaDB', () => {
     await prisma!.accountingDocument.update({ where: { id: BigInt(blocked.body.document.id) }, data: { branchId: branch.id } });
     const refused = await admin.post(`/api/v1/manual-journals/${blocked.body.document.id}/post`).set('X-CSRF-Token', adminCsrf).set('Idempotency-Key', 'post-branch-inactive').send({ version: 0 }).expect(422);
     expect(refused.body.reason).toBe('INVALID_BRANCH');
+  });
+
+  it('files new documents under the session branch or the branch of their warehouses and cash accounts (ADR-035 3a)', async () => {
+    const stamp = Date.now();
+    const headOffice = await prisma!.branch.findFirstOrThrow({ where: { companyId, isHeadOffice: true } });
+    const chosen = await prisma!.branch.create({ data: { companyId, code: `BR-8${String(stamp).slice(-8)}`, nameAr: 'فرع مختار' } });
+    const other = await prisma!.branch.create({ data: { companyId, code: `BR-9${String(stamp).slice(-8)}`, nameAr: 'فرع آخر' } });
+    branchIds.push(chosen.id, other.id);
+
+    await maker.post('/api/v1/branch-context').set('X-CSRF-Token', makerCsrf).send({ branchId: chosen.id.toString() }).expect(200);
+    try {
+      const created = await maker.post('/api/v1/manual-journals').set('X-CSRF-Token', makerCsrf).send(apiPayload('IT-JRN فرع الجلسة')).expect(201);
+      expect((await prisma!.accountingDocument.findFirstOrThrow({ where: { id: BigInt(created.body.document.id), companyId } })).branchId).toBe(chosen.id);
+    } finally {
+      await prisma!.sessionBranchSelection.deleteMany({ where: { companyId, session: { userId: makerId } } });
+    }
+    const unselected = await maker.post('/api/v1/manual-journals').set('X-CSRF-Token', makerCsrf).send(apiPayload('IT-JRN بلا اختيار')).expect(201);
+    expect((await prisma!.accountingDocument.findFirstOrThrow({ where: { id: BigInt(unselected.body.document.id), companyId } })).branchId).toBe(headOffice.id);
+
+    const warehouseA = await prisma!.warehouse.create({ data: { companyId, branchId: chosen.id, code: `IT-3A-WA-${stamp}`, nameAr: 'مستودع أ' } });
+    const warehouseB = await prisma!.warehouse.create({ data: { companyId, branchId: other.id, code: `IT-3A-WB-${stamp}`, nameAr: 'مستودع ب' } });
+    const cash = await prisma!.cashBankAccount.create({ data: { companyId, branchId: other.id, ledgerAccountId: debitId, accountType: 'CASH', code: `IT-3A-C-${stamp}`, nameAr: 'صندوق فرع' } });
+    const actor = { companyId, userId: makerId };
+    try {
+      await prisma!.$transaction(async (tx) => {
+        expect(await resolveDocumentBranch(tx, actor, { warehouseIds: [warehouseA.id, null] })).toBe(chosen.id);
+        expect(await resolveDocumentBranch(tx, actor, { cashBankAccountIds: [cash.id] })).toBe(other.id);
+        // Rows from two branches: no single branch, so the head office.
+        expect(await resolveDocumentBranch(tx, actor, { warehouseIds: [warehouseA.id, warehouseB.id] })).toBe(headOffice.id);
+      });
+      // A user limited to one branch files unhinted documents there, not at the head office.
+      await prisma!.userBranchAccess.create({ data: { companyId, userId: makerId, branchId: other.id } });
+      expect(await prisma!.$transaction((tx) => resolveDocumentBranch(tx, actor))).toBe(other.id);
+    } finally {
+      await prisma!.userBranchAccess.deleteMany({ where: { companyId, userId: makerId } });
+      await prisma!.cashBankAccount.deleteMany({ where: { id: cash.id, companyId } });
+      await prisma!.warehouse.deleteMany({ where: { id: { in: [warehouseA.id, warehouseB.id] }, companyId } });
+    }
   });
 
   it('reserves unique numbers concurrently and isolates companies', async () => {

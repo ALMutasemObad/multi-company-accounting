@@ -125,3 +125,60 @@ export async function branchesBelongToCompany(
   });
   return found === branchIds.length;
 }
+
+/** Rows whose own branch suggests the branch of a new source document. */
+export type DocumentBranchHints = {
+  warehouseIds?: ReadonlyArray<bigint | null | undefined>;
+  cashBankAccountIds?: ReadonlyArray<bigint | null | undefined>;
+};
+
+const present = (values: ReadonlyArray<bigint | null | undefined> | undefined) =>
+  [...new Set((values ?? []).filter((value): value is bigint => value != null))];
+
+/**
+ * ADR-035 phase 3a: the branch a source document (invoice, voucher, journal,
+ * movement) is filed under. In order:
+ *  1. the one branch of the warehouses and cash accounts it uses, when they agree;
+ *  2. the branch picked in the session's branch switcher;
+ *  3. the head office, or the user's first branch when the head office is outside their scope.
+ * It never refuses: a document whose rows span branches falls back to 2–3
+ * (inter-branch splitting is phase 4). Branch access on documents comes with 3b.
+ */
+export async function resolveDocumentBranch(
+  tx: Prisma.TransactionClient,
+  context: { companyId: bigint; userId: bigint; sessionId?: bigint | undefined },
+  hints: DocumentBranchHints = {},
+): Promise<bigint> {
+  const { companyId } = context;
+  const found = new Set<bigint>();
+  const warehouseIds = present(hints.warehouseIds);
+  if (warehouseIds.length > 0) {
+    const rows = await tx.warehouse.findMany({ where: { id: { in: warehouseIds }, companyId }, select: { branchId: true } });
+    for (const row of rows) if (row.branchId != null) found.add(row.branchId);
+  }
+  const cashBankAccountIds = present(hints.cashBankAccountIds);
+  if (cashBankAccountIds.length > 0) {
+    const rows = await tx.cashBankAccount.findMany({ where: { id: { in: cashBankAccountIds }, companyId }, select: { branchId: true } });
+    for (const row of rows) if (row.branchId != null) found.add(row.branchId);
+  }
+  if (found.size === 1) {
+    const [only] = [...found];
+    if (only !== undefined && await branchesBelongToCompany(tx, companyId, [only], true)) return only;
+  }
+  const scope = await userBranchScope(tx, companyId, context.userId);
+  if (context.sessionId != null) {
+    const selection = await tx.sessionBranchSelection.findFirst({
+      where: { sessionId: context.sessionId, companyId },
+      select: { branch: { select: { id: true, isActive: true } } },
+    });
+    if (selection?.branch.isActive && (scope === null || scope.includes(selection.branch.id))) return selection.branch.id;
+  }
+  const headOffice = await ensureHeadOfficeBranch(tx, companyId);
+  if (scope === null || scope.includes(headOffice)) return headOffice;
+  const first = await tx.branch.findFirst({
+    where: { id: { in: scope }, companyId, isActive: true },
+    orderBy: { id: "asc" },
+    select: { id: true },
+  });
+  return first?.id ?? headOffice;
+}
