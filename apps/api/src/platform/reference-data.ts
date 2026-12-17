@@ -110,6 +110,8 @@ export const permissionDefinitions = [
   ['inventory_movements.reverse', 'inventory', 'عكس حركات المخزون اليدوية'],
   ['inventory_counts.enter', 'inventory', 'تسجيل دفعات العد في جلسات الجرد'],
   ['inventory_counts.manage', 'inventory', 'إنشاء جلسات الجرد ومراجعتها واعتمادها وتسويتها'],
+  ['fixed_assets.view', 'fixed_assets', 'عرض سجل الأصول الثابتة وفئاتها'],
+  ['fixed_assets.manage', 'fixed_assets', 'إدارة الأصول الثابتة وفئاتها وإلغاء البطاقات المدخلة بالخطأ'],
   ['pos.view', 'pos', 'عرض شاشة نقاط البيع والمبيعات النقدية'],
   ['pos.checkout', 'pos', 'تنفيذ بيع نقدي كامل عبر نقاط البيع'],
   ['pos.returns', 'pos', 'تنفيذ مرتجع نقدي لبيع نقاط البيع'],
