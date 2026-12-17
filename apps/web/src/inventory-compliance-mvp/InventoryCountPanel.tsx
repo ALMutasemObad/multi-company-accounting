@@ -20,12 +20,14 @@ type VarianceApprovalState = {
   sessionId: string; thresholdBase: string | null; varianceValueBase: string; approvalRequired: boolean;
   pending: boolean; approvedThroughEngine: boolean; approvedVarianceValueBase: string | null;
 };
-type CountSettings = { varianceApprovalThresholdBase: string | null; version: number; updatedAt: string | null };
+type CountSettings = { varianceApprovalThresholdBase: string | null; recountVarianceQuantity?: string | null; version: number; updatedAt: string | null };
 type CountLine = {
   id: string; inventoryItemId: string; code: string; barcode: string | null; title: string; unitCode: string; location: string | null; shelf: string | null;
   bookQuantity: string; bookUnitCostBase: string; countedQuantity: string | null; varianceQuantity: string | null; varianceReason: string | null; version: number;
+  recountRequired?: boolean; recountPending?: boolean; recountQuantity?: string | null; recountByName?: string | null; recountAt?: string | null;
 };
-type Summary = { total: number; counted: number; remaining: number; surplus: number; shortage: number; conflicts: number; countedCopies: string };
+type Summary = { total: number; counted: number; remaining: number; surplus: number; shortage: number; conflicts: number; countedCopies: string; recountPending?: number };
+type RecountResult = { lineId: string; matches: boolean };
 type DailyActivity = { day: string; countedCopies: string; countedTitles: number };
 type CountEntry = { id: string; lineId: string; code: string; title: string; publicationIdentifier: string | null; barcode: string | null; quantity: string; locationReference: string | null; note: string | null; entryKind: string; counterName: string; createdAt: string; reversedAt: string | null; reversalReason: string | null; canReverse: boolean };
 type CountLookupItem = {
@@ -51,6 +53,7 @@ const varianceReasonCodes: Exclude<VarianceReasonCode, "">[] = ["DAMAGED", "MISS
 const countEntryPermission = "inventory_counts.enter";
 const countManagePermission = "inventory_counts.manage";
 const thresholdPattern = /^\d{1,15}(?:\.\d{1,4})?$/u;
+const recountThresholdPattern = /^\d{1,13}(?:\.\d{1,6})?$/u;
 const formatAmount = (value: string) => Number(value).toLocaleString(activeIntlLocale(), { minimumFractionDigits: 2, maximumFractionDigits: 4 });
 function parseVarianceReason(value: string | null): Pick<Draft, "reasonCode" | "reasonDetails"> {
   if (!value) return { reasonCode: "", reasonDetails: "" };
@@ -88,6 +91,7 @@ export function InventoryCountPanel({ notify, canEnter, canManage, canConfigure 
   const [showSettle, setShowSettle] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [showReopen, setShowReopen] = useState(false);
+  const [recountTarget, setRecountTarget] = useState<CountLine | null>(null);
   const [varianceApproval, setVarianceApproval] = useState<VarianceApprovalState | null>(null);
   const [requestingApproval, setRequestingApproval] = useState(false);
   const [approvalRefresh, setApprovalRefresh] = useState(0);
@@ -224,7 +228,9 @@ export function InventoryCountPanel({ notify, canEnter, canManage, canConfigure 
         ? copy.varianceApprovalRequiredError
         : cause instanceof ApiError && cause.reason === "APPROVAL_PENDING"
           ? copy.varianceApprovalPending
-          : cause instanceof Error ? cause.message : copy.transitionError, "error");
+          : cause instanceof ApiError && cause.reason === "RECOUNT_REQUIRED"
+            ? copy.recountRequiredError
+            : cause instanceof Error ? cause.message : copy.transitionError, "error");
       loadVarianceApproval();
     }
   }
@@ -253,7 +259,7 @@ export function InventoryCountPanel({ notify, canEnter, canManage, canConfigure 
     {canEnter && session?.status === "DRAFT" && <QuickCountStation key={session.id} copy={copy} session={session} notify={notify} onSaved={canManage ? loadLines : async () => undefined} />}
     {conflicts.size > 0 && <div className="inline-notice" role="alert">{copy.conflictAlert}<Button variant="secondary" onClick={() => void loadLines()}>{copy.reload}</Button></div>}
     {error && <div className="error-panel" role="alert"><p>{error}</p>{lines.length === 0 && <Button variant="secondary" onClick={() => void loadLines()}>{copy.retry}</Button>}</div>}
-    {canManage && (loading ? <Spinner label={copy.loading} /> : !session ? <EmptyState title={copy.noSession} description={copy.noSessionDescription} /> : !lines.length ? <EmptyState title={copy.noLines} description={copy.noLinesDescription} /> : <div className="data-table-wrap" role="region" tabIndex={0} aria-label={copy.tableLabel}><table className="data-table"><thead><tr><th>{copy.item}</th><th>{copy.location}</th><th>{copy.shelf}</th><th>{copy.bookQuantity}</th><th>{copy.countedQuantity}</th><th>{copy.variance}</th><th>{copy.varianceReason}</th></tr></thead><tbody>{lines.map((line, index) => {
+    {canManage && (loading ? <Spinner label={copy.loading} /> : !session ? <EmptyState title={copy.noSession} description={copy.noSessionDescription} /> : !lines.length ? <EmptyState title={copy.noLines} description={copy.noLinesDescription} /> : <div className="data-table-wrap" role="region" tabIndex={0} aria-label={copy.tableLabel}><table className="data-table"><thead><tr><th>{copy.item}</th><th>{copy.location}</th><th>{copy.shelf}</th><th>{copy.bookQuantity}</th><th>{copy.countedQuantity}</th><th>{copy.variance}</th><th>{copy.varianceReason}</th><th>{copy.recountColumn}</th></tr></thead><tbody>{lines.map((line, index) => {
       const draft = drafts[line.id];
       const variance = draft?.quantity ? Number(draft.quantity) - Number(line.bookQuantity) : line.varianceQuantity === null ? null : Number(line.varianceQuantity);
       return <tr key={line.id} className={conflicts.has(line.id) || invalidRows.has(line.id) ? "row-conflict" : dirty.has(line.id) ? "row-pending" : ""}>
@@ -263,14 +269,17 @@ export function InventoryCountPanel({ notify, canEnter, canManage, canConfigure 
         <td><input ref={(node) => { if (node) quantityInputs.current.set(line.id, node); else quantityInputs.current.delete(line.id); }} aria-label={copy.countedQuantityFor.replace("{title}", line.title)} dir="ltr" inputMode="decimal" value={draft?.quantity ?? ""} disabled={session.status !== "DRAFT" || saving} onChange={(event) => updateDraft(line.id, { quantity: normalizeQuantity(event.target.value) })} onKeyDown={(event) => void enterSave(event, index, line.id)} pattern="[0-9]{1,13}([.][0-9]{1,6})?" /></td>
         <td dir="ltr" className={variance && variance !== 0 ? "variance-cell" : ""}>{variance === null ? "—" : variance.toLocaleString(activeIntlLocale(), { maximumFractionDigits: 6 })}</td>
         <td><select ref={(node) => { if (node) reasonInputs.current.set(line.id, node); else reasonInputs.current.delete(line.id); }} aria-label={copy.varianceReasonFor.replace("{title}", line.title)} value={draft?.reasonCode ?? ""} disabled={session.status !== "DRAFT" || saving || !variance} onChange={(event) => updateDraft(line.id, { reasonCode: event.target.value as VarianceReasonCode, reasonDetails: event.target.value === "OTHER" ? draft?.reasonDetails ?? "" : "" })}><option value="">{variance ? copy.chooseReason : "—"}</option>{varianceReasonCodes.map((code) => <option key={code} value={code}>{copy[`reason${code}` as keyof InventoryCountLocalizedCopy]}</option>)}</select>{draft?.reasonCode === "OTHER" && <input aria-label={copy.otherReasonDetails} value={draft.reasonDetails} disabled={session.status !== "DRAFT" || saving} required maxLength={460} placeholder={copy.otherReasonDetails} onChange={(event) => updateDraft(line.id, { reasonDetails: event.target.value })} />}</td>
+        <td><RecountCell copy={copy} line={line} canRecount={canEnter && session.status === "DRAFT" && !dirty.has(line.id)} onRecount={() => setRecountTarget(line)} /></td>
       </tr>;
     })}</tbody></table></div>)}
+    {canManage && session?.status === "DRAFT" && (summary.recountPending ?? 0) > 0 && <div className="inline-notice" role="status">{copy.recountPendingNotice.replace("{count}", (summary.recountPending ?? 0).toLocaleString(activeIntlLocale()))}</div>}
     {canManage && session?.status === "DRAFT" && (summary.remaining > 0 || dirty.size > 0 || conflicts.size > 0) && <div className="inline-notice neutral" role="status">{`${copy.remaining}: ${summary.remaining.toLocaleString(activeIntlLocale())} · ${copy.save.replace("{count}", dirty.size.toLocaleString(activeIntlLocale()))} · ${copy.conflicts}: ${conflicts.size.toLocaleString(activeIntlLocale())}`}</div>}
-    {canManage && session && <div className="form-actions inventory-count-actions"><Button variant="ghost" disabled={page <= 1} onClick={() => setPage((value) => value - 1)}>{copy.previous}</Button><span>{copy.page.replace("{page}", page.toLocaleString(activeIntlLocale()))}</span><Button variant="ghost" disabled={lines.length < 50} onClick={() => setPage((value) => value + 1)}>{copy.next}</Button><Button variant="secondary" icon="history" onClick={() => setShowHistory(true)}>{copy.history}</Button><Button variant="secondary" onClick={() => void downloadFile(`/inventory-count-sessions/${session.id}/uncounted.xlsx`, `inventory-uncounted-${session.id}.xlsx`)}>{copy.exportUncounted}</Button><Button variant="secondary" onClick={() => void downloadFile(`/inventory-count-sessions/${session.id}/report.xlsx`, `inventory-count-${session.id}.xlsx`)}>{copy.downloadReport}</Button><a className="button secondary" href={`/api/v1/reports/inventory-counts/${session.id}/pdf`} target="_blank" rel="noopener noreferrer">{copy.printReport}</a>{session.status === "DRAFT" && <><Button variant="secondary" disabled={saving || dirty.size === 0} onClick={() => void saveRows()}>{saving ? copy.saving : copy.save.replace("{count}", dirty.size.toLocaleString(activeIntlLocale()))}</Button><Button disabled={summary.remaining > 0 || dirty.size > 0 || conflicts.size > 0} onClick={() => void transition("submit")}>{copy.submit}</Button></>}{session.status === "SUBMITTED" && !approval?.pending && (approval?.approvalRequired ? <Button disabled={requestingApproval} onClick={() => void requestVarianceApproval()}>{copy.requestVarianceApproval}</Button> : <Button onClick={() => setShowApprove(true)}>{copy.approveCount}</Button>)}{session.status === "APPROVED" && <Button onClick={() => setShowSettle(true)}>{copy.settleCount}</Button>}{(session.status === "APPROVED" || (session.status === "SUBMITTED" && !session.varianceApproval?.pending && !approval?.pending)) && <Button variant="secondary" onClick={() => setShowReopen(true)}>{copy.reopenCount}</Button>}</div>}
+    {canManage && session && <div className="form-actions inventory-count-actions"><Button variant="ghost" disabled={page <= 1} onClick={() => setPage((value) => value - 1)}>{copy.previous}</Button><span>{copy.page.replace("{page}", page.toLocaleString(activeIntlLocale()))}</span><Button variant="ghost" disabled={lines.length < 50} onClick={() => setPage((value) => value + 1)}>{copy.next}</Button><Button variant="secondary" icon="history" onClick={() => setShowHistory(true)}>{copy.history}</Button><Button variant="secondary" onClick={() => void downloadFile(`/inventory-count-sessions/${session.id}/uncounted.xlsx`, `inventory-uncounted-${session.id}.xlsx`)}>{copy.exportUncounted}</Button><Button variant="secondary" onClick={() => void downloadFile(`/inventory-count-sessions/${session.id}/report.xlsx`, `inventory-count-${session.id}.xlsx`)}>{copy.downloadReport}</Button><a className="button secondary" href={`/api/v1/reports/inventory-counts/${session.id}/pdf`} target="_blank" rel="noopener noreferrer">{copy.printReport}</a>{session.status === "DRAFT" && <><Button variant="secondary" disabled={saving || dirty.size === 0} onClick={() => void saveRows()}>{saving ? copy.saving : copy.save.replace("{count}", dirty.size.toLocaleString(activeIntlLocale()))}</Button><Button disabled={summary.remaining > 0 || (summary.recountPending ?? 0) > 0 || dirty.size > 0 || conflicts.size > 0} onClick={() => void transition("submit")}>{copy.submit}</Button></>}{session.status === "SUBMITTED" && !approval?.pending && (approval?.approvalRequired ? <Button disabled={requestingApproval} onClick={() => void requestVarianceApproval()}>{copy.requestVarianceApproval}</Button> : <Button onClick={() => setShowApprove(true)}>{copy.approveCount}</Button>)}{session.status === "APPROVED" && <Button onClick={() => setShowSettle(true)}>{copy.settleCount}</Button>}{(session.status === "APPROVED" || (session.status === "SUBMITTED" && !session.varianceApproval?.pending && !approval?.pending)) && <Button variant="secondary" onClick={() => setShowReopen(true)}>{copy.reopenCount}</Button>}</div>}
     {showHistory && session && <CountHistory copy={copy} session={session} onClose={() => setShowHistory(false)} onChanged={loadLines} notify={notify} />}
     {showCreate && <CreateSessionForm copy={copy} warehouses={warehouses} onClose={() => setShowCreate(false)} onSaved={async (created) => { setShowCreate(false); await loadReferences(); setSession(created); notify(copy.created); }} />}
     {showApprove && session && <ApproveForm copy={copy} onClose={() => setShowApprove(false)} onApprove={(name) => transition("approve", name)} />}
     {showReopen && session && <ReopenForm copy={copy} session={session} onClose={() => setShowReopen(false)} onReopened={async (updated) => { setShowReopen(false); replaceSession(updated); notify(copy.reopened); loadVarianceApproval(); await loadLines(); }} />}
+    {recountTarget && session && <RecountForm copy={copy} session={session} line={recountTarget} onClose={() => setRecountTarget(null)} onSaved={async (result) => { setRecountTarget(null); notify(result.matches ? copy.recountMatched : copy.recountMismatch, result.matches ? "success" : "error"); await loadLines(); }} />}
     {showSettings && <CountSettingsForm copy={copy} notify={notify} onClose={() => setShowSettings(false)} onSaved={async () => { setShowSettings(false); loadVarianceApproval(); }} />}
     {showSettle && session && <SettleForm copy={copy} session={session} lines={lines} onClose={() => setShowSettle(false)} onSettled={async (updated) => { setShowSettle(false); setSession(updated); setSessions((current) => current.map((value) => value.id === updated.id ? updated : value)); notify(copy.settled); await loadLines(); }} />}
   </div>;
@@ -443,14 +452,37 @@ function SettleForm({ copy, session, lines, onClose, onSettled }: { copy: Invent
   return <Modal title={copy.settlementTitle} description={copy.settlementDescription} onClose={onClose}><form className="document-form" onSubmit={submit}>{error && <div className="form-error" role="alert">{error}</div>}<div className="form-grid"><label><span>{copy.settlementDate}</span><input type="date" value={settlementDate} onChange={(event) => setSettlementDate(event.target.value)} required /></label>{needsCost.map((line) => <label key={line.id}><span>{copy.surplusUnitCost.replace("{title}", line.title)}</span><input dir="ltr" inputMode="decimal" value={costs[line.inventoryItemId] ?? ""} onChange={(event) => setCosts((current) => ({ ...current, [line.inventoryItemId]: normalizeQuantity(event.target.value) }))} required /></label>)}</div><div className="inline-notice neutral">{copy.settlementNotice}</div><div className="form-actions"><Button type="button" variant="ghost" onClick={onClose}>{copy.cancel}</Button><Button type="submit" disabled={saving}>{saving ? copy.settling : copy.confirmSettlement}</Button></div></form></Modal>;
 }
 
+function RecountCell({ copy, line, canRecount, onRecount }: { copy: InventoryCountLocalizedCopy; line: CountLine; canRecount: boolean; onRecount: () => void }) {
+  if (!line.recountRequired) return <>—</>;
+  if (!line.recountPending) return <small>{copy.recountConfirmed.replace("{name}", line.recountByName ?? "—")}</small>;
+  const label = line.recountQuantity ? copy.recountMismatchBadge.replace("{quantity}", Number(line.recountQuantity).toLocaleString(activeIntlLocale(), { maximumFractionDigits: 6 })) : copy.recountNeeded;
+  return <><strong>{label}</strong>{canRecount && <Button variant="secondary" onClick={onRecount}>{copy.recountAction}</Button>}</>;
+}
+
+function RecountForm({ copy, session, line, onClose, onSaved }: { copy: InventoryCountLocalizedCopy; session: CountSession; line: CountLine; onClose: () => void; onSaved: (result: RecountResult) => Promise<void> }) {
+  const [quantity, setQuantity] = useState(""); const [saving, setSaving] = useState(false); const [error, setError] = useState("");
+  const format = (value: string | null) => value === null ? "—" : Number(value).toLocaleString(activeIntlLocale(), { maximumFractionDigits: 6 });
+  async function submit(event: FormEvent) {
+    event.preventDefault(); setSaving(true); setError("");
+    try {
+      const result = await api<RecountResult>(`/inventory-count-sessions/${session.id}/lines/${line.id}/recount`, { method: "POST", body: JSON.stringify({ quantity: normalizeQuantity(quantity.trim()) }) });
+      await onSaved(result);
+    } catch (cause) {
+      setError(cause instanceof ApiError && cause.reason === "SAME_COUNTER" ? copy.sameCounterError : cause instanceof Error ? cause.message : copy.recountError);
+    } finally { setSaving(false); }
+  }
+  return <Modal title={copy.recountTitle} description={copy.recountDescription} onClose={onClose}><form className="document-form" onSubmit={submit}>{error && <div className="form-error" role="alert">{error}</div>}<p>{copy.recountLine.replace("{title}", line.title).replace("{counted}", format(line.countedQuantity)).replace("{book}", format(line.bookQuantity))}</p><label><span>{copy.recountQuantity}</span><input dir="ltr" inputMode="decimal" value={quantity} onChange={(event) => setQuantity(normalizeQuantity(event.target.value))} pattern="[0-9]{1,13}([.][0-9]{1,6})?" required autoFocus /></label><div className="form-actions"><Button type="button" variant="ghost" onClick={onClose}>{copy.cancel}</Button><Button type="submit" disabled={saving || !quantity.trim()}>{saving ? copy.saving : copy.recountAction}</Button></div></form></Modal>;
+}
+
 function CountSettingsForm({ copy, notify, onClose, onSaved }: { copy: InventoryCountLocalizedCopy; notify: Notice; onClose: () => void; onSaved: () => Promise<void> }) {
   const [settings, setSettings] = useState<CountSettings | null>(null);
   const [value, setValue] = useState("");
+  const [recountValue, setRecountValue] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   useEffect(() => {
     api<CountSettings>("/inventory-count-settings")
-      .then((result) => { setSettings(result); setValue(result.varianceApprovalThresholdBase ?? ""); })
+      .then((result) => { setSettings(result); setValue(result.varianceApprovalThresholdBase ?? ""); setRecountValue(result.recountVarianceQuantity ? String(Number(result.recountVarianceQuantity)) : ""); })
       .catch((cause: unknown) => setError(cause instanceof Error ? cause.message : copy.settingsError));
   }, [copy.settingsError]);
   async function submit(event: FormEvent) {
@@ -458,13 +490,15 @@ function CountSettingsForm({ copy, notify, onClose, onSaved }: { copy: Inventory
     if (!settings) return;
     const normalized = normalizeQuantity(value.trim());
     if (normalized && (!thresholdPattern.test(normalized) || Number(normalized) <= 0)) { setError(copy.thresholdInvalid); return; }
+    const recount = normalizeQuantity(recountValue.trim());
+    if (recount && (!recountThresholdPattern.test(recount) || Number(recount) <= 0)) { setError(copy.recountThresholdInvalid); return; }
     setSaving(true); setError("");
     try {
-      await api("/inventory-count-settings", { method: "PUT", body: JSON.stringify({ expectedVersion: settings.version, varianceApprovalThresholdBase: normalized || null }) });
+      await api("/inventory-count-settings", { method: "PUT", body: JSON.stringify({ expectedVersion: settings.version, varianceApprovalThresholdBase: normalized || null, recountVarianceQuantity: recount || null }) });
       notify(copy.settingsSaved); await onSaved();
     } catch (cause) {
       setError(cause instanceof ApiError && cause.reason === "INVALID_THRESHOLD" ? copy.thresholdInvalid : cause instanceof Error ? cause.message : copy.settingsError);
     } finally { setSaving(false); }
   }
-  return <Modal title={copy.settingsTitle} description={copy.settingsDescription} onClose={onClose}><form className="document-form" onSubmit={submit}>{error && <div className="form-error" role="alert">{error}</div>}{!settings && !error ? <Spinner label={copy.loading} /> : <label><span>{copy.thresholdLabel}</span><input dir="ltr" inputMode="decimal" value={value} placeholder={copy.thresholdOff} onChange={(event) => setValue(event.target.value)} /></label>}<div className="form-actions"><Button type="button" variant="ghost" onClick={onClose}>{copy.cancel}</Button><Button type="submit" disabled={saving || !settings}>{saving ? copy.saving : copy.saveSettings}</Button></div></form></Modal>;
+  return <Modal title={copy.settingsTitle} description={copy.settingsDescription} onClose={onClose}><form className="document-form" onSubmit={submit}>{error && <div className="form-error" role="alert">{error}</div>}{!settings && !error ? <Spinner label={copy.loading} /> : <><label><span>{copy.thresholdLabel}</span><input dir="ltr" inputMode="decimal" value={value} placeholder={copy.thresholdOff} onChange={(event) => setValue(event.target.value)} /></label><label><span>{copy.recountThresholdLabel}</span><input dir="ltr" inputMode="decimal" value={recountValue} placeholder={copy.thresholdOff} onChange={(event) => setRecountValue(event.target.value)} /><small>{copy.recountThresholdHint}</small></label></>}<div className="form-actions"><Button type="button" variant="ghost" onClick={onClose}>{copy.cancel}</Button><Button type="submit" disabled={saving || !settings}>{saving ? copy.saving : copy.saveSettings}</Button></div></form></Modal>;
 }

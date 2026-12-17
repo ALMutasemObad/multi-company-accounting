@@ -215,9 +215,9 @@ describe("ADR-042 count settings", () => {
   it("creates the company's threshold on first save and audits the change", async () => {
     const { service, tx } = settingsService(null);
     const saved = await service.updateSettings(context, { expectedVersion: 0, varianceApprovalThresholdBase: "2500" });
-    expect(tx.inventoryCountSettings.create).toHaveBeenCalledWith({ data: { companyId: 7n, varianceApprovalThresholdBase: D("2500"), updatedById: 11n, version: 1 } });
+    expect(tx.inventoryCountSettings.create).toHaveBeenCalledWith({ data: { companyId: 7n, varianceApprovalThresholdBase: D("2500"), recountVarianceQuantity: null, updatedById: 11n, version: 1 } });
     expect(saved).toMatchObject({ varianceApprovalThresholdBase: "2500.0000", version: 1 });
-    expect(tx.auditLog.create).toHaveBeenCalledWith({ data: expect.objectContaining({ action: "INVENTORY_COUNT_SETTINGS_UPDATED", details: { previousThresholdBase: null, thresholdBase: "2500.0000" } }) });
+    expect(tx.auditLog.create).toHaveBeenCalledWith({ data: expect.objectContaining({ action: "INVENTORY_COUNT_SETTINGS_UPDATED", details: { previousThresholdBase: null, thresholdBase: "2500.0000", previousRecountVarianceQuantity: null, recountVarianceQuantity: null } }) });
   });
 
   it("refuses a stale version and a threshold that is not a positive amount", async () => {
