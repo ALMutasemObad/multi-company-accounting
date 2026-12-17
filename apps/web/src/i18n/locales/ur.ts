@@ -142,7 +142,7 @@ export const ur = {
   "errors.INVENTORY_VALUATION_REQUIRED": "نئی حرکت سے پہلے تاریخی بیلنس کی قدر بندی شروع کریں۔",
   "errors.INSUFFICIENT_INVENTORY_VALUE": "اس حرکت کے لیے دستیاب اسٹاک مالیت ناکافی ہے۔",
   "errors.INVENTORY_VALUE_MISMATCH": "مقدار اور مالیت میں فرق کے باعث حرکت مکمل نہیں ہو سکتی۔",
-  "errors.INVENTORY_ACCOUNTING_NOT_CONFIGURED": "ڈیفالٹ عملی اسٹاک کھاتے تیار نہیں؛ پہلے ڈیفالٹ چارٹ مکمل کریں۔",
+  "errors.INVENTORY_ACCOUNTING_NOT_CONFIGURED": "ڈیفالٹ کھاتوں میں اسٹاک کے کھاتے مقرر نہیں؛ پہلے اسٹاک، فروخت کی لاگت، اسٹاک کے نفع و نقصان اور ابتدائی بیلنس کے کھاتے مقرر کریں۔",
   "errors.NON_ZERO_COST_REQUIRED": "حسابی اثر پوسٹ کرنے کے لیے دستی حرکت کی مالیت صفر سے زیادہ ہونی چاہیے۔",
   "errors.GENERATED_MOVEMENT_NOT_REVERSIBLE": "یہ حرکت کسی دوسری دستاویز نے بنائی ہے؛ اس کے بجائے ماخذ دستاویز معکوس کریں۔",
   "errors.INVALID_REVERSAL_REASON": "کم از کم 3 حروف کی واضح ریورسل وجہ لکھیں۔",
