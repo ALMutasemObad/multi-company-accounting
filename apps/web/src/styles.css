@@ -1761,3 +1761,10 @@ h1, h2, h3, .brand strong { font-family: "Cairo", "Noto Sans Devanagari", Tahoma
   .platform-alert-grid > div, .platform-growth-grid > div { min-height: 76px; }
   .platform-row-actions { align-items: stretch; flex-direction: column; }
 }
+
+/* ADR-061: costing calculator. */
+.costing-page .form-grid { grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); padding: 0 0 16px; }
+.costing-page h3 { margin: 20px 0 10px; }
+.costing-page .metric-grid { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+.costing-lines input, .costing-lines select { width: 100%; min-width: 90px; }
+.costing-page .inline-notice.neutral { color: var(--ink, inherit); }

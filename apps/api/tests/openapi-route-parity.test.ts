@@ -9,6 +9,7 @@ import { createManualJournalRouter } from '../src/journals/manual-journal-router
 import { createPaymentRouter } from '../src/payments/payment-router.js';
 import { createCashTransferRouter } from '../src/treasury/cash-transfer-router.js';
 import { createChequeRouter } from '../src/treasury/cheque-router.js';
+import { createCostingRouter } from '../src/costing/costing-router.js';
 import { createPrintRouter } from '../src/printing/print-router.js';
 import { createRetailReceiptRouter } from '../src/printing/retail-receipt-router.js';
 import { createBarcodeLabelRouter } from '../src/printing/barcode-label-router.js';
@@ -117,6 +118,7 @@ const routers = [
   { prefix: '', router: createPaymentRouter(stub, stub) },
   { prefix: '', router: createCashTransferRouter(stub, stub) },
   { prefix: '', router: createChequeRouter(stub, stub) },
+  { prefix: '', router: createCostingRouter(stub, stub) },
   { prefix: '', router: createTaxRouter(stub, stub) },
   { prefix: '', router: createSalesInvoiceRouter(stub, stub) },
   { prefix: '', router: createSellingProfileRouter(stub, stub) },

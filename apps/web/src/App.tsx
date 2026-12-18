@@ -49,6 +49,7 @@ const AccountsPage = lazy(() => import("./AccountsPage").then((module) => ({ def
 const TreasuryPage = lazy(() => import("./TreasuryPage").then((module) => ({ default: module.TreasuryPage })));
 const InventoryPage = lazy(() => import("./InventoryPage").then((module) => ({ default: module.InventoryPage })));
 const ReportsPage = lazy(() => import("./ReportsPage").then((module) => ({ default: module.ReportsPage })));
+const CostingPage = lazy(() => import("./costing/CostingPage").then((module) => ({ default: module.CostingPage })));
 const AdminPage = lazy(() => import("./AdminPage").then((module) => ({ default: module.AdminPage })));
 const AuditLogsPage = lazy(() => import("./AuditLogsPage").then((module) => ({ default: module.AuditLogsPage })));
 const SecurityEventsPage = lazy(() => import("./SecurityEventsPage").then((module) => ({ default: module.SecurityEventsPage })));
@@ -534,6 +535,7 @@ export default function App() {
             {activeRoute.view === "treasury" && <TreasuryPage notify={notify} section={activeRoute.section} />}
             {activeRoute.view === "inventory" && <InventoryPage notify={notify} section={activeRoute.section} onSectionChange={(section) => navigateRoute({ view: "inventory", section })} />}
             {activeView === "reports" && <ReportsPage canViewFinancialReports={navigationAccess.permissionSet.has("reports.cash_flow.view")} canFilterBranches={navigationAccess.permissionSet.has("branches.view")} canManageInventoryCounts={navigationAccess.permissionSet.has("inventory_counts.manage")} canExportInventoryCountExcel={navigationAccess.permissionSet.has("inventory_movements.view")} />}
+            {activeView === "costing" && <CostingPage notify={notify} />}
             {activeView === "imports" && <DataImportsPage notify={notify} />}
             {activeView === "admin" && <AdminPage notify={notify} />}
             {activeView === "audit" && <AuditLogsPage notify={notify} onNavigate={navigate} />}
