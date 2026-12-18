@@ -5,7 +5,9 @@ import { timingSafeEqual } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { ZodError } from 'zod';
 import type { AppConfig } from './config.js';
-import { AuthError, type AuthService } from './auth/auth-service.js';
+import { AuthError, authErrorStatus, type AuthService } from './auth/auth-service.js';
+import { createMfaRouter } from './auth/mfa-router.js';
+import type { MfaService } from './auth/mfa-service.js';
 import { createAuthRouter } from './auth/auth-router.js';
 import type { SocialAuthService } from './social-auth/social-auth-service.js';
 import { createSocialAuthRouter } from './social-auth/social-auth-router.js';
@@ -87,6 +89,8 @@ import type { TaxService } from './tax/tax-service.js';
 import { createTaxRouter } from './tax/tax-router.js';
 import type { TreasuryService } from './treasury/treasury-service.js';
 import { createTreasuryRouter } from './treasury/treasury-router.js';
+import type { CashTransferService } from './treasury/cash-transfer-service.js';
+import { createCashTransferRouter } from './treasury/cash-transfer-router.js';
 import {
   createOpenApiResponseValidator,
   OpenApiResponseContractError,
@@ -199,6 +203,7 @@ export type AppServices = {
   metrics?: OperationalMetrics;
   sensitiveRateLimits?: RateLimitStore;
   auth?: AuthService;
+  mfa?: MfaService;
   socialAuth?: SocialAuthService;
   registration?: RegistrationService;
   passwordReset?: PasswordResetService;
@@ -246,6 +251,7 @@ export type AppServices = {
   receipts?: ReceiptService;
   suppliers?: SupplierService;
   payments?: PaymentService;
+  cashTransfers?: CashTransferService;
   accountingDefaultMappings?: AccountingDefaultMappingService;
   reports?: ReportService;
   cashFlow?: CashFlowService;
@@ -406,6 +412,8 @@ export function createApp(config: AppConfig, services: AppServices = {}) {
     ),
   );
   app.post('/api/v1/auth/login', ...sensitivePair('login', config.AUTH_RATE_LIMIT_MAX ?? 20));
+  app.post('/api/v1/auth/login/mfa', ...sensitivePair('login-mfa', config.AUTH_RATE_LIMIT_MAX ?? 20));
+  app.post('/api/v1/auth/mfa/{*path}', ...sensitivePair('mfa-settings', config.AUTH_RATE_LIMIT_MAX ?? 20));
   app.post('/api/v1/auth/social/:provider/start', ...sensitivePair('social-auth-start', config.AUTH_RATE_LIMIT_MAX ?? 20));
   app.get('/api/v1/auth/social/google/callback', sensitiveLimiter('social-auth-google-callback', (config.AUTH_RATE_LIMIT_MAX ?? 20) * networkMultiplier));
   app.post('/api/v1/auth/social/apple/callback', sensitiveLimiter('social-auth-apple-callback', (config.AUTH_RATE_LIMIT_MAX ?? 20) * networkMultiplier));
@@ -422,6 +430,7 @@ export function createApp(config: AppConfig, services: AppServices = {}) {
   app.post('/api/v1/auth/password/forgot', ...passwordResetLimiters);
   app.post('/api/v1/auth/password/reset', ...passwordResetLimiters);
   if (services.auth) app.use('/api/v1/auth', createAuthRouter(services.auth, config.SESSION_COOKIE_SECURE));
+  if (services.auth && services.mfa) app.use('/api/v1/auth/mfa', createMfaRouter(services.auth, services.mfa));
   if (services.socialAuth) app.use('/api/v1/auth/social', createSocialAuthRouter(services.socialAuth, config.SESSION_COOKIE_SECURE));
   if (services.auth && services.registration) app.use('/api/v1/auth/register', createRegistrationRouter(services.auth, services.registration));
   if (services.auth && services.passwordReset) app.use('/api/v1/auth/password', createPasswordResetRouter(services.auth, services.passwordReset));
@@ -487,6 +496,7 @@ export function createApp(config: AppConfig, services: AppServices = {}) {
   if (services.auth && services.receipts) app.use('/api/v1', createReceiptRouter(services.auth, services.receipts));
   if (services.auth && services.suppliers) app.use('/api/v1', createSupplierRouter(services.auth, services.suppliers));
   if (services.auth && services.payments) app.use('/api/v1', createPaymentRouter(services.auth, services.payments));
+  if (services.auth && services.cashTransfers) app.use('/api/v1', createCashTransferRouter(services.auth, services.cashTransfers));
   if (services.auth && services.taxes) app.use('/api/v1', createTaxRouter(services.auth, services.taxes));
   if (services.auth && services.salesInvoices) app.use('/api/v1', createSalesInvoiceRouter(services.auth, services.salesInvoices));
   if (services.auth && services.purchaseInvoices) app.use('/api/v1', createPurchaseInvoiceRouter(services.auth, services.purchaseInvoices));
@@ -549,7 +559,7 @@ export function createApp(config: AppConfig, services: AppServices = {}) {
       return;
     }
     if (error instanceof AuthError) {
-      const status = error.reason === 'UNAUTHENTICATED' || error.reason === 'ACCOUNT_LOCKED' || error.reason === 'INVALID_CREDENTIALS' ? 401 : 403;
+      const status = authErrorStatus(error.reason);
       response.status(status).json({ type: 'about:blank', title: 'Authentication failed', status, code: error.reason });
       return;
     }
