@@ -282,9 +282,9 @@ export class CashTransferService {
           },
         });
         if (changed.count !== 1) throw new CashTransferError("VERSION_CONFLICT");
-        await tx.cashTransfer.update({ where: { id }, data: prepared.data });
+        await tx.cashTransfer.update({ where: { id, companyId: context.companyId }, data: prepared.data });
         await this.audit(tx, context, "CASH_TRANSFER_UPDATED", id);
-        return tx.cashTransfer.findUniqueOrThrow({ where: { id }, include: transferInclude });
+        return tx.cashTransfer.findUniqueOrThrow({ where: { id, companyId: context.companyId }, include: transferInclude });
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
     );
@@ -334,7 +334,7 @@ export class CashTransferService {
       await this.audit(tx, context, "CASH_TRANSFER_CANCELLED", id, { reason });
       return {
         document: await tx.accountingDocument.findUniqueOrThrow({
-          where: { id: transfer.accountingDocumentId },
+          where: { id: transfer.accountingDocumentId, companyId: context.companyId },
         }),
         ids: [] as string[],
         requestId: randomUUID(),
@@ -557,7 +557,7 @@ export class CashTransferService {
     if (!year) throw new CashTransferError("NOT_FOUND");
     const prefix = `${isoDate(year.startDate).replaceAll("-", "")}-${isoDate(year.endDate).replaceAll("-", "")}-`;
     const sequence = await tx.documentSequence.upsert({
-      where: { fiscalYearId_documentType: { fiscalYearId, documentType: DOCUMENT_TYPE } },
+      where: { fiscalYearId_documentType: { fiscalYearId, documentType: DOCUMENT_TYPE }, companyId },
       update: {},
       create: { companyId, fiscalYearId, documentType: DOCUMENT_TYPE, prefix },
     });
