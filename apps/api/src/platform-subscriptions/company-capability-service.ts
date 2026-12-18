@@ -35,6 +35,7 @@ const permissionEntitlementPrefixes = [
   ['receipts.', 'TREASURY'],
   ['payments.', 'TREASURY'],
   ['cash_transfers.', 'TREASURY'],
+  ['cheques.', 'TREASURY'],
   ['warehouses.', 'INVENTORY'],
   ['inventory_catalog.', 'INVENTORY'],
   ['inventory_barcodes.', 'INVENTORY'],

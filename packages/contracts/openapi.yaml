@@ -2,7 +2,7 @@ openapi: 3.1.0
 jsonSchemaDialect: https://json-schema.org/draft/2020-12/schema
 info:
   title: Core Accounting MVP API
-  version: 1.58.0
+  version: 1.59.0
   description: 'مواصفات REST API للنواة المحاسبية القابلة للتوسع.
 
 
@@ -14019,6 +14019,366 @@ paths:
         CsrfToken: []
       x-idempotency-scope: user + company + operation + key
       x-idempotency-retention: 24h (configurable)
+  /cheques:
+    get:
+      tags:
+      - Treasury
+      summary: عرض سجل الشيكات الآجلة
+      operationId: listCheques
+      responses:
+        '200':
+          description: قائمة النتائج
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Cheque'
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/BusinessRuleViolation'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PageSize'
+      - name: direction
+        in: query
+        schema:
+          $ref: '#/components/schemas/ChequeDirection'
+      - name: status
+        in: query
+        schema:
+          $ref: '#/components/schemas/ChequeStatus'
+      - name: dueFrom
+        in: query
+        schema:
+          type: string
+          format: date
+          example: '2026-07-30'
+      - name: dueTo
+        in: query
+        schema:
+          type: string
+          format: date
+          example: '2026-07-30'
+      - $ref: '#/components/parameters/Search'
+      x-permission: cheques.view
+      security:
+      - SessionCookie: []
+    post:
+      tags:
+      - Treasury
+      summary: تسجيل شيك آجل من سند قبض أو صرف
+      operationId: registerCheque
+      description: ADR-071. يربط الشيك بسند قبض (وارد) أو سند صرف (صادر) صندوقه حساب وسيط للشيكات، وينسخ منه العملة والسعر والمبلغ.
+      responses:
+        '201':
+          description: نجاح
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Cheque'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/BusinessRuleViolation'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChequeRegisterRequest'
+      x-permission: cheques.manage
+      security:
+      - SessionCookie: []
+        CsrfToken: []
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+  /cheques/{chequeId}:
+    get:
+      tags:
+      - Treasury
+      summary: عرض شيك
+      operationId: getCheque
+      responses:
+        '200':
+          description: نجاح
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Cheque'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/BusinessRuleViolation'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - name: chequeId
+        in: path
+        required: true
+        description: معرف الشيك في السجل
+        schema:
+          type: string
+          pattern: ^[1-9][0-9]*$
+          example: '1001'
+          description: معرّف BIGINT يُنقل كنص لتجنب فقدان الدقة في JavaScript.
+      x-permission: cheques.view
+      security:
+      - SessionCookie: []
+    patch:
+      tags:
+      - Treasury
+      summary: تعديل بيانات شيك معلق
+      operationId: updateCheque
+      responses:
+        '200':
+          description: نجاح
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Cheque'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/BusinessRuleViolation'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - name: chequeId
+        in: path
+        required: true
+        description: معرف الشيك في السجل
+        schema:
+          type: string
+          pattern: ^[1-9][0-9]*$
+          example: '1001'
+          description: معرّف BIGINT يُنقل كنص لتجنب فقدان الدقة في JavaScript.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChequeUpdateRequest'
+      x-permission: cheques.manage
+      security:
+      - SessionCookie: []
+        CsrfToken: []
+  /cheques/{chequeId}/deposit:
+    post:
+      tags:
+      - Treasury
+      summary: إيداع شيك وارد في البنك
+      operationId: depositCheque
+      description: إيداع بلا قيد؛ يحدد البنك الذي سيُحصّل فيه الشيك.
+      responses:
+        '200':
+          description: نجاح
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Cheque'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/BusinessRuleViolation'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - name: chequeId
+        in: path
+        required: true
+        description: معرف الشيك في السجل
+        schema:
+          type: string
+          pattern: ^[1-9][0-9]*$
+          example: '1001'
+          description: معرّف BIGINT يُنقل كنص لتجنب فقدان الدقة في JavaScript.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChequeDepositRequest'
+      x-permission: cheques.manage
+      security:
+      - SessionCookie: []
+        CsrfToken: []
+  /cheques/{chequeId}/clear:
+    post:
+      tags:
+      - Treasury
+      summary: تحصيل الشيك بقيد تحويل
+      operationId: clearCheque
+      description: يرحل تحويلًا داخليًا (ADR-070) بين الحساب الوسيط والبنك بسعر الشيك نفسه.
+      responses:
+        '200':
+          description: نجاح
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChequeClearResult'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/BusinessRuleViolation'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/ConcurrencyRetryExhausted'
+        '504':
+          $ref: '#/components/responses/RequestDeadlineExceeded'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - name: chequeId
+        in: path
+        required: true
+        description: معرف الشيك في السجل
+        schema:
+          type: string
+          pattern: ^[1-9][0-9]*$
+          example: '1001'
+          description: معرّف BIGINT يُنقل كنص لتجنب فقدان الدقة في JavaScript.
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChequeClearRequest'
+      x-permission: cheques.post
+      security:
+      - SessionCookie: []
+        CsrfToken: []
+      x-idempotency-scope: user + company + operation + key
+      x-idempotency-retention: 24h (configurable)
+  /cheques/{chequeId}/return:
+    post:
+      tags:
+      - Treasury
+      summary: تسجيل ارتداد الشيك
+      operationId: returnCheque
+      description: يتطلب عكس سند القبض أو الصرف المرتبط أو إلغاءه أولًا.
+      responses:
+        '200':
+          description: نجاح
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Cheque'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/BusinessRuleViolation'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - name: chequeId
+        in: path
+        required: true
+        description: معرف الشيك في السجل
+        schema:
+          type: string
+          pattern: ^[1-9][0-9]*$
+          example: '1001'
+          description: معرّف BIGINT يُنقل كنص لتجنب فقدان الدقة في JavaScript.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChequeReturnRequest'
+      x-permission: cheques.manage
+      security:
+      - SessionCookie: []
+        CsrfToken: []
   /reports/cash-flow:
     get:
       tags: [Reports]
@@ -21921,6 +22281,9 @@ components:
           - 'null'
           pattern: ^[1-9][0-9]*$
           description: الفرع الذي يتبعه الصندوق، أو null لحساب مشترك بين الفروع (ADR-035).
+        holdsCheques:
+          type: boolean
+          description: حساب وسيط للشيكات الآجلة المستلمة أو الصادرة قبل تحصيلها (ADR-071).
     CashBankAccountCreateRequest:
       type: object
       additionalProperties: false
@@ -21969,6 +22332,9 @@ components:
           - 'null'
           pattern: ^[1-9][0-9]*$
           description: الفرع الذي يتبعه الصندوق، أو null لحساب مشترك بين الفروع (ADR-035).
+        holdsCheques:
+          type: boolean
+          description: حساب وسيط للشيكات الآجلة المستلمة أو الصادرة قبل تحصيلها (ADR-071).
     CashBankAccountUpdateRequest:
       type: object
       additionalProperties: false
@@ -22018,6 +22384,9 @@ components:
           - 'null'
           pattern: ^[1-9][0-9]*$
           description: الفرع الذي يتبعه الصندوق، أو null لحساب مشترك بين الفروع (ADR-035).
+        holdsCheques:
+          type: boolean
+          description: حساب وسيط للشيكات الآجلة المستلمة أو الصادرة قبل تحصيلها (ADR-071).
     EnabledCurrencyOption:
       type: object
       additionalProperties: false
@@ -24491,6 +24860,266 @@ components:
           type:
           - string
           - 'null'
+    ChequeDirection:
+      type: string
+      enum:
+      - INCOMING
+      - OUTGOING
+    ChequeStatus:
+      type: string
+      enum:
+      - PENDING
+      - DEPOSITED
+      - CLEARED
+      - RETURNED
+    ChequeRegisterRequest:
+      type: object
+      additionalProperties: false
+      description: ADR-071. الوارد يُربط بسند قبض والصادر بسند صرف.
+      required:
+      - direction
+      - chequeNumber
+      - dueDate
+      properties:
+        direction:
+          $ref: '#/components/schemas/ChequeDirection'
+        receiptId:
+          type: string
+          pattern: ^[1-9][0-9]*$
+          example: '1001'
+          description: معرّف BIGINT يُنقل كنص لتجنب فقدان الدقة في JavaScript.
+        paymentId:
+          type: string
+          pattern: ^[1-9][0-9]*$
+          example: '1001'
+          description: معرّف BIGINT يُنقل كنص لتجنب فقدان الدقة في JavaScript.
+        chequeNumber:
+          type: string
+          x-trim: true
+          minLength: 1
+          maxLength: 60
+        bankName:
+          type:
+          - string
+          - 'null'
+          maxLength: 160
+        dueDate:
+          type: string
+          format: date
+          example: '2026-07-30'
+        notes:
+          type:
+          - string
+          - 'null'
+          maxLength: 1000
+    ChequeUpdateRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - version
+      properties:
+        version:
+          type: integer
+          minimum: 0
+        chequeNumber:
+          type: string
+          x-trim: true
+          minLength: 1
+          maxLength: 60
+        bankName:
+          type:
+          - string
+          - 'null'
+          maxLength: 160
+        dueDate:
+          type: string
+          format: date
+          example: '2026-07-30'
+        notes:
+          type:
+          - string
+          - 'null'
+          maxLength: 1000
+    ChequeDepositRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - version
+      - bankCashBankAccountId
+      - depositDate
+      properties:
+        version:
+          type: integer
+          minimum: 0
+        bankCashBankAccountId:
+          type: string
+          pattern: ^[1-9][0-9]*$
+          example: '1001'
+          description: معرّف BIGINT يُنقل كنص لتجنب فقدان الدقة في JavaScript.
+        depositDate:
+          type: string
+          format: date
+          example: '2026-07-30'
+    ChequeClearRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - version
+      - clearDate
+      properties:
+        version:
+          type: integer
+          minimum: 0
+        clearDate:
+          type: string
+          format: date
+          example: '2026-07-30'
+        bankCashBankAccountId:
+          type: string
+          pattern: ^[1-9][0-9]*$
+          example: '1001'
+          description: معرّف BIGINT يُنقل كنص لتجنب فقدان الدقة في JavaScript.
+    ChequeReturnRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - version
+      - reason
+      properties:
+        version:
+          type: integer
+          minimum: 0
+        reason:
+          type: string
+          x-trim: true
+          minLength: 3
+          maxLength: 500
+    Cheque:
+      type: object
+      required:
+      - id
+      - direction
+      - status
+      - chequeNumber
+      - dueDate
+      - currencyId
+      - exchangeRate
+      - amount
+      - holdingCashBankAccountId
+      - version
+      properties:
+        id:
+          type: string
+          pattern: ^[1-9][0-9]*$
+          example: '1001'
+          description: معرّف BIGINT يُنقل كنص لتجنب فقدان الدقة في JavaScript.
+        direction:
+          $ref: '#/components/schemas/ChequeDirection'
+        status:
+          $ref: '#/components/schemas/ChequeStatus'
+        chequeNumber:
+          type: string
+        bankName:
+          type:
+          - string
+          - 'null'
+        dueDate:
+          type: string
+          format: date
+          example: '2026-07-30'
+        currencyId:
+          type: string
+          pattern: ^[1-9][0-9]*$
+          example: '1001'
+          description: معرّف BIGINT يُنقل كنص لتجنب فقدان الدقة في JavaScript.
+        exchangeRate:
+          type: string
+          pattern: ^[0-9]{1,11}\.[0-9]{8}$
+        amount:
+          type: string
+          pattern: ^(0|[1-9][0-9]{0,14})\.[0-9]{4}$
+        receiptId:
+          type:
+          - string
+          - 'null'
+          pattern: ^[1-9][0-9]*$
+        paymentId:
+          type:
+          - string
+          - 'null'
+          pattern: ^[1-9][0-9]*$
+        sourceDocumentNumber:
+          type:
+          - string
+          - 'null'
+        sourceDocumentStatus:
+          type:
+          - string
+          - 'null'
+        counterpartyName:
+          type:
+          - string
+          - 'null'
+        holdingCashBankAccountId:
+          type: string
+          pattern: ^[1-9][0-9]*$
+          example: '1001'
+          description: معرّف BIGINT يُنقل كنص لتجنب فقدان الدقة في JavaScript.
+        bankCashBankAccountId:
+          type:
+          - string
+          - 'null'
+          pattern: ^[1-9][0-9]*$
+        clearanceTransferId:
+          type:
+          - string
+          - 'null'
+          pattern: ^[1-9][0-9]*$
+        clearanceDocumentNumber:
+          type:
+          - string
+          - 'null'
+        depositedAt:
+          type:
+          - string
+          - 'null'
+          format: date
+        clearedAt:
+          type:
+          - string
+          - 'null'
+          format: date
+        returnedAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        returnReason:
+          type:
+          - string
+          - 'null'
+        notes:
+          type:
+          - string
+          - 'null'
+        version:
+          type: integer
+          minimum: 0
+    ChequeClearResult:
+      type: object
+      required:
+      - cheque
+      - generatedJournalEntryIds
+      - requestId
+      properties:
+        cheque:
+          $ref: '#/components/schemas/Cheque'
+        generatedJournalEntryIds:
+          type: array
+          items:
+            type: string
+        requestId:
+          type: string
     JournalReportRow:
       type: object
       required:
