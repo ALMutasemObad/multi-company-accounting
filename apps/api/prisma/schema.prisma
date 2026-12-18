@@ -99,6 +99,7 @@ enum AccountingDocumentType {
   PAYROLL_ACCRUAL
   EMPLOYEE_EXPENSE_ACCRUAL
   CUSTOMER_REFUND
+  POS_CASH_VARIANCE
 }
 
 enum AccountingDocumentStatus {
@@ -143,6 +144,7 @@ enum AccountingDefaultMappingKey {
   PAYROLL_PAYABLE
   EMPLOYEE_EXPENSE_DEFAULT
   EMPLOYEE_REIMBURSEMENT_PAYABLE
+  POS_CASH_OVER_SHORT
 }
 
 enum AccountingDefaultMappingSource {
@@ -1733,6 +1735,7 @@ model AccountingDocument {
   printArchive           DocumentPrintArchive?
   financialCloseRun      FinancialCloseRun?
   payrollRunAccrual      PayrollRun?              @relation("PayrollRunAccrual")
+  posShiftVariance       PosShift?                @relation("PosShiftVariance")
   employeeExpenseAccrual EmployeeExpenseClaim?    @relation("EmployeeExpenseClaimAccrual")
 
   @@unique([companyId, documentType, documentNumber])
@@ -3938,33 +3941,37 @@ enum PosShiftStatus {
 
 /// ADR-032: a cashier shift on one cash account (interim MBP-2 without terminals).
 model PosShift {
-  id                BigInt          @id @default(autoincrement()) @db.UnsignedBigInt
-  companyId         BigInt          @map("company_id") @db.UnsignedBigInt
-  cashBankAccountId BigInt          @map("cash_bank_account_id") @db.UnsignedBigInt
-  openedById        BigInt          @map("opened_by_id") @db.UnsignedBigInt
-  status            PosShiftStatus  @default(OPEN)
-  openingFloat      Decimal         @map("opening_float") @db.Decimal(19, 4)
-  openedAt          DateTime        @default(now()) @map("opened_at")
-  closedById        BigInt?         @map("closed_by_id") @db.UnsignedBigInt
-  closedAt          DateTime?       @map("closed_at")
-  salesCount        Int?            @map("sales_count") @db.UnsignedInt
-  salesTotal        Decimal?        @map("sales_total") @db.Decimal(19, 4)
-  returnsCount      Int?            @map("returns_count") @db.UnsignedInt
-  refundsTotal      Decimal?        @map("refunds_total") @db.Decimal(19, 4)
-  expectedCash      Decimal?        @map("expected_cash") @db.Decimal(19, 4)
-  countedCash       Decimal?        @map("counted_cash") @db.Decimal(19, 4)
-  variance          Decimal?        @db.Decimal(19, 4)
-  closingNote       String?         @map("closing_note") @db.VarChar(500)
-  version           Int             @default(1) @db.UnsignedInt
-  company           Company         @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  cashBankAccount   CashBankAccount @relation(fields: [cashBankAccountId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
-  openedBy          User            @relation("PosShiftOpenedBy", fields: [openedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  closedBy          User?           @relation("PosShiftClosedBy", fields: [closedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  openSlot          PosOpenShift?
-  sales             PosSale[]
-  returns           PosReturn[]
+  id                 BigInt              @id @default(autoincrement()) @db.UnsignedBigInt
+  companyId          BigInt              @map("company_id") @db.UnsignedBigInt
+  cashBankAccountId  BigInt              @map("cash_bank_account_id") @db.UnsignedBigInt
+  openedById         BigInt              @map("opened_by_id") @db.UnsignedBigInt
+  status             PosShiftStatus      @default(OPEN)
+  openingFloat       Decimal             @map("opening_float") @db.Decimal(19, 4)
+  openedAt           DateTime            @default(now()) @map("opened_at")
+  closedById         BigInt?             @map("closed_by_id") @db.UnsignedBigInt
+  closedAt           DateTime?           @map("closed_at")
+  salesCount         Int?                @map("sales_count") @db.UnsignedInt
+  salesTotal         Decimal?            @map("sales_total") @db.Decimal(19, 4)
+  returnsCount       Int?                @map("returns_count") @db.UnsignedInt
+  refundsTotal       Decimal?            @map("refunds_total") @db.Decimal(19, 4)
+  expectedCash       Decimal?            @map("expected_cash") @db.Decimal(19, 4)
+  countedCash        Decimal?            @map("counted_cash") @db.Decimal(19, 4)
+  variance           Decimal?            @db.Decimal(19, 4)
+  closingNote        String?             @map("closing_note") @db.VarChar(500)
+  /// ADR-091: the over/short journal posted at close; null when the count matched or for shifts closed before ADR-091.
+  varianceDocumentId BigInt?             @map("variance_document_id") @db.UnsignedBigInt
+  varianceDocument   AccountingDocument? @relation("PosShiftVariance", fields: [varianceDocumentId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  version            Int                 @default(1) @db.UnsignedInt
+  company            Company             @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  cashBankAccount    CashBankAccount     @relation(fields: [cashBankAccountId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  openedBy           User                @relation("PosShiftOpenedBy", fields: [openedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  closedBy           User?               @relation("PosShiftClosedBy", fields: [closedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  openSlot           PosOpenShift?
+  sales              PosSale[]
+  returns            PosReturn[]
 
   @@unique([id, companyId])
+  @@unique([varianceDocumentId, companyId])
   @@index([companyId, openedAt, id])
   @@index([cashBankAccountId, companyId])
   @@index([openedById])

@@ -67,6 +67,7 @@ import { PosRecoveryService } from './pos/recovery-service.js';
 import { PrismaPosRecoveryQueryAdapter } from './platform/prisma-pos-recovery-query-adapter.js';
 import { PrismaPosSaleQueryAdapter } from './pos/adapters/prisma-pos-sale-query-adapter.js';
 import { PrismaPosShiftTreasuryAdapter } from "./pos/adapters/prisma-pos-shift-treasury-adapter.js";
+import { SourceAccrualPosVarianceAdapter } from "./pos/adapters/source-accrual-pos-variance-adapter.js";
 import { PosShiftService } from "./pos/shift-service.js";
 import { PurchaseOrderService } from "./purchases/purchase-order-service.js";
 import { BranchService } from "./branches/branch-service.js";
@@ -291,7 +292,7 @@ const pos = new PosService(database, salesInvoices, receipts, posSaleQueries, { 
 const purchaseOrders = new PurchaseOrderService(database, purchaseInvoices);
 const branches = new BranchService(database);
 const branchAccess = new BranchAccessService(database);
-const posShifts = new PosShiftService(database, new PrismaPosShiftTreasuryAdapter());
+const posShifts = new PosShiftService(database, new PrismaPosShiftTreasuryAdapter(), new SourceAccrualPosVarianceAdapter(new SourceAccrualPostingService()));
 const posRecovery = new PosRecoveryService(new PrismaPosRecoveryQueryAdapter(database));
 const dataImports = new DataImportService(database, customers, suppliers, salesInvoices, purchaseInvoices, outboxAppender);
 const fiscal = new FiscalService(database);
