@@ -53,6 +53,8 @@ import type { AuditService } from './audit/audit-service.js';
 import { createAuditRouter } from './audit/audit-router.js';
 import type { SalesInvoiceService } from './sales/sales-invoice-service.js';
 import { createSalesInvoiceRouter } from './sales/sales-invoice-router.js';
+import type { RecurringSalesInvoiceService } from './sales/recurring-sales-invoice-service.js';
+import { createRecurringSalesInvoiceRouter } from './sales/recurring-sales-invoice-router.js';
 import type { SellingProfileService } from './sales/selling-profile-service.js';
 import { createSellingProfileRouter } from './sales/selling-profile-router.js';
 import type { PurchaseInvoiceService } from './purchases/purchase-invoice-service.js';
@@ -270,6 +272,7 @@ export type AppServices = {
   costCenterActivity?: CostCenterActivityService;
   taxes?: TaxService;
   salesInvoices?: SalesInvoiceService;
+  recurringSalesInvoices?: RecurringSalesInvoiceService;
   purchaseInvoices?: PurchaseInvoiceService;
   purchaseOrders?: PurchaseOrderService;
   branches?: BranchService;
@@ -514,6 +517,7 @@ export function createApp(config: AppConfig, services: AppServices = {}) {
   if (services.auth && services.costing) app.use('/api/v1', createCostingRouter(services.auth, services.costing));
   if (services.auth && services.taxes) app.use('/api/v1', createTaxRouter(services.auth, services.taxes));
   if (services.auth && services.salesInvoices) app.use('/api/v1', createSalesInvoiceRouter(services.auth, services.salesInvoices));
+  if (services.auth && services.recurringSalesInvoices) app.use('/api/v1', createRecurringSalesInvoiceRouter(services.auth, services.recurringSalesInvoices));
   if (services.auth && services.purchaseInvoices) app.use('/api/v1', createPurchaseInvoiceRouter(services.auth, services.purchaseInvoices));
   if (services.auth && services.purchaseOrders) app.use('/api/v1', createPurchaseOrderRouter(services.auth, services.purchaseOrders));
   if (services.auth && services.branches) app.use('/api/v1', createBranchRouter(services.auth, services.branches, services.branchAccess));
