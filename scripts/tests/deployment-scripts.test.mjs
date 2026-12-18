@@ -605,3 +605,24 @@ test("cPanel release pruning keeps only the current and previous releases", asyn
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test("staging upload ships every sibling script the cPanel pipeline invokes", async () => {
+  const workflow = await readFile(path.join(repositoryRoot, ".github", "workflows", "ci.yml"), "utf8");
+  const uploadStart = workflow.indexOf("staging-artifact/mcap-finance-linux-x64.tgz.sha256 \\");
+  assert.ok(uploadStart > 0, "staging scp upload must be present");
+  const upload = workflow.slice(uploadStart, workflow.indexOf(":$remote_dir/", uploadStart));
+  const uploaded = new Set([...upload.matchAll(/deploy\/scripts\/([a-z0-9-]+\.sh)/gu)].map((match) => match[1]));
+  const pending = ["deploy-cpanel-release.sh"];
+  const seen = new Set();
+  while (pending.length > 0) {
+    const script = pending.pop();
+    if (seen.has(script)) continue;
+    seen.add(script);
+    assert.ok(uploaded.has(script), `${script} must be uploaded with the staging release`);
+    const source = await readFile(path.join(repositoryRoot, "deploy", "scripts", script), "utf8");
+    for (const match of source.matchAll(/(?:\$script_directory|\$\(dirname -- "\$\{BASH_SOURCE\[0\]\}"\))\/([a-z0-9-]+\.sh)/gu)) {
+      pending.push(match[1]);
+    }
+  }
+  assert.ok(seen.has("prune-cpanel-releases.sh"), "the installer's prune step must be followed");
+});
