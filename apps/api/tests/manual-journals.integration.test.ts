@@ -223,11 +223,14 @@ describe.runIf(enabled)('manual journal lifecycle with MariaDB', () => {
     try {
       const created = await maker.post('/api/v1/manual-journals').set('X-CSRF-Token', makerCsrf).send(apiPayload('IT-JRN فرع الجلسة')).expect(201);
       expect((await prisma!.accountingDocument.findFirstOrThrow({ where: { id: BigInt(created.body.document.id), companyId } })).branchId).toBe(chosen.id);
+      // Each branch numbers in its own sequence, prefixed by its token (ADR-035 3b-2).
+      expect(created.body.document.documentNumber).toMatch(new RegExp(`^BR${BigInt(chosen.code.slice(3))}-`));
     } finally {
       await prisma!.sessionBranchSelection.deleteMany({ where: { companyId, session: { userId: makerId } } });
     }
     const unselected = await maker.post('/api/v1/manual-journals').set('X-CSRF-Token', makerCsrf).send(apiPayload('IT-JRN بلا اختيار')).expect(201);
     expect((await prisma!.accountingDocument.findFirstOrThrow({ where: { id: BigInt(unselected.body.document.id), companyId } })).branchId).toBe(headOffice.id);
+    expect(unselected.body.document.documentNumber).toMatch(new RegExp(`^BR${BigInt(headOffice.code.slice(3))}-`));
 
     const warehouseA = await prisma!.warehouse.create({ data: { companyId, branchId: chosen.id, code: `IT-3A-WA-${stamp}`, nameAr: 'مستودع أ' } });
     const warehouseB = await prisma!.warehouse.create({ data: { companyId, branchId: other.id, code: `IT-3A-WB-${stamp}`, nameAr: 'مستودع ب' } });

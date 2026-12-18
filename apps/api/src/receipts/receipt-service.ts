@@ -1,4 +1,4 @@
-import { documentBranchScope, resolveDocumentBranch } from "../branches/branch-reference.js";
+import { branchDocumentSequence, documentBranchScope, resolveDocumentBranch } from "../branches/branch-reference.js";
 import { randomUUID } from "node:crypto";
 import { Prisma, type AccountingDocument, type PrismaClient } from "@prisma/client";
 import { appendAudit } from "../audit/prisma-audit-append-adapter.js";
@@ -129,6 +129,7 @@ export type PosReceiptCaptureReservation = Readonly<{
   fiscalPeriodId: bigint;
   documentDate: string;
   documentNumber: string;
+  branchId: bigint;
 }>;
 export interface PosReceiptCheckoutPort {
   reserveCaptureInTransaction(
@@ -136,6 +137,7 @@ export interface PosReceiptCheckoutPort {
     context: ActorContext,
     fiscalPeriodId: bigint,
     documentDate: string,
+    cashBankAccountId: bigint,
   ): Promise<PosReceiptCaptureReservation>;
   captureInTransaction(
     tx: Prisma.TransactionClient,
@@ -530,6 +532,7 @@ export class ReceiptService implements PosRefundPort {
     context: ActorContext,
     input: ReceiptInput,
     documentNumber: string,
+    branchId?: bigint,
   ) {
     const period = await tx.fiscalPeriod.findFirst({
       where: { id: input.fiscalPeriodId, companyId: context.companyId },
@@ -537,7 +540,7 @@ export class ReceiptService implements PosRefundPort {
     if (!period || period.status === "CLOSED") throw new ReceiptError("PERIOD_CLOSED");
     this.validDate(period, input.documentDate);
     const prepared = await this.prepare(tx, context.companyId, input);
-    const documentBranchId = await resolveDocumentBranch(tx, context, { cashBankAccountIds: [input.cashBankAccountId] });
+    const documentBranchId = branchId ?? await resolveDocumentBranch(tx, context, { cashBankAccountIds: [input.cashBankAccountId] });
     const document = await tx.accountingDocument.create({
       data: {
         branchId: documentBranchId,
@@ -567,6 +570,7 @@ export class ReceiptService implements PosRefundPort {
     context: ActorContext,
     fiscalPeriodId: bigint,
     documentDate: string,
+    cashBankAccountId: bigint,
   ): Promise<PosReceiptCaptureReservation> {
     if (!await lockFiscalPeriod(tx, context.companyId, fiscalPeriodId)) {
       throw new ReceiptError("PERIOD_CLOSED");
@@ -576,11 +580,13 @@ export class ReceiptService implements PosRefundPort {
     });
     if (!period || period.status === "CLOSED") throw new ReceiptError("PERIOD_CLOSED");
     this.validDate(period, documentDate);
+    const branchId = await resolveDocumentBranch(tx, context, { cashBankAccountIds: [cashBankAccountId] });
     const documentNumber = await this.reserveInTransaction(
       tx,
       context.companyId,
       period.fiscalYearId,
       "RECEIPT",
+      branchId,
     );
     return Object.freeze({
       [posReceiptCaptureReservationBrand]: true as const,
@@ -588,6 +594,7 @@ export class ReceiptService implements PosRefundPort {
       fiscalPeriodId: period.id,
       documentDate,
       documentNumber,
+      branchId,
     });
   }
   async captureInTransaction(
@@ -609,6 +616,7 @@ export class ReceiptService implements PosRefundPort {
       context,
       input,
       reservation.documentNumber,
+      reservation.branchId,
     );
     const posted = await this.postInTransaction(tx, context, receipt.id, 0, receipt);
     await this.audit(tx, context, "POST_RECEIPT", receipt.id, { source: "POS" });
@@ -657,8 +665,8 @@ export class ReceiptService implements PosRefundPort {
       }
       throw error;
     }
-    const documentNumber = await this.reserveInTransaction(tx, context.companyId, period.fiscalYearId, "CUSTOMER_REFUND");
     const documentBranchId = await resolveDocumentBranch(tx, context, { cashBankAccountIds: [input.cashBankAccountId] });
+    const documentNumber = await this.reserveInTransaction(tx, context.companyId, period.fiscalYearId, "CUSTOMER_REFUND", documentBranchId);
     const document = await tx.accountingDocument.create({
       data: {
         branchId: documentBranchId,
@@ -786,12 +794,13 @@ export class ReceiptService implements PosRefundPort {
           reversalDate: date(input.reversalDate),
           description: (original) =>
             `عكس ${original.documentNumber}: ${input.reason}`,
-          reserveDocumentNumber: (sequenceTx, period) =>
+          reserveDocumentNumber: (sequenceTx, period, _documentType, branchId) =>
             this.reserveInTransaction(
               sequenceTx,
               context.companyId,
               period.fiscalYearId,
               "RECEIPT",
+              branchId,
             ),
           beforeLedger: async (postingTx) => {
             await this.receivables.reverseReceipt(postingTx, {
@@ -1126,13 +1135,14 @@ export class ReceiptService implements PosRefundPort {
     tx: Prisma.TransactionClient,
     companyId: bigint,
     fiscalYearId: bigint,
-    documentType: string,
+    baseDocumentType: string,
+    branchId: bigint,
   ) {
     const year = await tx.fiscalYear.findFirst({
       where: { id: fiscalYearId, companyId },
     });
     if (!year) throw new ReceiptError("NOT_FOUND");
-    const prefix = `${year.startDate.toISOString().slice(0, 10).replaceAll("-", "")}-${year.endDate.toISOString().slice(0, 10).replaceAll("-", "")}-`;
+    const { documentType, prefix } = await branchDocumentSequence(tx, companyId, branchId, baseDocumentType, `${year.startDate.toISOString().slice(0, 10).replaceAll("-", "")}-${year.endDate.toISOString().slice(0, 10).replaceAll("-", "")}-`);
     const sequence = await tx.documentSequence.upsert({
       where: { fiscalYearId_documentType: { fiscalYearId, documentType } },
       update: {},

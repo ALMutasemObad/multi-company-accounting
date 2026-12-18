@@ -1,4 +1,4 @@
-import { inventoryMovementBranchScope, resolveDocumentBranch } from "../branches/branch-reference.js";
+import { branchDocumentSequence, inventoryMovementBranchScope, resolveDocumentBranch } from "../branches/branch-reference.js";
 import { Prisma, type InventoryMovementType, type PrismaClient } from "@prisma/client";
 import { appendAudit } from "../audit/prisma-audit-append-adapter.js";
 import {
@@ -546,12 +546,13 @@ export class InventoryMovementService implements InventoryInvoiceStockPort {
             actorUserId: context.userId,
             reversalDate: movementDate(input.reversalDate),
             description: () => `عكس ${original.movementNumber}: ${reason}`,
-            reserveDocumentNumber: (sequenceTx, period, documentType) =>
+            reserveDocumentNumber: (sequenceTx, period, documentType, branchId) =>
               this.reserveDocumentNumberInTransaction(
                 sequenceTx,
                 context.companyId,
                 period.fiscalYearId,
                 documentType,
+                branchId,
               ),
             beforeLedger: async (postingTx) => {
               const lockedOriginal = await this.lockManualMovement(
@@ -676,13 +677,14 @@ export class InventoryMovementService implements InventoryInvoiceStockPort {
     if (!lockedPeriod || lockedPeriod.status === "CLOSED") {
       throw new InventoryMovementError("PERIOD_CLOSED");
     }
+    const documentBranchId = await resolveDocumentBranch(tx, context, { warehouseIds: input.lines.flatMap((line) => [line.fromWarehouseId, line.toWarehouseId]) });
     const documentNumber = await this.reserveDocumentNumberInTransaction(
       tx,
       context.companyId,
       lockedPeriod.fiscalYearId,
       "INVENTORY_ADJUSTMENT",
+      documentBranchId,
     );
-    const documentBranchId = await resolveDocumentBranch(tx, context, { warehouseIds: input.lines.flatMap((line) => [line.fromWarehouseId, line.toWarehouseId]) });
     const document = await tx.accountingDocument.create({
       data: {
         branchId: documentBranchId,
@@ -2092,14 +2094,15 @@ export class InventoryMovementService implements InventoryInvoiceStockPort {
     tx: Prisma.TransactionClient,
     companyId: bigint,
     fiscalYearId: bigint,
-    documentType: string,
+    baseDocumentType: string,
+    branchId: bigint,
   ) {
     const year = await tx.fiscalYear.findFirst({
       where: { id: fiscalYearId, companyId },
       select: { startDate: true, endDate: true },
     });
     if (!year) throw new InventoryMovementError("PERIOD_CLOSED");
-    const prefix = `${year.startDate.toISOString().slice(0, 10).replaceAll("-", "")}-${year.endDate.toISOString().slice(0, 10).replaceAll("-", "")}-`;
+    const { documentType, prefix } = await branchDocumentSequence(tx, companyId, branchId, baseDocumentType, `${year.startDate.toISOString().slice(0, 10).replaceAll("-", "")}-${year.endDate.toISOString().slice(0, 10).replaceAll("-", "")}-`);
     const sequence = await tx.documentSequence.upsert({
       where: { fiscalYearId_documentType: { fiscalYearId, documentType } },
       update: {},
