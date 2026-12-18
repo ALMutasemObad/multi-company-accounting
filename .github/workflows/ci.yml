@@ -58,7 +58,7 @@ jobs:
       - name: Configure isolated R2 database evidence directory
         run: echo "R2_DB_GATE_ARTIFACT_DIR=$RUNNER_TEMP/r2-db-gate" >> "$GITHUB_ENV"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22.23.3
           cache: npm
@@ -88,7 +88,7 @@ jobs:
           POS_RECOVERY_EXPECTED_ENGINE_VERSION: ${{ matrix.expected_version }}
           POS_RECOVERY_DB_GATE_ARTIFACT_DIR: ${{ runner.temp }}/pos-recovery-db-gate
         run: node scripts/ci/pos-recovery-db-gate.mjs
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: n1-pos-recovery-mariadb-${{ matrix.engine_label }}-fresh
@@ -131,7 +131,7 @@ jobs:
         run: |
           bash scripts/ci/database-identities.integration.sh
           bash scripts/ci/database-roundtrip.sh
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
           name: playwright-mariadb-${{ matrix.engine_label }}-failure
@@ -140,7 +140,7 @@ jobs:
             test-results/playwright/
           if-no-files-found: warn
           retention-days: 7
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: r2-database-mariadb-${{ matrix.engine_label }}-fresh
@@ -206,7 +206,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22.23.3
           cache: npm
@@ -226,7 +226,7 @@ jobs:
           npm run prisma:seed:demo -w @mcap/api
       - name: Test the candidate API on the upgraded production baseline
         run: npm run test:db -w @mcap/api
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: r2-database-${{ matrix.engine_name }}-upgrade
@@ -268,7 +268,7 @@ jobs:
       - name: Configure isolated R2 database evidence directory
         run: echo "R2_DB_GATE_ARTIFACT_DIR=$RUNNER_TEMP/r2-db-gate" >> "$GITHUB_ENV"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24.19.0
           cache: npm
@@ -318,7 +318,7 @@ jobs:
           POS_RECOVERY_EXPECTED_ENGINE_VERSION: '8.4.11'
           POS_RECOVERY_DB_GATE_ARTIFACT_DIR: ${{ runner.temp }}/pos-recovery-db-gate
         run: node scripts/ci/pos-recovery-db-gate.mjs
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: n1-pos-recovery-mysql-fresh
@@ -352,7 +352,7 @@ jobs:
         run: |
           npm run subscription-acceptance:typecheck
           npm run subscription-acceptance:test
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: subscription-acceptance-58
@@ -373,7 +373,7 @@ jobs:
         run: |
           bash scripts/ci/database-identities.integration.sh
           bash scripts/ci/database-roundtrip.sh
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
           name: playwright-mysql-failure
@@ -387,7 +387,7 @@ jobs:
             tmp/agent/grocery-integration-results/
           if-no-files-found: warn
           retention-days: 7
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: r2-database-mysql-fresh
@@ -535,7 +535,7 @@ jobs:
           current_main=$(git ls-remote origin refs/heads/main | awk '{print $1}')
           test "${#current_main}" -eq 40
           test "$current_main" = "$GITHUB_SHA"
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24.19.0
           cache: npm
