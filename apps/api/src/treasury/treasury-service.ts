@@ -21,7 +21,8 @@ export type TreasuryErrorReason =
   | "INVALID_CASH_BANK_ACCOUNT"
   | "INVALID_PAYMENT_METHOD"
   | "REFERENCE_REQUIRED"
-  | "READ_ONLY_REFERENCE";
+  | "READ_ONLY_REFERENCE"
+  | "CHEQUES_PENDING";
 
 export class TreasuryError extends Error {
   constructor(public readonly reason: TreasuryErrorReason) {
@@ -61,6 +62,7 @@ export type CashBankInput = {
   accountNumber?: string | null | undefined;
   iban?: string | null | undefined;
   branchId?: bigint | null | undefined;
+  holdsCheques?: boolean | undefined;
 };
 
 export type CashBankUpdate = {
@@ -73,6 +75,7 @@ export type CashBankUpdate = {
   accountNumber?: string | null | undefined;
   iban?: string | null | undefined;
   branchId?: bigint | null | undefined;
+  holdsCheques?: boolean | undefined;
 };
 
 export type PaymentMethodInput = {
@@ -211,6 +214,7 @@ export class TreasuryService implements TreasuryInstrumentPort {
               bankName: input.bankName ?? null,
               accountNumberLast4: last4(input.accountNumber),
               ibanLast4: last4(input.iban),
+              holdsCheques: input.holdsCheques ?? false,
             },
           });
           await this.audit(tx, context, "CASH_BANK_ACCOUNT_CREATED", "CASH_BANK_ACCOUNT", value.id);
@@ -249,6 +253,17 @@ export class TreasuryService implements TreasuryInstrumentPort {
           const branchId = input.branchId === undefined
             ? undefined
             : await cashBankBranch(tx, context, input.branchId);
+          // ADR-071: a holding account keeps its flag while it still holds open cheques.
+          if (input.holdsCheques === false && current.holdsCheques) {
+            const open = await tx.cheque.count({
+              where: {
+                companyId: context.companyId,
+                holdingCashBankAccountId: id,
+                status: { in: ["PENDING", "DEPOSITED"] },
+              },
+            });
+            if (open > 0) throw new TreasuryError("CHEQUES_PENDING");
+          }
           const changed = await tx.cashBankAccount.updateMany({
             where: { id, companyId: context.companyId, version: input.version },
             data: {
@@ -262,6 +277,7 @@ export class TreasuryService implements TreasuryInstrumentPort {
                 ? {}
                 : { accountNumberLast4: last4(input.accountNumber) }),
               ...(input.iban === undefined ? {} : { ibanLast4: last4(input.iban) }),
+              ...(input.holdsCheques === undefined ? {} : { holdsCheques: input.holdsCheques }),
               version: { increment: 1 },
             },
           });
@@ -474,6 +490,7 @@ export class TreasuryService implements TreasuryInstrumentPort {
     isActive: boolean;
     version: number;
     branchId?: bigint | null;
+    holdsCheques?: boolean;
   }) {
     return {
       id: value.id.toString(),
@@ -487,6 +504,7 @@ export class TreasuryService implements TreasuryInstrumentPort {
       ibanMasked: value.ibanLast4 ? `****${value.ibanLast4}` : null,
       isActive: value.isActive,
       branchId: value.branchId?.toString() ?? null,
+      holdsCheques: value.holdsCheques ?? false,
       version: value.version,
     };
   }
