@@ -194,6 +194,14 @@ describe("core accounting architecture guardrails", () => {
     expect(source).not.toContain("sourceTemplateCode");
   });
 
+  it("resolves inventory posting accounts from the ADR-023 mappings, never a template key (ADR-041)", async () => {
+    const source = await projectFile("apps/api/src/inventory/inventory-movement-service.ts");
+    expect(source).toContain("inspectAccountingDefaultMapping");
+    expect(source).toContain("resolveAccountingDefaultForCommand");
+    expect(source).not.toContain("sourceTemplateKey");
+    expect(source).not.toContain("sourceTemplateCode");
+  });
+
   it("pins adopted bank parsers and keeps their MIT notices", async () => {
     const [apiPackage, notice] = await Promise.all([
       projectFile("apps/api/package.json"),

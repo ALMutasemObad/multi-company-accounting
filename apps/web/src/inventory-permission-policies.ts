@@ -10,4 +10,5 @@ export const inventoryPermissionPolicies = {
   reverseMovement: permission("inventory_movements.reverse"),
   enterCount: permission("inventory_counts.enter"),
   manageCounts: permission("inventory_counts.manage"),
+  configureCountApproval: permission("accounting_defaults.manage"),
 } as const satisfies Record<string, PermissionPolicy>;

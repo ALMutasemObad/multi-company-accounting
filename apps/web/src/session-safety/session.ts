@@ -27,7 +27,7 @@ export function isSessionExpiry(path: string, status: number, code?: string, rea
   const authenticatedCsrf = route === "/auth/csrf"
     && new URLSearchParams(path.split("?", 2)[1]?.split("#", 1)[0] ?? "").get("mode") === "authenticated";
   if (code === "INVALID_CSRF" || reason === "INVALID_CSRF") return false;
-  if (route === "/auth/login" || route === "/auth/logout" || (route === "/auth/csrf" && !authenticatedCsrf)
+  if (route === "/auth/login" || route === "/auth/login/mfa" || route === "/auth/logout" || (route === "/auth/csrf" && !authenticatedCsrf)
     || route === "/auth/social/providers" || route?.startsWith("/auth/password/")) return false;
   return status === 401;
 }

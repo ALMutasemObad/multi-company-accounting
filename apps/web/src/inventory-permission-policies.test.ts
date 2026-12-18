@@ -11,6 +11,7 @@ describe("inventory permission policies", () => {
       reverseMovement: { permission: "inventory_movements.reverse" },
       enterCount: { permission: "inventory_counts.enter" },
       manageCounts: { permission: "inventory_counts.manage" },
+      configureCountApproval: { permission: "accounting_defaults.manage" },
     });
   });
 
@@ -31,6 +32,7 @@ describe("inventory permission policies", () => {
     ["inventory_movements.reverse", "reverseMovement"],
     ["inventory_counts.enter", "enterCount"],
     ["inventory_counts.manage", "manageCounts"],
+    ["accounting_defaults.manage", "configureCountApproval"],
   ] as const)("keeps %s independent", (permission, policyName) => {
     const granted = new Set([permission]);
 
