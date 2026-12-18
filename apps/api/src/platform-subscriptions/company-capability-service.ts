@@ -45,6 +45,7 @@ const permissionEntitlementPrefixes = [
   ['pos.', 'POS'],
   ['dashboard.', 'REPORTING'],
   ['reports.', 'REPORTING'],
+  ['costing.', 'REPORTING'],
   ['data_imports.', 'DATA_IMPORT'],
   ['approvals.', 'APPROVALS'],
   ['professional_', 'PROFESSIONAL_PROJECTS'],

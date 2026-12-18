@@ -770,6 +770,7 @@ model Company {
   posReturns                        PosReturn[]
   customerRefunds                   CustomerRefund[]
   cashTransfers                     CashTransfer[]
+  costingCards                      CostingCard[]
   professionalProjects              ProfessionalProject[]
   serviceCategories                 ServiceCategory[]
   serviceOfferings                  ServiceOffering[]
@@ -1056,6 +1057,8 @@ model User {
   professionalDependenciesCreated      ProfessionalTaskDependency[]       @relation("ProfessionalTaskDependencyCreatedBy")
   professionalDependenciesUpdated      ProfessionalTaskDependency[]       @relation("ProfessionalTaskDependencyUpdatedBy")
   professionalDependenciesRemoved      ProfessionalTaskDependency[]       @relation("ProfessionalTaskDependencyRemovedBy")
+  costingCardsCreated                  CostingCard[]                      @relation("CostingCardCreatedBy")
+  costingCardsUpdated                  CostingCard[]                      @relation("CostingCardUpdatedBy")
   platformBillingAccountsCreated       PlatformBillingAccount[]           @relation("PlatformBillingAccountCreatedBy")
   platformBillingAccountsUpdated       PlatformBillingAccount[]           @relation("PlatformBillingAccountUpdatedBy")
   platformBillingInvoicesIssued        PlatformBillingInvoice[]           @relation("PlatformBillingInvoiceIssuedBy")
@@ -5260,4 +5263,46 @@ model CashTransfer {
   @@index([toCashBankAccountId, companyId])
   @@index([currencyId])
   @@map("cash_transfers")
+}
+
+enum CostingObjectKind {
+  PRODUCT
+  SERVICE
+}
+
+enum CostingCardStatus {
+  ACTIVE
+  ARCHIVED
+}
+
+/// ADR-061: a saved costing calculation (cost card). It stores the engine
+/// input as a snapshot; the result is recomputed on read and only a summary
+/// is kept for lists. It posts nothing and changes no stock, COGS or price.
+model CostingCard {
+  id                  BigInt            @id @default(autoincrement()) @db.UnsignedBigInt
+  companyId           BigInt            @map("company_id") @db.UnsignedBigInt
+  name                String            @db.VarChar(200)
+  objectKind          CostingObjectKind @map("object_kind")
+  currencyCode        String            @map("currency_code") @db.Char(3)
+  calculationVersion  String            @map("calculation_version") @db.VarChar(20)
+  inputSnapshot       Json              @map("input_snapshot")
+  inputHash           String            @map("input_hash") @db.VarChar(80)
+  fullCostPerOutput   Decimal           @map("full_cost_per_output") @db.Decimal(19, 4)
+  priceExTaxPerOutput Decimal?          @map("price_ex_tax_per_output") @db.Decimal(19, 4)
+  notes               String?           @db.VarChar(1000)
+  status              CostingCardStatus @default(ACTIVE)
+  version             Int               @default(0) @db.UnsignedInt
+  createdById         BigInt            @map("created_by_id") @db.UnsignedBigInt
+  updatedById         BigInt            @map("updated_by_id") @db.UnsignedBigInt
+  createdAt           DateTime          @default(now()) @map("created_at")
+  updatedAt           DateTime          @updatedAt @map("updated_at")
+  company             Company           @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  createdBy           User              @relation("CostingCardCreatedBy", fields: [createdById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  updatedBy           User              @relation("CostingCardUpdatedBy", fields: [updatedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([id, companyId])
+  @@index([companyId, status, updatedAt])
+  @@index([createdById])
+  @@index([updatedById])
+  @@map("costing_cards")
 }
