@@ -92,7 +92,7 @@ export const arDomain = {
   "errors.INVENTORY_VALUATION_REQUIRED": "يجب تهيئة تقييم الرصيد التاريخي قبل تنفيذ حركة جديدة عليه.",
   "errors.INSUFFICIENT_INVENTORY_VALUE": "قيمة المخزون المتاحة لا تكفي لتنفيذ الحركة.",
   "errors.INVENTORY_VALUE_MISMATCH": "لا يمكن إتمام الحركة لأن الكمية والقيمة لن تتطابقا.",
-  "errors.INVENTORY_ACCOUNTING_NOT_CONFIGURED": "حسابات المخزون التشغيلية الافتراضية غير جاهزة؛ أكمل دليل الحسابات الافتراضي أولًا.",
+  "errors.INVENTORY_ACCOUNTING_NOT_CONFIGURED": "حسابات المخزون غير مضبوطة في الحسابات الافتراضية؛ اضبط حسابات المخزون وتكلفة المبيعات وأرباح وخسائر المخزون والرصيد الافتتاحي أولًا.",
   "errors.NON_ZERO_COST_REQUIRED": "يجب أن تكون للحركة اليدوية قيمة موجبة حتى يكتمل أثرها المحاسبي.",
   "errors.GENERATED_MOVEMENT_NOT_REVERSIBLE": "هذه الحركة أنشأها مستند آخر؛ اعكس المستند المصدر بدلًا منها.",
   "errors.INVALID_REVERSAL_REASON": "اكتب سببًا واضحًا للعكس من 3 أحرف على الأقل.",

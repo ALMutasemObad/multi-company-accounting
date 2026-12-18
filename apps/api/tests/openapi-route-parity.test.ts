@@ -7,6 +7,7 @@ import { createCompanyRouter } from '../src/companies/company-router.js';
 import { createFiscalRouter } from '../src/fiscal/fiscal-router.js';
 import { createManualJournalRouter } from '../src/journals/manual-journal-router.js';
 import { createPaymentRouter } from '../src/payments/payment-router.js';
+import { createCashTransferRouter } from '../src/treasury/cash-transfer-router.js';
 import { createPrintRouter } from '../src/printing/print-router.js';
 import { createRetailReceiptRouter } from '../src/printing/retail-receipt-router.js';
 import { createBarcodeLabelRouter } from '../src/printing/barcode-label-router.js';
@@ -110,6 +111,7 @@ const routers = [
   { prefix: '', router: createReceiptRouter(stub, stub) },
   { prefix: '', router: createSupplierRouter(stub, stub) },
   { prefix: '', router: createPaymentRouter(stub, stub) },
+  { prefix: '', router: createCashTransferRouter(stub, stub) },
   { prefix: '', router: createTaxRouter(stub, stub) },
   { prefix: '', router: createSalesInvoiceRouter(stub, stub) },
   { prefix: '', router: createSellingProfileRouter(stub, stub) },
