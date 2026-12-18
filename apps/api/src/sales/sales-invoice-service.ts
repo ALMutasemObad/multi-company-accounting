@@ -1,4 +1,4 @@
-import { resolveDocumentBranch } from "../branches/branch-reference.js";
+import { documentBranchScope, resolveDocumentBranch } from "../branches/branch-reference.js";
 import { randomUUID } from "node:crypto";
 import { Prisma, type AccountingDocument, type PrismaClient } from "@prisma/client";
 import { appendAudit } from "../audit/prisma-audit-append-adapter.js";
@@ -190,11 +190,13 @@ export class SalesInvoiceService implements ProfessionalBillingSalesPort, SalesI
     search?: string | undefined;
     outstandingOnly?: boolean | undefined;
   }) {
+    const branchScope = await documentBranchScope(this.prisma, context);
     const where: Prisma.SalesInvoiceWhereInput = {
       companyId: context.companyId,
       ...(input.customerId ? { customerId: input.customerId } : {}),
       ...(input.dueFrom || input.dueTo ? { dueDate: { ...(input.dueFrom ? { gte: asDate(input.dueFrom) } : {}), ...(input.dueTo ? { lte: asDate(input.dueTo) } : {}) } } : {}),
       accountingDocument: {
+        ...branchScope,
         ...(input.documentType ? { documentType: input.documentType } : { documentType: { in: ["SALES_INVOICE", "SALES_CREDIT_NOTE"] } }),
         ...(input.status ? { status: input.status } : {}),
         ...(input.dateFrom || input.dateTo ? { documentDate: { ...(input.dateFrom ? { gte: asDate(input.dateFrom) } : {}), ...(input.dateTo ? { lte: asDate(input.dateTo) } : {}) } } : {}),
@@ -225,7 +227,7 @@ export class SalesInvoiceService implements ProfessionalBillingSalesPort, SalesI
   }
 
   async get(context: ActorContext, id: bigint) {
-    const invoice = await this.prisma.salesInvoice.findFirst({ where: { id, companyId: context.companyId }, include: this.include() });
+    const invoice = await this.prisma.salesInvoice.findFirst({ where: { id, companyId: context.companyId, accountingDocument: await documentBranchScope(this.prisma, context) }, include: this.include() });
     if (!invoice) throw new SalesInvoiceError("NOT_FOUND");
     return invoice;
   }
@@ -285,12 +287,13 @@ export class SalesInvoiceService implements ProfessionalBillingSalesPort, SalesI
 
   async update(context: ActorContext, id: bigint, input: SalesInvoiceUpdate) {
     return this.prisma.$transaction(async (tx) => {
-      let current = await tx.salesInvoice.findFirst({ where: { id, companyId: context.companyId }, include: { accountingDocument: true, lines: { orderBy: { lineNumber: "asc" } } } });
+      const branchScope = await documentBranchScope(tx, context);
+      let current = await tx.salesInvoice.findFirst({ where: { id, companyId: context.companyId, accountingDocument: branchScope }, include: { accountingDocument: true, lines: { orderBy: { lineNumber: "asc" } } } });
       if (!current) throw new SalesInvoiceError("NOT_FOUND");
       if (!await lockAccountingDocument(tx, context.companyId, current.accountingDocumentId)) {
         throw new SalesInvoiceError("NOT_FOUND");
       }
-      current = await tx.salesInvoice.findFirst({ where: { id, companyId: context.companyId }, include: { accountingDocument: true, lines: { orderBy: { lineNumber: "asc" } } } });
+      current = await tx.salesInvoice.findFirst({ where: { id, companyId: context.companyId, accountingDocument: branchScope }, include: { accountingDocument: true, lines: { orderBy: { lineNumber: "asc" } } } });
       if (!current) throw new SalesInvoiceError("NOT_FOUND");
       if (current.accountingDocument.status !== "DRAFT") throw new SalesInvoiceError("INVALID_STATE");
       if (current.accountingDocument.version !== input.version) throw new SalesInvoiceError("VERSION_CONFLICT");
@@ -785,7 +788,7 @@ export class SalesInvoiceService implements ProfessionalBillingSalesPort, SalesI
 
   async cancel(context: ActorContext, id: bigint, version: number, reason: string) {
     return this.prisma.$transaction(async (tx) => {
-      const invoice = await tx.salesInvoice.findFirst({ where: { id, companyId: context.companyId }, include: { accountingDocument: true } });
+      const invoice = await tx.salesInvoice.findFirst({ where: { id, companyId: context.companyId, accountingDocument: await documentBranchScope(tx, context) }, include: { accountingDocument: true } });
       if (!invoice) throw new SalesInvoiceError("NOT_FOUND");
       if (invoice.accountingDocument.status !== "DRAFT") throw new SalesInvoiceError("INVALID_STATE");
       const changed = await tx.accountingDocument.updateMany({ where: { id: invoice.accountingDocumentId, companyId: context.companyId, status: "DRAFT", version }, data: { status: "CANCELLED", version: { increment: 1 } } });
@@ -1292,7 +1295,7 @@ export class SalesInvoiceService implements ProfessionalBillingSalesPort, SalesI
         inProgress: () => new SalesInvoiceError("IDEMPOTENCY_IN_PROGRESS"),
       },
     }, async (tx) => {
-        const invoice = await tx.salesInvoice.findFirst({ where: { id, companyId: context.companyId }, include: salesInvoiceCommandInclude });
+        const invoice = await tx.salesInvoice.findFirst({ where: { id, companyId: context.companyId, accountingDocument: await documentBranchScope(tx, context) }, include: salesInvoiceCommandInclude });
         if (!invoice) throw new SalesInvoiceError("NOT_FOUND");
         const result = await execute(tx, invoice);
         await this.audit(tx, context, operation, id);

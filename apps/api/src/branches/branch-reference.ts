@@ -182,3 +182,32 @@ export async function resolveDocumentBranch(
   });
   return first?.id ?? headOffice;
 }
+
+/**
+ * ADR-035 phase 3b: an AccountingDocument filter that keeps a restricted user
+ * to documents of their branches; empty for users with every branch. Source
+ * contexts merge it into their list and load queries, so a document of
+ * another branch reads as not found.
+ */
+export async function documentBranchScope(
+  tx: Prisma.TransactionClient,
+  context: { companyId: bigint; userId: bigint },
+): Promise<{ branchId?: { in: bigint[] } }> {
+  const scope = await userBranchScope(tx, context.companyId, context.userId);
+  return scope === null ? {} : { branchId: { in: scope } };
+}
+
+/**
+ * ADR-035 phase 3b: an InventoryMovement filter that keeps a restricted user
+ * to movements touching a warehouse of their branches (movements need not
+ * have an accounting document, so the warehouse decides).
+ */
+export async function inventoryMovementBranchScope(
+  tx: Prisma.TransactionClient,
+  context: { companyId: bigint; userId: bigint },
+): Promise<Prisma.InventoryMovementWhereInput> {
+  const scope = await userBranchScope(tx, context.companyId, context.userId);
+  if (scope === null) return {};
+  const inScope = { is: { branchId: { in: scope } } };
+  return { lines: { some: { OR: [{ fromWarehouse: inScope }, { toWarehouse: inScope }] } } };
+}

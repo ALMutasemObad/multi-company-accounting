@@ -1,4 +1,4 @@
-import { resolveDocumentBranch } from "../branches/branch-reference.js";
+import { documentBranchScope, resolveDocumentBranch } from "../branches/branch-reference.js";
 import { randomUUID } from "node:crypto";
 import { Prisma, type AccountingDocument, type PrismaClient } from "@prisma/client";
 import { appendAudit } from "../audit/prisma-audit-append-adapter.js";
@@ -155,6 +155,7 @@ export class PaymentService {
       companyId: context.companyId,
       ...(input.supplierId ? { supplierId: input.supplierId } : {}),
       accountingDocument: {
+        ...await documentBranchScope(this.prisma, context),
         documentType: "PAYMENT",
         ...(input.status ? { status: input.status } : {}),
         ...(input.dateFrom || input.dateTo
@@ -188,7 +189,7 @@ export class PaymentService {
   }
   async get(context: ActorContext, id: bigint) {
     const value = await this.prisma.payment.findFirst({
-      where: { id, companyId: context.companyId },
+      where: { id, companyId: context.companyId, accountingDocument: await documentBranchScope(this.prisma, context) },
       include: this.include(),
     });
     if (!value) throw new PaymentError("NOT_FOUND");
@@ -290,7 +291,7 @@ export class PaymentService {
     return this.prisma.$transaction(
       async (tx) => {
         let current = await tx.payment.findFirst({
-          where: { id, companyId: context.companyId },
+          where: { id, companyId: context.companyId, accountingDocument: await documentBranchScope(tx, context) },
           include: this.include(),
         });
         if (!current) throw new PaymentError("NOT_FOUND");
@@ -298,7 +299,7 @@ export class PaymentService {
           throw new PaymentError("NOT_FOUND");
         }
         current = await tx.payment.findFirst({
-          where: { id, companyId: context.companyId },
+          where: { id, companyId: context.companyId, accountingDocument: await documentBranchScope(tx, context) },
           include: this.include(),
         });
         if (!current) throw new PaymentError("NOT_FOUND");
@@ -495,7 +496,7 @@ export class PaymentService {
   ) {
     return this.prisma.$transaction(async (tx) => {
       const payment = await tx.payment.findFirst({
-        where: { id, companyId: context.companyId },
+        where: { id, companyId: context.companyId, accountingDocument: await documentBranchScope(tx, context) },
         include: { accountingDocument: true },
       });
       if (!payment) throw new PaymentError("NOT_FOUND");
@@ -934,7 +935,7 @@ export class PaymentService {
       },
       async (tx) => {
         const payment = await tx.payment.findFirst({
-          where: { id, companyId: context.companyId },
+          where: { id, companyId: context.companyId, accountingDocument: await documentBranchScope(tx, context) },
           include: this.include(),
         });
         if (!payment) throw new PaymentError("NOT_FOUND");

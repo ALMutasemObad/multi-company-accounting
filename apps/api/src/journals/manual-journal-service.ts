@@ -1,4 +1,4 @@
-import { resolveDocumentBranch } from "../branches/branch-reference.js";
+import { documentBranchScope, resolveDocumentBranch } from "../branches/branch-reference.js";
 import { randomUUID } from "node:crypto";
 import { Prisma, type AccountingDocument, type PrismaClient } from "@prisma/client";
 import { appendAudit } from "../audit/prisma-audit-append-adapter.js";
@@ -123,6 +123,7 @@ export class ManualJournalService {
   ) {
     const where: Prisma.AccountingDocumentWhereInput = {
       companyId: context.companyId,
+      ...await documentBranchScope(this.prisma, context),
       documentType: "MANUAL_JOURNAL",
       ...(input.status ? { status: input.status } : {}),
       ...(input.dateFrom || input.dateTo
@@ -158,6 +159,7 @@ export class ManualJournalService {
       where: {
         id,
         companyId: context.companyId,
+        ...await documentBranchScope(this.prisma, context),
         documentType: "MANUAL_JOURNAL",
       },
       include: this.include(),
@@ -228,6 +230,7 @@ export class ManualJournalService {
           where: {
             id,
             companyId: context.companyId,
+            ...await documentBranchScope(tx, context),
             documentType: "MANUAL_JOURNAL",
           },
           select: { fiscalPeriodId: true },
@@ -244,6 +247,7 @@ export class ManualJournalService {
           where: {
             id,
             companyId: context.companyId,
+            ...await documentBranchScope(tx, context),
             documentType: "MANUAL_JOURNAL",
           },
           include: this.include(),
@@ -402,6 +406,7 @@ export class ManualJournalService {
           where: {
             id,
             companyId: context.companyId,
+            ...await documentBranchScope(tx, context),
             documentType: "MANUAL_JOURNAL",
           },
         });
@@ -689,6 +694,7 @@ export class ManualJournalService {
           where: {
             id,
             companyId: context.companyId,
+            ...await documentBranchScope(tx, context),
             documentType: "MANUAL_JOURNAL",
           },
         });

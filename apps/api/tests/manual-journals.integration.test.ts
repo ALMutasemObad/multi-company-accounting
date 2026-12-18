@@ -250,6 +250,30 @@ describe.runIf(enabled)('manual journal lifecycle with MariaDB', () => {
     }
   });
 
+  it('hides documents of other branches from a user limited to some branches (ADR-035 3b)', async () => {
+    const stamp = Date.now();
+    const headOffice = await prisma!.branch.findFirstOrThrow({ where: { companyId, isHeadOffice: true } });
+    const own = await prisma!.branch.create({ data: { companyId, code: `BR-6${String(stamp).slice(-8)}`, nameAr: 'فرع المستخدم' } });
+    branchIds.push(own.id);
+    const headDocument = await maker.post('/api/v1/manual-journals').set('X-CSRF-Token', makerCsrf).send(apiPayload('IT-JRN مستند الرئيسي')).expect(201);
+    expect((await prisma!.accountingDocument.findFirstOrThrow({ where: { id: BigInt(headDocument.body.document.id), companyId } })).branchId).toBe(headOffice.id);
+    await prisma!.userBranchAccess.create({ data: { companyId, userId: makerId, branchId: own.id } });
+    try {
+      const ownDocument = await maker.post('/api/v1/manual-journals').set('X-CSRF-Token', makerCsrf).send(apiPayload('IT-JRN مستند الفرع')).expect(201);
+      const listed = await maker.get('/api/v1/manual-journals?page=1&pageSize=100').expect(200);
+      const ids = listed.body.data.map((row: { document: { id: string } }) => row.document.id);
+      expect(ids).toContain(ownDocument.body.document.id);
+      expect(ids).not.toContain(headDocument.body.document.id);
+      await maker.get(`/api/v1/manual-journals/${headDocument.body.document.id}`).expect(404);
+      await maker.post(`/api/v1/manual-journals/${headDocument.body.document.id}/post`).set('X-CSRF-Token', makerCsrf).set('Idempotency-Key', `post-other-branch-${stamp}`).send({ version: 0 }).expect(404);
+      await maker.get(`/api/v1/manual-journals/${ownDocument.body.document.id}`).expect(200);
+    } finally {
+      await prisma!.userBranchAccess.deleteMany({ where: { companyId, userId: makerId } });
+    }
+    // Unrestricted again: the head-office document is visible.
+    await maker.get(`/api/v1/manual-journals/${headDocument.body.document.id}`).expect(200);
+  });
+
   it('reserves unique numbers concurrently and isolates companies', async () => {
     const created = await Promise.all(Array.from({ length: 6 }, (_, index) => service.create({ userId: makerId, companyId }, servicePayload(`IT-JRN متزامن ${index}`))));
     expect(new Set(created.map((value) => value.documentNumber)).size).toBe(6);

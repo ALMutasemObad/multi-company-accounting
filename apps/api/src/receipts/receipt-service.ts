@@ -1,4 +1,4 @@
-import { resolveDocumentBranch } from "../branches/branch-reference.js";
+import { documentBranchScope, resolveDocumentBranch } from "../branches/branch-reference.js";
 import { randomUUID } from "node:crypto";
 import { Prisma, type AccountingDocument, type PrismaClient } from "@prisma/client";
 import { appendAudit } from "../audit/prisma-audit-append-adapter.js";
@@ -229,6 +229,7 @@ export class ReceiptService implements PosRefundPort {
       companyId: context.companyId,
       ...(input.customerId ? { customerId: input.customerId } : {}),
       accountingDocument: {
+        ...await documentBranchScope(this.prisma, context),
         documentType: "RECEIPT",
         ...(input.status ? { status: input.status } : {}),
         ...(input.dateFrom || input.dateTo
@@ -262,7 +263,7 @@ export class ReceiptService implements PosRefundPort {
   }
   async get(context: ActorContext, id: bigint) {
     const value = await this.prisma.receipt.findFirst({
-      where: { id, companyId: context.companyId },
+      where: { id, companyId: context.companyId, accountingDocument: await documentBranchScope(this.prisma, context) },
       include: this.include(),
     });
     if (!value) throw new ReceiptError("NOT_FOUND");
@@ -320,7 +321,7 @@ export class ReceiptService implements PosRefundPort {
     return this.prisma.$transaction(
       async (tx) => {
         let current = await tx.receipt.findFirst({
-          where: { id, companyId: context.companyId },
+          where: { id, companyId: context.companyId, accountingDocument: await documentBranchScope(tx, context) },
           include: this.include(),
         });
         if (!current) throw new ReceiptError("NOT_FOUND");
@@ -328,7 +329,7 @@ export class ReceiptService implements PosRefundPort {
           throw new ReceiptError("NOT_FOUND");
         }
         current = await tx.receipt.findFirst({
-          where: { id, companyId: context.companyId },
+          where: { id, companyId: context.companyId, accountingDocument: await documentBranchScope(tx, context) },
           include: this.include(),
         });
         if (!current) throw new ReceiptError("NOT_FOUND");
@@ -743,7 +744,7 @@ export class ReceiptService implements PosRefundPort {
   ) {
     return this.prisma.$transaction(async (tx) => {
       const receipt = await tx.receipt.findFirst({
-        where: { id, companyId: context.companyId },
+        where: { id, companyId: context.companyId, accountingDocument: await documentBranchScope(tx, context) },
         include: { accountingDocument: true },
       });
       if (!receipt) throw new ReceiptError("NOT_FOUND");
@@ -1185,7 +1186,7 @@ export class ReceiptService implements PosRefundPort {
       },
       async (tx) => {
         const receipt = await tx.receipt.findFirst({
-          where: { id, companyId: context.companyId },
+          where: { id, companyId: context.companyId, accountingDocument: await documentBranchScope(tx, context) },
           include: this.include(),
         });
         if (!receipt) throw new ReceiptError("NOT_FOUND");

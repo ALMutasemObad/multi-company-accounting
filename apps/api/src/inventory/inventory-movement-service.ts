@@ -1,4 +1,4 @@
-import { resolveDocumentBranch } from "../branches/branch-reference.js";
+import { inventoryMovementBranchScope, resolveDocumentBranch } from "../branches/branch-reference.js";
 import { Prisma, type InventoryMovementType, type PrismaClient } from "@prisma/client";
 import { appendAudit } from "../audit/prisma-audit-append-adapter.js";
 import {
@@ -301,6 +301,7 @@ export class InventoryMovementService implements InventoryInvoiceStockPort {
     };
     const where: Prisma.InventoryMovementWhereInput = {
       companyId: context.companyId,
+      AND: [await inventoryMovementBranchScope(this.prisma, context)],
       ...(input.movementType ? { movementType: input.movementType } : {}),
       ...(input.dateFrom || input.dateTo
         ? {
@@ -342,7 +343,7 @@ export class InventoryMovementService implements InventoryInvoiceStockPort {
 
   async getMovement(context: ActorContext, id: bigint) {
     const value = await this.prisma.inventoryMovement.findFirst({
-      where: { id, companyId: context.companyId },
+      where: { id, companyId: context.companyId, ...await inventoryMovementBranchScope(this.prisma, context) },
       include: {
         createdBy: { select: { displayName: true } },
         accountingDocument: { select: { documentNumber: true, status: true, version: true } },
@@ -526,7 +527,7 @@ export class InventoryMovementService implements InventoryInvoiceStockPort {
       },
       async (tx) => {
         const original = await tx.inventoryMovement.findFirst({
-          where: { id, companyId: context.companyId },
+          where: { id, companyId: context.companyId, ...await inventoryMovementBranchScope(tx, context) },
           include: {
             accountingDocument: true,
             lines: { orderBy: { lineNumber: "asc" } },

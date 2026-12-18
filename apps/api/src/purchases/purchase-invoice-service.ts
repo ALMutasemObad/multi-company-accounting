@@ -1,5 +1,5 @@
 ﻿import { randomUUID } from "node:crypto";
-import { resolveDocumentBranch } from "../branches/branch-reference.js";
+import { documentBranchScope, resolveDocumentBranch } from "../branches/branch-reference.js";
 import { Prisma, type AccountingDocument, type PrismaClient } from "@prisma/client";
 import { appendAudit } from "../audit/prisma-audit-append-adapter.js";
 import {
@@ -178,11 +178,13 @@ export class PurchaseInvoiceService implements PurchaseInvoiceImportPort {
     search?: string | undefined;
     outstandingOnly?: boolean | undefined;
   }) {
+    const branchScope = await documentBranchScope(this.prisma, context);
     const where: Prisma.PurchaseInvoiceWhereInput = {
       companyId: context.companyId,
       ...(input.supplierId ? { supplierId: input.supplierId } : {}),
       ...(input.dueFrom || input.dueTo ? { dueDate: { ...(input.dueFrom ? { gte: asDate(input.dueFrom) } : {}), ...(input.dueTo ? { lte: asDate(input.dueTo) } : {}) } } : {}),
       accountingDocument: {
+        ...branchScope,
         ...(input.documentType ? { documentType: input.documentType } : { documentType: { in: ["PURCHASE_INVOICE", "PURCHASE_DEBIT_NOTE"] } }),
         ...(input.status ? { status: input.status } : {}),
         ...(input.dateFrom || input.dateTo ? { documentDate: { ...(input.dateFrom ? { gte: asDate(input.dateFrom) } : {}), ...(input.dateTo ? { lte: asDate(input.dateTo) } : {}) } } : {}),
@@ -213,7 +215,7 @@ export class PurchaseInvoiceService implements PurchaseInvoiceImportPort {
   }
 
   async get(context: ActorContext, id: bigint) {
-    const invoice = await this.prisma.purchaseInvoice.findFirst({ where: { id, companyId: context.companyId }, include: this.include() });
+    const invoice = await this.prisma.purchaseInvoice.findFirst({ where: { id, companyId: context.companyId, accountingDocument: await documentBranchScope(this.prisma, context) }, include: this.include() });
     if (!invoice) throw new PurchaseInvoiceError("NOT_FOUND");
     return invoice;
   }
@@ -274,12 +276,13 @@ export class PurchaseInvoiceService implements PurchaseInvoiceImportPort {
 
   async update(context: ActorContext, id: bigint, input: PurchaseInvoiceUpdate) {
     return this.prisma.$transaction(async (tx) => {
-      let current = await tx.purchaseInvoice.findFirst({ where: { id, companyId: context.companyId }, include: { accountingDocument: true, lines: { orderBy: { lineNumber: "asc" } } } });
+      const branchScope = await documentBranchScope(tx, context);
+      let current = await tx.purchaseInvoice.findFirst({ where: { id, companyId: context.companyId, accountingDocument: branchScope }, include: { accountingDocument: true, lines: { orderBy: { lineNumber: "asc" } } } });
       if (!current) throw new PurchaseInvoiceError("NOT_FOUND");
       if (!await lockAccountingDocument(tx, context.companyId, current.accountingDocumentId)) {
         throw new PurchaseInvoiceError("NOT_FOUND");
       }
-      current = await tx.purchaseInvoice.findFirst({ where: { id, companyId: context.companyId }, include: { accountingDocument: true, lines: { orderBy: { lineNumber: "asc" } } } });
+      current = await tx.purchaseInvoice.findFirst({ where: { id, companyId: context.companyId, accountingDocument: branchScope }, include: { accountingDocument: true, lines: { orderBy: { lineNumber: "asc" } } } });
       if (!current) throw new PurchaseInvoiceError("NOT_FOUND");
       if (current.accountingDocument.status !== "DRAFT") throw new PurchaseInvoiceError("INVALID_STATE");
       if (current.accountingDocument.version !== input.version) throw new PurchaseInvoiceError("VERSION_CONFLICT");
@@ -592,7 +595,7 @@ export class PurchaseInvoiceService implements PurchaseInvoiceImportPort {
 
   async cancel(context: ActorContext, id: bigint, version: number, reason: string) {
     return this.prisma.$transaction(async (tx) => {
-      const invoice = await tx.purchaseInvoice.findFirst({ where: { id, companyId: context.companyId }, include: { accountingDocument: true } });
+      const invoice = await tx.purchaseInvoice.findFirst({ where: { id, companyId: context.companyId, accountingDocument: await documentBranchScope(tx, context) }, include: { accountingDocument: true } });
       if (!invoice) throw new PurchaseInvoiceError("NOT_FOUND");
       if (invoice.accountingDocument.status !== "DRAFT") throw new PurchaseInvoiceError("INVALID_STATE");
       const changed = await tx.accountingDocument.updateMany({ where: { id: invoice.accountingDocumentId, companyId: context.companyId, status: "DRAFT", version }, data: { status: "CANCELLED", version: { increment: 1 } } });
@@ -1090,7 +1093,7 @@ export class PurchaseInvoiceService implements PurchaseInvoiceImportPort {
         inProgress: () => new PurchaseInvoiceError("IDEMPOTENCY_IN_PROGRESS"),
       },
     }, async (tx) => {
-        const invoice = await tx.purchaseInvoice.findFirst({ where: { id, companyId: context.companyId }, include: purchaseInvoiceCommandInclude });
+        const invoice = await tx.purchaseInvoice.findFirst({ where: { id, companyId: context.companyId, accountingDocument: await documentBranchScope(tx, context) }, include: purchaseInvoiceCommandInclude });
         if (!invoice) throw new PurchaseInvoiceError("NOT_FOUND");
         const result = await execute(tx, invoice);
         await this.audit(tx, context, operation, id);
