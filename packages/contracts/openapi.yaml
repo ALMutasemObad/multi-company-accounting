@@ -9386,6 +9386,46 @@ paths:
         '500': { $ref: '#/components/responses/InternalError' }
       x-permission: inventory_movements.view
       security: [{ SessionCookie: [] }]
+  /inventory-count-open-lines:
+    get:
+      tags: [Inventory]
+      summary: الأصناف الداخلة في جلسات جرد مفتوحة لمستودعات حركة
+      description: >-
+        ADR-045. يعيد لكل صنف ومستودع من الحركة الجاري إدخالها سطور جلسات الجرد غير المسوّاة،
+        وهل عُدّ السطر، وهل تُعد الحركة متأخرة إذا كان تاريخها قبل يوم العدّ.
+      operationId: listInventoryCountOpenLines
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - name: itemIds
+        in: query
+        required: true
+        description: معرّفات الأصناف مفصولة بفواصل، 50 كحد أقصى.
+        schema: { type: string, pattern: '^[1-9][0-9]*(,[1-9][0-9]*)*$', maxLength: 1050 }
+      - name: warehouseIds
+        in: query
+        required: true
+        description: معرّفات المستودعات مفصولة بفواصل، 20 كحد أقصى.
+        schema: { type: string, pattern: '^[1-9][0-9]*(,[1-9][0-9]*)*$', maxLength: 420 }
+      - name: movementDate
+        in: query
+        schema: { type: string, format: date }
+      responses:
+        '200':
+          description: سطور الجرد المفتوحة للأصناف والمستودعات المطلوبة
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [data]
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/InventoryCountOpenLine' } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/InternalError' }
+      x-permission: inventory_movements.view
+      security: [{ SessionCookie: [] }]
   /inventory-count-sessions:
     get:
       tags: [Inventory]
@@ -20676,6 +20716,18 @@ components:
           type: [string, 'null']
           pattern: '^\d{1,13}(\.\d{1,6})?$'
           description: 'ADR-044: حد فرق الكمية للسطر الذي يحتاج عدًّا ثانيًا. غيابه يبقي الحد الحالي، وnull يوقفه.'
+    InventoryCountOpenLine:
+      type: object
+      additionalProperties: false
+      required: [inventoryItemId, warehouseId, sessionId, sessionStatus, countDate, counted, late]
+      properties:
+        inventoryItemId: { type: string, pattern: '^[1-9][0-9]*$' }
+        warehouseId: { type: string, pattern: '^[1-9][0-9]*$' }
+        sessionId: { type: string, pattern: '^[1-9][0-9]*$' }
+        sessionStatus: { $ref: '#/components/schemas/InventoryCountStatus' }
+        countDate: { type: string, format: date }
+        counted: { type: boolean }
+        late: { type: boolean }
     InventoryCountRecountRequest:
       type: object
       additionalProperties: false
