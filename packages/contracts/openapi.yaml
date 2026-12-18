@@ -27536,7 +27536,7 @@ components:
       required: [calculationVersion, inputHash, persisted, currencyCode, lines, layers, batch, pricing, breakEven, sensitivity, warnings]
       properties:
         calculationVersion: { type: string, const: costing-v1 }
-        inputHash: { type: string, pattern: '^sha256:[0-9a-f]{64}$' }
+        inputHash: { type: string, pattern: '^[0-9a-f]{64}$' }
         persisted: { type: boolean, const: false }
         currencyCode: { type: string, pattern: '^[A-Z]{3}$' }
         lines: { type: array, maxItems: 500, items: { $ref: '#/components/schemas/CostingCalculatedLine' } }
@@ -27573,7 +27573,7 @@ components:
         objectKind: { type: string, enum: [PRODUCT, SERVICE] }
         currencyCode: { type: string, pattern: '^[A-Z]{3}$' }
         calculationVersion: { type: string, const: costing-v1 }
-        inputHash: { type: string, pattern: '^sha256:[0-9a-f]{64}$' }
+        inputHash: { type: string, pattern: '^[0-9a-f]{64}$' }
         fullCostPerOutput: { $ref: '#/components/schemas/CostingDecimalText' }
         priceExTaxPerOutput: { oneOf: [{ $ref: '#/components/schemas/CostingDecimalText' }, { type: 'null' }] }
         notes: { type: [string, 'null'] }
@@ -27584,13 +27584,27 @@ components:
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
     CostingCardDetail:
-      allOf:
-      - $ref: '#/components/schemas/CostingCard'
-      - type: object
-        required: [calculation, result]
-        properties:
-          calculation: { $ref: '#/components/schemas/CostingPreviewRequest' }
-          result: { $ref: '#/components/schemas/CostingPreviewResponse' }
+      type: object
+      additionalProperties: false
+      required: [id, name, objectKind, currencyCode, calculationVersion, inputHash, fullCostPerOutput, priceExTaxPerOutput, notes, status, version, createdById, updatedById, createdAt, updatedAt, calculation, result]
+      properties:
+        id: { type: string, pattern: '^[1-9][0-9]*$' }
+        name: { type: string }
+        objectKind: { type: string, enum: [PRODUCT, SERVICE] }
+        currencyCode: { type: string, pattern: '^[A-Z]{3}$' }
+        calculationVersion: { type: string, const: costing-v1 }
+        inputHash: { type: string, pattern: '^[0-9a-f]{64}$' }
+        fullCostPerOutput: { $ref: '#/components/schemas/CostingDecimalText' }
+        priceExTaxPerOutput: { oneOf: [{ $ref: '#/components/schemas/CostingDecimalText' }, { type: 'null' }] }
+        notes: { type: [string, 'null'] }
+        status: { type: string, enum: [ACTIVE, ARCHIVED] }
+        version: { type: integer, minimum: 0 }
+        createdById: { type: string, pattern: '^[1-9][0-9]*$' }
+        updatedById: { type: string, pattern: '^[1-9][0-9]*$' }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+        calculation: { $ref: '#/components/schemas/CostingPreviewRequest' }
+        result: { $ref: '#/components/schemas/CostingPreviewResponse' }
     CreateCostingCardRequest:
       type: object
       additionalProperties: false
