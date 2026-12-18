@@ -17,6 +17,7 @@ const permissionEntitlementPrefixes = [
   ['fiscal_periods.', 'CORE_ACCOUNTING'],
   ['accounts.', 'CORE_ACCOUNTING'],
   ['cost_centers.', 'CORE_ACCOUNTING'],
+  ['costing.', 'CORE_ACCOUNTING'],
   ['manual_journals.', 'CORE_ACCOUNTING'],
   ['customers.', 'SALES'],
   ['crm.', 'SALES'],

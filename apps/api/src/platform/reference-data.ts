@@ -170,6 +170,13 @@ export const permissionDefinitions = [
   ['reports.payables.view', 'reports', 'عرض أرصدة الموردين وأعمار الديون'],
   ['data_imports.view', 'data_imports', 'عرض قوالب ومعاينات وسجل استيراد البيانات'],
   ['data_imports.execute', 'data_imports', 'تنفيذ استيراد البيانات بعد المعاينة'],
+  ['costing.calculate', 'costing', 'حساب تكاليف المنتجات والخدمات دون حفظ'],
+  ['costing.view', 'costing', 'عرض بطاقات ومجمعات ومحفوظات التكاليف غير الحساسة'],
+  ['costing.manage', 'costing', 'حفظ بطاقات وسيناريوهات ولقطات التكاليف وأرشفتها'],
+  ['costing.rates.manage', 'costing', 'إدارة مجمعات ومحركات ومعدلات التكاليف'],
+  ['costing.sensitive.view', 'costing', 'عرض واستخدام معدلات عمالة التكاليف الحساسة'],
+  ['costing.reports.view', 'costing', 'عرض تقارير ومقارنات التكاليف المحفوظة'],
+  ['costing.reports.export', 'costing', 'تصدير حسابات وتقارير التكاليف'],
 ] as const;
 
 export const currencyDefinitions = [

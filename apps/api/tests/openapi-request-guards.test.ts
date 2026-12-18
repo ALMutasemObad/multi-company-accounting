@@ -53,7 +53,7 @@ describe('generated OpenAPI request guards', () => {
   });
 
   it('exposes the guarded operation inventory', () => {
-    expect(openApiContractCoverage).toEqual({ operations: 502, requestBodies: 261, responseBodies: 3305 });
+    expect(openApiContractCoverage).toEqual({ operations: 503, requestBodies: 262, responseBodies: 3310 });
     expect(openApiOperationRoutes).toMatchObject({
       'GET /service-catalog/selection-options': 'listServiceSelectionOptions',
       'GET /service-catalog/reference-options/revenue-accounts': 'listServiceRevenueAccountOptions',
@@ -117,11 +117,12 @@ describe('generated OpenAPI request guards', () => {
       'GET /auth/mfa': 'getMfaStatus',
       'POST /auth/mfa/totp/disable': 'disableTotp',
     });
-    expect(guardedOpenApiOperations).toHaveLength(261);
+    expect(guardedOpenApiOperations).toHaveLength(262);
     expect(guardedOpenApiOperations).toEqual(expect.arrayContaining([
       'updateInventoryBarcodeSettings', 'previewInventoryCatalogImport', 'commitInventoryCatalogImport',
     ]));
     expect(guardedOpenApiOperations).toContain('unlinkCurrentSocialAccount');
+    expect(guardedOpenApiOperations).toContain('previewCosting');
     expect(guardedOpenApiOperations).toContain('completeSocialOnboarding');
     expect(guardedOpenApiOperations).toContain('createOrganizationCompany');
     expect(guardedOpenApiOperations).toEqual(expect.arrayContaining(['updateCompanyProfile', 'updateCompanyCompliance']));

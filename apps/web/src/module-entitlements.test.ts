@@ -90,3 +90,12 @@ describe('independent service catalog entitlement', () => {
     expect(validServiceDateWindow('2026-10-05', '2026-10-04')).toBe(false);
   });
 });
+
+describe('costing entitlement boundary', () => {
+  it('maps costing permissions to CORE_ACCOUNTING in the web mirror', () => {
+    const permissions = ['costing.calculate', 'costing.view', 'costing.sensitive.view'];
+    for (const permission of permissions) expect(permissionModule(permission)).toBe('CORE_ACCOUNTING');
+    expect([...effectivePermissionSet(permissions, new Set(['CORE_ACCOUNTING']))]).toEqual(permissions);
+    expect(effectivePermissionSet(permissions, new Set(['REPORTING'])).size).toBe(0);
+  });
+});
