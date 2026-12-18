@@ -70,6 +70,8 @@ servers:
 - url: /api/v1
   description: مسار نسبي يعمل على نفس أصل الواجهة في جميع البيئات
 tags:
+- name: Costing
+  description: حاسبة تكاليف إدارية مستقلة عن المحرك المحاسبي؛ لا تنشئ قيودًا ولا تغير مخزونًا أو أسعارًا.
 - name: Payroll
   description: Private fixed-earnings payroll preparation and owner review.
 - name: CRM
@@ -15438,6 +15440,151 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
         '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+  /costing/preview:
+    post:
+      tags: [Costing]
+      operationId: previewCosting
+      summary: حساب تكلفة منتج أو خدمة وسعرها دون حفظ
+      description: حساب إداري مؤقت؛ لا يكتب في قاعدة البيانات ولا ينشئ قيدًا ولا يغير مخزونًا أو تكلفة مبيعات أو سعر بيع. سطور قائمة المواد مسطحة وتُربط بالأب عبر parentClientLineId.
+      x-permission: costing.calculate
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/CostingPreviewRequest' } } } }
+      responses:
+        '200': { description: نتيجة حساب غير محفوظة, content: { application/json: { schema: { $ref: '#/components/schemas/CostingPreviewResponse' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /costing/cards:
+    get:
+      tags: [Costing]
+      operationId: listCostingCards
+      summary: عرض بطاقات التكلفة المحفوظة
+      x-permission: costing.view
+      security: [{ SessionCookie: [] }]
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PageSize'
+      - { name: status, in: query, schema: { type: string, enum: [ACTIVE, ARCHIVED] } }
+      - $ref: '#/components/parameters/Search'
+      responses:
+        '200':
+          description: قائمة بطاقات التكلفة
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [data, meta]
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/CostingCard' } }
+                  meta: { $ref: '#/components/schemas/PaginationMeta' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+    post:
+      tags: [Costing]
+      operationId: createCostingCard
+      summary: حفظ حساب التكلفة بطاقةً
+      description: يحفظ الطلب كما بناه المستخدم ويعيد حساب النتيجة عند كل قراءة. لا ينشئ قيدًا ولا يغير مخزونًا أو سعرًا.
+      x-permission: costing.manage
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/CreateCostingCardRequest' } } } }
+      responses:
+        '201': { description: أُنشئت البطاقة, content: { application/json: { schema: { $ref: '#/components/schemas/CostingCardDetail' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /costing/cards/{costingCardId}:
+    get:
+      tags: [Costing]
+      operationId: getCostingCard
+      summary: عرض بطاقة تكلفة مع نتيجتها المحسوبة الآن
+      x-permission: costing.view
+      security: [{ SessionCookie: [] }]
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/CostingCardId'
+      responses:
+        '200': { description: البطاقة, content: { application/json: { schema: { $ref: '#/components/schemas/CostingCardDetail' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+    patch:
+      tags: [Costing]
+      operationId: updateCostingCard
+      summary: تعديل بطاقة تكلفة نشطة
+      x-permission: costing.manage
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/CostingCardId'
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/UpdateCostingCardRequest' } } } }
+      responses:
+        '200': { description: البطاقة بعد التعديل, content: { application/json: { schema: { $ref: '#/components/schemas/CostingCardDetail' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /costing/cards/{costingCardId}/archive:
+    post:
+      tags: [Costing]
+      operationId: archiveCostingCard
+      summary: أرشفة بطاقة تكلفة
+      x-permission: costing.manage
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/CostingCardId'
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/CostingCardVersionRequest' } } } }
+      responses:
+        '200': { description: البطاقة بعد الأرشفة, content: { application/json: { schema: { $ref: '#/components/schemas/CostingCard' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /costing/cards/{costingCardId}/restore:
+    post:
+      tags: [Costing]
+      operationId: restoreCostingCard
+      summary: إعادة بطاقة تكلفة مؤرشفة
+      x-permission: costing.manage
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/CostingCardId'
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/CostingCardVersionRequest' } } } }
+      responses:
+        '200': { description: البطاقة بعد إعادتها, content: { application/json: { schema: { $ref: '#/components/schemas/CostingCard' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
 components:
   securitySchemes:
     SessionCookie:
@@ -15456,6 +15603,15 @@ components:
       bearerFormat: opaque
       description: رمز مستقل وطويل من مدير الأسرار، مخصص حصراً لكاشط القياسات التشغيلية.
   parameters:
+    CostingCardId:
+      name: costingCardId
+      in: path
+      required: true
+      description: معرف بطاقة التكلفة
+      schema:
+        type: string
+        pattern: ^[1-9][0-9]*$
+        example: '1001'
     PosExpectedUserId:
       name: X-POS-Expected-User-Id
       in: header
@@ -27803,6 +27959,304 @@ components:
       properties:
         leadId: { type: string, format: uuid }
         customerId: { type: string, pattern: '^[1-9][0-9]*$' }
+    CostingDecimalText:
+      type: string
+      pattern: '^-?(0|[1-9][0-9]*)(\.[0-9]{1,12})?$'
+      description: قيمة عشرية كنص، بحد أقصى 12 خانة كسرية.
+    CostingNonNegativeDecimalText:
+      type: string
+      pattern: '^(0|[1-9][0-9]*)(\.[0-9]{1,12})?$'
+      description: قيمة عشرية غير سالبة كنص، بحد أقصى 12 خانة كسرية.
+    CostingSource:
+      type: object
+      additionalProperties: false
+      required: [kind]
+      properties:
+        kind: { type: string, enum: [MANUAL, RATE, POOL, ITEM, SERVICE, CARD] }
+        referenceId: { type: string, minLength: 1, maxLength: 100 }
+        label: { type: string, maxLength: 200 }
+        snapshotDate: { type: string, format: date }
+        note: { type: string, maxLength: 500 }
+    CostingPoolInput:
+      type: object
+      additionalProperties: false
+      required: [poolAmount, totalDriverQuantity, driverQuantityPerOutput]
+      properties:
+        poolAmount: { $ref: '#/components/schemas/CostingDecimalText' }
+        totalDriverQuantity: { $ref: '#/components/schemas/CostingNonNegativeDecimalText' }
+        driverQuantityPerOutput: { $ref: '#/components/schemas/CostingNonNegativeDecimalText' }
+        denominatorKind: { type: string, enum: [PLANNED, NORMAL, ACTUAL] }
+    CostingPreviewLine:
+      type: object
+      additionalProperties: false
+      required: [clientLineId, label, kind, traceability, behavior, layer, function]
+      properties:
+        clientLineId: { type: string, minLength: 1, maxLength: 100 }
+        parentClientLineId: { type: [string, 'null'], minLength: 1, maxLength: 100, description: أب سطر BOM؛ null أو غائب للسطر الجذري. }
+        label: { type: string, minLength: 1, maxLength: 200 }
+        kind: { type: string, enum: [COMPONENT, LABOR, MACHINE, DIRECT_EXPENSE, POOL_ALLOCATION, PERCENT_OF_DIRECT, PERCENT_OF_LAYER, FIXED_PER_OUTPUT, BATCH_FIXED, SEMI_VARIABLE, STEP] }
+        traceability: { type: string, enum: [DIRECT, INDIRECT] }
+        behavior: { type: string, enum: [FIXED, VARIABLE, SEMI_VARIABLE, STEP] }
+        layer: { type: string, enum: [DIRECT, PRODUCTION, FULL, COMMERCIAL] }
+        function: { type: string, enum: [MATERIAL, LABOR, MACHINE, OPERATIONS, ADMINISTRATION, SELLING, FINANCING, OTHER] }
+        source: { $ref: '#/components/schemas/CostingSource' }
+        referenceId: { type: string, minLength: 1, maxLength: 100 }
+        quantityPerOutput: { $ref: '#/components/schemas/CostingNonNegativeDecimalText' }
+        unitCost: { $ref: '#/components/schemas/CostingDecimalText' }
+        conversionFactor: { $ref: '#/components/schemas/CostingNonNegativeDecimalText' }
+        scrapRate: { $ref: '#/components/schemas/CostingNonNegativeDecimalText' }
+        yieldRate: { $ref: '#/components/schemas/CostingNonNegativeDecimalText' }
+        amountPerOutput: { $ref: '#/components/schemas/CostingDecimalText' }
+        batchAmount: { $ref: '#/components/schemas/CostingDecimalText' }
+        pool: { $ref: '#/components/schemas/CostingPoolInput' }
+        fixedPartPerOutput: { $ref: '#/components/schemas/CostingDecimalText' }
+        variablePartPerOutput: { $ref: '#/components/schemas/CostingDecimalText' }
+        fixedAmountForPeriod: { $ref: '#/components/schemas/CostingDecimalText' }
+        variableRatePerOutput: { $ref: '#/components/schemas/CostingDecimalText' }
+        stepAmount: { $ref: '#/components/schemas/CostingDecimalText' }
+        stepCapacityQuantity: { $ref: '#/components/schemas/CostingNonNegativeDecimalText' }
+        percentageOfDirectRate: { $ref: '#/components/schemas/CostingNonNegativeDecimalText' }
+        percentageOfLayerRate: { $ref: '#/components/schemas/CostingNonNegativeDecimalText' }
+        baseLayer: { type: string, enum: [DIRECT, PRODUCTION, FULL, COMMERCIAL] }
+    CostingPricingInput:
+      type: object
+      additionalProperties: false
+      required: [method, rate]
+      properties:
+        basisLayer: { type: string, enum: [DIRECT, PRODUCTION, FULL, COMMERCIAL], default: FULL }
+        method: { type: string, enum: [MARKUP_ON_COST, GROSS_MARGIN_ON_PRICE] }
+        rate: { $ref: '#/components/schemas/CostingDecimalText' }
+        feeRate: { $ref: '#/components/schemas/CostingNonNegativeDecimalText' }
+        taxRate: { $ref: '#/components/schemas/CostingNonNegativeDecimalText' }
+        roundingIncrement: { $ref: '#/components/schemas/CostingNonNegativeDecimalText' }
+        userPriceExTaxPerOutput: { $ref: '#/components/schemas/CostingNonNegativeDecimalText' }
+    CostingBreakEvenInput:
+      type: object
+      additionalProperties: false
+      properties:
+        netPricePerUnit: { $ref: '#/components/schemas/CostingDecimalText' }
+        fixedCostsForPeriod: { $ref: '#/components/schemas/CostingDecimalText' }
+        variableCostPerUnit: { $ref: '#/components/schemas/CostingDecimalText' }
+        targetProfit: { $ref: '#/components/schemas/CostingDecimalText' }
+        expectedUnits: { $ref: '#/components/schemas/CostingNonNegativeDecimalText' }
+        nonCashFixedCostsForPeriod: { $ref: '#/components/schemas/CostingDecimalText' }
+    CostingSensitivityAdjustment:
+      type: object
+      additionalProperties: false
+      required: [clientLineId]
+      properties:
+        clientLineId: { type: string, minLength: 1, maxLength: 100 }
+        quantityMultiplier: { $ref: '#/components/schemas/CostingNonNegativeDecimalText' }
+        unitCostMultiplier: { $ref: '#/components/schemas/CostingNonNegativeDecimalText' }
+        amountMultiplier: { $ref: '#/components/schemas/CostingDecimalText' }
+        poolAmountMultiplier: { $ref: '#/components/schemas/CostingDecimalText' }
+        percentageOfDirectRateMultiplier: { $ref: '#/components/schemas/CostingNonNegativeDecimalText' }
+        percentageOfLayerRateMultiplier: { $ref: '#/components/schemas/CostingNonNegativeDecimalText' }
+    CostingSensitivityInput:
+      type: object
+      additionalProperties: false
+      required: [id, label]
+      properties:
+        id: { type: string, minLength: 1, maxLength: 100 }
+        label: { type: string, minLength: 1, maxLength: 200 }
+        adjustments: { type: array, maxItems: 500, items: { $ref: '#/components/schemas/CostingSensitivityAdjustment' } }
+        outputQuantity: { $ref: '#/components/schemas/CostingNonNegativeDecimalText' }
+        pricingRate: { $ref: '#/components/schemas/CostingDecimalText' }
+    CostingPreviewRequest:
+      type: object
+      additionalProperties: false
+      required: [calculationVersion, objectKind, currencyCode, outputQuantity, outputUnitLabel, lines]
+      properties:
+        calculationVersion: { type: string, const: costing-v1 }
+        objectKind: { type: string, enum: [PRODUCT, SERVICE] }
+        currencyCode: { type: string, pattern: '^[A-Z]{3}$' }
+        outputQuantity: { $ref: '#/components/schemas/CostingNonNegativeDecimalText' }
+        outputUnitLabel: { type: string, minLength: 1, maxLength: 50 }
+        lines: { type: array, maxItems: 500, items: { $ref: '#/components/schemas/CostingPreviewLine' } }
+        pricing: { $ref: '#/components/schemas/CostingPricingInput' }
+        breakEven: { $ref: '#/components/schemas/CostingBreakEvenInput' }
+        sensitivity: { type: array, maxItems: 100, items: { $ref: '#/components/schemas/CostingSensitivityInput' } }
+    CostingCalculatedLine:
+      type: object
+      additionalProperties: false
+      required: [clientLineId, parentClientLineId, depth, label, kind, traceability, behavior, layer, function, amountPerOutput, totalAmount, variablePerOutput, fixedPerOutput, fixedAmountForPeriod]
+      properties:
+        clientLineId: { type: string }
+        parentClientLineId: { type: [string, 'null'] }
+        depth: { type: integer, minimum: 0, maximum: 5 }
+        label: { type: string }
+        kind: { type: string, enum: [COMPONENT, LABOR, MACHINE, DIRECT_EXPENSE, POOL_ALLOCATION, PERCENT_OF_DIRECT, PERCENT_OF_LAYER, FIXED_PER_OUTPUT, BATCH_FIXED, SEMI_VARIABLE, STEP] }
+        traceability: { type: string, enum: [DIRECT, INDIRECT] }
+        behavior: { type: string, enum: [FIXED, VARIABLE, SEMI_VARIABLE, STEP] }
+        layer: { type: string, enum: [DIRECT, PRODUCTION, FULL, COMMERCIAL] }
+        function: { type: string, enum: [MATERIAL, LABOR, MACHINE, OPERATIONS, ADMINISTRATION, SELLING, FINANCING, OTHER] }
+        amountPerOutput: { $ref: '#/components/schemas/CostingDecimalText' }
+        totalAmount: { $ref: '#/components/schemas/CostingDecimalText' }
+        variablePerOutput: { $ref: '#/components/schemas/CostingDecimalText' }
+        fixedPerOutput: { $ref: '#/components/schemas/CostingDecimalText' }
+        fixedAmountForPeriod: { $ref: '#/components/schemas/CostingDecimalText' }
+        inputQuantityPerOutput: { $ref: '#/components/schemas/CostingDecimalText' }
+        poolRate: { $ref: '#/components/schemas/CostingDecimalText' }
+        unallocatedPoolAmount: { $ref: '#/components/schemas/CostingDecimalText' }
+        percentageOfDirectBasePerOutput: { $ref: '#/components/schemas/CostingDecimalText' }
+        percentageOfLayerBasePerOutput: { $ref: '#/components/schemas/CostingDecimalText' }
+        percentageBaseLayer: { type: string, enum: [DIRECT, PRODUCTION, FULL, COMMERCIAL] }
+    CostingPricingResult:
+      type: object
+      additionalProperties: false
+      required: [basisLayer, basisCostPerOutput, method, rate, targetNetPricePerOutput, priceExTaxPerOutput, priceIncTaxPerOutput, netReceivedPerOutput, actualMarkupRate, actualGrossMarginRate, roundingDifference, userPriceExTaxPerOutput, userPriceNetReceivedPerOutput, userPriceActualMarkupRate, userPriceActualGrossMarginRate]
+      properties:
+        basisLayer: { type: string, enum: [DIRECT, PRODUCTION, FULL, COMMERCIAL] }
+        basisCostPerOutput: { $ref: '#/components/schemas/CostingDecimalText' }
+        method: { type: string, enum: [MARKUP_ON_COST, GROSS_MARGIN_ON_PRICE] }
+        rate: { $ref: '#/components/schemas/CostingDecimalText' }
+        targetNetPricePerOutput: { $ref: '#/components/schemas/CostingDecimalText' }
+        priceExTaxPerOutput: { $ref: '#/components/schemas/CostingDecimalText' }
+        priceIncTaxPerOutput: { $ref: '#/components/schemas/CostingDecimalText' }
+        netReceivedPerOutput: { $ref: '#/components/schemas/CostingDecimalText' }
+        actualMarkupRate: { oneOf: [{ $ref: '#/components/schemas/CostingDecimalText' }, { type: 'null' }] }
+        actualGrossMarginRate: { oneOf: [{ $ref: '#/components/schemas/CostingDecimalText' }, { type: 'null' }] }
+        roundingDifference: { $ref: '#/components/schemas/CostingDecimalText' }
+        userPriceExTaxPerOutput: { oneOf: [{ $ref: '#/components/schemas/CostingDecimalText' }, { type: 'null' }] }
+        userPriceNetReceivedPerOutput: { oneOf: [{ $ref: '#/components/schemas/CostingDecimalText' }, { type: 'null' }] }
+        userPriceActualMarkupRate: { oneOf: [{ $ref: '#/components/schemas/CostingDecimalText' }, { type: 'null' }] }
+        userPriceActualGrossMarginRate: { oneOf: [{ $ref: '#/components/schemas/CostingDecimalText' }, { type: 'null' }] }
+    CostingBreakEvenResult:
+      type: object
+      additionalProperties: false
+      required: [netPricePerUnit, variableCostPerUnit, fixedCostsForPeriod, contributionPerUnit, breakEvenUnits, breakEvenWholeUnits, breakEvenRevenue, targetUnits, targetWholeUnits, marginOfSafetyRate, cashBreakEvenUnits, unavailableReason]
+      properties:
+        netPricePerUnit: { $ref: '#/components/schemas/CostingDecimalText' }
+        variableCostPerUnit: { $ref: '#/components/schemas/CostingDecimalText' }
+        fixedCostsForPeriod: { $ref: '#/components/schemas/CostingDecimalText' }
+        contributionPerUnit: { $ref: '#/components/schemas/CostingDecimalText' }
+        breakEvenUnits: { oneOf: [{ $ref: '#/components/schemas/CostingDecimalText' }, { type: 'null' }] }
+        breakEvenWholeUnits: { oneOf: [{ $ref: '#/components/schemas/CostingDecimalText' }, { type: 'null' }] }
+        breakEvenRevenue: { oneOf: [{ $ref: '#/components/schemas/CostingDecimalText' }, { type: 'null' }] }
+        targetUnits: { oneOf: [{ $ref: '#/components/schemas/CostingDecimalText' }, { type: 'null' }] }
+        targetWholeUnits: { oneOf: [{ $ref: '#/components/schemas/CostingDecimalText' }, { type: 'null' }] }
+        marginOfSafetyRate: { oneOf: [{ $ref: '#/components/schemas/CostingDecimalText' }, { type: 'null' }] }
+        cashBreakEvenUnits: { oneOf: [{ $ref: '#/components/schemas/CostingDecimalText' }, { type: 'null' }] }
+        unavailableReason: { type: [string, 'null'], enum: [NON_POSITIVE_CONTRIBUTION, null] }
+    CostingSensitivityResult:
+      type: object
+      additionalProperties: false
+      required: [id, label, fullPerOutput, fullPerOutputDifference, fullPerOutputDifferenceRate, priceExTaxPerOutput, priceDifference, breakEvenUnits]
+      properties:
+        id: { type: string }
+        label: { type: string }
+        fullPerOutput: { $ref: '#/components/schemas/CostingDecimalText' }
+        fullPerOutputDifference: { $ref: '#/components/schemas/CostingDecimalText' }
+        fullPerOutputDifferenceRate: { oneOf: [{ $ref: '#/components/schemas/CostingDecimalText' }, { type: 'null' }] }
+        priceExTaxPerOutput: { oneOf: [{ $ref: '#/components/schemas/CostingDecimalText' }, { type: 'null' }] }
+        priceDifference: { oneOf: [{ $ref: '#/components/schemas/CostingDecimalText' }, { type: 'null' }] }
+        breakEvenUnits: { oneOf: [{ $ref: '#/components/schemas/CostingDecimalText' }, { type: 'null' }] }
+    CostingWarning:
+      type: object
+      additionalProperties: false
+      required: [code, path, context]
+      properties:
+        code: { type: string, enum: [COSTING_ZERO_UNIT_COST, COSTING_MANUAL_SOURCE_WITHOUT_NOTE, COSTING_NEGATIVE_MARKUP, COSTING_PRICE_BELOW_BASIS, COSTING_DUPLICATE_SOURCE_ACROSS_LAYERS, COSTING_POOL_UNALLOCATED, COSTING_POOL_AND_DRIVER_ZERO] }
+        path: { type: string }
+        context: { type: object, additionalProperties: { type: string } }
+    CostingPreviewResponse:
+      type: object
+      additionalProperties: false
+      required: [calculationVersion, inputHash, persisted, currencyCode, lines, layers, batch, pricing, breakEven, sensitivity, warnings]
+      properties:
+        calculationVersion: { type: string, const: costing-v1 }
+        inputHash: { type: string, pattern: '^[0-9a-f]{64}$' }
+        persisted: { type: boolean, const: false }
+        currencyCode: { type: string, pattern: '^[A-Z]{3}$' }
+        lines: { type: array, maxItems: 500, items: { $ref: '#/components/schemas/CostingCalculatedLine' } }
+        layers:
+          type: object
+          additionalProperties: false
+          required: [directPerOutput, variablePerOutput, productionOrDeliveryPerOutput, fullPerOutput, commercialPerOutput]
+          properties:
+            directPerOutput: { $ref: '#/components/schemas/CostingDecimalText' }
+            variablePerOutput: { $ref: '#/components/schemas/CostingDecimalText' }
+            productionOrDeliveryPerOutput: { $ref: '#/components/schemas/CostingDecimalText' }
+            fullPerOutput: { $ref: '#/components/schemas/CostingDecimalText' }
+            commercialPerOutput: { oneOf: [{ $ref: '#/components/schemas/CostingDecimalText' }, { type: 'null' }] }
+        batch:
+          type: object
+          additionalProperties: false
+          required: [outputQuantity, variableTotalCost, fixedAmountForPeriod, totalCost]
+          properties:
+            outputQuantity: { $ref: '#/components/schemas/CostingDecimalText' }
+            variableTotalCost: { $ref: '#/components/schemas/CostingDecimalText' }
+            fixedAmountForPeriod: { $ref: '#/components/schemas/CostingDecimalText' }
+            totalCost: { $ref: '#/components/schemas/CostingDecimalText' }
+        pricing: { oneOf: [{ $ref: '#/components/schemas/CostingPricingResult' }, { type: 'null' }] }
+        breakEven: { oneOf: [{ $ref: '#/components/schemas/CostingBreakEvenResult' }, { type: 'null' }] }
+        sensitivity: { type: array, maxItems: 100, items: { $ref: '#/components/schemas/CostingSensitivityResult' } }
+        warnings: { type: array, items: { $ref: '#/components/schemas/CostingWarning' } }
+    CostingCard:
+      type: object
+      additionalProperties: false
+      required: [id, name, objectKind, currencyCode, calculationVersion, inputHash, fullCostPerOutput, priceExTaxPerOutput, notes, status, version, createdById, updatedById, createdAt, updatedAt]
+      properties:
+        id: { type: string, pattern: '^[1-9][0-9]*$' }
+        name: { type: string }
+        objectKind: { type: string, enum: [PRODUCT, SERVICE] }
+        currencyCode: { type: string, pattern: '^[A-Z]{3}$' }
+        calculationVersion: { type: string, const: costing-v1 }
+        inputHash: { type: string, pattern: '^[0-9a-f]{64}$' }
+        fullCostPerOutput: { $ref: '#/components/schemas/CostingDecimalText' }
+        priceExTaxPerOutput: { oneOf: [{ $ref: '#/components/schemas/CostingDecimalText' }, { type: 'null' }] }
+        notes: { type: [string, 'null'] }
+        status: { type: string, enum: [ACTIVE, ARCHIVED] }
+        version: { type: integer, minimum: 0 }
+        createdById: { type: string, pattern: '^[1-9][0-9]*$' }
+        updatedById: { type: string, pattern: '^[1-9][0-9]*$' }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    CostingCardDetail:
+      type: object
+      additionalProperties: false
+      required: [id, name, objectKind, currencyCode, calculationVersion, inputHash, fullCostPerOutput, priceExTaxPerOutput, notes, status, version, createdById, updatedById, createdAt, updatedAt, calculation, result]
+      properties:
+        id: { type: string, pattern: '^[1-9][0-9]*$' }
+        name: { type: string }
+        objectKind: { type: string, enum: [PRODUCT, SERVICE] }
+        currencyCode: { type: string, pattern: '^[A-Z]{3}$' }
+        calculationVersion: { type: string, const: costing-v1 }
+        inputHash: { type: string, pattern: '^[0-9a-f]{64}$' }
+        fullCostPerOutput: { $ref: '#/components/schemas/CostingDecimalText' }
+        priceExTaxPerOutput: { oneOf: [{ $ref: '#/components/schemas/CostingDecimalText' }, { type: 'null' }] }
+        notes: { type: [string, 'null'] }
+        status: { type: string, enum: [ACTIVE, ARCHIVED] }
+        version: { type: integer, minimum: 0 }
+        createdById: { type: string, pattern: '^[1-9][0-9]*$' }
+        updatedById: { type: string, pattern: '^[1-9][0-9]*$' }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+        calculation: { $ref: '#/components/schemas/CostingPreviewRequest' }
+        result: { $ref: '#/components/schemas/CostingPreviewResponse' }
+    CreateCostingCardRequest:
+      type: object
+      additionalProperties: false
+      required: [name, calculation]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 200 }
+        notes: { type: [string, 'null'], maxLength: 1000 }
+        calculation: { $ref: '#/components/schemas/CostingPreviewRequest' }
+    UpdateCostingCardRequest:
+      type: object
+      additionalProperties: false
+      required: [version]
+      properties:
+        version: { type: integer, minimum: 0 }
+        name: { type: string, minLength: 1, maxLength: 200 }
+        notes: { type: [string, 'null'], maxLength: 1000 }
+        calculation: { $ref: '#/components/schemas/CostingPreviewRequest' }
+    CostingCardVersionRequest:
+      type: object
+      additionalProperties: false
+      required: [version]
+      properties:
+        version: { type: integer, minimum: 0 }
 x-api-decisions:
   companyContext: server-side session
   documentNumberReservation: on draft creation
