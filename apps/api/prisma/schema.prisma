@@ -3553,6 +3553,10 @@ model StockCountLine {
   countedById            BigInt?           @map("counted_by_id") @db.UnsignedBigInt
   countedByNameSnapshot  String?           @map("counted_by_name_snapshot") @db.VarChar(160)
   countedAt              DateTime?         @map("counted_at")
+  /// ADR-036: book quantity at the line's count cut-off, used by settlement.
+  settlementCutoffAt     DateTime?         @map("settlement_cutoff_at")
+  settlementExpectedQty  Decimal?          @map("settlement_expected_quantity") @db.Decimal(19, 6)
+  settlementVarianceQty  Decimal?          @map("settlement_variance_quantity") @db.Decimal(19, 6)
   version                Int               @default(0) @db.UnsignedInt
   createdAt              DateTime          @default(now()) @map("created_at")
   updatedAt              DateTime          @updatedAt @map("updated_at")
