@@ -5,7 +5,8 @@ export type SupportedApprovalSubjectType =
   | "FINANCIAL_CLOSE_RUN"
   | "PAYROLL_RUN"
   | "PROFESSIONAL_TIMESHEET"
-  | "EMPLOYEE_EXPENSE_CLAIM";
+  | "EMPLOYEE_EXPENSE_CLAIM"
+  | "PURCHASE_REQUEST";
 
 export type ApprovalSubjectFailureReason =
   | "SUBJECT_NOT_FOUND"
@@ -44,5 +45,5 @@ export interface ApprovalSubjectPort {
   ): Promise<void>;
 }
 
-export type ApprovalSubjectPorts = Record<Exclude<SupportedApprovalSubjectType, "PAYROLL_RUN">, ApprovalSubjectPort>
-  & Partial<Record<"PAYROLL_RUN", ApprovalSubjectPort>>;
+export type ApprovalSubjectPorts = Record<Exclude<SupportedApprovalSubjectType, "PAYROLL_RUN" | "PURCHASE_REQUEST">, ApprovalSubjectPort>
+  & Partial<Record<"PAYROLL_RUN" | "PURCHASE_REQUEST", ApprovalSubjectPort>>;

@@ -78,5 +78,22 @@ describe("approval subject owner permissions", () => {
       permission: "fiscal_periods.close",
       requireCsrf: true,
     }));
+
+    await request(app)
+      .post("/approval-requests")
+      .set("Cookie", "sid=test-session")
+      .set("X-CSRF-Token", "csrf")
+      .set("Idempotency-Key", "purchase-request-submit-key")
+      .send({
+        subjectType: "PURCHASE_REQUEST",
+        subjectId: approvalRequest.subjectId,
+        subjectVersion: 1,
+      })
+      .expect(201);
+
+    expect(authorize).toHaveBeenLastCalledWith(expect.objectContaining({
+      permission: "purchase_requests.manage",
+      requireCsrf: true,
+    }));
   });
 });

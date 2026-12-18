@@ -69,6 +69,8 @@ import { PrismaPosSaleQueryAdapter } from './pos/adapters/prisma-pos-sale-query-
 import { PrismaPosShiftTreasuryAdapter } from "./pos/adapters/prisma-pos-shift-treasury-adapter.js";
 import { PosShiftService } from "./pos/shift-service.js";
 import { PurchaseOrderService } from "./purchases/purchase-order-service.js";
+import { PurchaseRequestService } from "./purchases/purchase-request-service.js";
+import { PurchaseRequestApprovalAdapter } from "./purchases/purchase-request-approval-adapter.js";
 import { BranchService } from "./branches/branch-service.js";
 import { BranchAccessService } from "./branches/branch-access-service.js";
 import { ApprovalService } from './approvals/approval-service.js';
@@ -289,6 +291,7 @@ const {
 const posSaleQueries = new PrismaPosSaleQueryAdapter(database);
 const pos = new PosService(database, salesInvoices, receipts, posSaleQueries, { credits: salesInvoices, refunds: receipts, detail: posSaleQueries });
 const purchaseOrders = new PurchaseOrderService(database, purchaseInvoices);
+const purchaseRequests = new PurchaseRequestService(database, purchaseOrders);
 const branches = new BranchService(database);
 const branchAccess = new BranchAccessService(database);
 const posShifts = new PosShiftService(database, new PrismaPosShiftTreasuryAdapter());
@@ -342,6 +345,7 @@ const approvals = new ApprovalService(database, {
   FINANCIAL_CLOSE_RUN: new FinancialCloseApprovalAdapter(financialClose),
   PROFESSIONAL_TIMESHEET: new ProfessionalTimesheetApprovalAdapter(professionalProjects),
   EMPLOYEE_EXPENSE_CLAIM: new EmployeeExpenseApprovalAdapter(employeeExpenses),
+  PURCHASE_REQUEST: new PurchaseRequestApprovalAdapter(purchaseRequests),
 });
 const hr = new HrService(database, new HrIdentityAdapter(database));
 const serviceCatalog = new ServiceCatalogService(database,
@@ -460,6 +464,7 @@ async function startServer() {
     posRecovery,
     posShifts,
     purchaseOrders,
+    purchaseRequests,
     branches,
     branchAccess,
     posContext: createCashierContextService(database),

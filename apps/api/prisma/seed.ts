@@ -222,6 +222,8 @@ try {
     ['purchase_orders.view', 'purchase_orders', 'عرض أوامر الشراء'],
     ['purchase_orders.manage', 'purchase_orders', 'إنشاء أوامر الشراء واعتمادها وإلغاؤها وإقفالها'],
     ['purchase_orders.receive', 'purchase_orders', 'تسجيل استلام البضاعة لأوامر الشراء وإلغاؤه'],
+    ['purchase_requests.view', 'purchase_requests', 'عرض طلبات الشراء'],
+    ['purchase_requests.manage', 'purchase_requests', 'إنشاء طلبات الشراء وتعديلها وإرسالها للاعتماد وإلغاؤها'],
     ['purchase_invoices.create', 'purchase_invoices', 'إنشاء فواتير المشتريات والإشعارات المدينة'],
     ['purchase_invoices.update', 'purchase_invoices', 'تعديل فواتير المشتريات والإشعارات المدينة'],
     ['purchase_invoices.post', 'purchase_invoices', 'ترحيل فواتير المشتريات والإشعارات المدينة'],

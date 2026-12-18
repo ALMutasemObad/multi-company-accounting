@@ -20,6 +20,7 @@ export type MasterDataEntityType =
   | "SERVICE_OFFERING"
   | "PURCHASE_ORDER"
   | "PURCHASE_RECEIPT"
+  | "PURCHASE_REQUEST"
   | "BRANCH";
 
 const defaults: Record<
@@ -51,6 +52,7 @@ const defaults: Record<
   SERVICE_OFFERING: { prefix: "SVC-", padding: 6 },
   PURCHASE_ORDER: { prefix: "PO-", padding: 6 },
   PURCHASE_RECEIPT: { prefix: "GRN-", padding: 6 },
+  PURCHASE_REQUEST: { prefix: "PRQ-", padding: 6 },
   BRANCH: { prefix: "BR-", padding: 6 },
 };
 
