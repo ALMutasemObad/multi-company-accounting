@@ -219,6 +219,43 @@ export class InventoryCountService {
     this.idempotency = new IdempotentCommandExecutor(prisma, this.transactions);
   }
 
+  // ADR-045: tell whoever records a movement that an item is inside an open
+  // (unsettled) count in that warehouse, and whether this movement would be
+  // a late movement there: dated before the count day while the line is
+  // already counted (ADR-036), which can show up as a false variance.
+  async openCountLines(context: ActorContext, input: { itemIds: bigint[]; warehouseIds: bigint[]; movementDate: string | null }) {
+    if (input.itemIds.length === 0 || input.warehouseIds.length === 0) return { data: [] };
+    const sessions = await this.prisma.stockCountSession.findMany({
+      where: { companyId: context.companyId, warehouseId: { in: input.warehouseIds }, status: { in: ["DRAFT", "SUBMITTED", "APPROVED"] } },
+      select: { id: true, warehouseId: true, status: true, countDate: true },
+      orderBy: [{ countDate: "asc" }, { id: "asc" }],
+      take: 50,
+    });
+    if (sessions.length === 0) return { data: [] };
+    const byId = new Map(sessions.map((session) => [session.id.toString(), session]));
+    const lines = await this.prisma.stockCountLine.findMany({
+      where: { companyId: context.companyId, sessionId: { in: sessions.map((session) => session.id) }, inventoryItemId: { in: input.itemIds } },
+      select: { sessionId: true, inventoryItemId: true, countedQuantity: true },
+      orderBy: [{ sessionId: "asc" }, { inventoryItemId: "asc" }],
+    });
+    return {
+      data: lines.map((line) => {
+        const session = byId.get(line.sessionId.toString())!;
+        const countDate = session.countDate.toISOString().slice(0, 10);
+        const counted = line.countedQuantity !== null;
+        return {
+          inventoryItemId: line.inventoryItemId.toString(),
+          warehouseId: session.warehouseId.toString(),
+          sessionId: session.id.toString(),
+          sessionStatus: session.status,
+          countDate,
+          counted,
+          late: counted && input.movementDate !== null && input.movementDate < countDate,
+        };
+      }),
+    };
+  }
+
   async listSessions(
     context: ActorContext,
     input: {
