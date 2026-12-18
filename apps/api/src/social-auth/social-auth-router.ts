@@ -74,7 +74,7 @@ export function createSocialAuthRouter(service: SocialAuthService, secureSession
       : new URL(`https://callback.invalid/?code=${encodeURIComponent(body.code)}&state=${encodeURIComponent(body.state)}`);
     const result = await service.callback({ provider: providerOf(providerSlug), state: body.state, ...(browserBinding ? { browserBinding } : {}), callback, ...(body.user ? { appleUser: body.user } : {}), metadata: metadata(request) });
     const headers = [clearBinding(providerSlug)];
-    if (result.kind === 'signed_in' || result.kind === 'linked') headers.push(sidCookie(result.sid, result.expiresAt));
+    if (result.kind === 'signed_in' || result.kind === 'linked' || result.kind === 'mfa_required') headers.push(sidCookie(result.sid, result.expiresAt));
     if (result.kind === 'onboarding_required') {
       headers.push(onboardingCookie('social_onboarding', result.continuation, result.expiresAt));
       headers.push(onboardingCookie('social_onboarding_binding', result.browserBinding, result.expiresAt));

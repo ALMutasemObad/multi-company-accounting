@@ -2,7 +2,7 @@ openapi: 3.1.0
 jsonSchemaDialect: https://json-schema.org/draft/2020-12/schema
 info:
   title: Core Accounting MVP API
-  version: 1.57.0
+  version: 1.60.0
   description: 'مواصفات REST API للنواة المحاسبية القابلة للتوسع.
 
 
@@ -844,7 +844,7 @@ paths:
         '500':
           $ref: '#/components/responses/InternalError'
       description: رسالة الخطأ لا تكشف ما إذا كان البريد موجوداً. بعد خمس محاولات فاشلة يُقفل الحساب 15 دقيقة وفق السياسة
-        المعتمدة.
+        المعتمدة. إذا كان للحساب تحقق بخطوتين مفعّل يرد 401 بالرمز MFA_REQUIRED دون إصدار جلسة، ويكمل العميل عبر /auth/login/mfa (ADR-073).
       requestBody:
         required: true
         content:
@@ -856,6 +856,220 @@ paths:
         CsrfToken: []
       parameters:
       - $ref: '#/components/parameters/RequestId'
+  /auth/login/mfa:
+    post:
+      tags: [Authentication]
+      summary: الخطوة الثانية لتسجيل الدخول
+      operationId: loginSecondFactor
+      description: تُستدعى بعد أن يرد /auth/login أو رجوع الدخول الاجتماعي بالرمز MFA_REQUIRED، بالجلسة التمهيدية ورمز CSRF نفسيهما. تقبل رمز تطبيق المصادقة المكوّن من ستة أرقام أو رمز استرداد غير مستخدم. خمس محاولات خاطئة تُلغي الجلسة التمهيدية، وتُحتسب كل محاولة خاطئة ضمن قفل الحساب نفسه لكلمة المرور (ADR-073).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MfaCodeRequest' }
+      security:
+      - SessionCookie: []
+        CsrfToken: []
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      responses:
+        '200':
+          description: نجاح
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuthSessionResponse' }
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/BusinessRuleViolation'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/RateLimitUnavailable'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /auth/mfa:
+    get:
+      tags: [Authentication]
+      summary: حالة التحقق بخطوتين للمستخدم الحالي
+      operationId: getMfaStatus
+      description: لا تحتاج سياق شركة. available تعني أن الخادم مهيأ بمفتاح التشفير.
+      security:
+      - SessionCookie: []
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      responses:
+        '200':
+          description: نجاح
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MfaStatusResponse' }
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/BusinessRuleViolation'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/RateLimitUnavailable'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /auth/mfa/totp/setup:
+    post:
+      tags: [Authentication]
+      summary: بدء ربط تطبيق المصادقة
+      operationId: startTotpSetup
+      description: يولّد سرًا جديدًا غير مؤكد ويعيده مرة واحدة مع رابط otpauth. لا يغيّر سرًا مؤكدًا.
+      security:
+      - SessionCookie: []
+        CsrfToken: []
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      responses:
+        '200':
+          description: نجاح
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TotpSetupResponse' }
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/BusinessRuleViolation'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/RateLimitUnavailable'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /auth/mfa/totp/confirm:
+    post:
+      tags: [Authentication]
+      summary: تأكيد ربط تطبيق المصادقة
+      operationId: confirmTotpSetup
+      description: يفعّل التحقق بخطوتين برمز صحيح من التطبيق، ويعيد عشرة رموز استرداد تُعرض مرة واحدة فقط.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MfaCodeRequest' }
+      security:
+      - SessionCookie: []
+        CsrfToken: []
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      responses:
+        '200':
+          description: نجاح
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MfaRecoveryCodesResponse' }
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/BusinessRuleViolation'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/RateLimitUnavailable'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /auth/mfa/recovery-codes:
+    post:
+      tags: [Authentication]
+      summary: إصدار رموز استرداد جديدة
+      operationId: regenerateMfaRecoveryCodes
+      description: يتطلب رمزًا حاليًا من تطبيق المصادقة، ويلغي كل رموز الاسترداد السابقة.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MfaCodeRequest' }
+      security:
+      - SessionCookie: []
+        CsrfToken: []
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      responses:
+        '200':
+          description: نجاح
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MfaRecoveryCodesResponse' }
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/BusinessRuleViolation'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/RateLimitUnavailable'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /auth/mfa/totp/disable:
+    post:
+      tags: [Authentication]
+      summary: إيقاف التحقق بخطوتين
+      operationId: disableTotp
+      description: يتطلب رمزًا من التطبيق أو رمز استرداد، ويحذف السر ورموز الاسترداد.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MfaCodeRequest' }
+      security:
+      - SessionCookie: []
+        CsrfToken: []
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      responses:
+        '204':
+          description: تم التعطيل
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/BusinessRuleViolation'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/RateLimitUnavailable'
+        '500':
+          $ref: '#/components/responses/InternalError'
   /auth/password/forgot:
     post:
       tags: [Authentication]
@@ -5884,6 +6098,7 @@ paths:
         PROFESSIONAL_TIMESHEET: professional_timesheets.submit
         EMPLOYEE_EXPENSE_CLAIM: employee_expenses.submit
         PAYROLL_RUN: payroll.runs.manage
+        STOCK_COUNT_SESSION: inventory_counts.manage
       security: [{ SessionCookie: [], CsrfToken: [] }]
       x-idempotency-scope: user + company + operation + key
   /approval-requests/{approvalRequestId}:
@@ -9598,6 +9813,37 @@ paths:
         '500': { $ref: '#/components/responses/InternalError' }
       x-permission: inventory_movements.create
       security: [{ SessionCookie: [], CsrfToken: [] }]
+  /inventory-count-sessions/{sessionId}/reopen:
+    post:
+      tags: [Inventory]
+      summary: إعادة فتح جلسة جرد مقدّمة أو معتمدة لم تُسوَّ بعد (ADR-043)
+      description: |
+        تعيد الجلسة إلى مسودة وتمسح التقديم والاعتماد وبصمة الموافقة مع سبب مسجّل في سجل التدقيق.
+        الجلسة المسوّاة لا تُعاد، والجلسة المقدّمة التي تنتظر محرك الموافقات تُرفض بـ APPROVAL_PENDING.
+      operationId: reopenInventoryCountSession
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/InventoryCountSessionId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/InventoryCountReopenRequest' }
+      responses:
+        '200':
+          description: أعيدت الجلسة إلى مسودة
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/InventoryCountSession' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+        '500': { $ref: '#/components/responses/InternalError' }
+      x-permission: inventory_counts.manage
+      security: [{ SessionCookie: [], CsrfToken: [] }]
   /inventory-count-sessions/{sessionId}/settle:
     post:
       tags: [Inventory]
@@ -9626,6 +9872,72 @@ paths:
         '422': { $ref: '#/components/responses/BusinessRuleViolation' }
         '500': { $ref: '#/components/responses/InternalError' }
       x-permission: inventory_movements.create
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+  /inventory-count-sessions/{sessionId}/variance-approval:
+    get:
+      tags: [Inventory]
+      summary: قيمة فروقات الجرد مقارنة بحد الاعتماد وحالة طلب الموافقة
+      operationId: getInventoryCountVarianceApproval
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/InventoryCountSessionId'
+      responses:
+        '200':
+          description: قيمة الفروقات وهل تحتاج موافقة عبر محرك الموافقات
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/InventoryCountVarianceApproval' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+        '500': { $ref: '#/components/responses/InternalError' }
+      x-permission: inventory_counts.manage
+      security: [{ SessionCookie: [] }]
+  /inventory-count-settings:
+    get:
+      tags: [Inventory]
+      summary: إعدادات الجرد للشركة، ومنها حد قيمة الفروقات التي تحتاج موافقة
+      operationId: getInventoryCountSettings
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      responses:
+        '200':
+          description: إعدادات الجرد الحالية
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/InventoryCountSettings' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/InternalError' }
+      x-permission: inventory_counts.manage
+      security: [{ SessionCookie: [] }]
+    put:
+      tags: [Inventory]
+      summary: تعديل حد قيمة فروقات الجرد التي تحتاج موافقة
+      operationId: updateInventoryCountSettings
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/InventoryCountSettingsUpdateRequest' }
+      responses:
+        '200':
+          description: تم حفظ إعدادات الجرد
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/InventoryCountSettings' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+        '500': { $ref: '#/components/responses/InternalError' }
+      x-permission: accounting_defaults.manage
       security: [{ SessionCookie: [], CsrfToken: [] }]
   /external-inventory-parties:
     get:
@@ -13306,6 +13618,366 @@ paths:
         CsrfToken: []
       x-idempotency-scope: user + company + operation + key
       x-idempotency-retention: 24h (configurable)
+  /cheques:
+    get:
+      tags:
+      - Treasury
+      summary: عرض سجل الشيكات الآجلة
+      operationId: listCheques
+      responses:
+        '200':
+          description: قائمة النتائج
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Cheque'
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/BusinessRuleViolation'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PageSize'
+      - name: direction
+        in: query
+        schema:
+          $ref: '#/components/schemas/ChequeDirection'
+      - name: status
+        in: query
+        schema:
+          $ref: '#/components/schemas/ChequeStatus'
+      - name: dueFrom
+        in: query
+        schema:
+          type: string
+          format: date
+          example: '2026-07-30'
+      - name: dueTo
+        in: query
+        schema:
+          type: string
+          format: date
+          example: '2026-07-30'
+      - $ref: '#/components/parameters/Search'
+      x-permission: cheques.view
+      security:
+      - SessionCookie: []
+    post:
+      tags:
+      - Treasury
+      summary: تسجيل شيك آجل من سند قبض أو صرف
+      operationId: registerCheque
+      description: ADR-071. يربط الشيك بسند قبض (وارد) أو سند صرف (صادر) صندوقه حساب وسيط للشيكات، وينسخ منه العملة والسعر والمبلغ.
+      responses:
+        '201':
+          description: نجاح
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Cheque'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/BusinessRuleViolation'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChequeRegisterRequest'
+      x-permission: cheques.manage
+      security:
+      - SessionCookie: []
+        CsrfToken: []
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+  /cheques/{chequeId}:
+    get:
+      tags:
+      - Treasury
+      summary: عرض شيك
+      operationId: getCheque
+      responses:
+        '200':
+          description: نجاح
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Cheque'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/BusinessRuleViolation'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - name: chequeId
+        in: path
+        required: true
+        description: معرف الشيك في السجل
+        schema:
+          type: string
+          pattern: ^[1-9][0-9]*$
+          example: '1001'
+          description: معرّف BIGINT يُنقل كنص لتجنب فقدان الدقة في JavaScript.
+      x-permission: cheques.view
+      security:
+      - SessionCookie: []
+    patch:
+      tags:
+      - Treasury
+      summary: تعديل بيانات شيك معلق
+      operationId: updateCheque
+      responses:
+        '200':
+          description: نجاح
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Cheque'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/BusinessRuleViolation'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - name: chequeId
+        in: path
+        required: true
+        description: معرف الشيك في السجل
+        schema:
+          type: string
+          pattern: ^[1-9][0-9]*$
+          example: '1001'
+          description: معرّف BIGINT يُنقل كنص لتجنب فقدان الدقة في JavaScript.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChequeUpdateRequest'
+      x-permission: cheques.manage
+      security:
+      - SessionCookie: []
+        CsrfToken: []
+  /cheques/{chequeId}/deposit:
+    post:
+      tags:
+      - Treasury
+      summary: إيداع شيك وارد في البنك
+      operationId: depositCheque
+      description: إيداع بلا قيد؛ يحدد البنك الذي سيُحصّل فيه الشيك.
+      responses:
+        '200':
+          description: نجاح
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Cheque'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/BusinessRuleViolation'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - name: chequeId
+        in: path
+        required: true
+        description: معرف الشيك في السجل
+        schema:
+          type: string
+          pattern: ^[1-9][0-9]*$
+          example: '1001'
+          description: معرّف BIGINT يُنقل كنص لتجنب فقدان الدقة في JavaScript.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChequeDepositRequest'
+      x-permission: cheques.manage
+      security:
+      - SessionCookie: []
+        CsrfToken: []
+  /cheques/{chequeId}/clear:
+    post:
+      tags:
+      - Treasury
+      summary: تحصيل الشيك بقيد تحويل
+      operationId: clearCheque
+      description: يرحل تحويلًا داخليًا (ADR-070) بين الحساب الوسيط والبنك بسعر الشيك نفسه.
+      responses:
+        '200':
+          description: نجاح
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChequeClearResult'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/BusinessRuleViolation'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/ConcurrencyRetryExhausted'
+        '504':
+          $ref: '#/components/responses/RequestDeadlineExceeded'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - name: chequeId
+        in: path
+        required: true
+        description: معرف الشيك في السجل
+        schema:
+          type: string
+          pattern: ^[1-9][0-9]*$
+          example: '1001'
+          description: معرّف BIGINT يُنقل كنص لتجنب فقدان الدقة في JavaScript.
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChequeClearRequest'
+      x-permission: cheques.post
+      security:
+      - SessionCookie: []
+        CsrfToken: []
+      x-idempotency-scope: user + company + operation + key
+      x-idempotency-retention: 24h (configurable)
+  /cheques/{chequeId}/return:
+    post:
+      tags:
+      - Treasury
+      summary: تسجيل ارتداد الشيك
+      operationId: returnCheque
+      description: يتطلب عكس سند القبض أو الصرف المرتبط أو إلغاءه أولًا.
+      responses:
+        '200':
+          description: نجاح
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Cheque'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/BusinessRuleViolation'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - name: chequeId
+        in: path
+        required: true
+        description: معرف الشيك في السجل
+        schema:
+          type: string
+          pattern: ^[1-9][0-9]*$
+          example: '1001'
+          description: معرّف BIGINT يُنقل كنص لتجنب فقدان الدقة في JavaScript.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChequeReturnRequest'
+      x-permission: cheques.manage
+      security:
+      - SessionCookie: []
+        CsrfToken: []
   /reports/cash-flow:
     get:
       tags: [Reports]
@@ -14770,6 +15442,52 @@ components:
           type: string
           minLength: 1
           maxLength: 1024
+    MfaCodeRequest:
+      type: object
+      additionalProperties: false
+      required: [code]
+      properties:
+        code:
+          type: string
+          minLength: 6
+          maxLength: 20
+          pattern: '^[A-Za-z0-9 -]+$'
+          description: ستة أرقام من تطبيق المصادقة، أو رمز استرداد بالشكل xxxxx-xxxxx.
+    MfaStatusResponse:
+      type: object
+      additionalProperties: false
+      required: [available, enabled, pendingSetup, recoveryCodesRemaining]
+      properties:
+        available: { type: boolean }
+        enabled: { type: boolean }
+        pendingSetup: { type: boolean }
+        recoveryCodesRemaining: { type: integer, minimum: 0, maximum: 10 }
+    TotpSetupResponse:
+      type: object
+      additionalProperties: false
+      required: [secret, otpauthUri]
+      properties:
+        secret:
+          type: string
+          pattern: '^[A-Z2-7]+$'
+          maxLength: 64
+          description: السر بترميز Base32 لإدخاله يدويًا في التطبيق.
+        otpauthUri:
+          type: string
+          maxLength: 500
+          pattern: '^otpauth://totp/'
+    MfaRecoveryCodesResponse:
+      type: object
+      additionalProperties: false
+      required: [recoveryCodes]
+      properties:
+        recoveryCodes:
+          type: array
+          minItems: 10
+          maxItems: 10
+          items:
+            type: string
+            pattern: '^[a-z0-9]{5}-[a-z0-9]{5}$'
     SocialAuthProvidersResponse:
       type: object
       additionalProperties: false
@@ -17890,7 +18608,7 @@ components:
           items: { $ref: '#/components/schemas/EmployeeExpenseCostCenter' }
     ApprovalSubjectType:
       type: string
-      enum: [FINANCIAL_CLOSE_RUN, PROFESSIONAL_TIMESHEET, EMPLOYEE_EXPENSE_CLAIM, PAYROLL_RUN]
+      enum: [FINANCIAL_CLOSE_RUN, PROFESSIONAL_TIMESHEET, EMPLOYEE_EXPENSE_CLAIM, PAYROLL_RUN, STOCK_COUNT_SESSION]
     ApprovalRequestStatus:
       type: string
       enum: [PENDING, APPROVED, REJECTED, CANCELLED]
@@ -18036,7 +18754,9 @@ components:
           $ref: '#/components/schemas/ApprovalSubjectType'
         subjectId:
           type: string
-          format: uuid
+          maxLength: 80
+          description: معرّف عام UUID، أو معرّف رقمي موجب لجلسات الجرد STOCK_COUNT_SESSION التي لا تملك معرفًا عامًا.
+          pattern: '^(?:[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}|[1-9][0-9]{0,18})$'
         subjectVersion:
           type: integer
           minimum: 0
@@ -19849,6 +20569,15 @@ components:
           maxItems: 50
           items: { $ref: '#/components/schemas/InventoryCountCommitteeMember' }
         summary: { $ref: '#/components/schemas/InventoryCountSummary' }
+        varianceApproval:
+          oneOf:
+          - type: object
+            additionalProperties: false
+            required: [valueBase, pending]
+            properties:
+              valueBase: { type: string, pattern: '^\d+\.\d{4}$' }
+              pending: { type: boolean }
+          - { type: 'null' }
     InventoryCountMovementReference:
       type: object
       additionalProperties: false
@@ -19955,6 +20684,33 @@ components:
       required: [expectedVersion]
       properties:
         expectedVersion: { type: integer, minimum: 0 }
+    InventoryCountVarianceApproval:
+      type: object
+      additionalProperties: false
+      required: [sessionId, thresholdBase, varianceValueBase, approvalRequired, pending, approvedThroughEngine, approvedVarianceValueBase]
+      properties:
+        sessionId: { type: string, pattern: '^[1-9][0-9]*$' }
+        thresholdBase: { type: [string, 'null'], pattern: '^\d+\.\d{4}$' }
+        varianceValueBase: { type: string, pattern: '^\d+\.\d{4}$' }
+        approvalRequired: { type: boolean }
+        pending: { type: boolean }
+        approvedThroughEngine: { type: boolean }
+        approvedVarianceValueBase: { type: [string, 'null'], pattern: '^\d+\.\d{4}$' }
+    InventoryCountSettings:
+      type: object
+      additionalProperties: false
+      required: [varianceApprovalThresholdBase, version, updatedAt]
+      properties:
+        varianceApprovalThresholdBase: { type: [string, 'null'], pattern: '^\d+\.\d{4}$' }
+        version: { type: integer, minimum: 0 }
+        updatedAt: { type: [string, 'null'], format: date-time }
+    InventoryCountSettingsUpdateRequest:
+      type: object
+      additionalProperties: false
+      required: [expectedVersion, varianceApprovalThresholdBase]
+      properties:
+        expectedVersion: { type: integer, minimum: 0 }
+        varianceApprovalThresholdBase: { type: [string, 'null'], pattern: '^\d{1,15}(\.\d{1,4})?$' }
     InventoryCountApprovalRequest:
       type: object
       additionalProperties: false
@@ -19962,6 +20718,13 @@ components:
       properties:
         expectedVersion: { type: integer, minimum: 0 }
         approverName: { type: string, x-trim: true, minLength: 1, maxLength: 160 }
+    InventoryCountReopenRequest:
+      type: object
+      additionalProperties: false
+      required: [expectedVersion, reason]
+      properties:
+        expectedVersion: { type: integer, minimum: 0 }
+        reason: { type: string, x-trim: true, minLength: 1, maxLength: 500 }
     InventoryCountSettlementRequest:
       type: object
       additionalProperties: false
@@ -20655,6 +21418,9 @@ components:
           - 'null'
           pattern: ^[1-9][0-9]*$
           description: الفرع الذي يتبعه الصندوق، أو null لحساب مشترك بين الفروع (ADR-035).
+        holdsCheques:
+          type: boolean
+          description: حساب وسيط للشيكات الآجلة المستلمة أو الصادرة قبل تحصيلها (ADR-071).
     CashBankAccountCreateRequest:
       type: object
       additionalProperties: false
@@ -20703,6 +21469,9 @@ components:
           - 'null'
           pattern: ^[1-9][0-9]*$
           description: الفرع الذي يتبعه الصندوق، أو null لحساب مشترك بين الفروع (ADR-035).
+        holdsCheques:
+          type: boolean
+          description: حساب وسيط للشيكات الآجلة المستلمة أو الصادرة قبل تحصيلها (ADR-071).
     CashBankAccountUpdateRequest:
       type: object
       additionalProperties: false
@@ -20752,6 +21521,9 @@ components:
           - 'null'
           pattern: ^[1-9][0-9]*$
           description: الفرع الذي يتبعه الصندوق، أو null لحساب مشترك بين الفروع (ADR-035).
+        holdsCheques:
+          type: boolean
+          description: حساب وسيط للشيكات الآجلة المستلمة أو الصادرة قبل تحصيلها (ADR-071).
     EnabledCurrencyOption:
       type: object
       additionalProperties: false
@@ -23225,6 +23997,266 @@ components:
           type:
           - string
           - 'null'
+    ChequeDirection:
+      type: string
+      enum:
+      - INCOMING
+      - OUTGOING
+    ChequeStatus:
+      type: string
+      enum:
+      - PENDING
+      - DEPOSITED
+      - CLEARED
+      - RETURNED
+    ChequeRegisterRequest:
+      type: object
+      additionalProperties: false
+      description: ADR-071. الوارد يُربط بسند قبض والصادر بسند صرف.
+      required:
+      - direction
+      - chequeNumber
+      - dueDate
+      properties:
+        direction:
+          $ref: '#/components/schemas/ChequeDirection'
+        receiptId:
+          type: string
+          pattern: ^[1-9][0-9]*$
+          example: '1001'
+          description: معرّف BIGINT يُنقل كنص لتجنب فقدان الدقة في JavaScript.
+        paymentId:
+          type: string
+          pattern: ^[1-9][0-9]*$
+          example: '1001'
+          description: معرّف BIGINT يُنقل كنص لتجنب فقدان الدقة في JavaScript.
+        chequeNumber:
+          type: string
+          x-trim: true
+          minLength: 1
+          maxLength: 60
+        bankName:
+          type:
+          - string
+          - 'null'
+          maxLength: 160
+        dueDate:
+          type: string
+          format: date
+          example: '2026-07-30'
+        notes:
+          type:
+          - string
+          - 'null'
+          maxLength: 1000
+    ChequeUpdateRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - version
+      properties:
+        version:
+          type: integer
+          minimum: 0
+        chequeNumber:
+          type: string
+          x-trim: true
+          minLength: 1
+          maxLength: 60
+        bankName:
+          type:
+          - string
+          - 'null'
+          maxLength: 160
+        dueDate:
+          type: string
+          format: date
+          example: '2026-07-30'
+        notes:
+          type:
+          - string
+          - 'null'
+          maxLength: 1000
+    ChequeDepositRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - version
+      - bankCashBankAccountId
+      - depositDate
+      properties:
+        version:
+          type: integer
+          minimum: 0
+        bankCashBankAccountId:
+          type: string
+          pattern: ^[1-9][0-9]*$
+          example: '1001'
+          description: معرّف BIGINT يُنقل كنص لتجنب فقدان الدقة في JavaScript.
+        depositDate:
+          type: string
+          format: date
+          example: '2026-07-30'
+    ChequeClearRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - version
+      - clearDate
+      properties:
+        version:
+          type: integer
+          minimum: 0
+        clearDate:
+          type: string
+          format: date
+          example: '2026-07-30'
+        bankCashBankAccountId:
+          type: string
+          pattern: ^[1-9][0-9]*$
+          example: '1001'
+          description: معرّف BIGINT يُنقل كنص لتجنب فقدان الدقة في JavaScript.
+    ChequeReturnRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - version
+      - reason
+      properties:
+        version:
+          type: integer
+          minimum: 0
+        reason:
+          type: string
+          x-trim: true
+          minLength: 3
+          maxLength: 500
+    Cheque:
+      type: object
+      required:
+      - id
+      - direction
+      - status
+      - chequeNumber
+      - dueDate
+      - currencyId
+      - exchangeRate
+      - amount
+      - holdingCashBankAccountId
+      - version
+      properties:
+        id:
+          type: string
+          pattern: ^[1-9][0-9]*$
+          example: '1001'
+          description: معرّف BIGINT يُنقل كنص لتجنب فقدان الدقة في JavaScript.
+        direction:
+          $ref: '#/components/schemas/ChequeDirection'
+        status:
+          $ref: '#/components/schemas/ChequeStatus'
+        chequeNumber:
+          type: string
+        bankName:
+          type:
+          - string
+          - 'null'
+        dueDate:
+          type: string
+          format: date
+          example: '2026-07-30'
+        currencyId:
+          type: string
+          pattern: ^[1-9][0-9]*$
+          example: '1001'
+          description: معرّف BIGINT يُنقل كنص لتجنب فقدان الدقة في JavaScript.
+        exchangeRate:
+          type: string
+          pattern: ^[0-9]{1,11}\.[0-9]{8}$
+        amount:
+          type: string
+          pattern: ^(0|[1-9][0-9]{0,14})\.[0-9]{4}$
+        receiptId:
+          type:
+          - string
+          - 'null'
+          pattern: ^[1-9][0-9]*$
+        paymentId:
+          type:
+          - string
+          - 'null'
+          pattern: ^[1-9][0-9]*$
+        sourceDocumentNumber:
+          type:
+          - string
+          - 'null'
+        sourceDocumentStatus:
+          type:
+          - string
+          - 'null'
+        counterpartyName:
+          type:
+          - string
+          - 'null'
+        holdingCashBankAccountId:
+          type: string
+          pattern: ^[1-9][0-9]*$
+          example: '1001'
+          description: معرّف BIGINT يُنقل كنص لتجنب فقدان الدقة في JavaScript.
+        bankCashBankAccountId:
+          type:
+          - string
+          - 'null'
+          pattern: ^[1-9][0-9]*$
+        clearanceTransferId:
+          type:
+          - string
+          - 'null'
+          pattern: ^[1-9][0-9]*$
+        clearanceDocumentNumber:
+          type:
+          - string
+          - 'null'
+        depositedAt:
+          type:
+          - string
+          - 'null'
+          format: date
+        clearedAt:
+          type:
+          - string
+          - 'null'
+          format: date
+        returnedAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        returnReason:
+          type:
+          - string
+          - 'null'
+        notes:
+          type:
+          - string
+          - 'null'
+        version:
+          type: integer
+          minimum: 0
+    ChequeClearResult:
+      type: object
+      required:
+      - cheque
+      - generatedJournalEntryIds
+      - requestId
+      properties:
+        cheque:
+          $ref: '#/components/schemas/Cheque'
+        generatedJournalEntryIds:
+          type: array
+          items:
+            type: string
+        requestId:
+          type: string
     JournalReportRow:
       type: object
       required:

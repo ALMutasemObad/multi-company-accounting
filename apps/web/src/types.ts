@@ -415,7 +415,7 @@ export type FinancialCloseRun = {
 
 export type ApprovalRequest = {
   id: string;
-  subjectType: "FINANCIAL_CLOSE_RUN" | "PROFESSIONAL_TIMESHEET" | "EMPLOYEE_EXPENSE_CLAIM" | "PAYROLL_RUN";
+  subjectType: "FINANCIAL_CLOSE_RUN" | "PROFESSIONAL_TIMESHEET" | "EMPLOYEE_EXPENSE_CLAIM" | "PAYROLL_RUN" | "STOCK_COUNT_SESSION";
   subjectId: string;
   subjectVersion: number;
   subjectSnapshotHashSha256: string;
@@ -448,6 +448,8 @@ export type CashBankAccount = {
   isActive: boolean;
   version: number;
   branchId?: string | null;
+  /** ADR-071: the account holds post-dated cheques until they clear. */
+  holdsCheques?: boolean;
 };
 
 export type BankReconciliationRolloutStage = "OFF" | "SHADOW" | "REVIEW" | "CLOSE";
