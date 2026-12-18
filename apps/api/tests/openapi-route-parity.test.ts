@@ -24,6 +24,7 @@ import { createSellingProfileRouter } from '../src/sales/selling-profile-router.
 import { createSecurityEventRouter } from '../src/security/security-event-router.js';
 import { createSupplierRouter } from '../src/suppliers/supplier-router.js';
 import { createUserRouter } from '../src/users/user-router.js';
+import { createMfaRouter } from '../src/auth/mfa-router.js';
 import { createRegistrationRouter } from '../src/registration/registration-router.js';
 import { createPasswordResetRouter } from '../src/auth/password-reset-router.js';
 import { createTaxRouter } from '../src/tax/tax-router.js';
@@ -70,6 +71,7 @@ const routers = [
   { prefix: '/auth/social', router: createSocialAuthRouter(stub, false) },
   { prefix: '/auth/password', router: createPasswordResetRouter(stub, stub) },
   { prefix: '/auth/register', router: createRegistrationRouter(stub, stub) },
+  { prefix: '/auth/mfa', router: createMfaRouter(stub, stub) },
   { prefix: '', router: createPlatformOperationsRouter(stub, stub, stub) },
   { prefix: '', router: createPlatformPaymentRouter(stub, stub) },
   { prefix: '', router: createPlatformSubscriptionRouter(stub, stub, stub) },
