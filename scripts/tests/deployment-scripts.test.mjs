@@ -572,3 +572,57 @@ test("manual staging DR stores immutable offsite recovery points and can run a r
   assert.match(restoreSource, /loadEnvFile/u);
   assert.doesNotMatch(source, /echo[^\n]*(BACKUP_ENCRYPTION_PASSPHRASE|MIGRATION_DATABASE_URL)/u);
 });
+
+test("cPanel release pruning keeps only the current and previous releases", async () => {
+  const { mkdtemp, mkdir, writeFile, symlink, readdir, rm } = await import("node:fs/promises");
+  const { tmpdir } = await import("node:os");
+  const { execFileSync } = await import("node:child_process");
+  const script = path.join(repositoryRoot, "deploy", "scripts", "prune-cpanel-releases.sh");
+  const root = await mkdtemp(path.join(tmpdir(), "mcap-prune-"));
+  try {
+    const releases = path.join(root, "releases");
+    for (const name of ["0.1.0-aaa", "0.1.0-bbb", "0.1.0-ccc", "0.1.0-ddd", ".incoming.AbC123"]) {
+      await mkdir(path.join(releases, name, "node_modules"), { recursive: true });
+    }
+    await writeFile(path.join(releases, ".deploy.lock"), "");
+    const run = () => execFileSync("bash", [script, releases, path.join(root, "current"), path.join(root, "previous")], { encoding: "utf8" });
+
+    // No current link: nothing is known to be safe, so nothing is removed.
+    assert.match(run(), /nothing pruned/u);
+    assert.equal((await readdir(releases)).length, 6);
+
+    await symlink(path.join(releases, "0.1.0-ccc"), path.join(root, "current"));
+    await symlink(path.join(releases, "0.1.0-bbb"), path.join(root, "previous"));
+    assert.match(run(), /pruned 3 unused release directories/u);
+    assert.deepEqual((await readdir(releases)).sort(), [".deploy.lock", "0.1.0-bbb", "0.1.0-ccc"]);
+
+    const installer = await readFile(path.join(repositoryRoot, "deploy", "scripts", "install-cpanel-release.sh"), "utf8");
+    const lockIndex = installer.indexOf('flock -n 9');
+    const pruneIndex = installer.indexOf("prune-cpanel-releases.sh");
+    const unpackIndex = installer.indexOf('tar -xzf "$archive"');
+    assert.ok(lockIndex > 0 && pruneIndex > lockIndex && unpackIndex > pruneIndex, "pruning must run under the deploy lock before unpacking");
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("staging upload ships every sibling script the cPanel pipeline invokes", async () => {
+  const workflow = await readFile(path.join(repositoryRoot, ".github", "workflows", "ci.yml"), "utf8");
+  const uploadStart = workflow.indexOf("staging-artifact/mcap-finance-linux-x64.tgz.sha256 \\");
+  assert.ok(uploadStart > 0, "staging scp upload must be present");
+  const upload = workflow.slice(uploadStart, workflow.indexOf(":$remote_dir/", uploadStart));
+  const uploaded = new Set([...upload.matchAll(/deploy\/scripts\/([a-z0-9-]+\.sh)/gu)].map((match) => match[1]));
+  const pending = ["deploy-cpanel-release.sh"];
+  const seen = new Set();
+  while (pending.length > 0) {
+    const script = pending.pop();
+    if (seen.has(script)) continue;
+    seen.add(script);
+    assert.ok(uploaded.has(script), `${script} must be uploaded with the staging release`);
+    const source = await readFile(path.join(repositoryRoot, "deploy", "scripts", script), "utf8");
+    for (const match of source.matchAll(/(?:\$script_directory|\$\(dirname -- "\$\{BASH_SOURCE\[0\]\}"\))\/([a-z0-9-]+\.sh)/gu)) {
+      pending.push(match[1]);
+    }
+  }
+  assert.ok(seen.has("prune-cpanel-releases.sh"), "the installer's prune step must be followed");
+});
