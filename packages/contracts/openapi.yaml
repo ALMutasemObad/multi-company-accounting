@@ -6051,6 +6051,7 @@ paths:
         PROFESSIONAL_TIMESHEET: professional_timesheets.submit
         EMPLOYEE_EXPENSE_CLAIM: employee_expenses.submit
         PAYROLL_RUN: payroll.runs.manage
+        STOCK_COUNT_SESSION: inventory_counts.manage
       security: [{ SessionCookie: [], CsrfToken: [] }]
       x-idempotency-scope: user + company + operation + key
   /approval-requests/{approvalRequestId}:
@@ -9793,6 +9794,72 @@ paths:
         '422': { $ref: '#/components/responses/BusinessRuleViolation' }
         '500': { $ref: '#/components/responses/InternalError' }
       x-permission: inventory_movements.create
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+  /inventory-count-sessions/{sessionId}/variance-approval:
+    get:
+      tags: [Inventory]
+      summary: قيمة فروقات الجرد مقارنة بحد الاعتماد وحالة طلب الموافقة
+      operationId: getInventoryCountVarianceApproval
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/InventoryCountSessionId'
+      responses:
+        '200':
+          description: قيمة الفروقات وهل تحتاج موافقة عبر محرك الموافقات
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/InventoryCountVarianceApproval' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+        '500': { $ref: '#/components/responses/InternalError' }
+      x-permission: inventory_counts.manage
+      security: [{ SessionCookie: [] }]
+  /inventory-count-settings:
+    get:
+      tags: [Inventory]
+      summary: إعدادات الجرد للشركة، ومنها حد قيمة الفروقات التي تحتاج موافقة
+      operationId: getInventoryCountSettings
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      responses:
+        '200':
+          description: إعدادات الجرد الحالية
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/InventoryCountSettings' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/InternalError' }
+      x-permission: inventory_counts.manage
+      security: [{ SessionCookie: [] }]
+    put:
+      tags: [Inventory]
+      summary: تعديل حد قيمة فروقات الجرد التي تحتاج موافقة
+      operationId: updateInventoryCountSettings
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/InventoryCountSettingsUpdateRequest' }
+      responses:
+        '200':
+          description: تم حفظ إعدادات الجرد
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/InventoryCountSettings' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+        '500': { $ref: '#/components/responses/InternalError' }
+      x-permission: accounting_defaults.manage
       security: [{ SessionCookie: [], CsrfToken: [] }]
   /external-inventory-parties:
     get:
@@ -18103,7 +18170,7 @@ components:
           items: { $ref: '#/components/schemas/EmployeeExpenseCostCenter' }
     ApprovalSubjectType:
       type: string
-      enum: [FINANCIAL_CLOSE_RUN, PROFESSIONAL_TIMESHEET, EMPLOYEE_EXPENSE_CLAIM, PAYROLL_RUN]
+      enum: [FINANCIAL_CLOSE_RUN, PROFESSIONAL_TIMESHEET, EMPLOYEE_EXPENSE_CLAIM, PAYROLL_RUN, STOCK_COUNT_SESSION]
     ApprovalRequestStatus:
       type: string
       enum: [PENDING, APPROVED, REJECTED, CANCELLED]
@@ -18213,7 +18280,9 @@ components:
           $ref: '#/components/schemas/ApprovalSubjectType'
         subjectId:
           type: string
-          format: uuid
+          maxLength: 80
+          description: معرّف عام UUID، أو معرّف رقمي موجب لجلسات الجرد STOCK_COUNT_SESSION التي لا تملك معرفًا عامًا.
+          pattern: '^(?:[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}|[1-9][0-9]{0,18})$'
         subjectVersion:
           type: integer
           minimum: 0
@@ -20026,6 +20095,15 @@ components:
           maxItems: 50
           items: { $ref: '#/components/schemas/InventoryCountCommitteeMember' }
         summary: { $ref: '#/components/schemas/InventoryCountSummary' }
+        varianceApproval:
+          oneOf:
+          - type: object
+            additionalProperties: false
+            required: [valueBase, pending]
+            properties:
+              valueBase: { type: string, pattern: '^\d+\.\d{4}$' }
+              pending: { type: boolean }
+          - { type: 'null' }
     InventoryCountMovementReference:
       type: object
       additionalProperties: false
@@ -20132,6 +20210,33 @@ components:
       required: [expectedVersion]
       properties:
         expectedVersion: { type: integer, minimum: 0 }
+    InventoryCountVarianceApproval:
+      type: object
+      additionalProperties: false
+      required: [sessionId, thresholdBase, varianceValueBase, approvalRequired, pending, approvedThroughEngine, approvedVarianceValueBase]
+      properties:
+        sessionId: { type: string, pattern: '^[1-9][0-9]*$' }
+        thresholdBase: { type: [string, 'null'], pattern: '^\d+\.\d{4}$' }
+        varianceValueBase: { type: string, pattern: '^\d+\.\d{4}$' }
+        approvalRequired: { type: boolean }
+        pending: { type: boolean }
+        approvedThroughEngine: { type: boolean }
+        approvedVarianceValueBase: { type: [string, 'null'], pattern: '^\d+\.\d{4}$' }
+    InventoryCountSettings:
+      type: object
+      additionalProperties: false
+      required: [varianceApprovalThresholdBase, version, updatedAt]
+      properties:
+        varianceApprovalThresholdBase: { type: [string, 'null'], pattern: '^\d+\.\d{4}$' }
+        version: { type: integer, minimum: 0 }
+        updatedAt: { type: [string, 'null'], format: date-time }
+    InventoryCountSettingsUpdateRequest:
+      type: object
+      additionalProperties: false
+      required: [expectedVersion, varianceApprovalThresholdBase]
+      properties:
+        expectedVersion: { type: integer, minimum: 0 }
+        varianceApprovalThresholdBase: { type: [string, 'null'], pattern: '^\d{1,15}(\.\d{1,4})?$' }
     InventoryCountApprovalRequest:
       type: object
       additionalProperties: false

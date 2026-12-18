@@ -246,6 +246,22 @@ export function createInventoryMovementRouter(
     ));
   });
 
+  router.get("/inventory-count-sessions/:sessionId/variance-approval", async (request, response) => {
+    const context = await authorize(request, "inventory_counts.manage", false);
+    response.json(await service.countVarianceApproval(context, id.parse(request.params.sessionId)));
+  });
+
+  router.get("/inventory-count-settings", async (request, response) => {
+    const context = await authorize(request, "inventory_counts.manage", false);
+    response.json(await service.inventoryCount.getSettings(context));
+  });
+
+  router.put("/inventory-count-settings", async (request, response) => {
+    const context = await authorize(request, "accounting_defaults.manage", true);
+    const input = bodies.updateInventoryCountSettings.parse(request.body);
+    response.json(await service.inventoryCount.updateSettings(context, input));
+  });
+
   router.post("/inventory-count-sessions/:sessionId/settle", async (request, response) => {
     const context = await authorize(request, "inventory_counts.manage", true);
     const input = bodies.settleInventoryCountSession.parse(request.body);
@@ -370,6 +386,8 @@ export function createInventoryMovementRouter(
             "VALUATION_ALREADY_INITIALIZED",
             "INVALID_STATE",
             "ALREADY_REVERSED",
+            "APPROVAL_PENDING",
+            "VARIANCE_CHANGED_SINCE_APPROVAL",
           ].includes(error.reason)
           ? 409
           : 422;
