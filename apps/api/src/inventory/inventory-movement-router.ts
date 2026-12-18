@@ -246,6 +246,12 @@ export function createInventoryMovementRouter(
     ));
   });
 
+  router.post("/inventory-count-sessions/:sessionId/reopen", async (request, response) => {
+    const context = await authorize(request, "inventory_counts.manage", true);
+    const input = bodies.reopenInventoryCountSession.parse(request.body);
+    response.json(await service.inventoryCount.reopen(context, id.parse(request.params.sessionId), input.expectedVersion, input.reason));
+  });
+
   router.get("/inventory-count-sessions/:sessionId/variance-approval", async (request, response) => {
     const context = await authorize(request, "inventory_counts.manage", false);
     response.json(await service.countVarianceApproval(context, id.parse(request.params.sessionId)));
@@ -418,6 +424,7 @@ export function createInventoryMovementRouter(
             "IDEMPOTENCY_IN_PROGRESS",
             "INVALID_STATE",
             "ENTRY_ALREADY_REVERSED",
+            "APPROVAL_PENDING",
           ].includes(error.reason)
           ? 409
           : 422;

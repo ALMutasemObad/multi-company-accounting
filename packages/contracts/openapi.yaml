@@ -9766,6 +9766,37 @@ paths:
         '500': { $ref: '#/components/responses/InternalError' }
       x-permission: inventory_movements.create
       security: [{ SessionCookie: [], CsrfToken: [] }]
+  /inventory-count-sessions/{sessionId}/reopen:
+    post:
+      tags: [Inventory]
+      summary: إعادة فتح جلسة جرد مقدّمة أو معتمدة لم تُسوَّ بعد (ADR-043)
+      description: |
+        تعيد الجلسة إلى مسودة وتمسح التقديم والاعتماد وبصمة الموافقة مع سبب مسجّل في سجل التدقيق.
+        الجلسة المسوّاة لا تُعاد، والجلسة المقدّمة التي تنتظر محرك الموافقات تُرفض بـ APPROVAL_PENDING.
+      operationId: reopenInventoryCountSession
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/InventoryCountSessionId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/InventoryCountReopenRequest' }
+      responses:
+        '200':
+          description: أعيدت الجلسة إلى مسودة
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/InventoryCountSession' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+        '500': { $ref: '#/components/responses/InternalError' }
+      x-permission: inventory_counts.manage
+      security: [{ SessionCookie: [], CsrfToken: [] }]
   /inventory-count-sessions/{sessionId}/settle:
     post:
       tags: [Inventory]
@@ -20604,6 +20635,13 @@ components:
       properties:
         expectedVersion: { type: integer, minimum: 0 }
         approverName: { type: string, x-trim: true, minLength: 1, maxLength: 160 }
+    InventoryCountReopenRequest:
+      type: object
+      additionalProperties: false
+      required: [expectedVersion, reason]
+      properties:
+        expectedVersion: { type: integer, minimum: 0 }
+        reason: { type: string, x-trim: true, minLength: 1, maxLength: 500 }
     InventoryCountSettlementRequest:
       type: object
       additionalProperties: false
