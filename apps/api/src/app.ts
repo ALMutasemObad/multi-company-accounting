@@ -95,6 +95,8 @@ import type { TreasuryService } from './treasury/treasury-service.js';
 import { createTreasuryRouter } from './treasury/treasury-router.js';
 import type { CashTransferService } from './treasury/cash-transfer-service.js';
 import { createCashTransferRouter } from './treasury/cash-transfer-router.js';
+import type { ChequeService } from './treasury/cheque-service.js';
+import { createChequeRouter } from './treasury/cheque-router.js';
 import type { CostingCardService } from './costing/costing-card-service.js';
 import { createCostingRouter } from './costing/costing-router.js';
 import {
@@ -258,6 +260,7 @@ export type AppServices = {
   suppliers?: SupplierService;
   payments?: PaymentService;
   cashTransfers?: CashTransferService;
+  cheques?: ChequeService;
   costing?: CostingCardService;
   accountingDefaultMappings?: AccountingDefaultMappingService;
   reports?: ReportService;
@@ -506,6 +509,7 @@ export function createApp(config: AppConfig, services: AppServices = {}) {
   if (services.auth && services.suppliers) app.use('/api/v1', createSupplierRouter(services.auth, services.suppliers));
   if (services.auth && services.payments) app.use('/api/v1', createPaymentRouter(services.auth, services.payments));
   if (services.auth && services.cashTransfers) app.use('/api/v1', createCashTransferRouter(services.auth, services.cashTransfers));
+  if (services.auth && services.cheques) app.use('/api/v1', createChequeRouter(services.auth, services.cheques));
   if (services.auth && services.costing) app.use('/api/v1', createCostingRouter(services.auth, services.costing));
   if (services.auth && services.taxes) app.use('/api/v1', createTaxRouter(services.auth, services.taxes));
   if (services.auth && services.salesInvoices) app.use('/api/v1', createSalesInvoiceRouter(services.auth, services.salesInvoices));

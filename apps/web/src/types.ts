@@ -448,6 +448,8 @@ export type CashBankAccount = {
   isActive: boolean;
   version: number;
   branchId?: string | null;
+  /** ADR-071: the account holds post-dated cheques until they clear. */
+  holdsCheques?: boolean;
 };
 
 export type BankReconciliationRolloutStage = "OFF" | "SHADOW" | "REVIEW" | "CLOSE";
