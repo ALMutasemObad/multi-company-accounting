@@ -370,7 +370,6 @@ export function createInventoryMovementRouter(
             "VALUATION_ALREADY_INITIALIZED",
             "INVALID_STATE",
             "ALREADY_REVERSED",
-            "COUNT_MOVED_SINCE_SNAPSHOT",
           ].includes(error.reason)
           ? 409
           : 422;
