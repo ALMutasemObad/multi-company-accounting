@@ -19,7 +19,7 @@ const prisma = enabled ? createDatabase(databaseUrl) : null;
 
 describe.runIf(enabled)("recurring sales invoice templates drafting sales invoices (ADR-079) with MariaDB", () => {
   let app: ReturnType<typeof createApp>;
-  let companyId: bigint, userId: bigint, yearId: bigint;
+  let companyId: bigint, userId: bigint;
   let arId: bigint, revenueId: bigint, expenseId: bigint, taxAccountId: bigint, customerId: bigint, taxRateId: bigint;
   const operations = ["GENERATE_RECURRING_SALES_INVOICE"];
 
@@ -63,8 +63,7 @@ describe.runIf(enabled)("recurring sales invoice templates drafting sales invoic
     taxAccountId = (await prisma!.account.create({ data: { companyId, accountTypeId: types.LIABILITY!, code: "IT-RSI-TAX", nameAr: "ضريبة مخرجات العقود", level: 1, allowsPosting: true } })).id;
     customerId = (await prisma!.customer.create({ data: { companyId, receivableAccountId: arId, code: "IT-RSI-CUST", nameAr: "عميل عقد الصيانة الشهري", addresses: { create: { addressType: "BILLING", line1: "الرياض", isPrimary: true } } } })).id;
     taxRateId = (await prisma!.taxRate.create({ data: { companyId, outputTaxAccountId: taxAccountId, code: "IT-RSI-VAT", nameAr: "ضريبة 15% للعقود", rate: "15.0000" } })).id;
-    const year = await prisma!.fiscalYear.create({ data: { companyId, name: "IT-RSI-2049", startDate: new Date("2049-01-01T00:00:00.000Z"), endDate: new Date("2049-12-31T00:00:00.000Z"), periods: { create: { periodNumber: 1, name: "سنة الفواتير المتكررة", startDate: new Date("2049-01-01T00:00:00.000Z"), endDate: new Date("2049-12-31T00:00:00.000Z") } } } });
-    yearId = year.id;
+    await prisma!.fiscalYear.create({ data: { companyId, name: "IT-RSI-2049", startDate: new Date("2049-01-01T00:00:00.000Z"), endDate: new Date("2049-12-31T00:00:00.000Z"), periods: { create: { periodNumber: 1, name: "سنة الفواتير المتكررة", startDate: new Date("2049-01-01T00:00:00.000Z"), endDate: new Date("2049-12-31T00:00:00.000Z") } } } });
     const auth = new AuthService(new PrismaAuthStore(prisma!), { verify }, testAuthOptions(prisma!));
     const taxes = new TaxService(prisma!, new PrismaAccountReferenceLockAdapter());
     const salesInvoices = createSalesInvoiceService(prisma!, { taxes });
