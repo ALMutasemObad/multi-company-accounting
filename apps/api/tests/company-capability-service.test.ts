@@ -47,6 +47,9 @@ describe('CompanyCapabilityService', () => {
       expect(permissionEntitlement(permission), permission).not.toBeNull();
     }
     expect(permissionEntitlement('unknown.future.permission')).toBeNull();
+    for (const permission of ['costing.calculate', 'costing.view', 'costing.manage', 'costing.rates.manage', 'costing.sensitive.view', 'costing.reports.view', 'costing.reports.export']) {
+      expect(permissionEntitlement(permission), permission).toBe('CORE_ACCOUNTING');
+    }
   });
 
   it('keeps independent service-catalogue permissions dark without an explicit entitlement', async () => {
