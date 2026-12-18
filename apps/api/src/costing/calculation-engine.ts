@@ -178,6 +178,7 @@ function calculateLine(
   depth: number,
   ancestors: readonly string[],
   state: EngineState,
+  directBasePerOutput?: DecimalValue,
 ): InternalLine {
   if (depth > MAX_BOM_DEPTH) {
     throw new CostingCalculationError("COSTING_BOM_DEPTH_EXCEEDED", path, {
@@ -220,6 +221,7 @@ function calculateLine(
   let inputQuantityPerOutput: DecimalValue | undefined;
   let poolRate: DecimalValue | undefined;
   let unallocatedPoolAmount: DecimalValue | undefined;
+  let percentageOfDirectBase: DecimalValue | undefined;
   let fixedAmountForPeriodOverride: DecimalValue | undefined;
   const children: CalculatedLine[] = [];
 
@@ -264,6 +266,19 @@ function calculateLine(
       });
     }
     if (line.behavior === "FIXED") fixedAmountForPeriodOverride = poolAmount;
+  } else if (line.kind === "PERCENT_OF_DIRECT") {
+    if (line.layer === "DIRECT" || directBasePerOutput === undefined) {
+      throw new CostingCalculationError("COSTING_INVALID_INPUT", path, {
+        reason: "PERCENT_OF_DIRECT_REQUIRES_NON_DIRECT_TOP_LEVEL_LINE",
+      });
+    }
+    const percentageRate = parseDecimal(
+      line.percentageOfDirectRate,
+      `${path}.percentageOfDirectRate`,
+      { required: true },
+    );
+    percentageOfDirectBase = directBasePerOutput;
+    amountPerOutput = directBasePerOutput.mul(percentageRate);
   } else if (line.kind === "FIXED_PER_OUTPUT") {
     amountPerOutput = parseDecimal(line.amountPerOutput, `${path}.amountPerOutput`, {
       required: true,
@@ -413,6 +428,9 @@ function calculateLine(
     ...(unallocatedPoolAmount
       ? { unallocatedPoolAmount: money(unallocatedPoolAmount) }
       : {}),
+    ...(percentageOfDirectBase
+      ? { percentageOfDirectBasePerOutput: money(percentageOfDirectBase) }
+      : {}),
     children,
   };
 
@@ -511,6 +529,21 @@ function calculatePricing(
       .mul(increment);
   }
   const netReceived = grossPrice.mul(new Decimal(1).minus(feeRate));
+  const userPrice =
+    pricing.userPriceExTaxPerOutput === undefined
+      ? null
+      : parseDecimal(
+          pricing.userPriceExTaxPerOutput,
+          "pricing.userPriceExTaxPerOutput",
+        );
+  const userNetReceived = userPrice?.mul(new Decimal(1).minus(feeRate)) ?? null;
+  if (userNetReceived?.lessThan(basisCost)) {
+    warnings.push({
+      code: "COSTING_PRICE_BELOW_BASIS",
+      path: "pricing.userPriceExTaxPerOutput",
+      context: { basisLayer },
+    });
+  }
   if (netReceived.lessThan(basisCost)) {
     warnings.push({
       code: "COSTING_PRICE_BELOW_BASIS",
@@ -537,6 +570,18 @@ function calculatePricing(
       ? null
       : rate(netReceived.minus(basisCost).div(netReceived)),
     roundingDifference: money(grossPrice.minus(unroundedGrossPrice)),
+    userPriceExTaxPerOutput: userPrice ? money(userPrice) : null,
+    userPriceNetReceivedPerOutput: userNetReceived
+      ? money(userNetReceived)
+      : null,
+    userPriceActualMarkupRate:
+      userNetReceived && !basisCost.isZero()
+        ? rate(userNetReceived.minus(basisCost).div(basisCost))
+        : null,
+    userPriceActualGrossMarginRate:
+      userNetReceived && !userNetReceived.isZero()
+        ? rate(userNetReceived.minus(basisCost).div(userNetReceived))
+        : null,
     },
   };
 }
@@ -715,6 +760,13 @@ function applySensitivity(
         { lineId: adjustment.lineId },
       );
     }
+    if (adjustment.percentageOfDirectRateMultiplier !== undefined) {
+      line.percentageOfDirectRate = multiply(
+        line.percentageOfDirectRate,
+        adjustment.percentageOfDirectRateMultiplier,
+        `sensitivity.${scenario.id}.percentageOfDirectRateMultiplier`,
+      )!;
+    }
   }
   return input;
 }
@@ -760,9 +812,27 @@ function calculateInternal(
     warnings: duplicateSourceWarnings(input.lines),
     seenLineIds: new Set(),
   };
-  const internalLines = input.lines.map((line, index) =>
-    calculateLine(line, `lines[${index}]`, 1, [], state),
-  );
+  const internalByIndex = new Map<number, InternalLine>();
+  input.lines.forEach((line, index) => {
+    if (line.kind !== "PERCENT_OF_DIRECT") {
+      internalByIndex.set(
+        index,
+        calculateLine(line, `lines[${index}]`, 1, [], state),
+      );
+    }
+  });
+  const directBasePerOutput = [...internalByIndex.values()]
+    .filter((line) => line.layer === "DIRECT")
+    .reduce((sum, line) => sum.plus(line.amountPerOutput), zero());
+  input.lines.forEach((line, index) => {
+    if (line.kind === "PERCENT_OF_DIRECT") {
+      internalByIndex.set(
+        index,
+        calculateLine(line, `lines[${index}]`, 1, [], state, directBasePerOutput),
+      );
+    }
+  });
+  const internalLines = input.lines.map((_, index) => internalByIndex.get(index)!);
 
   const sumWhere = (predicate: (line: InternalLine) => boolean) =>
     internalLines
