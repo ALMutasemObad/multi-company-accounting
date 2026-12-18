@@ -33,6 +33,7 @@ export type CashTransferErrorReason =
   | "INVALID_CURRENCY"
   | "INVALID_AMOUNT"
   | "ALREADY_REVERSED"
+  | "CHEQUE_CLEARANCE"
   | "IDEMPOTENCY_MISMATCH"
   | "IDEMPOTENCY_IN_PROGRESS";
 
@@ -222,6 +223,56 @@ export class CashTransferService {
     );
   }
 
+  /**
+   * ADR-071: create and post a transfer inside the caller's transaction, as
+   * cheque clearance does. The period is the open one that holds the date;
+   * the number comes from the same sequence a normal transfer uses.
+   */
+  async createPostedInTransaction(
+    tx: Prisma.TransactionClient,
+    context: ActorContext,
+    input: Omit<CashTransferInput, "fiscalPeriodId">,
+  ) {
+    const day = date(input.documentDate);
+    const period = await tx.fiscalPeriod.findFirst({
+      where: { companyId: context.companyId, startDate: { lte: day }, endDate: { gte: day } },
+      orderBy: { startDate: "desc" },
+    });
+    if (!period || period.status === "CLOSED") throw new CashTransferError("PERIOD_CLOSED");
+    const full: CashTransferInput = { ...input, fiscalPeriodId: period.id };
+    const prepared = await this.prepare(tx, context.companyId, full);
+    const branchId = await resolveDocumentBranch(tx, context, {
+      cashBankAccountIds: [input.fromCashBankAccountId],
+    });
+    const document = await tx.accountingDocument.create({
+      data: {
+        branchId,
+        companyId: context.companyId,
+        fiscalPeriodId: period.id,
+        documentType: DOCUMENT_TYPE,
+        documentNumber: await this.reserveInTransaction(tx, context.companyId, period.fiscalYearId),
+        documentDate: day,
+        description: input.description,
+        createdBy: context.userId,
+      },
+    });
+    const transfer = await tx.cashTransfer.create({
+      data: { companyId: context.companyId, accountingDocumentId: document.id, ...prepared.data },
+      include: transferInclude,
+    });
+    await this.audit(tx, context, "CASH_TRANSFER_CREATED", transfer.id);
+    const result = await this.posting.postPlan(tx, {
+      companyId: context.companyId,
+      documentId: document.id,
+      expectedVersion: document.version,
+      actorUserId: context.userId,
+      error: (reason) => this.postingError(reason),
+      entries: [CashTransferService.postingEntry(transfer, prepared)],
+    });
+    await this.audit(tx, context, "POST_CASH_TRANSFER", transfer.id);
+    return { transfer, document: result.document, entryIds: result.entries.map((entry) => entry.id.toString()) };
+  }
+
   async update(context: ActorContext, id: bigint, input: CashTransferUpdate) {
     return this.prisma.$transaction(
       async (tx) => {
@@ -355,6 +406,9 @@ export class CashTransferService {
       key,
       JSON.stringify({ id: id.toString(), ...input }),
       async (tx, transfer) => {
+        // ADR-071: a cheque's clearance is undone only through the cheque register.
+        if ((await tx.cheque.count({ where: { companyId: context.companyId, clearanceTransferId: transfer.id } })) > 0)
+          throw new CashTransferError("CHEQUE_CLEARANCE");
         const result = await this.posting.reverse(tx, {
           companyId: context.companyId,
           documentId: transfer.accountingDocumentId,
