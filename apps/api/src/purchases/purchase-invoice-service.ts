@@ -1,5 +1,5 @@
 ﻿import { randomUUID } from "node:crypto";
-import { resolveDocumentBranch } from "../branches/branch-reference.js";
+import { branchDocumentSequence, documentBranchScope, resolveDocumentBranch } from "../branches/branch-reference.js";
 import { Prisma, type AccountingDocument, type PrismaClient } from "@prisma/client";
 import { appendAudit } from "../audit/prisma-audit-append-adapter.js";
 import {
@@ -178,11 +178,13 @@ export class PurchaseInvoiceService implements PurchaseInvoiceImportPort {
     search?: string | undefined;
     outstandingOnly?: boolean | undefined;
   }) {
+    const branchScope = await documentBranchScope(this.prisma, context);
     const where: Prisma.PurchaseInvoiceWhereInput = {
       companyId: context.companyId,
       ...(input.supplierId ? { supplierId: input.supplierId } : {}),
       ...(input.dueFrom || input.dueTo ? { dueDate: { ...(input.dueFrom ? { gte: asDate(input.dueFrom) } : {}), ...(input.dueTo ? { lte: asDate(input.dueTo) } : {}) } } : {}),
       accountingDocument: {
+        ...branchScope,
         ...(input.documentType ? { documentType: input.documentType } : { documentType: { in: ["PURCHASE_INVOICE", "PURCHASE_DEBIT_NOTE"] } }),
         ...(input.status ? { status: input.status } : {}),
         ...(input.dateFrom || input.dateTo ? { documentDate: { ...(input.dateFrom ? { gte: asDate(input.dateFrom) } : {}), ...(input.dateTo ? { lte: asDate(input.dateTo) } : {}) } } : {}),
@@ -213,7 +215,7 @@ export class PurchaseInvoiceService implements PurchaseInvoiceImportPort {
   }
 
   async get(context: ActorContext, id: bigint) {
-    const invoice = await this.prisma.purchaseInvoice.findFirst({ where: { id, companyId: context.companyId }, include: this.include() });
+    const invoice = await this.prisma.purchaseInvoice.findFirst({ where: { id, companyId: context.companyId, accountingDocument: await documentBranchScope(this.prisma, context) }, include: this.include() });
     if (!invoice) throw new PurchaseInvoiceError("NOT_FOUND");
     return invoice;
   }
@@ -221,13 +223,13 @@ export class PurchaseInvoiceService implements PurchaseInvoiceImportPort {
   async create(context: ActorContext, input: PurchaseInvoiceInput) {
     const period = await this.openPeriod(context.companyId, input.fiscalPeriodId);
     this.validDate(period, input.documentDate);
-    const documentNumber = await this.fiscal.reserveDocumentNumber(context, period.fiscalYearId, input.documentType);
+    const documentBranchId = await resolveDocumentBranch(this.prisma, context, { warehouseIds: [input.warehouseId] });
+    const documentNumber = await this.fiscal.reserveDocumentNumber(context, period.fiscalYearId, input.documentType, undefined, documentBranchId);
     return this.prisma.$transaction(async (tx) => {
       const currentPeriod = await tx.fiscalPeriod.findFirst({ where: { id: input.fiscalPeriodId, companyId: context.companyId } });
       if (!currentPeriod || currentPeriod.status === "CLOSED") throw new PurchaseInvoiceError("PERIOD_CLOSED");
       this.validDate(currentPeriod, input.documentDate);
       const prepared = await this.prepare(tx, context.companyId, input);
-      const documentBranchId = await resolveDocumentBranch(tx, context, { warehouseIds: [prepared.inventory.warehouse?.id] });
       const document = await tx.accountingDocument.create({
         data: {
           branchId: documentBranchId,
@@ -274,12 +276,13 @@ export class PurchaseInvoiceService implements PurchaseInvoiceImportPort {
 
   async update(context: ActorContext, id: bigint, input: PurchaseInvoiceUpdate) {
     return this.prisma.$transaction(async (tx) => {
-      let current = await tx.purchaseInvoice.findFirst({ where: { id, companyId: context.companyId }, include: { accountingDocument: true, lines: { orderBy: { lineNumber: "asc" } } } });
+      const branchScope = await documentBranchScope(tx, context);
+      let current = await tx.purchaseInvoice.findFirst({ where: { id, companyId: context.companyId, accountingDocument: branchScope }, include: { accountingDocument: true, lines: { orderBy: { lineNumber: "asc" } } } });
       if (!current) throw new PurchaseInvoiceError("NOT_FOUND");
       if (!await lockAccountingDocument(tx, context.companyId, current.accountingDocumentId)) {
         throw new PurchaseInvoiceError("NOT_FOUND");
       }
-      current = await tx.purchaseInvoice.findFirst({ where: { id, companyId: context.companyId }, include: { accountingDocument: true, lines: { orderBy: { lineNumber: "asc" } } } });
+      current = await tx.purchaseInvoice.findFirst({ where: { id, companyId: context.companyId, accountingDocument: branchScope }, include: { accountingDocument: true, lines: { orderBy: { lineNumber: "asc" } } } });
       if (!current) throw new PurchaseInvoiceError("NOT_FOUND");
       if (current.accountingDocument.status !== "DRAFT") throw new PurchaseInvoiceError("INVALID_STATE");
       if (current.accountingDocument.version !== input.version) throw new PurchaseInvoiceError("VERSION_CONFLICT");
@@ -313,10 +316,9 @@ export class PurchaseInvoiceService implements PurchaseInvoiceImportPort {
       if (!period || period.status === "CLOSED") throw new PurchaseInvoiceError("PERIOD_CLOSED");
       this.validDate(period, merged.documentDate);
       const prepared = await this.prepare(tx, context.companyId, merged, id);
-      const documentBranchId = await resolveDocumentBranch(tx, context, { warehouseIds: [prepared.inventory.warehouse?.id] });
       const changed = await tx.accountingDocument.updateMany({
         where: { id: current.accountingDocumentId, companyId: context.companyId, status: "DRAFT", version: input.version },
-        data: { branchId: documentBranchId, fiscalPeriodId: merged.fiscalPeriodId, documentDate: asDate(merged.documentDate), description: merged.description, version: { increment: 1 } },
+        data: { fiscalPeriodId: merged.fiscalPeriodId, documentDate: asDate(merged.documentDate), description: merged.description, version: { increment: 1 } },
       });
       if (changed.count !== 1) throw new PurchaseInvoiceError("VERSION_CONFLICT");
       await tx.purchaseInvoiceLine.deleteMany({ where: { purchaseInvoiceId: id, companyId: context.companyId } });
@@ -578,9 +580,9 @@ export class PurchaseInvoiceService implements PurchaseInvoiceImportPort {
     const period = await tx.fiscalPeriod.findFirst({ where: { id: input.fiscalPeriodId, companyId: context.companyId } });
     if (!period || period.status === "CLOSED") throw new PurchaseInvoiceError("PERIOD_CLOSED");
     this.validDate(period, input.documentDate);
-    const documentNumber = await this.reserveInTransaction(tx, context.companyId, period.fiscalYearId, "PURCHASE_INVOICE");
+    const documentBranchId = await resolveDocumentBranch(tx, context, { warehouseIds: [input.warehouseId] });
+    const documentNumber = await this.reserveInTransaction(tx, context.companyId, period.fiscalYearId, "PURCHASE_INVOICE", documentBranchId);
     const prepared = await this.prepare(tx, context.companyId, input);
-    const documentBranchId = await resolveDocumentBranch(tx, context, { warehouseIds: [prepared.inventory.warehouse?.id] });
     const document = await tx.accountingDocument.create({ data: { companyId: context.companyId, branchId: documentBranchId, fiscalPeriodId: input.fiscalPeriodId, documentType: "PURCHASE_INVOICE", documentNumber, documentDate: asDate(input.documentDate), description: input.description, createdBy: context.userId } });
     const invoice = await tx.purchaseInvoice.create({
       data: { companyId: context.companyId, accountingDocumentId: document.id, supplierId: input.supplierId, supplierInvoiceNumber: input.supplierInvoiceNumber?.trim() || null, warehouseId: prepared.inventory.warehouse?.id ?? null, currencyId: input.currencyId, exchangeRate: decimal(input.exchangeRate), dueDate: asDate(input.dueDate), subtotal: prepared.calculation.subtotal, discountTotal: prepared.calculation.discountTotal, taxableTotal: prepared.calculation.taxableTotal, taxTotal: prepared.calculation.taxTotal, total: prepared.calculation.total, baseTotal: prepared.calculation.baseTotal, supplierNameSnapshot: prepared.supplier.nameAr, supplierTaxLast4: prepared.supplier.taxNumberLast4, supplierAddressSnapshot: prepared.supplierAddress, warehouseCodeSnapshot: prepared.inventory.warehouse?.code ?? null, warehouseNameSnapshot: prepared.inventory.warehouse?.nameAr ?? null, notes: input.notes ?? null, lines: { create: prepared.calculation.lines } },
@@ -592,7 +594,7 @@ export class PurchaseInvoiceService implements PurchaseInvoiceImportPort {
 
   async cancel(context: ActorContext, id: bigint, version: number, reason: string) {
     return this.prisma.$transaction(async (tx) => {
-      const invoice = await tx.purchaseInvoice.findFirst({ where: { id, companyId: context.companyId }, include: { accountingDocument: true } });
+      const invoice = await tx.purchaseInvoice.findFirst({ where: { id, companyId: context.companyId, accountingDocument: await documentBranchScope(tx, context) }, include: { accountingDocument: true } });
       if (!invoice) throw new PurchaseInvoiceError("NOT_FOUND");
       if (invoice.accountingDocument.status !== "DRAFT") throw new PurchaseInvoiceError("INVALID_STATE");
       const changed = await tx.accountingDocument.updateMany({ where: { id: invoice.accountingDocumentId, companyId: context.companyId, status: "DRAFT", version }, data: { status: "CANCELLED", version: { increment: 1 } } });
@@ -611,12 +613,13 @@ export class PurchaseInvoiceService implements PurchaseInvoiceImportPort {
         actorUserId: context.userId,
         reversalDate: asDate(input.reversalDate),
         description: (original) => `عكس ${original.documentNumber}: ${input.reason}`,
-        reserveDocumentNumber: (sequenceTx, period, documentType) =>
+        reserveDocumentNumber: (sequenceTx, period, documentType, branchId) =>
           this.reserveInTransaction(
             sequenceTx,
             context.companyId,
             period.fiscalYearId,
             documentType,
+            branchId,
           ),
         beforeLedger: async (postingTx, original) => {
           if (original.documentType === "PURCHASE_INVOICE") {
@@ -1008,11 +1011,11 @@ export class PurchaseInvoiceService implements PurchaseInvoiceImportPort {
     if (date < period.startDate || date > period.endDate) throw new PurchaseInvoiceError("DATE_OUTSIDE_PERIOD");
   }
 
-  private async reserveInTransaction(tx: Prisma.TransactionClient, companyId: bigint, fiscalYearId: bigint, documentType: string) {
+  private async reserveInTransaction(tx: Prisma.TransactionClient, companyId: bigint, fiscalYearId: bigint, baseDocumentType: string, branchId: bigint) {
     const year = await tx.fiscalYear.findFirst({ where: { id: fiscalYearId, companyId } });
     if (!year) throw new PurchaseInvoiceError("NOT_FOUND");
-    const code = documentType === "PURCHASE_DEBIT_NOTE" ? "PDN" : "PI";
-    const prefix = `${code}-${year.startDate.getUTCFullYear()}-`;
+    const code = baseDocumentType === "PURCHASE_DEBIT_NOTE" ? "PDN" : "PI";
+    const { documentType, prefix } = await branchDocumentSequence(tx, companyId, branchId, baseDocumentType, `${code}-${year.startDate.getUTCFullYear()}-`);
     const sequence = await tx.documentSequence.upsert({ where: { fiscalYearId_documentType: { fiscalYearId, documentType } }, update: {}, create: { companyId, fiscalYearId, documentType, prefix } });
     await tx.$executeRaw`UPDATE document_sequences SET next_number=LAST_INSERT_ID(next_number + 1), updated_at=CURRENT_TIMESTAMP(3) WHERE id=${sequence.id}`;
     const rows = await tx.$queryRaw<Array<{ value: bigint }>>`SELECT LAST_INSERT_ID() AS value`;
@@ -1090,7 +1093,7 @@ export class PurchaseInvoiceService implements PurchaseInvoiceImportPort {
         inProgress: () => new PurchaseInvoiceError("IDEMPOTENCY_IN_PROGRESS"),
       },
     }, async (tx) => {
-        const invoice = await tx.purchaseInvoice.findFirst({ where: { id, companyId: context.companyId }, include: purchaseInvoiceCommandInclude });
+        const invoice = await tx.purchaseInvoice.findFirst({ where: { id, companyId: context.companyId, accountingDocument: await documentBranchScope(tx, context) }, include: purchaseInvoiceCommandInclude });
         if (!invoice) throw new PurchaseInvoiceError("NOT_FOUND");
         const result = await execute(tx, invoice);
         await this.audit(tx, context, operation, id);

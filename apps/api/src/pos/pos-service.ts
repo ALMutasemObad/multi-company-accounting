@@ -116,6 +116,7 @@ export class PosService {
           context,
           input.fiscalPeriodId,
           input.documentDate,
+          input.cashBankAccountId,
         );
         const invoice = await this.sales.checkoutInTransaction(tx, context, {
           documentType: "SALES_INVOICE",

@@ -223,11 +223,14 @@ describe.runIf(enabled)('manual journal lifecycle with MariaDB', () => {
     try {
       const created = await maker.post('/api/v1/manual-journals').set('X-CSRF-Token', makerCsrf).send(apiPayload('IT-JRN فرع الجلسة')).expect(201);
       expect((await prisma!.accountingDocument.findFirstOrThrow({ where: { id: BigInt(created.body.document.id), companyId } })).branchId).toBe(chosen.id);
+      // Each branch numbers in its own sequence, prefixed by its token (ADR-035 3b-2).
+      expect(created.body.document.documentNumber).toMatch(new RegExp(`^BR${BigInt(chosen.code.slice(3))}-`));
     } finally {
       await prisma!.sessionBranchSelection.deleteMany({ where: { companyId, session: { userId: makerId } } });
     }
     const unselected = await maker.post('/api/v1/manual-journals').set('X-CSRF-Token', makerCsrf).send(apiPayload('IT-JRN بلا اختيار')).expect(201);
     expect((await prisma!.accountingDocument.findFirstOrThrow({ where: { id: BigInt(unselected.body.document.id), companyId } })).branchId).toBe(headOffice.id);
+    expect(unselected.body.document.documentNumber).toMatch(new RegExp(`^BR${BigInt(headOffice.code.slice(3))}-`));
 
     const warehouseA = await prisma!.warehouse.create({ data: { companyId, branchId: chosen.id, code: `IT-3A-WA-${stamp}`, nameAr: 'مستودع أ' } });
     const warehouseB = await prisma!.warehouse.create({ data: { companyId, branchId: other.id, code: `IT-3A-WB-${stamp}`, nameAr: 'مستودع ب' } });
@@ -248,6 +251,30 @@ describe.runIf(enabled)('manual journal lifecycle with MariaDB', () => {
       await prisma!.cashBankAccount.deleteMany({ where: { id: cash.id, companyId } });
       await prisma!.warehouse.deleteMany({ where: { id: { in: [warehouseA.id, warehouseB.id] }, companyId } });
     }
+  });
+
+  it('hides documents of other branches from a user limited to some branches (ADR-035 3b)', async () => {
+    const stamp = Date.now();
+    const headOffice = await prisma!.branch.findFirstOrThrow({ where: { companyId, isHeadOffice: true } });
+    const own = await prisma!.branch.create({ data: { companyId, code: `BR-6${String(stamp).slice(-8)}`, nameAr: 'فرع المستخدم' } });
+    branchIds.push(own.id);
+    const headDocument = await maker.post('/api/v1/manual-journals').set('X-CSRF-Token', makerCsrf).send(apiPayload('IT-JRN مستند الرئيسي')).expect(201);
+    expect((await prisma!.accountingDocument.findFirstOrThrow({ where: { id: BigInt(headDocument.body.document.id), companyId } })).branchId).toBe(headOffice.id);
+    await prisma!.userBranchAccess.create({ data: { companyId, userId: makerId, branchId: own.id } });
+    try {
+      const ownDocument = await maker.post('/api/v1/manual-journals').set('X-CSRF-Token', makerCsrf).send(apiPayload('IT-JRN مستند الفرع')).expect(201);
+      const listed = await maker.get('/api/v1/manual-journals?page=1&pageSize=100').expect(200);
+      const ids = listed.body.data.map((row: { document: { id: string } }) => row.document.id);
+      expect(ids).toContain(ownDocument.body.document.id);
+      expect(ids).not.toContain(headDocument.body.document.id);
+      await maker.get(`/api/v1/manual-journals/${headDocument.body.document.id}`).expect(404);
+      await maker.post(`/api/v1/manual-journals/${headDocument.body.document.id}/post`).set('X-CSRF-Token', makerCsrf).set('Idempotency-Key', `post-other-branch-${stamp}`).send({ version: 0 }).expect(404);
+      await maker.get(`/api/v1/manual-journals/${ownDocument.body.document.id}`).expect(200);
+    } finally {
+      await prisma!.userBranchAccess.deleteMany({ where: { companyId, userId: makerId } });
+    }
+    // Unrestricted again: the head-office document is visible.
+    await maker.get(`/api/v1/manual-journals/${headDocument.body.document.id}`).expect(200);
   });
 
   it('reserves unique numbers concurrently and isolates companies', async () => {

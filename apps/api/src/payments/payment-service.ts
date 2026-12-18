@@ -1,4 +1,4 @@
-import { resolveDocumentBranch } from "../branches/branch-reference.js";
+import { branchDocumentSequence, documentBranchScope, resolveDocumentBranch } from "../branches/branch-reference.js";
 import { randomUUID } from "node:crypto";
 import { Prisma, type AccountingDocument, type PrismaClient } from "@prisma/client";
 import { appendAudit } from "../audit/prisma-audit-append-adapter.js";
@@ -155,6 +155,7 @@ export class PaymentService {
       companyId: context.companyId,
       ...(input.supplierId ? { supplierId: input.supplierId } : {}),
       accountingDocument: {
+        ...await documentBranchScope(this.prisma, context),
         documentType: "PAYMENT",
         ...(input.status ? { status: input.status } : {}),
         ...(input.dateFrom || input.dateTo
@@ -188,7 +189,7 @@ export class PaymentService {
   }
   async get(context: ActorContext, id: bigint) {
     const value = await this.prisma.payment.findFirst({
-      where: { id, companyId: context.companyId },
+      where: { id, companyId: context.companyId, accountingDocument: await documentBranchScope(this.prisma, context) },
       include: this.include(),
     });
     if (!value) throw new PaymentError("NOT_FOUND");
@@ -264,8 +265,8 @@ export class PaymentService {
       exchangeRate: "1",
     };
     const prepared = await this.prepare(tx, context.companyId, fullInput);
-    const documentNumber = await this.reserveInTransaction(tx, context.companyId, period.fiscalYearId, "PAYMENT");
     const documentBranchId = await resolveDocumentBranch(tx, context, { cashBankAccountIds: [fullInput.cashBankAccountId] });
+    const documentNumber = await this.reserveInTransaction(tx, context.companyId, period.fiscalYearId, "PAYMENT", documentBranchId);
     const document = await tx.accountingDocument.create({
       data: {
         branchId: documentBranchId,
@@ -290,7 +291,7 @@ export class PaymentService {
     return this.prisma.$transaction(
       async (tx) => {
         let current = await tx.payment.findFirst({
-          where: { id, companyId: context.companyId },
+          where: { id, companyId: context.companyId, accountingDocument: await documentBranchScope(tx, context) },
           include: this.include(),
         });
         if (!current) throw new PaymentError("NOT_FOUND");
@@ -298,7 +299,7 @@ export class PaymentService {
           throw new PaymentError("NOT_FOUND");
         }
         current = await tx.payment.findFirst({
-          where: { id, companyId: context.companyId },
+          where: { id, companyId: context.companyId, accountingDocument: await documentBranchScope(tx, context) },
           include: this.include(),
         });
         if (!current) throw new PaymentError("NOT_FOUND");
@@ -495,7 +496,7 @@ export class PaymentService {
   ) {
     return this.prisma.$transaction(async (tx) => {
       const payment = await tx.payment.findFirst({
-        where: { id, companyId: context.companyId },
+        where: { id, companyId: context.companyId, accountingDocument: await documentBranchScope(tx, context) },
         include: { accountingDocument: true },
       });
       if (!payment) throw new PaymentError("NOT_FOUND");
@@ -537,12 +538,13 @@ export class PaymentService {
           reversalDate: date(input.reversalDate),
           description: (original) =>
             `عكس ${original.documentNumber}: ${input.reason}`,
-          reserveDocumentNumber: (sequenceTx, period) =>
+          reserveDocumentNumber: (sequenceTx, period, _documentType, branchId) =>
             this.reserveInTransaction(
               sequenceTx,
               context.companyId,
               period.fiscalYearId,
               "PAYMENT",
+              branchId,
             ),
           beforeLedger: async (postingTx) => {
             await this.payables.reversePayment(postingTx, {
@@ -874,13 +876,14 @@ export class PaymentService {
     tx: Prisma.TransactionClient,
     companyId: bigint,
     fiscalYearId: bigint,
-    documentType: string,
+    baseDocumentType: string,
+    branchId: bigint,
   ) {
     const year = await tx.fiscalYear.findFirst({
       where: { id: fiscalYearId, companyId },
     });
     if (!year) throw new PaymentError("NOT_FOUND");
-    const prefix = `${year.startDate.toISOString().slice(0, 10).replaceAll("-", "")}-${year.endDate.toISOString().slice(0, 10).replaceAll("-", "")}-`;
+    const { documentType, prefix } = await branchDocumentSequence(tx, companyId, branchId, baseDocumentType, `${year.startDate.toISOString().slice(0, 10).replaceAll("-", "")}-${year.endDate.toISOString().slice(0, 10).replaceAll("-", "")}-`);
     const sequence = await tx.documentSequence.upsert({
       where: { fiscalYearId_documentType: { fiscalYearId, documentType } },
       update: {},
@@ -934,7 +937,7 @@ export class PaymentService {
       },
       async (tx) => {
         const payment = await tx.payment.findFirst({
-          where: { id, companyId: context.companyId },
+          where: { id, companyId: context.companyId, accountingDocument: await documentBranchScope(tx, context) },
           include: this.include(),
         });
         if (!payment) throw new PaymentError("NOT_FOUND");

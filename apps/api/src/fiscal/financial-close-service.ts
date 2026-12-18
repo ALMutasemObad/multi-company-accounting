@@ -1,3 +1,4 @@
+import { branchDocumentSequence, ensureHeadOfficeBranch } from "../branches/branch-reference.js";
 import { createHash, randomUUID } from "node:crypto";
 import {
   Prisma,
@@ -462,8 +463,8 @@ export class FinancialCloseService {
           actorUserId: context.userId,
           reversalDate: period.endDate,
           description: () => `عكس إقفال السنة بعد إعادة فتح ${period.name}`,
-          reserveDocumentNumber: (sequenceTx, candidatePeriod, documentType) =>
-            this.reserveDocumentNumber(sequenceTx, context.companyId, candidatePeriod, documentType),
+          reserveDocumentNumber: (sequenceTx, candidatePeriod, documentType, branchId) =>
+            this.reserveDocumentNumber(sequenceTx, context.companyId, candidatePeriod, documentType, branchId),
           error: (reason) => new FinancialCloseError(reason),
         });
       }
@@ -736,10 +737,13 @@ export class FinancialCloseService {
         description: "ترحيل نتيجة السنة إلى الأرباح المبقاة",
       });
     }
-    const documentNumber = await this.reserveDocumentNumber(tx, context.companyId, period, "PERIOD_CLOSE");
+    // The year-end close is company-wide; it is filed and numbered under the head office (ADR-035).
+    const branchId = await ensureHeadOfficeBranch(tx, context.companyId);
+    const documentNumber = await this.reserveDocumentNumber(tx, context.companyId, period, "PERIOD_CLOSE", branchId);
     const document = await tx.accountingDocument.create({
       data: {
         companyId: context.companyId,
+        branchId,
         fiscalPeriodId: period.id,
         documentType: "PERIOD_CLOSE",
         documentNumber,
@@ -763,10 +767,11 @@ export class FinancialCloseService {
     tx: Prisma.TransactionClient,
     companyId: bigint,
     period: FiscalPeriod,
-    documentType: string,
+    baseDocumentType: string,
+    branchId: bigint,
   ) {
     const year = await tx.fiscalYear.findFirstOrThrow({ where: { id: period.fiscalYearId, companyId } });
-    const prefix = `${dateOnly(year.startDate).replaceAll("-", "")}-${dateOnly(year.endDate).replaceAll("-", "")}-`;
+    const { documentType, prefix } = await branchDocumentSequence(tx, companyId, branchId, baseDocumentType, `${dateOnly(year.startDate).replaceAll("-", "")}-${dateOnly(year.endDate).replaceAll("-", "")}-`);
     const sequence = await tx.documentSequence.upsert({
       where: { fiscalYearId_documentType: { fiscalYearId: year.id, documentType } },
       update: {},

@@ -1,4 +1,4 @@
-import { resolveDocumentBranch } from "../branches/branch-reference.js";
+import { branchDocumentSequence, documentBranchScope, resolveDocumentBranch } from "../branches/branch-reference.js";
 import { randomUUID } from "node:crypto";
 import { Prisma, type AccountingDocument, type PrismaClient } from "@prisma/client";
 import { appendAudit } from "../audit/prisma-audit-append-adapter.js";
@@ -123,6 +123,7 @@ export class ManualJournalService {
   ) {
     const where: Prisma.AccountingDocumentWhereInput = {
       companyId: context.companyId,
+      ...await documentBranchScope(this.prisma, context),
       documentType: "MANUAL_JOURNAL",
       ...(input.status ? { status: input.status } : {}),
       ...(input.dateFrom || input.dateTo
@@ -158,6 +159,7 @@ export class ManualJournalService {
       where: {
         id,
         companyId: context.companyId,
+        ...await documentBranchScope(this.prisma, context),
         documentType: "MANUAL_JOURNAL",
       },
       include: this.include(),
@@ -183,11 +185,13 @@ export class ManualJournalService {
         if (!currentPeriod || currentPeriod.status === "CLOSED")
           throw new JournalError("PERIOD_CLOSED");
         this.assertDates(currentPeriod, input.documentDate, input.entries);
+        const documentBranchId = await resolveDocumentBranch(tx, context);
         const documentNumber = await this.reserveInTransaction(
           tx,
           context.companyId,
           currentPeriod.fiscalYearId,
           "MANUAL_JOURNAL",
+          documentBranchId,
         );
         await this.lockAndValidatePostingAccounts(
           tx,
@@ -199,7 +203,6 @@ export class ManualJournalService {
           context.companyId,
           input.entries,
         );
-        const documentBranchId = await resolveDocumentBranch(tx, context);
         const value = await tx.accountingDocument.create({
           data: {
             branchId: documentBranchId,
@@ -228,6 +231,7 @@ export class ManualJournalService {
           where: {
             id,
             companyId: context.companyId,
+            ...await documentBranchScope(tx, context),
             documentType: "MANUAL_JOURNAL",
           },
           select: { fiscalPeriodId: true },
@@ -244,6 +248,7 @@ export class ManualJournalService {
           where: {
             id,
             companyId: context.companyId,
+            ...await documentBranchScope(tx, context),
             documentType: "MANUAL_JOURNAL",
           },
           include: this.include(),
@@ -402,6 +407,7 @@ export class ManualJournalService {
           where: {
             id,
             companyId: context.companyId,
+            ...await documentBranchScope(tx, context),
             documentType: "MANUAL_JOURNAL",
           },
         });
@@ -448,12 +454,13 @@ export class ManualJournalService {
           reversalDate: date(input.reversalDate),
           description: (original) =>
             `عكس ${original.documentNumber}: ${input.reason}`,
-          reserveDocumentNumber: (sequenceTx, period) =>
+          reserveDocumentNumber: (sequenceTx, period, _documentType, branchId) =>
             this.reserveInTransaction(
               sequenceTx,
               context.companyId,
               period.fiscalYearId,
               "MANUAL_JOURNAL",
+              branchId,
             ),
           error: (reason) => this.postingError(reason),
         });
@@ -623,13 +630,14 @@ export class ManualJournalService {
     tx: Prisma.TransactionClient,
     companyId: bigint,
     fiscalYearId: bigint,
-    documentType: string,
+    baseDocumentType: string,
+    branchId: bigint,
   ) {
     const year = await tx.fiscalYear.findFirst({
       where: { id: fiscalYearId, companyId },
     });
     if (!year) throw new JournalError("NOT_FOUND");
-    const prefix = `${year.startDate.toISOString().slice(0, 10).replaceAll("-", "")}-${year.endDate.toISOString().slice(0, 10).replaceAll("-", "")}-`;
+    const { documentType, prefix } = await branchDocumentSequence(tx, companyId, branchId, baseDocumentType, `${year.startDate.toISOString().slice(0, 10).replaceAll("-", "")}-${year.endDate.toISOString().slice(0, 10).replaceAll("-", "")}-`);
     const sequence = await tx.documentSequence.upsert({
       where: { fiscalYearId_documentType: { fiscalYearId, documentType } },
       update: {},
@@ -689,6 +697,7 @@ export class ManualJournalService {
           where: {
             id,
             companyId: context.companyId,
+            ...await documentBranchScope(tx, context),
             documentType: "MANUAL_JOURNAL",
           },
         });
