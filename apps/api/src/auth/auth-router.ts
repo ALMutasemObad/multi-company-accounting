@@ -1,8 +1,8 @@
 import { Router, type ErrorRequestHandler, type Request } from 'express';
 import { z } from 'zod';
-import { loginRequestSchema, selectCompanyContextRequestSchema } from '../generated/openapi-request-guards.js';
+import { loginRequestSchema, loginSecondFactorRequestSchema, selectCompanyContextRequestSchema } from '../generated/openapi-request-guards.js';
 import type { AuthService } from './auth-service.js';
-import { AuthError } from './auth-service.js';
+import { AuthError, authErrorStatus } from './auth-service.js';
 
 const paginationSchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
@@ -38,6 +38,18 @@ export function createAuthRouter(auth: AuthService, secureCookie: boolean) {
       csrfToken: request.header('X-CSRF-Token') ?? undefined,
       metadata: metadata(request),
       ...body,
+    });
+    response.setHeader('Set-Cookie', cookie(result.sid, result.expiresAt));
+    response.json({ user: result.user, csrfToken: result.csrfToken, expiresAt: result.expiresAt.toISOString() });
+  });
+
+  router.post('/login/mfa', async (request, response) => {
+    const body = loginSecondFactorRequestSchema.parse(request.body);
+    const result = await auth.loginSecondFactor({
+      sid: cookies(request.headers.cookie).sid,
+      csrfToken: request.header('X-CSRF-Token') ?? undefined,
+      metadata: metadata(request),
+      code: body.code,
     });
     response.setHeader('Set-Cookie', cookie(result.sid, result.expiresAt));
     response.json({ user: result.user, csrfToken: result.csrfToken, expiresAt: result.expiresAt.toISOString() });
@@ -105,7 +117,7 @@ export function createAuthRouter(auth: AuthService, secureCookie: boolean) {
 
   const errorHandler: ErrorRequestHandler = (error, _request, response, next) => {
     if (error instanceof AuthError) {
-      const status = error.reason === 'FORBIDDEN' ? 403 : error.reason === 'INVALID_CSRF' ? 403 : 401;
+      const status = authErrorStatus(error.reason);
       response.status(status).json({ type: 'about:blank', title: 'Authentication failed', status, code: error.reason });
       return;
     }

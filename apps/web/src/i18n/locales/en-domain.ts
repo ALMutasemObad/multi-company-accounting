@@ -94,7 +94,7 @@ export const enDomain = {
   "errors.INVENTORY_VALUATION_REQUIRED": "Initialize the historical balance valuation before posting another movement.",
   "errors.INSUFFICIENT_INVENTORY_VALUE": "The available inventory value is insufficient for this movement.",
   "errors.INVENTORY_VALUE_MISMATCH": "The movement cannot complete because quantity and value would no longer reconcile.",
-  "errors.INVENTORY_ACCOUNTING_NOT_CONFIGURED": "The default operational inventory accounts are not ready. Complete the default chart first.",
+  "errors.INVENTORY_ACCOUNTING_NOT_CONFIGURED": "The inventory accounts are not set in Default accounts. Set the inventory, cost of sales, inventory gain and loss, and opening balance accounts first.",
   "errors.NON_ZERO_COST_REQUIRED": "A manual movement must have a positive value so its accounting effect can be posted.",
   "errors.GENERATED_MOVEMENT_NOT_REVERSIBLE": "Another document generated this movement. Reverse the source document instead.",
   "errors.INVALID_REVERSAL_REASON": "Enter a clear reversal reason of at least 3 characters.",

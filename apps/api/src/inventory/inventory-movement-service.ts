@@ -1,5 +1,11 @@
 import { resolveDocumentBranch } from "../branches/branch-reference.js";
-import { Prisma, type InventoryMovementType, type PrismaClient } from "@prisma/client";
+import { Prisma, type AccountingDefaultMappingKey, type InventoryMovementType, type PrismaClient } from "@prisma/client";
+import {
+  AccountingDefaultMappingError,
+  inspectAccountingDefaultMapping,
+  resolveAccountingDefaultForCommand,
+  type AccountingDefaultMappingRef,
+} from "../core-accounting/default-mappings/accounting-default-mappings.js";
 import { appendAudit } from "../audit/prisma-audit-append-adapter.js";
 import {
   lockFiscalPeriod,
@@ -11,6 +17,19 @@ import { IdempotentCommandExecutor } from "../platform/idempotent-command-execut
 import type { ActorContext } from "../platform/actor-context.js";
 import { ExternalStockPositionService } from "./stock-position/external-stock-position-service.js";
 import { InventoryCountService } from "./inventory-count/inventory-count-service.js";
+import {
+  businessDate,
+  expectedQuantityAtCount,
+  type CutoffMovementLine,
+  type LateMovement,
+} from "./inventory-count/count-cutoff-policy.js";
+import {
+  settlementApprovalRefusal,
+  varianceNeedsApproval,
+  varianceSnapshotHash,
+  varianceValueBase,
+  type VarianceLine,
+} from "./inventory-count/count-variance-approval.js";
 
 export type InventoryMovementErrorReason =
   | "INVALID_BRANCH"
@@ -48,8 +67,32 @@ export type InventoryMovementErrorReason =
   | "ALREADY_REVERSED"
   | "IDEMPOTENCY_MISMATCH"
   | "IDEMPOTENCY_IN_PROGRESS"
-  | "COUNT_MOVED_SINCE_SNAPSHOT"
-  | "MISSING_SURPLUS_COST";
+  | "MISSING_SURPLUS_COST"
+  | "VARIANCE_APPROVAL_REQUIRED"
+  | "VARIANCE_CHANGED_SINCE_APPROVAL"
+  | "APPROVAL_PENDING"
+  | "NO_VARIANCE_APPROVAL_NEEDED";
+
+/** Accounts a manual movement posts to, with the mapping rows they came from. */
+type ManualAccountingPolicy = {
+  baseCurrencyId: bigint;
+  inventoryAccountId: bigint;
+  offsetAccountId: bigint;
+  mappings: readonly AccountingDefaultMappingRef[];
+};
+
+type CountSettlementLine = {
+  line: { id: bigint; inventoryItemId: bigint; bookUnitCostBase: Prisma.Decimal; countedQuantity: Prisma.Decimal | null };
+  cutoffAt: Date;
+  expectedQuantity: Prisma.Decimal;
+  netAfterCutoff: Prisma.Decimal;
+  variance: Prisma.Decimal;
+};
+
+type CountSettlementPlan = {
+  lines: CountSettlementLine[];
+  lateMovements: LateMovement[];
+};
 
 export class InventoryMovementError extends Error {
   constructor(public readonly reason: InventoryMovementErrorReason) {
@@ -222,7 +265,8 @@ export class InventoryMovementService implements InventoryInvoiceStockPort {
   constructor(private readonly prisma: PrismaClient) {
     this.commands = new IdempotentCommandExecutor(prisma);
     this.externalStock = new ExternalStockPositionService(prisma);
-    this.inventoryCount = new InventoryCountService(prisma);
+    this.inventoryCount = new InventoryCountService(prisma, (tx, companyId, sessionId) =>
+      this.assertCommitteeMayApprove(tx, companyId, sessionId));
   }
 
   async listBalances(
@@ -430,29 +474,24 @@ export class InventoryMovementService implements InventoryInvoiceStockPort {
         await tx.$queryRaw(Prisma.sql`SELECT id FROM stock_count_sessions WHERE id = ${sessionId} AND company_id = ${context.companyId} FOR UPDATE`);
         const session = await tx.stockCountSession.findFirst({
           where: { id: sessionId, companyId: context.companyId },
-          include: { lines: { where: { varianceQuantity: { not: 0 } }, orderBy: { inventoryItemId: "asc" } } },
+          include: { lines: { orderBy: { inventoryItemId: "asc" } } },
         });
         if (!session) throw new InventoryMovementError("NOT_FOUND");
         if (session.status !== "APPROVED") throw new InventoryMovementError("INVALID_STATE");
         if (session.version !== input.expectedVersion) throw new InventoryMovementError("VERSION_CONFLICT");
         const settlementDate = movementDate(input.settlementDate);
         if (settlementDate < session.countDate) throw new InventoryMovementError("DATE_OUTSIDE_PERIOD");
-        const laterMovement = await tx.inventoryMovement.findFirst({
-          where: {
-            companyId: context.companyId,
-            status: "POSTED",
-            createdAt: { gt: session.snapshotAt },
-            lines: { some: { OR: [{ fromWarehouseId: session.warehouseId }, { toWarehouseId: session.warehouseId }] } },
-          },
-          select: { id: true },
-        });
-        if (laterMovement) throw new InventoryMovementError("COUNT_MOVED_SINCE_SNAPSHOT");
         if (session.lines.some((line) => line.countedQuantity === null)) throw new InventoryMovementError("INVALID_STATE");
+
+        // ADR-036: movement is not frozen during a count. Each line is compared
+        // with the book quantity at its own count cut-off, read in this
+        // transaction's single read view, before any balance is locked.
+        const plan = await this.planCountSettlement(tx, context.companyId, session);
 
         const surplusLines: InventoryMovementLineInput[] = [];
         const shortageLines: InventoryMovementLineInput[] = [];
-        for (const line of session.lines) {
-          const variance = line.varianceQuantity!;
+        for (const settled of plan.lines) {
+          const { line, variance } = settled;
           if (variance.gt(0)) {
             const fallbackCost = line.bookUnitCostBase.gt(0) ? line.bookUnitCostBase.toFixed(8) : null;
             const unitCostBase = suppliedCosts[line.inventoryItemId.toString()] ?? fallbackCost;
@@ -462,6 +501,28 @@ export class InventoryMovementService implements InventoryInvoiceStockPort {
             shortageLines.push({ inventoryItemId: line.inventoryItemId, fromWarehouseId: session.warehouseId, quantity: variance.abs().toFixed(6) });
           }
         }
+        // ADR-042: value the variances at the costs they will post with. Above
+        // the company threshold only an approval-engine approval of the same
+        // variances, for at least this value, lets the settlement through.
+        const threshold = await this.countVarianceThreshold(tx, context.companyId);
+        if (threshold !== null) {
+          const settlementCost = new Map<string, Prisma.Decimal>(surplusLines.map((surplus) => [
+            surplus.inventoryItemId.toString(),
+            this.parseUnitCost(surplus.unitCostBase!),
+          ]));
+          const settlementLines = plan.lines.map((settled) => ({
+            ...InventoryMovementService.varianceLine(settled),
+            unitCostBase: settlementCost.get(settled.line.inventoryItemId.toString()) ?? settled.line.bookUnitCostBase,
+          }));
+          const refusal = settlementApprovalRefusal({
+            threshold,
+            settlementValueBase: varianceValueBase(settlementLines),
+            approvalSnapshotHashSha256: session.approvalSnapshotHashSha256,
+            approvalVarianceValueBase: session.approvalVarianceValueBase,
+            currentSnapshotHash: varianceSnapshotHash(session.id, plan.lines.map(InventoryMovementService.varianceLine)),
+          });
+          if (refusal) throw new InventoryMovementError(refusal);
+        }
         const reference = `STOCK_COUNT:${sessionId.toString()}`;
         const description = `تسوية فروقات جلسة الجرد ${sessionId.toString()}`;
         const surplus = surplusLines.length ? await this.createAccountedManualMovement(tx, context, {
@@ -470,6 +531,7 @@ export class InventoryMovementService implements InventoryInvoiceStockPort {
         const shortage = shortageLines.length ? await this.createAccountedManualMovement(tx, context, {
           movementType: "ADJUSTMENT_OUT", movementDate: input.settlementDate, description, externalReference: `${reference}:SHORTAGE`, lines: shortageLines,
         }) : null;
+        await this.recordCountSettlementLines(tx, context.companyId, session.id, plan.lines);
         const settledAt = new Date();
         const updated = await tx.stockCountSession.update({
           where: { id: session.id },
@@ -485,7 +547,20 @@ export class InventoryMovementService implements InventoryInvoiceStockPort {
         });
         await appendAudit(tx, { data: {
           companyId: context.companyId, actorUserId: context.userId, action: "STOCK_COUNT_SETTLED", entityType: "STOCK_COUNT_SESSION", entityId: session.id.toString(),
-          details: { surplusMovementId: surplus?.id.toString() ?? null, shortageMovementId: shortage?.id.toString() ?? null },
+          details: {
+            surplusMovementId: surplus?.id.toString() ?? null,
+            shortageMovementId: shortage?.id.toString() ?? null,
+            cutoffPolicy: "PER_LINE_NO_FREEZE",
+            linesMovedAfterCutoff: plan.lines.filter((settled) => !settled.netAfterCutoff.isZero()).length,
+            lateMovements: plan.lateMovements.map((late) => ({
+              movementId: late.movementId.toString(),
+              movementNumber: late.movementNumber,
+              movementDate: late.movementDate,
+              recordedAt: late.recordedAt.toISOString(),
+              inventoryItemId: late.inventoryItemId.toString(),
+              netQuantity: late.netQuantity.toFixed(6),
+            })),
+          },
         } });
         return {
           sessionId: updated.id.toString(), status: updated.status, version: updated.version,
@@ -495,6 +570,314 @@ export class InventoryMovementService implements InventoryInvoiceStockPort {
         };
       },
     );
+  }
+
+  /** ADR-042: the variance a line puts to the approver, valued at its book cost. */
+  private static varianceLine(settled: CountSettlementLine): VarianceLine {
+    return {
+      inventoryItemId: settled.line.inventoryItemId,
+      countedQuantity: settled.line.countedQuantity!,
+      variance: settled.variance,
+      unitCostBase: settled.line.bookUnitCostBase,
+    };
+  }
+
+  private async countVarianceThreshold(tx: Prisma.TransactionClient, companyId: bigint) {
+    const settings = await tx.inventoryCountSettings.findFirst({
+      where: { companyId },
+      select: { varianceApprovalThresholdBase: true },
+    });
+    return settings?.varianceApprovalThresholdBase ?? null;
+  }
+
+  /** Reads a submitted or approved session's variances, value and fingerprint. Locks nothing. */
+  private async countVariance(tx: Prisma.TransactionClient, companyId: bigint, sessionId: bigint) {
+    const session = await tx.stockCountSession.findFirst({
+      where: { id: sessionId, companyId },
+      include: { lines: { orderBy: { inventoryItemId: "asc" } } },
+    });
+    if (!session) throw new InventoryMovementError("NOT_FOUND");
+    if (session.lines.some((line) => line.countedQuantity === null)) throw new InventoryMovementError("INVALID_STATE");
+    const plan = await this.planCountSettlement(tx, companyId, session);
+    const lines = plan.lines.map(InventoryMovementService.varianceLine);
+    return {
+      session,
+      valueBase: varianceValueBase(lines),
+      snapshotHash: varianceSnapshotHash(session.id, lines),
+      threshold: await this.countVarianceThreshold(tx, companyId),
+    };
+  }
+
+  private static lockCountSession(tx: Prisma.TransactionClient, companyId: bigint, sessionId: bigint) {
+    return tx.$queryRaw(Prisma.sql`SELECT id FROM stock_count_sessions WHERE id = ${sessionId} AND company_id = ${companyId} FOR UPDATE`);
+  }
+
+  /**
+   * ADR-042: the committee approval by name stays for variances at or under the
+   * threshold. Runs inside the approval transaction, after the session lock.
+   */
+  private async assertCommitteeMayApprove(tx: Prisma.TransactionClient, companyId: bigint, sessionId: bigint) {
+    const variance = await this.countVariance(tx, companyId, sessionId);
+    if (variance.session.approvalSnapshotHashSha256) throw new InventoryMovementError("APPROVAL_PENDING");
+    if (varianceNeedsApproval(variance.threshold, variance.valueBase)) {
+      throw new InventoryMovementError("VARIANCE_APPROVAL_REQUIRED");
+    }
+  }
+
+  /** ADR-042: what the count screen needs to choose between the two approval paths. */
+  async countVarianceApproval(context: ActorContext, sessionId: bigint) {
+    return this.prisma.$transaction(async (tx) => {
+      const status = await tx.stockCountSession.findFirst({
+        where: { id: sessionId, companyId: context.companyId },
+        select: { status: true },
+      });
+      if (!status) throw new InventoryMovementError("NOT_FOUND");
+      if (status.status === "DRAFT") throw new InventoryMovementError("INVALID_STATE");
+      const variance = await this.countVariance(tx, context.companyId, sessionId);
+      return {
+        sessionId: sessionId.toString(),
+        thresholdBase: variance.threshold?.toFixed(4) ?? null,
+        varianceValueBase: variance.valueBase.toFixed(4),
+        approvalRequired: varianceNeedsApproval(variance.threshold, variance.valueBase),
+        pending: variance.session.status === "SUBMITTED" && variance.session.approvalSnapshotHashSha256 !== null,
+        approvedThroughEngine: variance.session.status !== "SUBMITTED" && variance.session.approvalSnapshotHashSha256 !== null,
+        approvedVarianceValueBase: variance.session.approvalVarianceValueBase?.toFixed(4) ?? null,
+      };
+    });
+  }
+
+  /** ADR-042 approval port: pins the submitted session's variances. */
+  async requestCountApprovalInTransaction(
+    tx: Prisma.TransactionClient,
+    context: ActorContext,
+    sessionId: bigint,
+    expectedVersion: number,
+  ) {
+    await InventoryMovementService.lockCountSession(tx, context.companyId, sessionId);
+    const variance = await this.countVariance(tx, context.companyId, sessionId);
+    const { session } = variance;
+    if (session.version !== expectedVersion) throw new InventoryMovementError("VERSION_CONFLICT");
+    if (session.status !== "SUBMITTED" || session.approvalSnapshotHashSha256) throw new InventoryMovementError("INVALID_STATE");
+    if (!varianceNeedsApproval(variance.threshold, variance.valueBase)) throw new InventoryMovementError("NO_VARIANCE_APPROVAL_NEEDED");
+    const changed = await tx.stockCountSession.updateMany({
+      where: { id: sessionId, companyId: context.companyId, status: "SUBMITTED", version: expectedVersion },
+      data: {
+        approvalSnapshotHashSha256: Uint8Array.from(variance.snapshotHash),
+        approvalVarianceValueBase: variance.valueBase,
+        version: { increment: 1 },
+      },
+    });
+    if (changed.count !== 1) throw new InventoryMovementError("VERSION_CONFLICT");
+    await appendAudit(tx, { data: {
+      companyId: context.companyId, actorUserId: context.userId, action: "STOCK_COUNT_VARIANCE_APPROVAL_REQUESTED",
+      entityType: "STOCK_COUNT_SESSION", entityId: sessionId.toString(),
+      details: {
+        varianceValueBase: variance.valueBase.toFixed(4),
+        thresholdBase: variance.threshold!.toFixed(4),
+        snapshotHashSha256: variance.snapshotHash.toString("hex"),
+      },
+    } });
+    return {
+      subjectId: sessionId.toString(),
+      subjectVersion: expectedVersion + 1,
+      subjectSnapshotHashSha256: variance.snapshotHash,
+    };
+  }
+
+  /** ADR-042 approval port: approves only the variances that were pinned. */
+  async approveCountInTransaction(
+    tx: Prisma.TransactionClient,
+    context: ActorContext,
+    input: { subjectId: string; subjectVersion: number; subjectSnapshotHashSha256: Uint8Array },
+  ) {
+    const sessionId = BigInt(input.subjectId);
+    await InventoryMovementService.lockCountSession(tx, context.companyId, sessionId);
+    const variance = await this.countVariance(tx, context.companyId, sessionId);
+    const { session } = variance;
+    InventoryMovementService.assertPendingCountApproval(session, input);
+    if (!variance.snapshotHash.equals(Buffer.from(input.subjectSnapshotHashSha256))) {
+      throw new InventoryMovementError("VARIANCE_CHANGED_SINCE_APPROVAL");
+    }
+    const approver = await tx.user.findUnique({ where: { id: context.userId }, select: { displayName: true } });
+    if (!approver) throw new InventoryMovementError("NOT_FOUND");
+    const changed = await tx.stockCountSession.updateMany({
+      where: { id: sessionId, companyId: context.companyId, status: "SUBMITTED", version: input.subjectVersion },
+      data: {
+        status: "APPROVED",
+        approvedById: context.userId,
+        approvedByName: approver.displayName.slice(0, 160),
+        approvedAt: new Date(),
+        version: { increment: 1 },
+      },
+    });
+    if (changed.count !== 1) throw new InventoryMovementError("VERSION_CONFLICT");
+    await appendAudit(tx, { data: {
+      companyId: context.companyId, actorUserId: context.userId, action: "STOCK_COUNT_VARIANCE_APPROVED",
+      entityType: "STOCK_COUNT_SESSION", entityId: sessionId.toString(),
+      details: { varianceValueBase: variance.valueBase.toFixed(4), financialEffect: "NOT_CREATED" },
+    } });
+  }
+
+  /** ADR-042 approval port: a rejected count goes back to draft for correction. */
+  async rejectCountInTransaction(
+    tx: Prisma.TransactionClient,
+    context: ActorContext,
+    input: { subjectId: string; subjectVersion: number; subjectSnapshotHashSha256: Uint8Array; reason: string },
+  ) {
+    const sessionId = BigInt(input.subjectId);
+    await InventoryMovementService.lockCountSession(tx, context.companyId, sessionId);
+    const session = await tx.stockCountSession.findFirst({
+      where: { id: sessionId, companyId: context.companyId },
+      select: { status: true, version: true, approvalSnapshotHashSha256: true },
+    });
+    if (!session) throw new InventoryMovementError("NOT_FOUND");
+    InventoryMovementService.assertPendingCountApproval(session, input);
+    const changed = await tx.stockCountSession.updateMany({
+      where: { id: sessionId, companyId: context.companyId, status: "SUBMITTED", version: input.subjectVersion },
+      data: {
+        status: "DRAFT",
+        submittedById: null,
+        submittedAt: null,
+        approvalSnapshotHashSha256: null,
+        approvalVarianceValueBase: null,
+        version: { increment: 1 },
+      },
+    });
+    if (changed.count !== 1) throw new InventoryMovementError("VERSION_CONFLICT");
+    await appendAudit(tx, { data: {
+      companyId: context.companyId, actorUserId: context.userId, action: "STOCK_COUNT_VARIANCE_REJECTED",
+      entityType: "STOCK_COUNT_SESSION", entityId: sessionId.toString(),
+      details: { reason: input.reason },
+    } });
+  }
+
+  private static assertPendingCountApproval(
+    session: { status: string; version: number; approvalSnapshotHashSha256: Uint8Array | null },
+    input: { subjectVersion: number; subjectSnapshotHashSha256: Uint8Array },
+  ) {
+    if (session.version !== input.subjectVersion) throw new InventoryMovementError("VERSION_CONFLICT");
+    if (session.status !== "SUBMITTED" || !session.approvalSnapshotHashSha256) throw new InventoryMovementError("INVALID_STATE");
+    if (!Buffer.from(session.approvalSnapshotHashSha256).equals(Buffer.from(input.subjectSnapshotHashSha256))) {
+      throw new InventoryMovementError("INVALID_STATE");
+    }
+  }
+
+  /**
+   * ADR-036: works out, for every counted line, the book quantity at the line's
+   * count cut-off and the variance to settle. Reads only; it locks nothing, so
+   * the inventory lock order (period → document number → warehouses → items →
+   * balances) is still taken by the posting that follows.
+   */
+  private async planCountSettlement(
+    tx: Prisma.TransactionClient,
+    companyId: bigint,
+    session: {
+      id: bigint;
+      warehouseId: bigint;
+      lines: Array<{
+        id: bigint;
+        inventoryItemId: bigint;
+        bookQuantity: Prisma.Decimal;
+        bookUnitCostBase: Prisma.Decimal;
+        countedQuantity: Prisma.Decimal | null;
+        countedAt: Date | null;
+        createdAt: Date;
+      }>;
+    },
+  ): Promise<CountSettlementPlan> {
+    if (!session.lines.length) return { lines: [], lateMovements: [] };
+    const company = await tx.company.findFirst({ where: { id: companyId }, select: { timezone: true } });
+    if (!company) throw new InventoryMovementError("NOT_FOUND");
+    const lastEntries = await tx.stockCountEntry.groupBy({
+      by: ["lineId"],
+      where: { companyId, sessionId: session.id, reversedAt: null },
+      _max: { createdAt: true },
+    });
+    const lastEntryAt = new Map(lastEntries.map((entry) => [entry.lineId.toString(), entry._max.createdAt]));
+    const cutoffs = session.lines.map((line) => lastEntryAt.get(line.id.toString()) ?? line.countedAt ?? line.createdAt);
+    const earliestCutoff = new Date(Math.min(...cutoffs.map((cutoff) => cutoff.getTime())));
+
+    const balances = await tx.inventoryBalance.findMany({
+      where: { companyId, warehouseId: session.warehouseId },
+      select: { inventoryItemId: true, onHand: true },
+    });
+    const onHand = new Map(balances.map((balance) => [balance.inventoryItemId.toString(), balance.onHand]));
+    const movedLines = await tx.inventoryMovementLine.findMany({
+      where: {
+        companyId,
+        OR: [{ fromWarehouseId: session.warehouseId }, { toWarehouseId: session.warehouseId }],
+        movement: { createdAt: { gt: earliestCutoff } },
+      },
+      select: {
+        inventoryItemId: true,
+        fromWarehouseId: true,
+        toWarehouseId: true,
+        quantity: true,
+        movement: { select: { id: true, movementNumber: true, createdAt: true, movementDate: true } },
+      },
+    });
+    const movementsByItem = new Map<string, CutoffMovementLine[]>();
+    for (const moved of movedLines) {
+      const key = moved.inventoryItemId.toString();
+      const list = movementsByItem.get(key) ?? [];
+      list.push({
+        inventoryItemId: moved.inventoryItemId,
+        fromWarehouseId: moved.fromWarehouseId,
+        toWarehouseId: moved.toWarehouseId,
+        quantity: moved.quantity,
+        movementId: moved.movement.id,
+        movementNumber: moved.movement.movementNumber,
+        createdAt: moved.movement.createdAt,
+        movementDate: moved.movement.movementDate,
+      });
+      movementsByItem.set(key, list);
+    }
+
+    const lines: CountSettlementLine[] = [];
+    const lateMovements: LateMovement[] = [];
+    session.lines.forEach((line, index) => {
+      const cutoffAt = cutoffs[index]!;
+      const result = expectedQuantityAtCount({
+        warehouseId: session.warehouseId,
+        inventoryItemId: line.inventoryItemId,
+        onHandNow: onHand.get(line.inventoryItemId.toString()) ?? new Prisma.Decimal(0),
+        cutoffAt,
+        cutoffBusinessDate: businessDate(cutoffAt, company.timezone),
+        movements: movementsByItem.get(line.inventoryItemId.toString()) ?? [],
+      });
+      lines.push({
+        line,
+        cutoffAt,
+        expectedQuantity: result.expectedQuantity,
+        netAfterCutoff: result.netAfterCutoff,
+        variance: line.countedQuantity!.minus(result.expectedQuantity),
+      });
+      lateMovements.push(...result.lateMovements);
+    });
+    return { lines, lateMovements };
+  }
+
+  /** Keeps the figures settlement used on each line, in a few bulk statements. */
+  private async recordCountSettlementLines(
+    tx: Prisma.TransactionClient,
+    companyId: bigint,
+    sessionId: bigint,
+    lines: readonly CountSettlementLine[],
+  ) {
+    const chunkSize = 500;
+    for (let start = 0; start < lines.length; start += chunkSize) {
+      const chunk = lines.slice(start, start + chunkSize);
+      const ids = Prisma.join(chunk.map((settled) => settled.line.id));
+      const cutoffCase = Prisma.join(chunk.map((settled) => Prisma.sql`WHEN ${settled.line.id} THEN ${settled.cutoffAt}`), " ");
+      const expectedCase = Prisma.join(chunk.map((settled) => Prisma.sql`WHEN ${settled.line.id} THEN ${settled.expectedQuantity.toFixed(6)}`), " ");
+      const varianceCase = Prisma.join(chunk.map((settled) => Prisma.sql`WHEN ${settled.line.id} THEN ${settled.variance.toFixed(6)}`), " ");
+      await tx.$executeRaw(Prisma.sql`
+        UPDATE stock_count_lines
+        SET settlement_cutoff_at = CASE id ${cutoffCase} END,
+            settlement_expected_quantity = CASE id ${expectedCase} END,
+            settlement_variance_quantity = CASE id ${varianceCase} END
+        WHERE company_id = ${companyId} AND session_id = ${sessionId} AND id IN (${ids})`);
+    }
   }
 
   async reverseMovement(
@@ -702,11 +1085,7 @@ export class InventoryMovementService implements InventoryInvoiceStockPort {
     }];
     let movementId = 0n;
     let offsetAccountId = 0n;
-    let manualPolicy: {
-      baseCurrencyId: bigint;
-      inventoryAccountId: bigint;
-      offsetAccountId: bigint;
-    } | undefined;
+    let manualPolicy: ManualAccountingPolicy | undefined;
     await this.posting.postPlan(tx, {
       companyId: context.companyId,
       documentId: document.id,
@@ -761,7 +1140,6 @@ export class InventoryMovementService implements InventoryInvoiceStockPort {
         await this.assertManualAccountingPolicyStillCurrent(
           postingTx,
           context.companyId,
-          input.movementType,
           manualPolicy,
         );
       },
@@ -801,23 +1179,30 @@ export class InventoryMovementService implements InventoryInvoiceStockPort {
     return { created, policy };
   }
 
+  /**
+   * Runs after PostingEngine has locked the posting accounts: locks each mapping
+   * row (Account first, then the row, in key order) and fails closed when an
+   * administrator changed or broke a mapping while the movement was prepared.
+   */
   private async assertManualAccountingPolicyStillCurrent(
     tx: Prisma.TransactionClient,
     companyId: bigint,
-    movementType: InventoryMovementType,
-    expected: {
-      baseCurrencyId: bigint;
-      inventoryAccountId: bigint;
-      offsetAccountId: bigint;
-    },
+    expected: ManualAccountingPolicy,
   ) {
-    const current = await this.resolveManualAccountingPolicy(tx, companyId, movementType);
-    if (
-      current.baseCurrencyId !== expected.baseCurrencyId
-      || current.inventoryAccountId !== expected.inventoryAccountId
-      || current.offsetAccountId !== expected.offsetAccountId
-    ) {
-      throw new InventoryMovementError("INVENTORY_ACCOUNTING_NOT_CONFIGURED");
+    const mappings = [...expected.mappings].sort((left, right) => left.key.localeCompare(right.key));
+    for (const mapping of mappings) {
+      let current: AccountingDefaultMappingRef;
+      try {
+        current = await resolveAccountingDefaultForCommand(tx, companyId, mapping.key);
+      } catch (error) {
+        if (error instanceof AccountingDefaultMappingError) {
+          throw new InventoryMovementError("INVENTORY_ACCOUNTING_NOT_CONFIGURED");
+        }
+        throw error;
+      }
+      if (current.accountId !== mapping.accountId || current.mappingVersion !== mapping.mappingVersion) {
+        throw new InventoryMovementError("INVENTORY_ACCOUNTING_NOT_CONFIGURED");
+      }
     }
   }
 
@@ -1619,55 +2004,46 @@ export class InventoryMovementService implements InventoryInvoiceStockPort {
     });
   }
 
+  /**
+   * ADR-041 (ADR-023 ADM-5A): the offset key of a manual movement. Receipts
+   * and surplus adjustments credit inventory gain, issues and shortages debit
+   * inventory loss, and an opening balance credits opening equity. These keys
+   * replace the old template lookups and default to the same accounts.
+   */
+  private static manualOffsetKey(movementType: InventoryMovementType): AccountingDefaultMappingKey {
+    if (movementType === "OPENING_BALANCE") return "INVENTORY_OPENING_EQUITY";
+    if (movementType === "RECEIPT" || movementType === "ADJUSTMENT_IN") return "INVENTORY_GAIN";
+    return "INVENTORY_LOSS";
+  }
+
+  /** Reads a stored mapping row without locks; posting proves it again later. */
+  private async inventoryMapping(
+    tx: Prisma.TransactionClient,
+    companyId: bigint,
+    key: AccountingDefaultMappingKey,
+  ): Promise<AccountingDefaultMappingRef> {
+    const state = await inspectAccountingDefaultMapping(tx, companyId, key);
+    if (state.status !== "CONFIGURED") throw new InventoryMovementError("INVENTORY_ACCOUNTING_NOT_CONFIGURED");
+    return state.ref;
+  }
+
   private async resolveManualAccountingPolicy(
     tx: Prisma.TransactionClient,
     companyId: bigint,
     movementType: InventoryMovementType,
-  ) {
-    const offsetKey = movementType === "OPENING_BALANCE"
-      ? "retained-earnings"
-      : ["RECEIPT", "ADJUSTMENT_IN"].includes(movementType)
-        ? "misc-income"
-        : "misc-expense";
-    const expectedOffsetClass = movementType === "OPENING_BALANCE"
-      ? "EQUITY"
-      : ["RECEIPT", "ADJUSTMENT_IN"].includes(movementType)
-        ? "REVENUE"
-        : "EXPENSE";
+  ): Promise<ManualAccountingPolicy> {
     const company = await tx.company.findFirst({
       where: { id: companyId },
       select: { baseCurrencyId: true },
     });
-    const accounts = await tx.account.findMany({
-      where: {
-        companyId,
-        sourceTemplateCode: "SMALL_BUSINESS_GENERAL",
-        sourceTemplateKey: { in: ["inventory", offsetKey] },
-      },
-      include: {
-        accountType: { select: { class: true } },
-        _count: { select: { children: true } },
-      },
-    });
-    const inventory = accounts.find((account) => account.sourceTemplateKey === "inventory");
-    const offset = accounts.find((account) => account.sourceTemplateKey === offsetKey);
-    const invalid = (account: typeof inventory) => !account ||
-      !account.isActive ||
-      !account.allowsPosting ||
-      account._count.children > 0;
-    if (
-      !company ||
-      invalid(inventory) ||
-      invalid(offset) ||
-      inventory!.accountType.class !== "ASSET" ||
-      offset!.accountType.class !== expectedOffsetClass
-    ) {
-      throw new InventoryMovementError("INVENTORY_ACCOUNTING_NOT_CONFIGURED");
-    }
+    if (!company) throw new InventoryMovementError("INVENTORY_ACCOUNTING_NOT_CONFIGURED");
+    const inventory = await this.inventoryMapping(tx, companyId, "INVENTORY_ASSET");
+    const offset = await this.inventoryMapping(tx, companyId, InventoryMovementService.manualOffsetKey(movementType));
     return {
       baseCurrencyId: company.baseCurrencyId,
-      inventoryAccountId: inventory!.id,
-      offsetAccountId: offset!.id,
+      inventoryAccountId: inventory.accountId,
+      offsetAccountId: offset.accountId,
+      mappings: [inventory, offset],
     };
   }
 
@@ -1841,43 +2217,23 @@ export class InventoryMovementService implements InventoryInvoiceStockPort {
     ]));
   }
 
+  /**
+   * ADR-041: invoice stock valuation reads the INVENTORY_ASSET and
+   * INVENTORY_COGS mapping rows. PostingEngine then locks and validates the
+   * accounts as for any other posting line.
+   */
   private async resolveAccountingPolicy(tx: Prisma.TransactionClient, companyId: bigint) {
     const company = await tx.company.findFirst({
       where: { id: companyId },
       select: { baseCurrencyId: true },
     });
     if (!company) throw new InventoryMovementError("INVENTORY_ACCOUNTING_NOT_CONFIGURED");
-    const accounts = await tx.account.findMany({
-      where: {
-        companyId,
-        sourceTemplateCode: "SMALL_BUSINESS_GENERAL",
-        sourceTemplateKey: { in: ["inventory", "purchases"] },
-      },
-      include: {
-        accountType: { select: { class: true } },
-        _count: { select: { children: true } },
-      },
-    });
-    const inventory = accounts.find((account) => account.sourceTemplateKey === "inventory");
-    const costOfGoodsSold = accounts.find((account) => account.sourceTemplateKey === "purchases");
-    if (
-      !inventory ||
-      !costOfGoodsSold ||
-      !inventory.isActive ||
-      !costOfGoodsSold.isActive ||
-      !inventory.allowsPosting ||
-      !costOfGoodsSold.allowsPosting ||
-      inventory._count.children > 0 ||
-      costOfGoodsSold._count.children > 0 ||
-      inventory.accountType.class !== "ASSET" ||
-      costOfGoodsSold.accountType.class !== "EXPENSE"
-    ) {
-      throw new InventoryMovementError("INVENTORY_ACCOUNTING_NOT_CONFIGURED");
-    }
+    const inventory = await this.inventoryMapping(tx, companyId, "INVENTORY_ASSET");
+    const costOfGoodsSold = await this.inventoryMapping(tx, companyId, "INVENTORY_COGS");
     return {
       baseCurrencyId: company.baseCurrencyId,
-      inventoryAccountId: inventory.id,
-      costOfGoodsSoldAccountId: costOfGoodsSold.id,
+      inventoryAccountId: inventory.accountId,
+      costOfGoodsSoldAccountId: costOfGoodsSold.accountId,
     };
   }
 
