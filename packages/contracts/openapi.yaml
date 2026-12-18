@@ -2,7 +2,7 @@ openapi: 3.1.0
 jsonSchemaDialect: https://json-schema.org/draft/2020-12/schema
 info:
   title: Core Accounting MVP API
-  version: 1.58.0
+  version: 1.62.0
   description: 'مواصفات REST API للنواة المحاسبية القابلة للتوسع.
 
 
@@ -12584,6 +12584,154 @@ paths:
         '422': { $ref: '#/components/responses/BusinessRuleViolation' }
       x-permission: purchase_orders.receive
       security: [{ SessionCookie: [], CsrfToken: [] }]
+  /sales-orders:
+    get:
+      tags: [Sales Invoices]
+      summary: عرض عروض الأسعار وأوامر البيع
+      description: ADR-075.
+      operationId: listSalesOrders
+      parameters:
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PageSize'
+      - { name: status, in: query, schema: { type: string, enum: [DRAFT, SENT, CONFIRMED, CLOSED, CANCELLED] } }
+      - { name: customerId, in: query, schema: { type: string, pattern: '^[1-9][0-9]*$' } }
+      - { name: search, in: query, schema: { type: string, minLength: 1, maxLength: 100 } }
+      responses:
+        '200': { description: قائمة عروض الأسعار وأوامر البيع, content: { application/json: { schema: { type: object, required: [data, meta], properties: { data: { type: array, items: { $ref: '#/components/schemas/SalesOrder' } }, meta: { $ref: '#/components/schemas/PaginationMeta' } } } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+      x-permission: sales_orders.view
+      security: [{ SessionCookie: [] }]
+    post:
+      tags: [Sales Invoices]
+      summary: إنشاء مسودة عرض سعر
+      operationId: createSalesOrder
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/SalesOrderRequest' } } } }
+      responses:
+        '201': { description: تم الإنشاء, content: { application/json: { schema: { $ref: '#/components/schemas/SalesOrder' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+      x-permission: sales_orders.manage
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+  /sales-orders/{orderId}:
+    get:
+      tags: [Sales Invoices]
+      summary: عرض عرض سعر أو أمر بيع بكمياته المفوترة وفواتيره
+      operationId: getSalesOrder
+      parameters:
+      - { name: orderId, in: path, required: true, schema: { type: string, pattern: '^[1-9][0-9]*$' } }
+      responses:
+        '200': { description: نجاح, content: { application/json: { schema: { $ref: '#/components/schemas/SalesOrder' } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+      x-permission: sales_orders.view
+      security: [{ SessionCookie: [] }]
+    patch:
+      tags: [Sales Invoices]
+      summary: تعديل عرض سعر قبل تأكيده
+      operationId: updateSalesOrder
+      parameters:
+      - { name: orderId, in: path, required: true, schema: { type: string, pattern: '^[1-9][0-9]*$' } }
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/SalesOrderUpdateRequest' } } } }
+      responses:
+        '200': { description: نجاح, content: { application/json: { schema: { $ref: '#/components/schemas/SalesOrder' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+      x-permission: sales_orders.manage
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+  /sales-orders/{orderId}/send:
+    post:
+      tags: [Sales Invoices]
+      summary: تسجيل إرسال عرض السعر للعميل
+      operationId: markSalesQuotationSent
+      parameters:
+      - { name: orderId, in: path, required: true, schema: { type: string, pattern: '^[1-9][0-9]*$' } }
+      requestBody: { required: true, content: { application/json: { schema: { type: object, additionalProperties: false, required: [version], properties: { version: { type: integer, minimum: 1 } } } } } }
+      responses:
+        '200': { description: نجاح, content: { application/json: { schema: { $ref: '#/components/schemas/SalesOrder' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+      x-permission: sales_orders.manage
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+  /sales-orders/{orderId}/confirm:
+    post:
+      tags: [Sales Invoices]
+      summary: تأكيد عرض السعر أمر بيع
+      operationId: confirmSalesOrder
+      parameters:
+      - { name: orderId, in: path, required: true, schema: { type: string, pattern: '^[1-9][0-9]*$' } }
+      requestBody: { required: true, content: { application/json: { schema: { type: object, additionalProperties: false, required: [version], properties: { version: { type: integer, minimum: 1 } } } } } }
+      responses:
+        '200': { description: نجاح, content: { application/json: { schema: { $ref: '#/components/schemas/SalesOrder' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+      x-permission: sales_orders.manage
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+  /sales-orders/{orderId}/close:
+    post:
+      tags: [Sales Invoices]
+      summary: إقفال أمر بيع مؤكد
+      operationId: closeSalesOrder
+      parameters:
+      - { name: orderId, in: path, required: true, schema: { type: string, pattern: '^[1-9][0-9]*$' } }
+      requestBody: { required: true, content: { application/json: { schema: { type: object, additionalProperties: false, required: [version], properties: { version: { type: integer, minimum: 1 } } } } } }
+      responses:
+        '200': { description: نجاح, content: { application/json: { schema: { $ref: '#/components/schemas/SalesOrder' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+      x-permission: sales_orders.manage
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+  /sales-orders/{orderId}/cancel:
+    post:
+      tags: [Sales Invoices]
+      summary: إلغاء عرض سعر أو أمر بيع لم يُفوتر
+      operationId: cancelSalesOrder
+      parameters:
+      - { name: orderId, in: path, required: true, schema: { type: string, pattern: '^[1-9][0-9]*$' } }
+      requestBody: { required: true, content: { application/json: { schema: { type: object, additionalProperties: false, required: [version, reason], properties: { version: { type: integer, minimum: 1 }, reason: { type: string, x-trim: true, minLength: 3, maxLength: 500 } } } } } }
+      responses:
+        '200': { description: نجاح, content: { application/json: { schema: { $ref: '#/components/schemas/SalesOrder' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+      x-permission: sales_orders.manage
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+  /sales-orders/{orderId}/invoices:
+    post:
+      tags: [Sales Invoices]
+      summary: إنشاء مسودة فاتورة مبيعات من كميات أمر بيع مؤكد
+      description: ADR-075. Requires sales_orders.view as well; the draft is posted through the sales invoice flow.
+      operationId: createSalesOrderInvoice
+      parameters:
+      - { name: orderId, in: path, required: true, schema: { type: string, pattern: '^[1-9][0-9]*$' } }
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/SalesOrderInvoiceRequest' } } } }
+      responses:
+        '201':
+          description: أُنشئت مسودة الفاتورة
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [salesInvoiceId, order]
+                properties:
+                  salesInvoiceId: { type: string }
+                  order: { $ref: '#/components/schemas/SalesOrder' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+        '503': { $ref: '#/components/responses/ConcurrencyRetryExhausted' }
+        '504': { $ref: '#/components/responses/RequestDeadlineExceeded' }
+      x-permission: sales_invoices.create
+      security: [{ SessionCookie: [], CsrfToken: [] }]
   /purchase-invoices:
     get:
       tags: [Purchase Invoices]
@@ -22619,6 +22767,120 @@ components:
                   properties:
                     lineNumber: { type: integer }
                     quantity: { type: string }
+    SalesOrderLineRequest:
+      type: object
+      additionalProperties: false
+      required: [description, quantity, unitPrice, discountAmount, revenueAccountId]
+      properties:
+        inventoryItemId: { type: [string, 'null'], pattern: '^[1-9][0-9]*$' }
+        description: { type: string, x-trim: true, minLength: 1, maxLength: 500 }
+        quantity: { type: string, pattern: '^(0|[1-9][0-9]{0,12})(\.[0-9]{1,6})?$' }
+        unitPrice: { type: string, pattern: '^(0|[1-9][0-9]{0,14})(\.[0-9]{1,4})?$' }
+        discountAmount: { type: string, pattern: '^(0|[1-9][0-9]{0,14})(\.[0-9]{1,4})?$' }
+        revenueAccountId: { type: string, pattern: '^[1-9][0-9]*$' }
+        costCenterId: { type: [string, 'null'], pattern: '^[1-9][0-9]*$' }
+        taxRateId: { type: [string, 'null'], pattern: '^[1-9][0-9]*$' }
+    SalesOrderRequest:
+      type: object
+      additionalProperties: false
+      required: [customerId, currencyId, quotationDate, lines]
+      properties:
+        customerId: { type: string, pattern: '^[1-9][0-9]*$' }
+        warehouseId: { type: [string, 'null'], pattern: '^[1-9][0-9]*$' }
+        currencyId: { type: string, pattern: '^[1-9][0-9]*$' }
+        quotationDate: { type: string, format: date }
+        validUntil: { type: [string, 'null'], format: date }
+        notes: { type: [string, 'null'], x-trim: true, maxLength: 1000 }
+        lines: { type: array, minItems: 1, maxItems: 200, items: { $ref: '#/components/schemas/SalesOrderLineRequest' } }
+    SalesOrderUpdateRequest:
+      type: object
+      additionalProperties: false
+      required: [version, customerId, currencyId, quotationDate, lines]
+      properties:
+        version: { type: integer, minimum: 1 }
+        customerId: { type: string, pattern: '^[1-9][0-9]*$' }
+        warehouseId: { type: [string, 'null'], pattern: '^[1-9][0-9]*$' }
+        currencyId: { type: string, pattern: '^[1-9][0-9]*$' }
+        quotationDate: { type: string, format: date }
+        validUntil: { type: [string, 'null'], format: date }
+        notes: { type: [string, 'null'], x-trim: true, maxLength: 1000 }
+        lines: { type: array, minItems: 1, maxItems: 200, items: { $ref: '#/components/schemas/SalesOrderLineRequest' } }
+    SalesOrderInvoiceRequest:
+      type: object
+      additionalProperties: false
+      required: [fiscalPeriodId, documentDate, dueDate, exchangeRate, lines]
+      properties:
+        fiscalPeriodId: { type: string, pattern: '^[1-9][0-9]*$' }
+        documentDate: { type: string, format: date }
+        dueDate: { type: string, format: date }
+        exchangeRate: { type: string, pattern: '^[0-9]{1,11}\.[0-9]{8}$' }
+        lines:
+          type: array
+          minItems: 1
+          maxItems: 200
+          items:
+            type: object
+            additionalProperties: false
+            required: [lineNumber, quantity]
+            properties:
+              lineNumber: { type: integer, minimum: 1, maximum: 65535 }
+              quantity: { type: string, pattern: '^(0|[1-9][0-9]{0,12})(\.[0-9]{1,6})?$' }
+    SalesOrder:
+      type: object
+      required: [id, quotationCode, orderCode, status, customerId, customerName, warehouse, currency, quotationDate, validUntil, total, notes, sentAt, confirmedAt, closedAt, cancelledAt, cancelReason, version, lines, invoices]
+      properties:
+        id: { type: string }
+        quotationCode: { type: string }
+        orderCode: { type: [string, 'null'] }
+        status: { type: string, enum: [DRAFT, SENT, CONFIRMED, CLOSED, CANCELLED] }
+        customerId: { type: string }
+        customerName: { type: string }
+        warehouse:
+          type: [object, 'null']
+          required: [id, code, nameAr]
+          properties: { id: { type: string }, code: { type: string }, nameAr: { type: string } }
+        currency:
+          type: object
+          required: [id, code]
+          properties: { id: { type: string }, code: { type: string } }
+        quotationDate: { type: string, format: date }
+        validUntil: { type: [string, 'null'], format: date }
+        total: { type: string }
+        notes: { type: [string, 'null'] }
+        sentAt: { type: [string, 'null'], format: date-time }
+        confirmedAt: { type: [string, 'null'], format: date-time }
+        closedAt: { type: [string, 'null'], format: date-time }
+        cancelledAt: { type: [string, 'null'], format: date-time }
+        cancelReason: { type: [string, 'null'] }
+        version: { type: integer, minimum: 1 }
+        lines:
+          type: array
+          items:
+            type: object
+            required: [lineNumber, inventoryItemId, description, quantity, unitPrice, discountAmount, netAmount, revenueAccountId, costCenterId, taxRateId, invoicedQuantity]
+            properties:
+              lineNumber: { type: integer }
+              inventoryItemId: { type: [string, 'null'] }
+              description: { type: string }
+              quantity: { type: string }
+              unitPrice: { type: string }
+              discountAmount: { type: string }
+              netAmount: { type: string }
+              revenueAccountId: { type: string }
+              costCenterId: { type: [string, 'null'] }
+              taxRateId: { type: [string, 'null'] }
+              invoicedQuantity: { type: string }
+        invoices:
+          type: array
+          items:
+            type: object
+            required: [salesInvoiceId, documentNumber, status, total, createdAt]
+            properties:
+              salesInvoiceId: { type: string }
+              documentNumber: { type: string }
+              status: { $ref: '#/components/schemas/AccountingDocumentStatus' }
+              total: { type: string }
+              createdAt: { type: string, format: date-time }
     PosShiftOpenRequest:
       type: object
       additionalProperties: false
