@@ -338,6 +338,16 @@ enum BankReconciliationMatchRule {
   MANUAL
 }
 
+enum BankReconciliationGroupStatus {
+  APPROVED
+  RELEASED
+}
+
+enum BankReconciliationGroupMemberKind {
+  STATEMENT_LINE
+  BOOK_MOVEMENT
+}
+
 enum ProfessionalProjectKind {
   LEGAL_MATTER
   CONSULTING_ENGAGEMENT
@@ -761,6 +771,8 @@ model Company {
   bankStatementLines                BankStatementLine[]
   bankReconciliationSessions        BankReconciliationSession[]
   bankReconciliationMatches         BankReconciliationMatch[]
+  bankReconciliationGroups          BankReconciliationGroup[]
+  bankReconciliationGroupMembers    BankReconciliationGroupMember[]
   financialCloseRuns                FinancialCloseRun[]
   approvalRequests                  ApprovalRequest[]
   approvalDecisions                 ApprovalDecision[]
@@ -988,6 +1000,8 @@ model User {
   bankReconciliationSessionsClosed     BankReconciliationSession[]        @relation("BankReconciliationSessionClosedBy")
   bankReconciliationMatchesApproved    BankReconciliationMatch[]          @relation("BankReconciliationMatchApprovedBy")
   bankReconciliationMatchesReleased    BankReconciliationMatch[]          @relation("BankReconciliationMatchReleasedBy")
+  bankReconciliationGroupsApproved     BankReconciliationGroup[]          @relation("BankReconciliationGroupApprovedBy")
+  bankReconciliationGroupsReleased     BankReconciliationGroup[]          @relation("BankReconciliationGroupReleasedBy")
   financialCloseRunsStarted            FinancialCloseRun[]                @relation("FinancialCloseRunStartedBy")
   financialCloseRunsReviewed           FinancialCloseRun[]                @relation("FinancialCloseRunReviewedBy")
   financialCloseRunsReturned           FinancialCloseRun[]                @relation("FinancialCloseRunReturnedBy")
@@ -1285,6 +1299,7 @@ model BankStatementLine {
   statementImport    BankStatementImport              @relation(fields: [statementImportId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
   classifiedBy       User?                            @relation("BankStatementLineClassifiedBy", fields: [classifiedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
   matches            BankReconciliationMatch[]
+  groupMembers       BankReconciliationGroupMember[]
 
   @@unique([id, companyId])
   @@unique([statementImportId, sourceRowNumber])
@@ -1324,6 +1339,7 @@ model BankReconciliationSession {
   createdBy          User                            @relation("BankReconciliationSessionCreatedBy", fields: [createdById], references: [id], onDelete: Restrict, onUpdate: Restrict)
   closedBy           User?                           @relation("BankReconciliationSessionClosedBy", fields: [closedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
   matches            BankReconciliationMatch[]
+  groups             BankReconciliationGroup[]
 
   @@unique([id, companyId])
   @@unique([statementImportId, companyId])
@@ -5260,4 +5276,67 @@ model CashTransfer {
   @@index([toCashBankAccountId, companyId])
   @@index([currencyId])
   @@map("cash_transfers")
+}
+
+// ADR-077: manual group matches (one bank line to many book movements, many to
+// one, or many to many). No ledger effect; members are exclusive company-wide.
+model BankReconciliationGroup {
+  id            BigInt                          @id @default(autoincrement()) @db.UnsignedBigInt
+  companyId     BigInt                          @map("company_id") @db.UnsignedBigInt
+  sessionId     BigInt                          @map("session_id") @db.UnsignedBigInt
+  currencyCode  String                          @map("currency_code") @db.Char(3)
+  totalAmount   Decimal                         @map("total_amount") @db.Decimal(19, 4)
+  lineCount     Int                             @map("line_count") @db.UnsignedSmallInt
+  movementCount Int                             @map("movement_count") @db.UnsignedSmallInt
+  note          String?                         @db.VarChar(500)
+  status        BankReconciliationGroupStatus   @default(APPROVED)
+  version       Int                             @default(0) @db.UnsignedInt
+  approvedById  BigInt                          @map("approved_by_id") @db.UnsignedBigInt
+  approvedAt    DateTime                        @map("approved_at")
+  releasedById  BigInt?                         @map("released_by_id") @db.UnsignedBigInt
+  releasedAt    DateTime?                       @map("released_at")
+  releaseReason String?                         @map("release_reason") @db.VarChar(500)
+  createdAt     DateTime                        @default(now()) @map("created_at")
+  updatedAt     DateTime                        @updatedAt @map("updated_at")
+  company       Company                         @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  session       BankReconciliationSession       @relation(fields: [sessionId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  approvedBy    User                            @relation("BankReconciliationGroupApprovedBy", fields: [approvedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  releasedBy    User?                           @relation("BankReconciliationGroupReleasedBy", fields: [releasedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  members       BankReconciliationGroupMember[]
+
+  @@unique([id, companyId])
+  @@index([companyId, sessionId, status, id])
+  @@index([sessionId, companyId])
+  @@index([approvedById, approvedAt])
+  @@index([releasedById, releasedAt])
+  @@map("bank_reconciliation_groups")
+}
+
+model BankReconciliationGroupMember {
+  id                        BigInt                           @id @default(autoincrement()) @db.UnsignedBigInt
+  companyId                 BigInt                           @map("company_id") @db.UnsignedBigInt
+  groupId                   BigInt                           @map("group_id") @db.UnsignedBigInt
+  kind                      BankReconciliationGroupMemberKind
+  bankStatementLineId       BigInt?                          @map("bank_statement_line_id") @db.UnsignedBigInt
+  bookMovementKey           String?                          @map("book_movement_key") @db.VarChar(120)
+  bookMovementDate          DateTime?                        @map("book_movement_date") @db.Date
+  amount                    Decimal                          @db.Decimal(19, 4)
+  bookReference             String?                          @map("book_reference") @db.VarChar(160)
+  bookDocumentType          String?                          @map("book_document_type") @db.VarChar(40)
+  bookDocumentNumber        String?                          @map("book_document_number") @db.VarChar(60)
+  activeBankStatementLineId BigInt?                          @map("active_bank_statement_line_id") @db.UnsignedBigInt
+  activeBookMovementKey     String?                          @map("active_book_movement_key") @db.VarChar(120)
+  createdAt                 DateTime                         @default(now()) @map("created_at")
+  company                   Company                          @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  group                     BankReconciliationGroup          @relation(fields: [groupId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  bankStatementLine         BankStatementLine?               @relation(fields: [bankStatementLineId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([companyId, activeBankStatementLineId])
+  @@unique([companyId, activeBookMovementKey])
+  @@unique([groupId, bankStatementLineId])
+  @@unique([groupId, bookMovementKey])
+  @@index([groupId, companyId])
+  @@index([bankStatementLineId, companyId])
+  @@index([companyId, bookMovementKey])
+  @@map("bank_reconciliation_group_members")
 }

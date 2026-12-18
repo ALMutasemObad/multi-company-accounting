@@ -591,9 +591,25 @@ export type BankReconciliationSession = {
   closingExplanation: string | null;
   createdAt: string;
 };
+// ADR-077: one approved many-to-many match inside a session.
+export type BankReconciliationGroup = {
+  id: string;
+  currency: string;
+  totalAmount: string;
+  note: string | null;
+  status: "APPROVED" | "RELEASED";
+  version: number;
+  bankStatementLineIds: string[];
+  bookMovements: BankReconciliationBookMovement[];
+  approvedAt: string;
+  releasedAt: string | null;
+  releaseReason: string | null;
+  createdAt: string;
+};
 export type BankReconciliationSessionDetail = BankReconciliationSession & {
   lines: BankStatementLine[];
   matches: BankReconciliationMatch[];
+  groups: BankReconciliationGroup[];
 };
 
 // ADR-035: an operating branch inside the selected company.
