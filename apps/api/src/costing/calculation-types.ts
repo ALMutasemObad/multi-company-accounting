@@ -27,6 +27,7 @@ export type CostingLineKind =
   | "DIRECT_EXPENSE"
   | "POOL_ALLOCATION"
   | "PERCENT_OF_DIRECT"
+  | "PERCENT_OF_LAYER"
   | "FIXED_PER_OUTPUT"
   | "BATCH_FIXED"
   | "SEMI_VARIABLE"
@@ -79,11 +80,17 @@ export type CostingLineInput = {
   /**
    * For PERCENT_OF_DIRECT lines: indirect cost as a fraction of the direct
    * layer per output (for example "0.20" for 20% of direct cost). The line
-   * itself must sit outside the DIRECT layer to avoid a circular base. Its
-   * behavior must be VARIABLE with no explicit split: the engine splits it
-   * into variable and fixed parts in the same proportion as the DIRECT layer.
+   * itself must sit outside the DIRECT layer to avoid a circular base.
    */
   percentageOfDirectRate?: DecimalString;
+  /**
+   * For PERCENT_OF_LAYER lines: indirect cost as a fraction of the
+   * cumulative cost of a previous layer (for example "0.20" of DIRECT, or
+   * "0.10" of PRODUCTION). baseLayer must precede this line's own layer.
+   * PERCENT_OF_DIRECT is the DIRECT special case kept for compatibility.
+   */
+  percentageOfLayerRate?: DecimalString;
+  baseLayer?: CostingLayer;
 
   /** Explicit fixed/variable split, notably for machine rates. */
   fixedPartPerOutput?: DecimalString;
@@ -124,6 +131,7 @@ export type SensitivityAdjustment = {
   amountMultiplier?: DecimalString;
   poolAmountMultiplier?: DecimalString;
   percentageOfDirectRateMultiplier?: DecimalString;
+  percentageOfLayerRateMultiplier?: DecimalString;
 };
 
 export type SensitivityInput = {
@@ -176,6 +184,8 @@ export type CalculatedLine = {
   poolRate?: DecimalString;
   unallocatedPoolAmount?: DecimalString;
   percentageOfDirectBasePerOutput?: DecimalString;
+  percentageOfLayerBasePerOutput?: DecimalString;
+  percentageBaseLayer?: CostingLayer;
   children: CalculatedLine[];
 };
 
