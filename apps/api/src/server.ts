@@ -4,6 +4,8 @@ import { loadConfig } from './config.js';
 import { hash, verify } from 'argon2';
 import { randomBytes } from 'node:crypto';
 import { AuthService } from './auth/auth-service.js';
+import { MfaService } from './auth/mfa-service.js';
+import { TotpSecretVault } from './auth/totp.js';
 import { PrismaAuthStore } from './auth/prisma-auth-store.js';
 import { createDatabase } from './database.js';
 import { UserService } from './users/user-service.js';
@@ -192,12 +194,21 @@ const bankReconciliation = config.BANK_RECONCILIATION_ENABLED
       new PrismaReconciliationLedgerQueryAdapter(),
     )
   : undefined;
+// ADR-073: outside production a fixed development key keeps local setup simple;
+// production enables two-step sign-in only once MFA_TOTP_ENCRYPTION_KEY is set.
+const mfaKeyMaterial = config.MFA_TOTP_ENCRYPTION_KEY
+  ?? (config.NODE_ENV === 'production' ? undefined : 'development-only-mfa-totp-encryption-key');
+const mfa = new MfaService(database, {
+  vault: mfaKeyMaterial ? new TotpSecretVault(mfaKeyMaterial) : null,
+  issuer: config.MFA_TOTP_ISSUER,
+});
 const auth = new AuthService(new PrismaAuthStore(database), { verify }, {
   preAuthTtlMinutes: config.PRE_AUTH_TTL_MINUTES,
   sessionTtlHours: config.SESSION_TTL_HOURS,
   companyCapabilities: new CompanyCapabilityService(
     new PrismaCompanyEntitlementQueryAdapter(database),
   ),
+  secondFactor: mfa,
 });
 const socialProviders = {
   ...(config.GOOGLE_OIDC_ENABLED ? { GOOGLE: new OidcProviderAdapter({ provider: 'GOOGLE', clientId: config.GOOGLE_OIDC_CLIENT_ID!, clientSecret: config.GOOGLE_OIDC_CLIENT_SECRET!, redirectUri: config.GOOGLE_OIDC_REDIRECT_URI!, authorizationEndpoint: config.GOOGLE_OIDC_AUTHORIZATION_ENDPOINT, tokenEndpoint: config.GOOGLE_OIDC_TOKEN_ENDPOINT, jwksUri: config.GOOGLE_OIDC_JWKS_URI }) } : {}),
@@ -210,6 +221,7 @@ const socialAuth = new SocialAuthService(database, {
   transactionSecret: config.SOCIAL_AUTH_TRANSACTION_SECRET ?? randomBytes(32).toString('base64url'),
   transactionTtlMinutes: config.SOCIAL_AUTH_TRANSACTION_TTL_MINUTES,
   sessionTtlHours: config.SESSION_TTL_HOURS,
+  secondFactorChallengeTtlMinutes: config.PRE_AUTH_TTL_MINUTES,
   providers: socialProviders,
   onboarding: {
     continuationTtlMinutes: config.SOCIAL_ONBOARDING_CONTINUATION_TTL_MINUTES,
@@ -401,6 +413,7 @@ async function startServer() {
       config.RATE_LIMIT_IDENTITY_SECRET ?? 'local-development-rate-limit-identity-secret',
     ),
     auth,
+    mfa,
     socialAuth,
     ...(registration ? { registration } : {}),
     ...(passwordReset ? { passwordReset } : {}),
