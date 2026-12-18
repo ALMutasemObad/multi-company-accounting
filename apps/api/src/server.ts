@@ -88,6 +88,7 @@ import { ProfessionalProjectAccessService } from './projects/professional-projec
 import { ProfessionalCustomerAdapter } from './sales/professional-customer-adapter.js';
 import { ProfessionalPeopleAdapter } from './users/professional-people-adapter.js';
 import { HrService } from './hr/hr-service.js';
+import { HrLeaveService } from './hr/hr-leave-service.js';
 import { ServiceCatalogService } from './service-catalog/service-catalog-service.js';
 import { ServiceCatalogRevenueAccountAdapter } from './accounts/service-catalog-revenue-account-adapter.js';
 import { ServiceCatalogOutputTaxAdapter } from './tax/service-catalog-output-tax-adapter.js';
@@ -344,6 +345,7 @@ const approvals = new ApprovalService(database, {
   EMPLOYEE_EXPENSE_CLAIM: new EmployeeExpenseApprovalAdapter(employeeExpenses),
 });
 const hr = new HrService(database, new HrIdentityAdapter(database));
+const hrLeave = new HrLeaveService(database);
 const serviceCatalog = new ServiceCatalogService(database,
   new ServiceCatalogRevenueAccountAdapter(database), new ServiceCatalogOutputTaxAdapter(database));
 const users = new UserService(database);
@@ -429,6 +431,7 @@ async function startServer() {
     professionalProjectAccess,
     professionalBilling,
     hr,
+    hrLeave,
     serviceCatalog,
     ...(payroll ? { payroll } : {}),
     employeeExpenses,
