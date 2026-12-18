@@ -2,7 +2,7 @@ openapi: 3.1.0
 jsonSchemaDialect: https://json-schema.org/draft/2020-12/schema
 info:
   title: Core Accounting MVP API
-  version: 1.54.0
+  version: 1.55.0
   description: 'مواصفات REST API للنواة المحاسبية القابلة للتوسع.
 
 
@@ -12954,6 +12954,378 @@ paths:
       x-permission: payments.print
       security:
       - SessionCookie: []
+  /cash-transfers:
+    get:
+      tags:
+      - Treasury
+      summary: عرض التحويلات الداخلية بين الصناديق والبنوك
+      operationId: listCashTransfers
+      responses:
+        '200':
+          description: قائمة النتائج
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/CashTransfer'
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/BusinessRuleViolation'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PageSize'
+      - name: status
+        in: query
+        schema:
+          $ref: '#/components/schemas/AccountingDocumentStatus'
+      - name: dateFrom
+        in: query
+        schema:
+          type: string
+          format: date
+          example: '2026-07-30'
+      - name: dateTo
+        in: query
+        schema:
+          type: string
+          format: date
+          example: '2026-07-30'
+      - name: cashBankAccountId
+        in: query
+        description: يعرض التحويلات الخارجة من هذا الصندوق أو البنك أو الداخلة إليه.
+        schema:
+          type: string
+          pattern: ^[1-9][0-9]*$
+          example: '1001'
+          description: معرّف BIGINT يُنقل كنص لتجنب فقدان الدقة في JavaScript.
+      - $ref: '#/components/parameters/Search'
+      x-permission: cash_transfers.view
+      security:
+      - SessionCookie: []
+    post:
+      tags:
+      - Treasury
+      summary: إنشاء تحويل داخلي مسودة
+      operationId: createCashTransfer
+      responses:
+        '201':
+          description: نجاح
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CashTransfer'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/BusinessRuleViolation'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/ConcurrencyRetryExhausted'
+        '504':
+          $ref: '#/components/responses/RequestDeadlineExceeded'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      description: ADR-070. ينقل مبلغًا بعملة واحدة من صندوق أو بنك إلى آخر للشركة نفسها، ويحجز رقم المستند عند إنشاء المسودة.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CashTransferCreateRequest'
+      x-permission: cash_transfers.manage
+      security:
+      - SessionCookie: []
+        CsrfToken: []
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+  /cash-transfers/{cashTransferId}:
+    get:
+      tags:
+      - Treasury
+      summary: عرض تحويل داخلي
+      operationId: getCashTransfer
+      responses:
+        '200':
+          description: نجاح
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CashTransfer'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/BusinessRuleViolation'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - name: cashTransferId
+        in: path
+        required: true
+        description: معرف التحويل الداخلي
+        schema:
+          type: string
+          pattern: ^[1-9][0-9]*$
+          example: '1001'
+          description: معرّف BIGINT يُنقل كنص لتجنب فقدان الدقة في JavaScript.
+      x-permission: cash_transfers.view
+      security:
+      - SessionCookie: []
+    patch:
+      tags:
+      - Treasury
+      summary: تعديل تحويل داخلي مسودة
+      operationId: updateCashTransfer
+      responses:
+        '200':
+          description: نجاح
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CashTransfer'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/BusinessRuleViolation'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - name: cashTransferId
+        in: path
+        required: true
+        description: معرف التحويل الداخلي
+        schema:
+          type: string
+          pattern: ^[1-9][0-9]*$
+          example: '1001'
+          description: معرّف BIGINT يُنقل كنص لتجنب فقدان الدقة في JavaScript.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CashTransferUpdateRequest'
+      x-permission: cash_transfers.manage
+      security:
+      - SessionCookie: []
+        CsrfToken: []
+  /cash-transfers/{cashTransferId}/post:
+    post:
+      tags:
+      - Treasury
+      summary: ترحيل التحويل الداخلي
+      operationId: postCashTransfer
+      responses:
+        '200':
+          description: نجاح
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DocumentCommandResult'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/BusinessRuleViolation'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/ConcurrencyRetryExhausted'
+        '504':
+          $ref: '#/components/responses/RequestDeadlineExceeded'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - name: cashTransferId
+        in: path
+        required: true
+        description: معرف التحويل الداخلي
+        schema:
+          type: string
+          pattern: ^[1-9][0-9]*$
+          example: '1001'
+          description: معرّف BIGINT يُنقل كنص لتجنب فقدان الدقة في JavaScript.
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PostDocumentRequest'
+      x-permission: cash_transfers.post
+      security:
+      - SessionCookie: []
+        CsrfToken: []
+      x-idempotency-scope: user + company + operation + key
+      x-idempotency-retention: 24h (configurable)
+  /cash-transfers/{cashTransferId}/cancel:
+    post:
+      tags:
+      - Treasury
+      summary: إلغاء التحويل الداخلي المسودة
+      operationId: cancelCashTransfer
+      responses:
+        '200':
+          description: نجاح
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DocumentCommandResult'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/BusinessRuleViolation'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - name: cashTransferId
+        in: path
+        required: true
+        description: معرف التحويل الداخلي
+        schema:
+          type: string
+          pattern: ^[1-9][0-9]*$
+          example: '1001'
+          description: معرّف BIGINT يُنقل كنص لتجنب فقدان الدقة في JavaScript.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CancelDocumentRequest'
+      x-permission: cash_transfers.manage
+      security:
+      - SessionCookie: []
+        CsrfToken: []
+  /cash-transfers/{cashTransferId}/reverse:
+    post:
+      tags:
+      - Treasury
+      summary: عكس التحويل الداخلي المرحل
+      operationId: reverseCashTransfer
+      responses:
+        '200':
+          description: نجاح
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DocumentCommandResult'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/BusinessRuleViolation'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/ConcurrencyRetryExhausted'
+        '504':
+          $ref: '#/components/responses/RequestDeadlineExceeded'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - name: cashTransferId
+        in: path
+        required: true
+        description: معرف التحويل الداخلي
+        schema:
+          type: string
+          pattern: ^[1-9][0-9]*$
+          example: '1001'
+          description: معرّف BIGINT يُنقل كنص لتجنب فقدان الدقة في JavaScript.
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReverseDocumentRequest'
+      x-permission: cash_transfers.post
+      security:
+      - SessionCookie: []
+        CsrfToken: []
+      x-idempotency-scope: user + company + operation + key
+      x-idempotency-retention: 24h (configurable)
   /reports/cash-flow:
     get:
       tags: [Reports]
@@ -21643,6 +22015,7 @@ components:
       - PURCHASE_INVOICE
       - PURCHASE_DEBIT_NOTE
       - PERIOD_CLOSE
+      - CASH_TRANSFER
     AccountingDocumentHeader:
       type: object
       required:
@@ -22700,6 +23073,180 @@ components:
           items:
             $ref: '#/components/schemas/PaymentAllocation'
       description: يطبق XOR بين supplierId وcounterAccountId.
+    CashTransferCreateRequest:
+      type: object
+      additionalProperties: false
+      description: ADR-070. تحويل داخلي بعملة واحدة بين صندوقين أو بنكين للشركة؛ لا رسوم ولا تحويل عملة فيه.
+      required:
+      - fiscalPeriodId
+      - documentDate
+      - description
+      - fromCashBankAccountId
+      - toCashBankAccountId
+      - currencyId
+      - exchangeRate
+      - amount
+      properties:
+        fiscalPeriodId:
+          type: string
+          pattern: ^[1-9][0-9]*$
+          example: '1001'
+          description: معرّف BIGINT يُنقل كنص لتجنب فقدان الدقة في JavaScript.
+        documentDate:
+          type: string
+          format: date
+          example: '2026-07-30'
+        description:
+          type: string
+          x-trim: true
+          minLength: 1
+          maxLength: 500
+        fromCashBankAccountId:
+          type: string
+          pattern: ^[1-9][0-9]*$
+          example: '1001'
+          description: الصندوق أو البنك الذي يخرج منه المبلغ.
+        toCashBankAccountId:
+          type: string
+          pattern: ^[1-9][0-9]*$
+          example: '1001'
+          description: الصندوق أو البنك الذي يدخل إليه المبلغ، ويجب أن يختلف عن المرسل وعن حسابه في الدليل.
+        currencyId:
+          type: string
+          pattern: ^[1-9][0-9]*$
+          example: '1001'
+          description: معرّف BIGINT يُنقل كنص لتجنب فقدان الدقة في JavaScript.
+        exchangeRate:
+          type: string
+          pattern: ^[0-9]{1,11}\.[0-9]{8}$
+          example: '1.00000000'
+          description: سعر صرف DECIMAL(19,8) كنص ويجب أن يكون أكبر من صفر، و1 لعملة الأساس.
+        amount:
+          type: string
+          pattern: ^(0|[1-9][0-9]{0,14})\.[0-9]{4}$
+          example: '1250.0000'
+          description: قيمة مالية عشرية DECIMAL(19,4) كنص وأكبر من صفر.
+        referenceNumber:
+          type:
+          - string
+          - 'null'
+          x-trim: true
+          maxLength: 100
+        notes:
+          type:
+          - string
+          - 'null'
+          maxLength: 1000
+    CashTransferUpdateRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - version
+      properties:
+        version:
+          type: integer
+          minimum: 0
+        fiscalPeriodId:
+          type: string
+          pattern: ^[1-9][0-9]*$
+          example: '1001'
+          description: معرّف BIGINT يُنقل كنص لتجنب فقدان الدقة في JavaScript.
+        documentDate:
+          type: string
+          format: date
+          example: '2026-07-30'
+        description:
+          type: string
+          x-trim: true
+          minLength: 1
+          maxLength: 500
+        fromCashBankAccountId:
+          type: string
+          pattern: ^[1-9][0-9]*$
+          example: '1001'
+          description: الصندوق أو البنك الذي يخرج منه المبلغ.
+        toCashBankAccountId:
+          type: string
+          pattern: ^[1-9][0-9]*$
+          example: '1001'
+          description: الصندوق أو البنك الذي يدخل إليه المبلغ، ويجب أن يختلف عن المرسل وعن حسابه في الدليل.
+        currencyId:
+          type: string
+          pattern: ^[1-9][0-9]*$
+          example: '1001'
+          description: معرّف BIGINT يُنقل كنص لتجنب فقدان الدقة في JavaScript.
+        exchangeRate:
+          type: string
+          pattern: ^[0-9]{1,11}\.[0-9]{8}$
+          example: '1.00000000'
+          description: سعر صرف DECIMAL(19,8) كنص ويجب أن يكون أكبر من صفر، و1 لعملة الأساس.
+        amount:
+          type: string
+          pattern: ^(0|[1-9][0-9]{0,14})\.[0-9]{4}$
+          example: '1250.0000'
+          description: قيمة مالية عشرية DECIMAL(19,4) كنص وأكبر من صفر.
+        referenceNumber:
+          type:
+          - string
+          - 'null'
+          x-trim: true
+          maxLength: 100
+        notes:
+          type:
+          - string
+          - 'null'
+          maxLength: 1000
+    CashTransfer:
+      type: object
+      required:
+      - id
+      - document
+      - fromCashBankAccountId
+      - toCashBankAccountId
+      - currencyId
+      - exchangeRate
+      - amount
+      - baseAmount
+      properties:
+        id:
+          type: string
+          pattern: ^[1-9][0-9]*$
+          example: '1001'
+          description: معرّف BIGINT يُنقل كنص لتجنب فقدان الدقة في JavaScript.
+        document:
+          $ref: '#/components/schemas/AccountingDocumentHeader'
+        fromCashBankAccountId:
+          type: string
+          pattern: ^[1-9][0-9]*$
+          example: '1001'
+          description: معرّف BIGINT يُنقل كنص لتجنب فقدان الدقة في JavaScript.
+        toCashBankAccountId:
+          type: string
+          pattern: ^[1-9][0-9]*$
+          example: '1001'
+          description: معرّف BIGINT يُنقل كنص لتجنب فقدان الدقة في JavaScript.
+        currencyId:
+          type: string
+          pattern: ^[1-9][0-9]*$
+          example: '1001'
+          description: معرّف BIGINT يُنقل كنص لتجنب فقدان الدقة في JavaScript.
+        exchangeRate:
+          type: string
+          pattern: ^[0-9]{1,11}\.[0-9]{8}$
+        amount:
+          type: string
+          pattern: ^(0|[1-9][0-9]{0,14})\.[0-9]{4}$
+        baseAmount:
+          type: string
+          pattern: ^(0|[1-9][0-9]{0,14})\.[0-9]{4}$
+        referenceNumber:
+          type:
+          - string
+          - 'null'
+        notes:
+          type:
+          - string
+          - 'null'
     JournalReportRow:
       type: object
       required:
