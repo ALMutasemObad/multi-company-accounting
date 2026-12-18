@@ -30,6 +30,8 @@ export const accountingDefaultMappingRules: readonly AccountingDefaultMappingRul
   { key: "PAYROLL_PAYABLE", accountClass: "LIABILITY", requiresControlAccount: false, templateKey: "salaries-payable" },
   { key: "EMPLOYEE_EXPENSE_DEFAULT", accountClass: "EXPENSE", requiresControlAccount: false, templateKey: "misc-expense" },
   { key: "EMPLOYEE_REIMBURSEMENT_PAYABLE", accountClass: "LIABILITY", requiresControlAccount: false, templateKey: "accrued-expenses" },
+  // ADR-090: amounts withheld from salaries and owed to third parties (social insurance and similar).
+  { key: "PAYROLL_DEDUCTIONS_PAYABLE", accountClass: "LIABILITY", requiresControlAccount: false, templateKey: "other-payables" },
 ];
 
 /**
@@ -46,6 +48,8 @@ export const activeAccountingDefaultMappingKeys: readonly AccountingDefaultMappi
   "PAYROLL_PAYABLE",
   "EMPLOYEE_EXPENSE_DEFAULT",
   "EMPLOYEE_REIMBURSEMENT_PAYABLE",
+  // ADR-090: payroll withholdings.
+  "PAYROLL_DEDUCTIONS_PAYABLE",
 ];
 
 const rulesByKey = new Map(accountingDefaultMappingRules.map((rule) => [rule.key, rule]));
