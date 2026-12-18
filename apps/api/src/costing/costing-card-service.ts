@@ -241,7 +241,7 @@ export class CostingCardService {
       });
       if (changed.count !== 1) throw new CostingCardError("VERSION_CONFLICT");
       await this.audit(tx, context, "COSTING_CARD_UPDATED", id);
-      return tx.costingCard.findUniqueOrThrow({ where: { id } });
+      return tx.costingCard.findUniqueOrThrow({ where: { id, companyId: context.companyId } });
     });
   }
 
@@ -260,7 +260,7 @@ export class CostingCardService {
       });
       if (changed.count !== 1) throw new CostingCardError("VERSION_CONFLICT");
       await this.audit(tx, context, archived ? "COSTING_CARD_ARCHIVED" : "COSTING_CARD_RESTORED", id);
-      return tx.costingCard.findUniqueOrThrow({ where: { id } });
+      return tx.costingCard.findUniqueOrThrow({ where: { id, companyId: context.companyId } });
     });
   }
 
