@@ -101,6 +101,18 @@ type InternalLine = {
   traceability: CostingLineInput["traceability"];
 };
 
+/**
+ * The cumulative totals per output through a percentage line's base layer.
+ * A percentage line inherits this fixed/variable split, so a fixed setup
+ * cost inside the base stays fixed when it is marked up (ADR-061).
+ */
+type LayerBase = {
+  amount: DecimalValue;
+  variable: DecimalValue;
+  fixed: DecimalValue;
+  fixedForPeriod: DecimalValue;
+};
+
 type EngineState = {
   outputQuantity: DecimalValue;
   expandedLines: number;
@@ -186,7 +198,7 @@ function calculateLine(
   depth: number,
   ancestors: readonly string[],
   state: EngineState,
-  layerBasePerOutput?: DecimalValue,
+  layerBase?: LayerBase,
 ): InternalLine {
   if (depth > MAX_BOM_DEPTH) {
     throw new CostingCalculationError("COSTING_BOM_DEPTH_EXCEEDED", path, {
@@ -232,6 +244,9 @@ function calculateLine(
   let percentageOfDirectBase: DecimalValue | undefined;
   let percentageOfLayerBase: DecimalValue | undefined;
   let percentageBaseLayer: CostingLayer | undefined;
+  let percentageSplit:
+    | { variable: DecimalValue; fixed: DecimalValue; fixedForPeriod: DecimalValue }
+    | undefined;
   let fixedAmountForPeriodOverride: DecimalValue | undefined;
   const children: CalculatedLine[] = [];
 
@@ -283,13 +298,26 @@ function calculateLine(
     const baseLayer: CostingLayer =
       line.kind === "PERCENT_OF_DIRECT" ? "DIRECT" : (line.baseLayer ?? "DIRECT");
     if (
-      layerBasePerOutput === undefined ||
+      layerBase === undefined ||
       LAYER_RANK[baseLayer] >= LAYER_RANK[line.layer]
     ) {
       throw new CostingCalculationError("COSTING_INVALID_INPUT", path, {
         reason: "PERCENT_OF_LAYER_REQUIRES_PREVIOUS_LAYER_TOP_LEVEL_LINE",
         baseLayer,
         layer: line.layer,
+      });
+    }
+    // The line follows its base's own fixed/variable split, so any explicit
+    // behavior or split on it would contradict the base.
+    if (
+      line.behavior !== "VARIABLE" ||
+      line.fixedPartPerOutput !== undefined ||
+      line.variablePartPerOutput !== undefined ||
+      line.fixedAmountForPeriod !== undefined ||
+      line.variableRatePerOutput !== undefined
+    ) {
+      throw new CostingCalculationError("COSTING_INVALID_INPUT", path, {
+        reason: "PERCENT_SPLIT_FOLLOWS_BASE_LAYER",
       });
     }
     const percentageRate = parseDecimal(
@@ -301,12 +329,17 @@ function calculateLine(
         : `${path}.percentageOfLayerRate`,
       { required: true },
     );
-    percentageOfLayerBase = layerBasePerOutput;
+    percentageOfLayerBase = layerBase.amount;
     percentageBaseLayer = baseLayer;
     if (line.kind === "PERCENT_OF_DIRECT") {
-      percentageOfDirectBase = layerBasePerOutput;
+      percentageOfDirectBase = layerBase.amount;
     }
-    amountPerOutput = layerBasePerOutput.mul(percentageRate);
+    amountPerOutput = layerBase.amount.mul(percentageRate);
+    percentageSplit = {
+      variable: layerBase.variable.mul(percentageRate),
+      fixed: layerBase.fixed.mul(percentageRate),
+      fixedForPeriod: layerBase.fixedForPeriod.mul(percentageRate),
+    };
   } else if (line.kind === "FIXED_PER_OUTPUT") {
     amountPerOutput = parseDecimal(line.amountPerOutput, `${path}.amountPerOutput`, {
       required: true,
@@ -428,13 +461,15 @@ function calculateLine(
     amountPerOutput = inputQuantityPerOutput.mul(unitCost);
   }
 
-  const split = splitBehavior(
-    line,
-    amountPerOutput,
-    path,
-    state.outputQuantity,
-    fixedAmountForPeriodOverride,
-  );
+  const split =
+    percentageSplit ??
+    splitBehavior(
+      line,
+      amountPerOutput,
+      path,
+      state.outputQuantity,
+      fixedAmountForPeriodOverride,
+    );
 
   const calculated: CalculatedLine = {
     id: line.id,
@@ -459,7 +494,7 @@ function calculateLine(
     ...(percentageOfDirectBase
       ? { percentageOfDirectBasePerOutput: money(percentageOfDirectBase) }
       : {}),
-    ...(percentageOfLayerBase
+    ...(percentageOfLayerBase && percentageBaseLayer
       ? {
           percentageOfLayerBasePerOutput: money(percentageOfLayerBase),
           percentageBaseLayer,
@@ -874,12 +909,20 @@ function calculateInternal(
   for (const { line, index } of percentIndexes) {
     const baseLayer: CostingLayer =
       line.kind === "PERCENT_OF_DIRECT" ? "DIRECT" : (line.baseLayer ?? "DIRECT");
-    const basePerOutput = [...internalByIndex.values()]
-      .filter((entry) => LAYER_RANK[entry.layer] <= LAYER_RANK[baseLayer])
-      .reduce((sum, entry) => sum.plus(entry.amountPerOutput), zero());
+    const baseLines = [...internalByIndex.values()].filter(
+      (entry) => LAYER_RANK[entry.layer] <= LAYER_RANK[baseLayer],
+    );
+    const sumBase = (pick: (entry: InternalLine) => DecimalValue) =>
+      baseLines.reduce((sum, entry) => sum.plus(pick(entry)), zero());
+    const layerBase: LayerBase = {
+      amount: sumBase((entry) => entry.amountPerOutput),
+      variable: sumBase((entry) => entry.variablePerOutput),
+      fixed: sumBase((entry) => entry.fixedPerOutput),
+      fixedForPeriod: sumBase((entry) => entry.fixedAmountForPeriod),
+    };
     internalByIndex.set(
       index,
-      calculateLine(line, `lines[${index}]`, 1, [], state, basePerOutput),
+      calculateLine(line, `lines[${index}]`, 1, [], state, layerBase),
     );
   }
   const internalLines = input.lines.map((_, index) => internalByIndex.get(index)!);
