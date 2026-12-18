@@ -979,6 +979,7 @@ model User {
   stockCountSessionsApproved           StockCountSession[]                @relation("StockCountApprovedBy")
   stockCountSessionsSettled            StockCountSession[]                @relation("StockCountSettledBy")
   stockCountLinesCounted               StockCountLine[]                   @relation("StockCountLineCountedBy")
+  stockCountLinesRecounted             StockCountLine[]                   @relation("StockCountLineRecountBy")
   stockCountEntriesCreated             StockCountEntry[]                  @relation("StockCountEntryCreatedBy")
   stockCountEntriesReversed            StockCountEntry[]                  @relation("StockCountEntryReversedBy")
   bankStatementImportsCreated          BankStatementImport[]              @relation("BankStatementImportCreatedBy")
@@ -3543,6 +3544,8 @@ model StockCountSession {
 model InventoryCountSettings {
   companyId                     BigInt   @id @map("company_id") @db.UnsignedBigInt
   varianceApprovalThresholdBase Decimal? @map("variance_approval_threshold_base") @db.Decimal(19, 4)
+  /// ADR-044: a line whose absolute quantity variance is above this needs a second count by another person.
+  recountVarianceQuantity       Decimal? @map("recount_variance_quantity") @db.Decimal(19, 6)
   version                       Int      @default(0) @db.UnsignedInt
   updatedById                   BigInt   @map("updated_by_id") @db.UnsignedBigInt
   createdAt                     DateTime @default(now()) @map("created_at")
@@ -3593,6 +3596,11 @@ model StockCountLine {
   settlementCutoffAt     DateTime?         @map("settlement_cutoff_at")
   settlementExpectedQty  Decimal?          @map("settlement_expected_quantity") @db.Decimal(19, 6)
   settlementVarianceQty  Decimal?          @map("settlement_variance_quantity") @db.Decimal(19, 6)
+  /// ADR-044: an independent second count; it confirms the line only while it equals countedQuantity.
+  recountQuantity        Decimal?          @map("recount_quantity") @db.Decimal(19, 6)
+  recountById            BigInt?           @map("recount_by_id") @db.UnsignedBigInt
+  recountByNameSnapshot  String?           @map("recount_by_name_snapshot") @db.VarChar(160)
+  recountAt              DateTime?         @map("recount_at")
   version                Int               @default(0) @db.UnsignedInt
   createdAt              DateTime          @default(now()) @map("created_at")
   updatedAt              DateTime          @updatedAt @map("updated_at")
@@ -3600,6 +3608,7 @@ model StockCountLine {
   session                StockCountSession @relation(fields: [sessionId, companyId], references: [id, companyId], onDelete: Cascade, onUpdate: Restrict)
   inventoryItem          InventoryItem     @relation(fields: [inventoryItemId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
   countedBy              User?             @relation("StockCountLineCountedBy", fields: [countedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  recountBy              User?             @relation("StockCountLineRecountBy", fields: [recountById], references: [id], onDelete: Restrict, onUpdate: Restrict)
   entries                StockCountEntry[]
 
   @@unique([companyId, sessionId, inventoryItemId])
