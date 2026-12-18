@@ -180,6 +180,32 @@ export async function login(email: string, password: string, options: RequestPol
   }, { ...options, signal: sessionRequestSignal(options.signal) });
 }
 
+/** ADR-073: second step of a login that answered MFA_REQUIRED; keeps the same pre-auth CSRF token. */
+export async function loginSecondFactor(code: string, options: RequestPolicy = {}) {
+  invalidateSessionRequests();
+  return withinRequest(async (signal) => {
+    const result = await api<{
+      user: { id: string; displayName: string };
+      csrfToken: string;
+    }>("/auth/login/mfa", {
+      method: "POST",
+      body: JSON.stringify({ code }),
+      signal,
+    });
+    assertRequestActive(signal);
+    if (!result?.csrfToken || !result.user) throw new RequestError("response");
+    setCsrfToken(result.csrfToken);
+    return result.user;
+  }, { ...options, signal: sessionRequestSignal(options.signal) });
+}
+
+export type MfaStatus = { available: boolean; enabled: boolean; pendingSetup: boolean; recoveryCodesRemaining: number };
+export const mfaStatus = (options: RequestPolicy = {}) => api<MfaStatus>("/auth/mfa", options);
+export const startTotpSetup = () => api<{ secret: string; otpauthUri: string }>("/auth/mfa/totp/setup", { method: "POST" });
+export const confirmTotpSetup = (code: string) => api<{ recoveryCodes: string[] }>("/auth/mfa/totp/confirm", { method: "POST", body: JSON.stringify({ code }) });
+export const regenerateRecoveryCodes = (code: string) => api<{ recoveryCodes: string[] }>("/auth/mfa/recovery-codes", { method: "POST", body: JSON.stringify({ code }) });
+export const disableTotp = (code: string) => api<void>("/auth/mfa/totp/disable", { method: "POST", body: JSON.stringify({ code }) });
+
 export type SocialAuthProviders = { google: boolean; apple: boolean };
 export const socialAuthProviders = (options: RequestPolicy = {}) => api<SocialAuthProviders>('/auth/social/providers', options);
 export type SocialAccount = {
