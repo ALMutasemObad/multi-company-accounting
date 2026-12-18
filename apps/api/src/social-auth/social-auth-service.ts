@@ -53,6 +53,8 @@ type ServiceOptions = {
   transactionSecret: string;
   transactionTtlMinutes: number;
   sessionTtlHours: number;
+  /** ADR-073: lifetime of the half-signed-in session waiting for a second factor. */
+  secondFactorChallengeTtlMinutes?: number;
   providers: Partial<Record<SocialProvider, SocialOidcProvider>>;
   onboarding?: SocialOnboardingDependencies;
 };
@@ -522,6 +524,24 @@ export class SocialAuthService {
       // platform-only identity until a global security-event scope exists.
       if (decision.kind === 'link_to_authenticated_user' && !user.assignments.length) {
         throw new SocialAuthError('INVALID_REQUEST');
+      }
+      if (decision.kind === 'sign_in') {
+        const secondFactor = await tx.userTotpCredential.findUnique({ where: { userId }, select: { confirmedAt: true } });
+        if (secondFactor?.confirmedAt) {
+          // ADR-073: a provider sign-in proves the first factor only. The
+          // browser gets a PRE_AUTH session that waits for /auth/login/mfa,
+          // keeping the CSRF proof it already holds.
+          const challengeExpiresAt = new Date(now.getTime() + (this.options.secondFactorChallengeTtlMinutes ?? 10) * 60_000);
+          await tx.session.update({ where: { id: record.initiatingSessionId }, data: { revokedAt: now } });
+          await tx.session.create({ data: {
+            state: 'PRE_AUTH',
+            tokenHash: hashToken(sid),
+            csrfHash: record.initiatingSession.csrfHash,
+            expiresAt: challengeExpiresAt,
+            mfaPendingUserId: userId,
+          } });
+          return { kind: 'mfa_required' as const, sid, expiresAt: challengeExpiresAt, returnPath: record.returnPath };
+        }
       }
       if (decision.kind === 'link_to_authenticated_user') {
         await tx.externalIdentity.create({ data: {

@@ -7,6 +7,7 @@ import { createCompanyRouter } from '../src/companies/company-router.js';
 import { createFiscalRouter } from '../src/fiscal/fiscal-router.js';
 import { createManualJournalRouter } from '../src/journals/manual-journal-router.js';
 import { createPaymentRouter } from '../src/payments/payment-router.js';
+import { createCashTransferRouter } from '../src/treasury/cash-transfer-router.js';
 import { createPrintRouter } from '../src/printing/print-router.js';
 import { createRetailReceiptRouter } from '../src/printing/retail-receipt-router.js';
 import { createBarcodeLabelRouter } from '../src/printing/barcode-label-router.js';
@@ -26,6 +27,7 @@ import { createSellingProfileRouter } from '../src/sales/selling-profile-router.
 import { createSecurityEventRouter } from '../src/security/security-event-router.js';
 import { createSupplierRouter } from '../src/suppliers/supplier-router.js';
 import { createUserRouter } from '../src/users/user-router.js';
+import { createMfaRouter } from '../src/auth/mfa-router.js';
 import { createRegistrationRouter } from '../src/registration/registration-router.js';
 import { createPasswordResetRouter } from '../src/auth/password-reset-router.js';
 import { createTaxRouter } from '../src/tax/tax-router.js';
@@ -72,6 +74,7 @@ const routers = [
   { prefix: '/auth/social', router: createSocialAuthRouter(stub, false) },
   { prefix: '/auth/password', router: createPasswordResetRouter(stub, stub) },
   { prefix: '/auth/register', router: createRegistrationRouter(stub, stub) },
+  { prefix: '/auth/mfa', router: createMfaRouter(stub, stub) },
   { prefix: '', router: createPlatformOperationsRouter(stub, stub, stub) },
   { prefix: '', router: createPlatformPaymentRouter(stub, stub) },
   { prefix: '', router: createPlatformSubscriptionRouter(stub, stub, stub) },
@@ -112,6 +115,7 @@ const routers = [
   { prefix: '', router: createReceiptRouter(stub, stub) },
   { prefix: '', router: createSupplierRouter(stub, stub) },
   { prefix: '', router: createPaymentRouter(stub, stub) },
+  { prefix: '', router: createCashTransferRouter(stub, stub) },
   { prefix: '', router: createTaxRouter(stub, stub) },
   { prefix: '', router: createSalesInvoiceRouter(stub, stub) },
   { prefix: '', router: createSellingProfileRouter(stub, stub) },
