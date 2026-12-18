@@ -20,7 +20,9 @@ export type MasterDataEntityType =
   | "SERVICE_OFFERING"
   | "PURCHASE_ORDER"
   | "PURCHASE_RECEIPT"
-  | "BRANCH";
+  | "BRANCH"
+  | "FIXED_ASSET_CATEGORY"
+  | "FIXED_ASSET";
 
 const defaults: Record<
   MasterDataEntityType,
@@ -52,6 +54,8 @@ const defaults: Record<
   PURCHASE_ORDER: { prefix: "PO-", padding: 6 },
   PURCHASE_RECEIPT: { prefix: "GRN-", padding: 6 },
   BRANCH: { prefix: "BR-", padding: 6 },
+  FIXED_ASSET_CATEGORY: { prefix: "FAC-", padding: 4 },
+  FIXED_ASSET: { prefix: "FA-", padding: 6 },
 };
 
 type ReservedSequenceRow = {

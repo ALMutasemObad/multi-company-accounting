@@ -68,6 +68,20 @@ const stockCountCreateInput = bodies.createInventoryCountSession.transform((inpu
   ...input,
   countDate: new Date(`${input.countDate}T00:00:00.000Z`),
 }));
+const idList = (max: number) => z.string().trim().min(1).max(max * 21)
+  .transform((value, ctx) => {
+    const parts = [...new Set(value.split(","))];
+    if (parts.length > max || parts.some((part) => !/^[1-9][0-9]{0,19}$/u.test(part))) {
+      ctx.addIssue({ code: "custom", message: "invalid id list" });
+      return z.NEVER;
+    }
+    return parts.map(BigInt);
+  });
+const openCountLinesQuery = z.object({
+  itemIds: idList(50),
+  warehouseIds: idList(20),
+  movementDate: isoDate.optional().transform((value) => value ?? null),
+});
 const stockCountLinesQuery = z.object({
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(1_000).default(100),
@@ -129,6 +143,12 @@ export function createInventoryMovementRouter(
     response.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
     response.setHeader("Content-Disposition", "attachment; filename=inventory-current-valuation.xlsx");
     response.send(inventoryValuationXlsx(report));
+  });
+
+  router.get("/inventory-count-open-lines", async (request, response) => {
+    const context = await authorize(request, "inventory_movements.view", false);
+    const query = openCountLinesQuery.parse(request.query);
+    response.json(await service.inventoryCount.openCountLines(context, query));
   });
 
   router.get("/inventory-count-sessions", async (request, response) => {
@@ -243,6 +263,17 @@ export function createInventoryMovementRouter(
       id.parse(request.params.sessionId),
       input.expectedVersion,
       input.approverName,
+    ));
+  });
+
+  router.post("/inventory-count-sessions/:sessionId/lines/:lineId/recount", async (request, response) => {
+    const context = await authorize(request, "inventory_counts.enter", true);
+    const input = bodies.recountInventoryCountLine.parse(request.body);
+    response.json(await service.inventoryCount.recountLine(
+      context,
+      id.parse(request.params.sessionId),
+      id.parse(request.params.lineId),
+      input.quantity,
     ));
   });
 

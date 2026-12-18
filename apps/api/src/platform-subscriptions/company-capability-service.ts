@@ -41,6 +41,8 @@ const permissionEntitlementPrefixes = [
   ['inventory_barcodes.', 'INVENTORY'],
   ['inventory_movements.', 'INVENTORY'],
   ['inventory_counts.', 'INVENTORY'],
+  // ADR-037: the fixed-asset register ships with the inventory module for now.
+  ['fixed_assets.', 'INVENTORY'],
   ['pos.', 'POS'],
   ['dashboard.', 'REPORTING'],
   ['reports.', 'REPORTING'],
