@@ -143,6 +143,7 @@ enum AccountingDefaultMappingKey {
   PAYROLL_PAYABLE
   EMPLOYEE_EXPENSE_DEFAULT
   EMPLOYEE_REIMBURSEMENT_PAYABLE
+  PAYROLL_DEDUCTIONS_PAYABLE
 }
 
 enum AccountingDefaultMappingSource {
@@ -2912,6 +2913,8 @@ model PayrollRun {
   employeeCount      Int                  @default(0) @map("employee_count") @db.UnsignedInt
   encryptedSnapshot  Json?                @map("encrypted_snapshot")
   snapshotHash       String?              @map("snapshot_hash") @db.Char(64)
+  /// ADR-090: one-off earnings and deductions of this run, sealed by PayrollVault.
+  encryptedAdjustments Json?              @map("encrypted_adjustments")
   approvedByUserId   BigInt?              @map("approved_by_user_id") @db.UnsignedBigInt
   accrualDocumentId  BigInt?              @map("accrual_document_id") @db.UnsignedBigInt
   paymentId          BigInt?              @map("payment_id") @db.UnsignedBigInt
