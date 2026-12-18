@@ -2,7 +2,7 @@ openapi: 3.1.0
 jsonSchemaDialect: https://json-schema.org/draft/2020-12/schema
 info:
   title: Core Accounting MVP API
-  version: 1.55.0
+  version: 1.58.0
   description: 'مواصفات REST API للنواة المحاسبية القابلة للتوسع.
 
 
@@ -842,7 +842,7 @@ paths:
         '500':
           $ref: '#/components/responses/InternalError'
       description: رسالة الخطأ لا تكشف ما إذا كان البريد موجوداً. بعد خمس محاولات فاشلة يُقفل الحساب 15 دقيقة وفق السياسة
-        المعتمدة.
+        المعتمدة. إذا كان للحساب تحقق بخطوتين مفعّل يرد 401 بالرمز MFA_REQUIRED دون إصدار جلسة، ويكمل العميل عبر /auth/login/mfa (ADR-073).
       requestBody:
         required: true
         content:
@@ -854,6 +854,220 @@ paths:
         CsrfToken: []
       parameters:
       - $ref: '#/components/parameters/RequestId'
+  /auth/login/mfa:
+    post:
+      tags: [Authentication]
+      summary: الخطوة الثانية لتسجيل الدخول
+      operationId: loginSecondFactor
+      description: تُستدعى بعد أن يرد /auth/login أو رجوع الدخول الاجتماعي بالرمز MFA_REQUIRED، بالجلسة التمهيدية ورمز CSRF نفسيهما. تقبل رمز تطبيق المصادقة المكوّن من ستة أرقام أو رمز استرداد غير مستخدم. خمس محاولات خاطئة تُلغي الجلسة التمهيدية، وتُحتسب كل محاولة خاطئة ضمن قفل الحساب نفسه لكلمة المرور (ADR-073).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MfaCodeRequest' }
+      security:
+      - SessionCookie: []
+        CsrfToken: []
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      responses:
+        '200':
+          description: نجاح
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuthSessionResponse' }
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/BusinessRuleViolation'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/RateLimitUnavailable'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /auth/mfa:
+    get:
+      tags: [Authentication]
+      summary: حالة التحقق بخطوتين للمستخدم الحالي
+      operationId: getMfaStatus
+      description: لا تحتاج سياق شركة. available تعني أن الخادم مهيأ بمفتاح التشفير.
+      security:
+      - SessionCookie: []
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      responses:
+        '200':
+          description: نجاح
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MfaStatusResponse' }
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/BusinessRuleViolation'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/RateLimitUnavailable'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /auth/mfa/totp/setup:
+    post:
+      tags: [Authentication]
+      summary: بدء ربط تطبيق المصادقة
+      operationId: startTotpSetup
+      description: يولّد سرًا جديدًا غير مؤكد ويعيده مرة واحدة مع رابط otpauth. لا يغيّر سرًا مؤكدًا.
+      security:
+      - SessionCookie: []
+        CsrfToken: []
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      responses:
+        '200':
+          description: نجاح
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TotpSetupResponse' }
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/BusinessRuleViolation'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/RateLimitUnavailable'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /auth/mfa/totp/confirm:
+    post:
+      tags: [Authentication]
+      summary: تأكيد ربط تطبيق المصادقة
+      operationId: confirmTotpSetup
+      description: يفعّل التحقق بخطوتين برمز صحيح من التطبيق، ويعيد عشرة رموز استرداد تُعرض مرة واحدة فقط.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MfaCodeRequest' }
+      security:
+      - SessionCookie: []
+        CsrfToken: []
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      responses:
+        '200':
+          description: نجاح
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MfaRecoveryCodesResponse' }
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/BusinessRuleViolation'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/RateLimitUnavailable'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /auth/mfa/recovery-codes:
+    post:
+      tags: [Authentication]
+      summary: إصدار رموز استرداد جديدة
+      operationId: regenerateMfaRecoveryCodes
+      description: يتطلب رمزًا حاليًا من تطبيق المصادقة، ويلغي كل رموز الاسترداد السابقة.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MfaCodeRequest' }
+      security:
+      - SessionCookie: []
+        CsrfToken: []
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      responses:
+        '200':
+          description: نجاح
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MfaRecoveryCodesResponse' }
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/BusinessRuleViolation'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/RateLimitUnavailable'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /auth/mfa/totp/disable:
+    post:
+      tags: [Authentication]
+      summary: إيقاف التحقق بخطوتين
+      operationId: disableTotp
+      description: يتطلب رمزًا من التطبيق أو رمز استرداد، ويحذف السر ورموز الاسترداد.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MfaCodeRequest' }
+      security:
+      - SessionCookie: []
+        CsrfToken: []
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      responses:
+        '204':
+          description: تم التعطيل
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/BusinessRuleViolation'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/RateLimitUnavailable'
+        '500':
+          $ref: '#/components/responses/InternalError'
   /auth/password/forgot:
     post:
       tags: [Authentication]
@@ -14790,6 +15004,52 @@ components:
           type: string
           minLength: 1
           maxLength: 1024
+    MfaCodeRequest:
+      type: object
+      additionalProperties: false
+      required: [code]
+      properties:
+        code:
+          type: string
+          minLength: 6
+          maxLength: 20
+          pattern: '^[A-Za-z0-9 -]+$'
+          description: ستة أرقام من تطبيق المصادقة، أو رمز استرداد بالشكل xxxxx-xxxxx.
+    MfaStatusResponse:
+      type: object
+      additionalProperties: false
+      required: [available, enabled, pendingSetup, recoveryCodesRemaining]
+      properties:
+        available: { type: boolean }
+        enabled: { type: boolean }
+        pendingSetup: { type: boolean }
+        recoveryCodesRemaining: { type: integer, minimum: 0, maximum: 10 }
+    TotpSetupResponse:
+      type: object
+      additionalProperties: false
+      required: [secret, otpauthUri]
+      properties:
+        secret:
+          type: string
+          pattern: '^[A-Z2-7]+$'
+          maxLength: 64
+          description: السر بترميز Base32 لإدخاله يدويًا في التطبيق.
+        otpauthUri:
+          type: string
+          maxLength: 500
+          pattern: '^otpauth://totp/'
+    MfaRecoveryCodesResponse:
+      type: object
+      additionalProperties: false
+      required: [recoveryCodes]
+      properties:
+        recoveryCodes:
+          type: array
+          minItems: 10
+          maxItems: 10
+          items:
+            type: string
+            pattern: '^[a-z0-9]{5}-[a-z0-9]{5}$'
     SocialAuthProvidersResponse:
       type: object
       additionalProperties: false
