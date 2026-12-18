@@ -283,6 +283,89 @@ describe("costing calculation engine", () => {
     expect(currency2(markup.pricing!.priceExTaxPerOutput)).toBe("152.31");
   });
 
+  it("splits a percentage of direct like its base for break-even", () => {
+    // Material 10 variable, setup 1000 over 100 units (10 fixed), 20% of
+    // direct as indirect, price 36. Variable 12, fixed 1200, break-even 50.
+    const input: CostingCalculationInput = {
+      calculationVersion: "costing-v1",
+      objectKind: "PRODUCT",
+      currencyCode: "SAR",
+      outputQuantity: "100",
+      outputUnitLabel: "وحدة",
+      lines: [
+        line({
+          id: "material",
+          kind: "COMPONENT",
+          function: "MATERIAL",
+          quantityPerOutput: "1",
+          unitCost: "10",
+        }),
+        line({
+          id: "setup",
+          kind: "BATCH_FIXED",
+          behavior: "FIXED",
+          batchAmount: "1000",
+        }),
+        line({
+          id: "indirect-percent",
+          kind: "PERCENT_OF_DIRECT",
+          traceability: "INDIRECT",
+          layer: "FULL",
+          function: "OPERATIONS",
+          percentageOfDirectRate: "0.20",
+        }),
+      ],
+      breakEven: { netPricePerUnit: "36" },
+    };
+    const result = calculateCosting(input);
+
+    expect(result.lines.at(-1)).toMatchObject({
+      amountPerOutput: "4.0000",
+      variablePerOutput: "2.0000",
+      fixedPerOutput: "2.0000",
+      fixedAmountForPeriod: "200.0000",
+    });
+    expect(result.layers.fullPerOutput).toBe("24.0000");
+    expect(result.layers.variablePerOutput).toBe("12.0000");
+    expect(result.breakEven).toMatchObject({
+      variableCostPerUnit: "12.0000",
+      fixedCostsForPeriod: "1200.0000",
+      contributionPerUnit: "24.0000",
+      breakEvenUnits: "50.000000",
+      breakEvenWholeUnits: "50",
+    });
+
+    for (const behavior of ["FIXED", "STEP", "SEMI_VARIABLE"] as const) {
+      expect(() =>
+        calculateCosting({
+          ...input,
+          lines: input.lines.map((entry) =>
+            entry.kind === "PERCENT_OF_DIRECT" ? { ...entry, behavior } : entry,
+          ),
+        }),
+      ).toThrow(
+        expect.objectContaining({
+          code: "COSTING_INVALID_INPUT",
+          context: { reason: "PERCENT_OF_DIRECT_SPLIT_FOLLOWS_DIRECT_BASE" },
+        }),
+      );
+    }
+    expect(() =>
+      calculateCosting({
+        ...input,
+        lines: input.lines.map((entry) =>
+          entry.kind === "PERCENT_OF_DIRECT"
+            ? { ...entry, fixedPartPerOutput: "1" }
+            : entry,
+        ),
+      }),
+    ).toThrow(
+      expect.objectContaining({
+        context: { reason: "PERCENT_OF_DIRECT_SPLIT_FOLLOWS_DIRECT_BASE" },
+      }),
+    );
+  });
+
   it("matches Claude example 2: fixed indirect amount over expected volume", () => {
     const result = calculateCosting({
       calculationVersion: "costing-v1",

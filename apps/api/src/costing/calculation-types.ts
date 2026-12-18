@@ -79,7 +79,9 @@ export type CostingLineInput = {
   /**
    * For PERCENT_OF_DIRECT lines: indirect cost as a fraction of the direct
    * layer per output (for example "0.20" for 20% of direct cost). The line
-   * itself must sit outside the DIRECT layer to avoid a circular base.
+   * itself must sit outside the DIRECT layer to avoid a circular base. Its
+   * behavior must be VARIABLE with no explicit split: the engine splits it
+   * into variable and fixed parts in the same proportion as the DIRECT layer.
    */
   percentageOfDirectRate?: DecimalString;
 

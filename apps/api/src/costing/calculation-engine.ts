@@ -100,6 +100,18 @@ type InternalLine = {
   traceability: CostingLineInput["traceability"];
 };
 
+/**
+ * The DIRECT layer's totals per output, used as the base of
+ * PERCENT_OF_DIRECT lines. A percentage line inherits this split so that a
+ * fixed setup cost inside DIRECT stays fixed when marked up as indirect.
+ */
+type DirectBase = {
+  amount: DecimalValue;
+  variable: DecimalValue;
+  fixed: DecimalValue;
+  fixedForPeriod: DecimalValue;
+};
+
 type EngineState = {
   outputQuantity: DecimalValue;
   expandedLines: number;
@@ -178,7 +190,7 @@ function calculateLine(
   depth: number,
   ancestors: readonly string[],
   state: EngineState,
-  directBasePerOutput?: DecimalValue,
+  directBase?: DirectBase,
 ): InternalLine {
   if (depth > MAX_BOM_DEPTH) {
     throw new CostingCalculationError("COSTING_BOM_DEPTH_EXCEEDED", path, {
@@ -222,6 +234,9 @@ function calculateLine(
   let poolRate: DecimalValue | undefined;
   let unallocatedPoolAmount: DecimalValue | undefined;
   let percentageOfDirectBase: DecimalValue | undefined;
+  let percentageSplit:
+    | { variable: DecimalValue; fixed: DecimalValue; fixedForPeriod: DecimalValue }
+    | undefined;
   let fixedAmountForPeriodOverride: DecimalValue | undefined;
   const children: CalculatedLine[] = [];
 
@@ -267,9 +282,22 @@ function calculateLine(
     }
     if (line.behavior === "FIXED") fixedAmountForPeriodOverride = poolAmount;
   } else if (line.kind === "PERCENT_OF_DIRECT") {
-    if (line.layer === "DIRECT" || directBasePerOutput === undefined) {
+    if (line.layer === "DIRECT" || directBase === undefined) {
       throw new CostingCalculationError("COSTING_INVALID_INPUT", path, {
         reason: "PERCENT_OF_DIRECT_REQUIRES_NON_DIRECT_TOP_LEVEL_LINE",
+      });
+    }
+    // The line follows the direct base's own fixed/variable split, so any
+    // explicit behavior or split on it would contradict the base.
+    if (
+      line.behavior !== "VARIABLE" ||
+      line.fixedPartPerOutput !== undefined ||
+      line.variablePartPerOutput !== undefined ||
+      line.fixedAmountForPeriod !== undefined ||
+      line.variableRatePerOutput !== undefined
+    ) {
+      throw new CostingCalculationError("COSTING_INVALID_INPUT", path, {
+        reason: "PERCENT_OF_DIRECT_SPLIT_FOLLOWS_DIRECT_BASE",
       });
     }
     const percentageRate = parseDecimal(
@@ -277,8 +305,13 @@ function calculateLine(
       `${path}.percentageOfDirectRate`,
       { required: true },
     );
-    percentageOfDirectBase = directBasePerOutput;
-    amountPerOutput = directBasePerOutput.mul(percentageRate);
+    percentageOfDirectBase = directBase.amount;
+    amountPerOutput = directBase.amount.mul(percentageRate);
+    percentageSplit = {
+      variable: directBase.variable.mul(percentageRate),
+      fixed: directBase.fixed.mul(percentageRate),
+      fixedForPeriod: directBase.fixedForPeriod.mul(percentageRate),
+    };
   } else if (line.kind === "FIXED_PER_OUTPUT") {
     amountPerOutput = parseDecimal(line.amountPerOutput, `${path}.amountPerOutput`, {
       required: true,
@@ -400,13 +433,15 @@ function calculateLine(
     amountPerOutput = inputQuantityPerOutput.mul(unitCost);
   }
 
-  const split = splitBehavior(
-    line,
-    amountPerOutput,
-    path,
-    state.outputQuantity,
-    fixedAmountForPeriodOverride,
-  );
+  const split =
+    percentageSplit ??
+    splitBehavior(
+      line,
+      amountPerOutput,
+      path,
+      state.outputQuantity,
+      fixedAmountForPeriodOverride,
+    );
 
   const calculated: CalculatedLine = {
     id: line.id,
@@ -821,14 +856,22 @@ function calculateInternal(
       );
     }
   });
-  const directBasePerOutput = [...internalByIndex.values()]
-    .filter((line) => line.layer === "DIRECT")
-    .reduce((sum, line) => sum.plus(line.amountPerOutput), zero());
+  const directLines = [...internalByIndex.values()].filter(
+    (line) => line.layer === "DIRECT",
+  );
+  const sumDirect = (pick: (line: InternalLine) => DecimalValue) =>
+    directLines.reduce((sum, line) => sum.plus(pick(line)), zero());
+  const directBase: DirectBase = {
+    amount: sumDirect((line) => line.amountPerOutput),
+    variable: sumDirect((line) => line.variablePerOutput),
+    fixed: sumDirect((line) => line.fixedPerOutput),
+    fixedForPeriod: sumDirect((line) => line.fixedAmountForPeriod),
+  };
   input.lines.forEach((line, index) => {
     if (line.kind === "PERCENT_OF_DIRECT") {
       internalByIndex.set(
         index,
-        calculateLine(line, `lines[${index}]`, 1, [], state, directBasePerOutput),
+        calculateLine(line, `lines[${index}]`, 1, [], state, directBase),
       );
     }
   });
