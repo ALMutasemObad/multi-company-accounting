@@ -817,6 +817,8 @@ model Company {
   accountingDefaultMappings         CompanyAccountingDefaultMapping[]
   purchaseOrders                    PurchaseOrder[]
   purchaseReceipts                  PurchaseReceipt[]
+  budgets                           Budget[]
+  budgetLines                       BudgetLine[]
 
   @@unique([organizationId, code])
   @@index([organizationId])
@@ -1065,6 +1067,8 @@ model User {
   purchaseReceiptsCancelled            PurchaseReceipt[]                  @relation("PurchaseReceiptCancelledBy")
   purchaseOrdersApproved               PurchaseOrder[]                    @relation("PurchaseOrderApprovedBy")
   purchaseOrderInvoicesCreated         PurchaseOrderInvoice[]             @relation("PurchaseOrderInvoiceCreatedBy")
+  budgetsCreated                       Budget[]                           @relation("BudgetCreatedBy")
+  budgetsApproved                      Budget[]                           @relation("BudgetApprovedBy")
 
   @@map("users")
 }
@@ -1544,6 +1548,7 @@ model FiscalYear {
   company   Company            @relation(fields: [companyId], references: [id])
   periods   FiscalPeriod[]
   sequences DocumentSequence[]
+  budgets   Budget[]
 
   @@unique([companyId, name])
   @@unique([id, companyId])
@@ -1574,6 +1579,7 @@ model FiscalPeriod {
   reopenedByUser User?                @relation("PeriodReopenedBy", fields: [reopenedBy], references: [id], onDelete: Restrict, onUpdate: Restrict)
   documents      AccountingDocument[]
   closeRuns      FinancialCloseRun[]
+  budgetLines    BudgetLine[]
 
   @@unique([fiscalYearId, periodNumber])
   @@unique([id, companyId])
@@ -1883,6 +1889,7 @@ model Account {
   serviceRevenueVariants   ServiceOfferingVariant[]          @relation("ServiceVariantRevenueAccount")
   defaultMappings          CompanyAccountingDefaultMapping[]
   purchaseOrderLines       PurchaseOrderLine[]               @relation("PurchaseOrderDebitAccount")
+  budgetLines              BudgetLine[]
 
   @@unique([companyId, code])
   @@unique([companyId, sourceTemplateCode, sourceTemplateKey])
@@ -3159,6 +3166,7 @@ model Branch {
   sessionSelections   SessionBranchSelection[]
   accountingDocuments AccountingDocument[]
   journalLines        JournalLine[]
+  budgets             Budget[]
 
   @@unique([companyId, code])
   @@unique([id, companyId])
@@ -5152,4 +5160,61 @@ model CashTransfer {
   @@index([toCashBankAccountId, companyId])
   @@index([currencyId])
   @@map("cash_transfers")
+}
+
+// ADR-074: annual operating budgets. No accounting effect; amounts are the
+// expected movement of a revenue or expense account in its natural direction,
+// in base currency, per fiscal period.
+enum BudgetStatus {
+  DRAFT
+  APPROVED
+}
+
+model Budget {
+  id             BigInt       @id @default(autoincrement()) @db.UnsignedBigInt
+  companyId      BigInt       @map("company_id") @db.UnsignedBigInt
+  fiscalYearId   BigInt       @map("fiscal_year_id") @db.UnsignedBigInt
+  branchId       BigInt?      @map("branch_id") @db.UnsignedBigInt
+  name           String       @db.VarChar(120)
+  status         BudgetStatus @default(DRAFT)
+  notes          String?      @db.VarChar(1000)
+  version        Int          @default(0) @db.UnsignedInt
+  createdBy      BigInt       @map("created_by") @db.UnsignedBigInt
+  approvedBy     BigInt?      @map("approved_by") @db.UnsignedBigInt
+  approvedAt     DateTime?    @map("approved_at")
+  createdAt      DateTime     @default(now()) @map("created_at")
+  updatedAt      DateTime     @updatedAt @map("updated_at")
+  company        Company      @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  fiscalYear     FiscalYear   @relation(fields: [fiscalYearId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  branch         Branch?      @relation(fields: [branchId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  createdByUser  User         @relation("BudgetCreatedBy", fields: [createdBy], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  approvedByUser User?        @relation("BudgetApprovedBy", fields: [approvedBy], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  lines          BudgetLine[]
+
+  @@unique([id, companyId])
+  @@unique([companyId, fiscalYearId, name], map: "budgets_company_year_name_key")
+  @@index([fiscalYearId, companyId])
+  @@index([branchId, companyId])
+  @@index([createdBy])
+  @@index([approvedBy])
+  @@map("budgets")
+}
+
+model BudgetLine {
+  id             BigInt       @id @default(autoincrement()) @db.UnsignedBigInt
+  companyId      BigInt       @map("company_id") @db.UnsignedBigInt
+  budgetId       BigInt       @map("budget_id") @db.UnsignedBigInt
+  accountId      BigInt       @map("account_id") @db.UnsignedBigInt
+  fiscalPeriodId BigInt       @map("fiscal_period_id") @db.UnsignedBigInt
+  amount         Decimal      @db.Decimal(19, 4)
+  company        Company      @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  budget         Budget       @relation(fields: [budgetId, companyId], references: [id, companyId], onDelete: Cascade, onUpdate: Restrict)
+  account        Account      @relation(fields: [accountId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  fiscalPeriod   FiscalPeriod @relation(fields: [fiscalPeriodId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([budgetId, accountId, fiscalPeriodId], map: "budget_lines_budget_account_period_key")
+  @@index([budgetId, companyId])
+  @@index([accountId, companyId])
+  @@index([fiscalPeriodId, companyId])
+  @@map("budget_lines")
 }
