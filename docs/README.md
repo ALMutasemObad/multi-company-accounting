@@ -20,7 +20,8 @@
 
 ## المنتج والواجهة
 
-- [خارطة المنتج](product-roadmap.md).
+- [خارطة استكمال النظام](roadmap/system-completion-roadmap.md): المرجع الواحد للموجات وحالتها والثغرات المتبقية.
+- [خارطة المنتج](product-roadmap.md): العملات واللغات والتسجيل.
 - [تعدد اللغات](localization.md).
 - [سياسة محتوى الواجهة والتجاوب](UI_CONTENT_RESPONSIVE_POLICY_AR.md).
 - [الفحص البصري](visual-qa.md).
