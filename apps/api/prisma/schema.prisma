@@ -100,6 +100,7 @@ enum AccountingDocumentType {
   PAYROLL_ACCRUAL
   EMPLOYEE_EXPENSE_ACCRUAL
   CUSTOMER_REFUND
+  CASH_TRANSFER
 }
 
 enum AccountingDocumentStatus {
@@ -667,6 +668,7 @@ model Currency {
   receipts          Receipt[]
   customerRefunds   CustomerRefund[]
   payments          Payment[]
+  cashTransfers     CashTransfer[]
   salesInvoices     SalesInvoice[]
   purchaseInvoices  PurchaseInvoice[]
   receivableItems   ReceivableItem[]
@@ -765,6 +767,7 @@ model Company {
   posShifts                         PosShift[]
   posReturns                        PosReturn[]
   customerRefunds                   CustomerRefund[]
+  cashTransfers                     CashTransfer[]
   professionalProjects              ProfessionalProject[]
   serviceCategories                 ServiceCategory[]
   serviceOfferings                  ServiceOffering[]
@@ -940,7 +943,10 @@ model User {
   assignments                          UserCompany[]
   organizationMemberships              OrganizationMembership[]
   organizationIdempotency              OrganizationIdempotencyRecord[]
-  sessions                             Session[]
+  sessions                             Session[]                          @relation("SessionUser")
+  mfaPendingSessions                   Session[]                          @relation("SessionMfaPendingUser")
+  totpCredential                       UserTotpCredential?                @relation("UserTotpCredential")
+  mfaRecoveryCodes                     UserMfaRecoveryCode[]              @relation("UserMfaRecoveryCodes")
   externalIdentities                   ExternalIdentity[]
   socialAuthorizationTransactions      SocialAuthorizationTransaction[]
   socialOnboardingContinuations        SocialOnboardingContinuation[]     @relation("SocialOnboardingCompletedUser")
@@ -1729,6 +1735,7 @@ model AccountingDocument {
   journalEntries         JournalEntry[]
   receipt                Receipt?
   customerRefund         CustomerRefund?          @relation("CustomerRefundDocument")
+  cashTransfer           CashTransfer?            @relation("CashTransferDocument")
   payment                Payment?
   salesInvoice           SalesInvoice?
   purchaseInvoice        PurchaseInvoice?
@@ -3119,6 +3126,8 @@ model CashBankAccount {
   posOpenShifts              PosOpenShift[]
   customerRefunds            CustomerRefund[]
   payments                   Payment[]
+  cashTransfersOut           CashTransfer[]              @relation("CashTransferFrom")
+  cashTransfersIn            CashTransfer[]              @relation("CashTransferTo")
   bankStatementImports       BankStatementImport[]
   bankReconciliationSessions BankReconciliationSession[]
   // ADR-035: null = shared by every branch (e.g. the central bank account).
@@ -4943,7 +4952,10 @@ model Session {
   lastSeenAt                      DateTime                         @default(now()) @map("last_seen_at")
   revokedAt                       DateTime?                        @map("revoked_at")
   createdAt                       DateTime                         @default(now()) @map("created_at")
-  user                            User?                            @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  mfaPendingUserId                BigInt?                          @map("mfa_pending_user_id") @db.UnsignedBigInt
+  mfaFailedAttempts               Int                              @default(0) @map("mfa_failed_attempts") @db.UnsignedTinyInt
+  user                            User?                            @relation("SessionUser", fields: [userId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  mfaPendingUser                  User?                            @relation("SessionMfaPendingUser", fields: [mfaPendingUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   selectedCompany                 Company?                         @relation(fields: [selectedCompanyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   socialAuthorizationTransactions SocialAuthorizationTransaction[]
   socialOnboardingContinuations   SocialOnboardingContinuation[]
@@ -4951,7 +4963,36 @@ model Session {
 
   @@index([userId, revokedAt, expiresAt])
   @@index([selectedCompanyId])
+  @@index([mfaPendingUserId], map: "sessions_mfa_pending_user_id_idx")
   @@map("sessions")
+}
+
+/// ADR-073: one authenticator-app (TOTP) credential per user. The shared
+/// secret is stored only as AES-256-GCM ciphertext; confirmedAt null means
+/// setup was started but never proven with a code.
+model UserTotpCredential {
+  userId           BigInt    @id @map("user_id") @db.UnsignedBigInt
+  secretCiphertext Bytes     @map("secret_ciphertext") @db.VarBinary(128)
+  confirmedAt      DateTime? @map("confirmed_at")
+  lastUsedStep     BigInt?   @map("last_used_step")
+  createdAt        DateTime  @default(now()) @map("created_at")
+  updatedAt        DateTime  @updatedAt @map("updated_at")
+  user             User      @relation("UserTotpCredential", fields: [userId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@map("user_totp_credentials")
+}
+
+/// ADR-073: single-use recovery codes, stored as SHA-256 digests only.
+model UserMfaRecoveryCode {
+  id        BigInt    @id @default(autoincrement()) @db.UnsignedBigInt
+  userId    BigInt    @map("user_id") @db.UnsignedBigInt
+  codeHash  Bytes     @map("code_hash") @db.Binary(32)
+  usedAt    DateTime? @map("used_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+  user      User      @relation("UserMfaRecoveryCodes", fields: [userId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([userId, codeHash], map: "user_mfa_recovery_codes_user_hash_key")
+  @@map("user_mfa_recovery_codes")
 }
 
 model ExternalIdentity {
@@ -5102,4 +5143,34 @@ model PurchaseReceiptLine {
   @@index([purchaseReceiptId, companyId])
   @@index([purchaseOrderLineId, companyId])
   @@map("purchase_receipt_lines")
+}
+
+// ADR-070: an internal transfer of money between two of the company's own
+// cash or bank accounts. Treasury owns it; it posts through the PostingEngine.
+model CashTransfer {
+  id                    BigInt             @id @default(autoincrement()) @db.UnsignedBigInt
+  companyId             BigInt             @map("company_id") @db.UnsignedBigInt
+  accountingDocumentId  BigInt             @unique @map("accounting_document_id") @db.UnsignedBigInt
+  fromCashBankAccountId BigInt             @map("from_cash_bank_account_id") @db.UnsignedBigInt
+  toCashBankAccountId   BigInt             @map("to_cash_bank_account_id") @db.UnsignedBigInt
+  currencyId            BigInt             @map("currency_id") @db.UnsignedBigInt
+  exchangeRate          Decimal            @map("exchange_rate") @db.Decimal(19, 8)
+  amount                Decimal            @db.Decimal(19, 4)
+  baseAmount            Decimal            @map("base_amount") @db.Decimal(19, 4)
+  referenceNumber       String?            @map("reference_number") @db.VarChar(100)
+  notes                 String?            @db.VarChar(1000)
+  createdAt             DateTime           @default(now()) @map("created_at")
+  updatedAt             DateTime           @updatedAt @map("updated_at")
+  company               Company            @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  accountingDocument    AccountingDocument @relation("CashTransferDocument", fields: [accountingDocumentId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  fromCashBankAccount   CashBankAccount    @relation("CashTransferFrom", fields: [fromCashBankAccountId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  toCashBankAccount     CashBankAccount    @relation("CashTransferTo", fields: [toCashBankAccountId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  currency              Currency           @relation(fields: [currencyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([id, companyId])
+  @@unique([accountingDocumentId, companyId])
+  @@index([fromCashBankAccountId, companyId])
+  @@index([toCashBankAccountId, companyId])
+  @@index([currencyId])
+  @@map("cash_transfers")
 }

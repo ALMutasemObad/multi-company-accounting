@@ -24,6 +24,7 @@ export function authErrorMessage(cause: unknown, t: ReturnType<typeof createTran
   if (cause instanceof ApiError) {
     if (cause.code === "INVALID_CSRF" || cause.reason === "INVALID_CSRF") return t("authResilience.csrf");
     if (cause.code === "INVALID_CREDENTIALS" || cause.code === "ACCOUNT_LOCKED") return t("login.invalidCredentials");
+    if (cause.code === "INVALID_MFA_CODE") return t("login.mfaInvalid");
     if (cause.status === 429 || cause.code === "RATE_LIMITED") return t("registration.rateLimited");
     if (cause.status === 401) return t("authResilience.sessionExpired");
     if (cause.status >= 500) return t("authResilience.unavailable");
