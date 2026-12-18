@@ -612,6 +612,41 @@ export type Branch = {
 
 export type BranchSummary = Pick<Branch, "id" | "code" | "nameAr" | "nameEn" | "isHeadOffice">;
 
+// ADR-037: the light fixed-asset register.
+export type FixedAssetStatus = "IN_USE" | "IN_STORAGE" | "UNDER_MAINTENANCE" | "VOIDED";
+export type FixedAssetReference = { id: string; code: string; nameAr: string; nameEn: string | null };
+
+export type FixedAssetCategory = {
+  id: string;
+  code: string;
+  nameAr: string;
+  nameEn: string | null;
+  assetAccount: FixedAssetReference;
+  accumulatedDepreciationAccount: FixedAssetReference | null;
+  depreciationExpenseAccount: FixedAssetReference | null;
+  usefulLifeMonths: number | null;
+  isActive: boolean;
+  version: number;
+};
+
+export type FixedAsset = {
+  id: string;
+  code: string;
+  branch: FixedAssetReference;
+  category: FixedAssetReference;
+  nameAr: string;
+  nameEn: string | null;
+  description: string | null;
+  serialNumber: string | null;
+  acquisitionDate: string;
+  acquisitionCost: string;
+  location: string | null;
+  custodianName: string | null;
+  status: FixedAssetStatus;
+  voidReason: string | null;
+  version: number;
+};
+
 export type BranchContext = {
   allBranches: boolean;
   branches: BranchSummary[];

@@ -15,6 +15,7 @@ import { createBarcodeLabelRouter } from '../src/printing/barcode-label-router.j
 import { createPurchaseInvoiceRouter } from '../src/purchases/purchase-invoice-router.js';
 import { createPurchaseOrderRouter } from '../src/purchases/purchase-order-router.js';
 import { createBranchRouter } from '../src/branches/branch-router.js';
+import { createFixedAssetRouter } from '../src/fixed-assets/fixed-asset-router.js';
 import { createReceiptRouter } from '../src/receipts/receipt-router.js';
 import { createCustomerRouter } from '../src/sales/customer-router.js';
 import { createCrmRouter } from '../src/crm/crm-router.js';
@@ -120,6 +121,7 @@ const routers = [
   { prefix: '', router: createPurchaseInvoiceRouter(stub, stub) },
   { prefix: '', router: createPurchaseOrderRouter(stub, stub) },
   { prefix: '', router: createBranchRouter(stub, stub, stub) },
+  { prefix: '', router: createFixedAssetRouter(stub, stub) },
   { prefix: '', router: createReportRouter(stub, stub, stub, stub, stub, stub) },
   { prefix: '', router: createDataImportRouter(stub, stub) },
   { prefix: '', router: createPosRouter(stub, stub, undefined, stub) },

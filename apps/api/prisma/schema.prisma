@@ -720,6 +720,8 @@ model Company {
   customerAddresses                 CustomerAddress[]
   cashBankAccounts                  CashBankAccount[]
   branches                          Branch[]
+  fixedAssetCategories              FixedAssetCategory[]
+  fixedAssets                       FixedAsset[]
   warehouses                        Warehouse[]
   unitsOfMeasure                    UnitOfMeasure[]
   inventoryItems                    InventoryItem[]
@@ -1889,6 +1891,9 @@ model Account {
   serviceRevenueVariants   ServiceOfferingVariant[]          @relation("ServiceVariantRevenueAccount")
   defaultMappings          CompanyAccountingDefaultMapping[]
   purchaseOrderLines       PurchaseOrderLine[]               @relation("PurchaseOrderDebitAccount")
+  fixedAssetCategories     FixedAssetCategory[]              @relation("FixedAssetCategoryAssetAccount")
+  fixedAssetAccumulated    FixedAssetCategory[]              @relation("FixedAssetCategoryAccumulatedAccount")
+  fixedAssetExpense        FixedAssetCategory[]              @relation("FixedAssetCategoryExpenseAccount")
 
   @@unique([companyId, code])
   @@unique([companyId, sourceTemplateCode, sourceTemplateKey])
@@ -3169,6 +3174,7 @@ model Branch {
   sessionSelections   SessionBranchSelection[]
   accountingDocuments AccountingDocument[]
   journalLines        JournalLine[]
+  fixedAssets         FixedAsset[]
 
   @@unique([companyId, code])
   @@unique([id, companyId])
@@ -5160,6 +5166,78 @@ model PurchaseReceiptLine {
   @@index([purchaseReceiptId, companyId])
   @@index([purchaseOrderLineId, companyId])
   @@map("purchase_receipt_lines")
+}
+
+// ADR-037: the light fixed-asset register. Categories map to ledger accounts;
+// asset cards hold who has the asset and where. Nothing here posts to the
+// ledger yet: acquisition, disposal and depreciation come in later slices.
+enum FixedAssetStatus {
+  IN_USE
+  IN_STORAGE
+  UNDER_MAINTENANCE
+  VOIDED
+}
+
+model FixedAssetCategory {
+  id                               BigInt       @id @default(autoincrement()) @db.UnsignedBigInt
+  companyId                        BigInt       @map("company_id") @db.UnsignedBigInt
+  code                             String       @db.VarChar(40)
+  nameAr                           String       @map("name_ar") @db.VarChar(160)
+  nameEn                           String?      @map("name_en") @db.VarChar(160)
+  assetAccountId                   BigInt       @map("asset_account_id") @db.UnsignedBigInt
+  accumulatedDepreciationAccountId BigInt?      @map("accumulated_depreciation_account_id") @db.UnsignedBigInt
+  depreciationExpenseAccountId     BigInt?      @map("depreciation_expense_account_id") @db.UnsignedBigInt
+  usefulLifeMonths                 Int?         @map("useful_life_months") @db.UnsignedSmallInt
+  isActive                         Boolean      @default(true) @map("is_active")
+  version                          Int          @default(0) @db.UnsignedInt
+  createdAt                        DateTime     @default(now()) @map("created_at")
+  updatedAt                        DateTime     @updatedAt @map("updated_at")
+  company                          Company      @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  assetAccount                     Account      @relation("FixedAssetCategoryAssetAccount", fields: [assetAccountId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  accumulatedDepreciationAccount   Account?     @relation("FixedAssetCategoryAccumulatedAccount", fields: [accumulatedDepreciationAccountId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  depreciationExpenseAccount       Account?     @relation("FixedAssetCategoryExpenseAccount", fields: [depreciationExpenseAccountId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  assets                           FixedAsset[]
+
+  @@unique([companyId, code])
+  @@unique([id, companyId])
+  @@index([companyId, isActive, nameAr])
+  @@index([assetAccountId, companyId])
+  @@index([accumulatedDepreciationAccountId, companyId])
+  @@index([depreciationExpenseAccountId, companyId])
+  @@map("fixed_asset_categories")
+}
+
+model FixedAsset {
+  id              BigInt             @id @default(autoincrement()) @db.UnsignedBigInt
+  companyId       BigInt             @map("company_id") @db.UnsignedBigInt
+  branchId        BigInt             @map("branch_id") @db.UnsignedBigInt
+  categoryId      BigInt             @map("category_id") @db.UnsignedBigInt
+  code            String             @db.VarChar(40)
+  nameAr          String             @map("name_ar") @db.VarChar(200)
+  nameEn          String?            @map("name_en") @db.VarChar(200)
+  description     String?            @db.VarChar(500)
+  serialNumber    String?            @map("serial_number") @db.VarChar(120)
+  acquisitionDate DateTime           @map("acquisition_date") @db.Date
+  acquisitionCost Decimal            @map("acquisition_cost") @db.Decimal(19, 4)
+  location        String?            @db.VarChar(200)
+  custodianName   String?            @map("custodian_name") @db.VarChar(160)
+  status          FixedAssetStatus   @default(IN_USE)
+  voidReason      String?            @map("void_reason") @db.VarChar(500)
+  version         Int                @default(0) @db.UnsignedInt
+  createdAt       DateTime           @default(now()) @map("created_at")
+  updatedAt       DateTime           @updatedAt @map("updated_at")
+  company         Company            @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  branch          Branch             @relation(fields: [branchId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  category        FixedAssetCategory @relation(fields: [categoryId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([companyId, code])
+  @@unique([id, companyId])
+  @@unique([companyId, serialNumber])
+  @@index([companyId, branchId, status])
+  @@index([branchId, companyId])
+  @@index([categoryId, companyId])
+  @@index([companyId, nameAr])
+  @@map("fixed_assets")
 }
 
 // ADR-070: an internal transfer of money between two of the company's own

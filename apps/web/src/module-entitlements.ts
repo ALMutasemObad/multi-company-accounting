@@ -37,6 +37,7 @@ const permissionEntitlementPrefixes = [
   ['inventory_barcodes.', 'INVENTORY'],
   ['inventory_movements.', 'INVENTORY'],
   ['inventory_counts.', 'INVENTORY'],
+  ['fixed_assets.', 'INVENTORY'],
   ['pos.', 'POS'],
   ['dashboard.', 'REPORTING'],
   ['reports.', 'REPORTING'],

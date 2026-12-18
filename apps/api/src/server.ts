@@ -121,6 +121,8 @@ import { TaxAccountUsageQueryAdapter } from './tax/tax-account-usage-query-adapt
 import { TreasuryAccountUsageQueryAdapter } from './treasury/treasury-account-usage-query-adapter.js';
 import { InventoryAccountUsageQueryAdapter } from './inventory/inventory-account-usage-query-adapter.js';
 import { ReportingAccountUsageQueryAdapter } from './reports/reporting-account-usage-adapter.js';
+import { FixedAssetAccountUsageQueryAdapter } from './fixed-assets/fixed-asset-account-usage-query-adapter.js';
+import { FixedAssetService } from './fixed-assets/fixed-asset-service.js';
 import { createBarcodeLabelService } from './composition/create-barcode-label-service.js';
 import { CompanyCapabilityService } from './platform-subscriptions/company-capability-service.js';
 import { PrismaCompanyEntitlementQueryAdapter } from './platform-subscriptions/prisma-company-entitlement-query-adapter.js';
@@ -185,6 +187,7 @@ const accountUsageGuard = new AccountUsageGuard([
   new TreasuryAccountUsageQueryAdapter(),
   new InventoryAccountUsageQueryAdapter(),
   new ReportingAccountUsageQueryAdapter(),
+  new FixedAssetAccountUsageQueryAdapter(),
 ]).activate();
 const accountUsageComposition = accountUsageGuard.completeness();
 const taxes = new TaxService(database, accountReferenceLocks, accountQueries);
@@ -481,6 +484,7 @@ async function startServer() {
     purchaseOrders,
     branches,
     branchAccess,
+    fixedAssets: new FixedAssetService(database, accountReferenceLocks, accountQueries),
     posContext: createCashierContextService(database),
     sellingProfiles: createSellingProfileService(database, accountReferenceLocks),
   });
