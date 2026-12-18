@@ -33,6 +33,7 @@ export type View =
   | "treasury"
   | "inventory"
   | "reports"
+  | "costing"
   | "imports"
   | "admin"
   | "audit"
@@ -92,6 +93,7 @@ export const viewPermissionPolicies: Record<TenantProtectedView, PermissionPolic
   treasury: { permission: "cash_bank_accounts.view" },
   inventory: { permission: "warehouses.view" },
   reports: { anyOf: ["reports.cash_flow.view", "inventory_counts.manage"] },
+  costing: { anyOf: ["costing.calculate", "costing.view"] },
   imports: { permission: "data_imports.view" },
   admin: adminPermissionPolicies.navigation,
   audit: { permission: "audit_logs.view" },
@@ -128,6 +130,7 @@ export const navigationItems: NavigationItem[] = [
   { view: "treasury", icon: "treasury", label: "nav.treasury", module: 'TREASURY' },
   { view: "inventory", icon: "inventory", label: "nav.inventory", module: 'INVENTORY' },
   { view: "reports", icon: "reports", label: "nav.reports", module: 'REPORTING' },
+  { view: "costing", icon: "reports", label: "nav.costing", module: 'REPORTING' },
   { view: "imports", icon: "arrowUp", label: "nav.imports", module: 'DATA_IMPORT' },
   { view: "admin", icon: "users", label: "nav.admin" },
   { view: "audit", icon: "audit", label: "nav.audit" },
@@ -243,7 +246,7 @@ export const systemGroups: SystemGroup[] = [
     key: "finance",
     title: "home.group.finance",
     description: "home.group.financeDescription",
-    modules: navigationItems.filter((item) => ["dashboard", "journals", "fiscal", "accounts", "treasury", "inventory", "reports"].includes(item.view))
+    modules: navigationItems.filter((item) => ["dashboard", "journals", "fiscal", "accounts", "treasury", "inventory", "reports", "costing"].includes(item.view))
       .map((item) => ({ ...item, description: `home.module.${item.view}` as TranslationKey })),
   },
   {

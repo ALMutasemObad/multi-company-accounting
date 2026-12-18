@@ -669,6 +669,7 @@ model Currency {
   customerRefunds   CustomerRefund[]
   payments          Payment[]
   cashTransfers     CashTransfer[]
+  cheques           Cheque[]
   salesInvoices     SalesInvoice[]
   purchaseInvoices  PurchaseInvoice[]
   receivableItems   ReceivableItem[]
@@ -772,6 +773,8 @@ model Company {
   posReturns                        PosReturn[]
   customerRefunds                   CustomerRefund[]
   cashTransfers                     CashTransfer[]
+  cheques                           Cheque[]
+  costingCards                      CostingCard[]
   professionalProjects              ProfessionalProject[]
   serviceCategories                 ServiceCategory[]
   serviceOfferings                  ServiceOffering[]
@@ -1058,6 +1061,8 @@ model User {
   professionalDependenciesCreated      ProfessionalTaskDependency[]       @relation("ProfessionalTaskDependencyCreatedBy")
   professionalDependenciesUpdated      ProfessionalTaskDependency[]       @relation("ProfessionalTaskDependencyUpdatedBy")
   professionalDependenciesRemoved      ProfessionalTaskDependency[]       @relation("ProfessionalTaskDependencyRemovedBy")
+  costingCardsCreated                  CostingCard[]                      @relation("CostingCardCreatedBy")
+  costingCardsUpdated                  CostingCard[]                      @relation("CostingCardUpdatedBy")
   platformBillingAccountsCreated       PlatformBillingAccount[]           @relation("PlatformBillingAccountCreatedBy")
   platformBillingAccountsUpdated       PlatformBillingAccount[]           @relation("PlatformBillingAccountUpdatedBy")
   platformBillingInvoicesIssued        PlatformBillingInvoice[]           @relation("PlatformBillingInvoiceIssuedBy")
@@ -3128,11 +3133,15 @@ model CashBankAccount {
   accountNumberLast4         String?                     @map("account_number_last4") @db.VarChar(4)
   ibanLast4                  String?                     @map("iban_last4") @db.VarChar(4)
   isActive                   Boolean                     @default(true) @map("is_active")
+  // ADR-071: a holding account for cheques received or issued but not yet cleared.
+  holdsCheques               Boolean                     @default(false) @map("holds_cheques")
   version                    Int                         @default(0) @db.UnsignedInt
   createdAt                  DateTime                    @default(now()) @map("created_at")
   updatedAt                  DateTime                    @updatedAt @map("updated_at")
   company                    Company                     @relation(fields: [companyId], references: [id])
   ledgerAccount              Account                     @relation(fields: [ledgerAccountId, companyId], references: [id, companyId])
+  chequesHeld                Cheque[]                    @relation("ChequeHolding")
+  chequesCleared             Cheque[]                    @relation("ChequeBank")
   receipts                   Receipt[]
   posShifts                  PosShift[]
   posOpenShifts              PosOpenShift[]
@@ -3776,6 +3785,7 @@ model Receipt {
   currency                    Currency            @relation(fields: [currencyId], references: [id])
   allocations                 ReceiptAllocation[]
   posSale                     PosSale?            @relation("PosSaleReceipt")
+  cheque                      Cheque?
 
   @@unique([id, companyId])
   @@unique([accountingDocumentId, companyId])
@@ -4417,6 +4427,7 @@ model Payment {
   counterAccount              Account?              @relation("PaymentCounterAccount", fields: [counterAccountId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
   cashBankAccount             CashBankAccount       @relation(fields: [cashBankAccountId, companyId], references: [id, companyId])
   paymentMethod               PaymentMethod         @relation(fields: [paymentMethodId], references: [id])
+  cheque                      Cheque?
   currency                    Currency              @relation(fields: [currencyId], references: [id])
   allocations                 PaymentAllocation[]
   payrollRun                  PayrollRun?           @relation("PayrollRunPayment")
@@ -5347,10 +5358,115 @@ model CashTransfer {
   toCashBankAccount     CashBankAccount    @relation("CashTransferTo", fields: [toCashBankAccountId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
   currency              Currency           @relation(fields: [currencyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
 
+  chequeClearance Cheque? @relation("ChequeClearance")
+
   @@unique([id, companyId])
   @@unique([accountingDocumentId, companyId])
   @@index([fromCashBankAccountId, companyId])
   @@index([toCashBankAccountId, companyId])
   @@index([currencyId])
   @@map("cash_transfers")
+}
+
+enum ChequeDirection {
+  INCOMING
+  OUTGOING
+}
+
+enum ChequeStatus {
+  PENDING
+  DEPOSITED
+  CLEARED
+  RETURNED
+}
+
+/// ADR-071: register of a post-dated cheque. The receipt or payment that put
+/// it in a cheque holding account owns the receivable or payable effect;
+/// clearing posts an internal transfer (ADR-070) between the holding account
+/// and the bank, and a return needs that receipt or payment reversed first.
+model Cheque {
+  id                       BigInt           @id @default(autoincrement()) @db.UnsignedBigInt
+  companyId                BigInt           @map("company_id") @db.UnsignedBigInt
+  direction                ChequeDirection
+  status                   ChequeStatus     @default(PENDING)
+  chequeNumber             String           @map("cheque_number") @db.VarChar(60)
+  bankName                 String?          @map("bank_name") @db.VarChar(160)
+  dueDate                  DateTime         @map("due_date") @db.Date
+  currencyId               BigInt           @map("currency_id") @db.UnsignedBigInt
+  exchangeRate             Decimal          @map("exchange_rate") @db.Decimal(19, 8)
+  amount                   Decimal          @db.Decimal(19, 4)
+  receiptId                BigInt?          @unique @map("receipt_id") @db.UnsignedBigInt
+  paymentId                BigInt?          @unique @map("payment_id") @db.UnsignedBigInt
+  holdingCashBankAccountId BigInt           @map("holding_cash_bank_account_id") @db.UnsignedBigInt
+  bankCashBankAccountId    BigInt?          @map("bank_cash_bank_account_id") @db.UnsignedBigInt
+  clearanceTransferId      BigInt?          @unique @map("clearance_transfer_id") @db.UnsignedBigInt
+  depositedAt              DateTime?        @map("deposited_at") @db.Date
+  clearedAt                DateTime?        @map("cleared_at") @db.Date
+  returnedAt               DateTime?        @map("returned_at")
+  returnReason             String?          @map("return_reason") @db.VarChar(500)
+  notes                    String?          @db.VarChar(1000)
+  version                  Int              @default(0) @db.UnsignedInt
+  createdBy                BigInt           @map("created_by") @db.UnsignedBigInt
+  createdAt                DateTime         @default(now()) @map("created_at")
+  updatedAt                DateTime         @updatedAt @map("updated_at")
+  company                  Company          @relation(fields: [companyId], references: [id])
+  currency                 Currency         @relation(fields: [currencyId], references: [id])
+  receipt                  Receipt?         @relation(fields: [receiptId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  payment                  Payment?         @relation(fields: [paymentId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  holdingCashBankAccount   CashBankAccount  @relation("ChequeHolding", fields: [holdingCashBankAccountId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  bankCashBankAccount      CashBankAccount? @relation("ChequeBank", fields: [bankCashBankAccountId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  clearanceTransfer        CashTransfer?    @relation("ChequeClearance", fields: [clearanceTransferId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([id, companyId])
+  @@unique([receiptId, companyId])
+  @@unique([paymentId, companyId])
+  @@unique([clearanceTransferId, companyId])
+  @@index([companyId, status, dueDate])
+  @@index([companyId, direction, dueDate])
+  @@index([holdingCashBankAccountId, companyId])
+  @@index([bankCashBankAccountId, companyId])
+  @@index([currencyId])
+  @@map("cheques")
+}
+
+enum CostingObjectKind {
+  PRODUCT
+  SERVICE
+}
+
+enum CostingCardStatus {
+  ACTIVE
+  ARCHIVED
+}
+
+/// ADR-061: a saved costing calculation (cost card). It stores the engine
+/// input as a snapshot; the result is recomputed on read and only a summary
+/// is kept for lists. It posts nothing and changes no stock, COGS or price.
+model CostingCard {
+  id                  BigInt            @id @default(autoincrement()) @db.UnsignedBigInt
+  companyId           BigInt            @map("company_id") @db.UnsignedBigInt
+  name                String            @db.VarChar(200)
+  objectKind          CostingObjectKind @map("object_kind")
+  currencyCode        String            @map("currency_code") @db.Char(3)
+  calculationVersion  String            @map("calculation_version") @db.VarChar(20)
+  inputSnapshot       Json              @map("input_snapshot")
+  inputHash           String            @map("input_hash") @db.VarChar(80)
+  fullCostPerOutput   Decimal           @map("full_cost_per_output") @db.Decimal(19, 4)
+  priceExTaxPerOutput Decimal?          @map("price_ex_tax_per_output") @db.Decimal(19, 4)
+  notes               String?           @db.VarChar(1000)
+  status              CostingCardStatus @default(ACTIVE)
+  version             Int               @default(0) @db.UnsignedInt
+  createdById         BigInt            @map("created_by_id") @db.UnsignedBigInt
+  updatedById         BigInt            @map("updated_by_id") @db.UnsignedBigInt
+  createdAt           DateTime          @default(now()) @map("created_at")
+  updatedAt           DateTime          @updatedAt @map("updated_at")
+  company             Company           @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  createdBy           User              @relation("CostingCardCreatedBy", fields: [createdById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  updatedBy           User              @relation("CostingCardUpdatedBy", fields: [updatedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([id, companyId])
+  @@index([companyId, status, updatedAt])
+  @@index([createdById])
+  @@index([updatedById])
+  @@map("costing_cards")
 }

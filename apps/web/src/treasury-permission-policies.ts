@@ -15,6 +15,13 @@ export const cashTransferPermissionPolicies = {
   post: permission("cash_transfers.post"),
 } as const;
 
+// ADR-071: post-dated cheques. Clearing posts a transfer, so it needs post.
+export const chequePermissionPolicies = {
+  view: permission("cheques.view"),
+  manage: permission("cheques.manage"),
+  post: permission("cheques.post"),
+} as const;
+
 export function ledgerAccountReferenceLabel(reference: { code: string; name: string } | null | undefined) {
   return reference ? `${reference.code} — ${reference.name}` : "—";
 }
