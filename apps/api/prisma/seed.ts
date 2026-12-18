@@ -239,6 +239,9 @@ try {
     ['reports.payables.view', 'reports', 'عرض أرصدة الموردين وأعمار الديون'],
     ['data_imports.view', 'data_imports', 'عرض قوالب ومعاينات وسجل استيراد البيانات'],
     ['data_imports.execute', 'data_imports', 'تنفيذ استيراد البيانات بعد المعاينة'],
+    ['costing.calculate', 'costing', 'حساب تكلفة منتج أو خدمة وسعرها دون حفظ'],
+    ['costing.view', 'costing', 'عرض بطاقات التكلفة المحفوظة'],
+    ['costing.manage', 'costing', 'حفظ بطاقات التكلفة وتعديلها وأرشفتها'],
   ] as const;
   for (const [code, module, descriptionAr] of permissionDefinitions) {
     const permission = await prisma.permission.upsert({
