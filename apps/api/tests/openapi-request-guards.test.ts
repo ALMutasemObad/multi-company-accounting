@@ -53,12 +53,15 @@ describe('generated OpenAPI request guards', () => {
   });
 
   it('exposes the guarded operation inventory', () => {
-    expect(openApiContractCoverage).toEqual({ operations: 511, requestBodies: 267, responseBodies: 3379 });
+    expect(openApiContractCoverage).toEqual({ operations: 540, requestBodies: 285, responseBodies: 3596 });
     expect(openApiOperationRoutes).toMatchObject({
       'GET /service-catalog/selection-options': 'listServiceSelectionOptions',
       'GET /service-catalog/reference-options/revenue-accounts': 'listServiceRevenueAccountOptions',
       'GET /service-catalog/reference-options/output-tax-rates': 'listServiceOutputTaxOptions',
       'GET /general-projects': 'listGeneralProjects',
+      'GET /fixed-assets': 'listFixedAssets',
+      'POST /fixed-assets/{assetId}/void': 'voidFixedAsset',
+      'PATCH /fixed-asset-categories/{categoryId}': 'updateFixedAssetCategory',
       'GET /general-projects/{generalProjectId}/phases': 'listGeneralProjectPhases',
       'POST /general-projects/{generalProjectId}/phases': 'createGeneralProjectPhase',
       'PATCH /general-projects/{generalProjectId}/phases/{phaseId}': 'updateGeneralProjectPhase',
@@ -119,7 +122,7 @@ describe('generated OpenAPI request guards', () => {
       'PUT /budgets/{budgetId}/lines': 'replaceBudgetLines',
       'GET /budgets/{budgetId}/variance': 'getBudgetVariance',
     });
-    expect(guardedOpenApiOperations).toHaveLength(267);
+    expect(guardedOpenApiOperations).toHaveLength(285);
     expect(guardedOpenApiOperations).toEqual(expect.arrayContaining([
       'updateInventoryBarcodeSettings', 'previewInventoryCatalogImport', 'commitInventoryCatalogImport',
     ]));

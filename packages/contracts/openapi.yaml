@@ -2,7 +2,7 @@ openapi: 3.1.0
 jsonSchemaDialect: https://json-schema.org/draft/2020-12/schema
 info:
   title: Core Accounting MVP API
-  version: 1.61.0
+  version: 1.62.0
   description: 'مواصفات REST API للنواة المحاسبية القابلة للتوسع.
 
 
@@ -70,6 +70,8 @@ servers:
 - url: /api/v1
   description: مسار نسبي يعمل على نفس أصل الواجهة في جميع البيئات
 tags:
+- name: Costing
+  description: حاسبة تكاليف إدارية مستقلة عن المحرك المحاسبي؛ لا تنشئ قيودًا ولا تغير مخزونًا أو أسعارًا.
 - name: Payroll
   description: Private fixed-earnings payroll preparation and owner review.
 - name: CRM
@@ -114,6 +116,8 @@ tags:
   description: الموردون وعناوينهم وحسابات الذمم.
 - name: Treasury
   description: حسابات النقد والبنوك وطرق الدفع.
+- name: Fixed Assets
+  description: سجل الأصول الثابتة الخفيف (ADR-037)؛ فئات مربوطة بحسابات الأستاذ وبطاقات أصول حسب الفرع والموقع والعهدة، دون قيود محاسبية.
 - name: Inventory
   description: المستودعات والكتالوج والحركات الكمية والقيمية؛ يملك Inventory التقييم ولا يكتب Ledger مباشرة، بينما تنشئ الفواتير قيود المخزون والتكلفة عبر PostingEngine.
 - name: Manual Journals
@@ -6051,6 +6055,7 @@ paths:
         PROFESSIONAL_TIMESHEET: professional_timesheets.submit
         EMPLOYEE_EXPENSE_CLAIM: employee_expenses.submit
         PAYROLL_RUN: payroll.runs.manage
+        STOCK_COUNT_SESSION: inventory_counts.manage
       security: [{ SessionCookie: [], CsrfToken: [] }]
       x-idempotency-scope: user + company + operation + key
   /approval-requests/{approvalRequestId}:
@@ -7798,6 +7803,374 @@ paths:
         '504': { $ref: '#/components/responses/RequestDeadlineExceeded' }
       x-permission: currencies.view
       security: [{ SessionCookie: [] }]
+  /fixed-asset-categories:
+    get:
+      tags:
+      - Fixed Assets
+      summary: عرض فئات الأصول الثابتة
+      operationId: listFixedAssetCategories
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PageSize'
+      - $ref: '#/components/parameters/Search'
+      - name: active
+        in: query
+        schema:
+          type: boolean
+      responses:
+        '200':
+          description: قائمة فئات الأصول
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/FixedAssetCategory'
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      x-permission: fixed_assets.view
+      security:
+      - SessionCookie: []
+    post:
+      tags:
+      - Fixed Assets
+      summary: إنشاء فئة أصول وربطها بحساباتها
+      operationId: createFixedAssetCategory
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FixedAssetCategoryCreateRequest'
+      responses:
+        '201':
+          description: تم إنشاء الفئة
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FixedAssetCategory'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/BusinessRuleViolation'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      x-permission: fixed_assets.manage
+      security:
+      - SessionCookie: []
+        CsrfToken: []
+  /fixed-asset-categories/{categoryId}:
+    get:
+      tags:
+      - Fixed Assets
+      summary: عرض فئة أصول
+      operationId: getFixedAssetCategory
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - name: categoryId
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[1-9][0-9]*$
+      responses:
+        '200':
+          description: بيانات الفئة
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FixedAssetCategory'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      x-permission: fixed_assets.view
+      security:
+      - SessionCookie: []
+    patch:
+      tags:
+      - Fixed Assets
+      summary: تعديل فئة أصول أو تعطيلها
+      description: لا يتغير حساب الأصل لفئة فيها أصول، لأن السجل يُطابق مع الأستاذ العام حسب حساب الأصل.
+      operationId: updateFixedAssetCategory
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - name: categoryId
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[1-9][0-9]*$
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FixedAssetCategoryUpdateRequest'
+      responses:
+        '200':
+          description: تم تعديل الفئة
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FixedAssetCategory'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/BusinessRuleViolation'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      x-permission: fixed_assets.manage
+      security:
+      - SessionCookie: []
+        CsrfToken: []
+  /fixed-assets:
+    get:
+      tags:
+      - Fixed Assets
+      summary: عرض سجل الأصول الثابتة ضمن فروع المستخدم
+      operationId: listFixedAssets
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PageSize'
+      - $ref: '#/components/parameters/Search'
+      - name: branchId
+        in: query
+        schema:
+          type: string
+          pattern: ^[1-9][0-9]*$
+      - name: categoryId
+        in: query
+        schema:
+          type: string
+          pattern: ^[1-9][0-9]*$
+      - name: status
+        in: query
+        schema:
+          $ref: '#/components/schemas/FixedAssetStatus'
+      responses:
+        '200':
+          description: قائمة الأصول
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/FixedAsset'
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      x-permission: fixed_assets.view
+      security:
+      - SessionCookie: []
+    post:
+      tags:
+      - Fixed Assets
+      summary: إضافة بطاقة أصل ثابت
+      description: تسجل البطاقة الأصل دون أي قيد محاسبي؛ الفرع الافتراضي هو الفرع الرئيسي.
+      operationId: createFixedAsset
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FixedAssetCreateRequest'
+      responses:
+        '201':
+          description: تمت إضافة الأصل
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FixedAsset'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/BusinessRuleViolation'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      x-permission: fixed_assets.manage
+      security:
+      - SessionCookie: []
+        CsrfToken: []
+  /fixed-assets/{assetId}:
+    get:
+      tags:
+      - Fixed Assets
+      summary: عرض بطاقة أصل
+      operationId: getFixedAsset
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - name: assetId
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[1-9][0-9]*$
+      responses:
+        '200':
+          description: بيانات الأصل
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FixedAsset'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      x-permission: fixed_assets.view
+      security:
+      - SessionCookie: []
+    patch:
+      tags:
+      - Fixed Assets
+      summary: تعديل بطاقة أصل أو نقلها إلى فرع أو موقع أو عهدة أخرى
+      operationId: updateFixedAsset
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - name: assetId
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[1-9][0-9]*$
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FixedAssetUpdateRequest'
+      responses:
+        '200':
+          description: تم تعديل الأصل
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FixedAsset'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/BusinessRuleViolation'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      x-permission: fixed_assets.manage
+      security:
+      - SessionCookie: []
+        CsrfToken: []
+  /fixed-assets/{assetId}/void:
+    post:
+      tags:
+      - Fixed Assets
+      summary: إلغاء بطاقة أصل أُدخلت بالخطأ
+      description: تبقى البطاقة الملغاة في السجل لأغراض التدقيق ولا تدخل في الجرد. الاستبعاد الفعلي للأصل يأتي لاحقًا عبر مستند معتمد وقيد.
+      operationId: voidFixedAsset
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - name: assetId
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[1-9][0-9]*$
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FixedAssetVoidRequest'
+      responses:
+        '200':
+          description: تم إلغاء البطاقة
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FixedAsset'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/BusinessRuleViolation'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      x-permission: fixed_assets.manage
+      security:
+      - SessionCookie: []
+        CsrfToken: []
   /branches:
     get:
       tags:
@@ -9385,6 +9758,46 @@ paths:
         '500': { $ref: '#/components/responses/InternalError' }
       x-permission: inventory_movements.view
       security: [{ SessionCookie: [] }]
+  /inventory-count-open-lines:
+    get:
+      tags: [Inventory]
+      summary: الأصناف الداخلة في جلسات جرد مفتوحة لمستودعات حركة
+      description: >-
+        ADR-045. يعيد لكل صنف ومستودع من الحركة الجاري إدخالها سطور جلسات الجرد غير المسوّاة،
+        وهل عُدّ السطر، وهل تُعد الحركة متأخرة إذا كان تاريخها قبل يوم العدّ.
+      operationId: listInventoryCountOpenLines
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - name: itemIds
+        in: query
+        required: true
+        description: معرّفات الأصناف مفصولة بفواصل، 50 كحد أقصى.
+        schema: { type: string, pattern: '^[1-9][0-9]*(,[1-9][0-9]*)*$', maxLength: 1050 }
+      - name: warehouseIds
+        in: query
+        required: true
+        description: معرّفات المستودعات مفصولة بفواصل، 20 كحد أقصى.
+        schema: { type: string, pattern: '^[1-9][0-9]*(,[1-9][0-9]*)*$', maxLength: 420 }
+      - name: movementDate
+        in: query
+        schema: { type: string, format: date }
+      responses:
+        '200':
+          description: سطور الجرد المفتوحة للأصناف والمستودعات المطلوبة
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [data]
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/InventoryCountOpenLine' } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/InternalError' }
+      x-permission: inventory_movements.view
+      security: [{ SessionCookie: [] }]
   /inventory-count-sessions:
     get:
       tags: [Inventory]
@@ -9765,6 +10178,73 @@ paths:
         '500': { $ref: '#/components/responses/InternalError' }
       x-permission: inventory_movements.create
       security: [{ SessionCookie: [], CsrfToken: [] }]
+  /inventory-count-sessions/{sessionId}/lines/{lineId}/recount:
+    post:
+      tags: [Inventory]
+      summary: تسجيل عدّ ثانٍ مستقل لسطر جرد (ADR-044)
+      description: |
+        يسجّل شخص غير من عدّ السطر كمية عدّه الثاني. يُحفظ العدّ الثاني حتى لو اختلف، ولا يؤكد السطر
+        إلا إذا ساوى الكمية المعدودة. إذا تجاوز فرق السطر حد إعادة العدّ في إعدادات الجرد، لا تُقدَّم
+        الجلسة حتى يتأكد السطر.
+      operationId: recountInventoryCountLine
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/InventoryCountSessionId'
+      - name: lineId
+        in: path
+        required: true
+        schema: { type: string, pattern: '^[1-9][0-9]*$' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/InventoryCountRecountRequest' }
+      responses:
+        '200':
+          description: سُجّل العدّ الثاني
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/InventoryCountRecountResult' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+        '500': { $ref: '#/components/responses/InternalError' }
+      x-permission: inventory_counts.enter
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+  /inventory-count-sessions/{sessionId}/reopen:
+    post:
+      tags: [Inventory]
+      summary: إعادة فتح جلسة جرد مقدّمة أو معتمدة لم تُسوَّ بعد (ADR-043)
+      description: |
+        تعيد الجلسة إلى مسودة وتمسح التقديم والاعتماد وبصمة الموافقة مع سبب مسجّل في سجل التدقيق.
+        الجلسة المسوّاة لا تُعاد، والجلسة المقدّمة التي تنتظر محرك الموافقات تُرفض بـ APPROVAL_PENDING.
+      operationId: reopenInventoryCountSession
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/InventoryCountSessionId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/InventoryCountReopenRequest' }
+      responses:
+        '200':
+          description: أعيدت الجلسة إلى مسودة
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/InventoryCountSession' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+        '500': { $ref: '#/components/responses/InternalError' }
+      x-permission: inventory_counts.manage
+      security: [{ SessionCookie: [], CsrfToken: [] }]
   /inventory-count-sessions/{sessionId}/settle:
     post:
       tags: [Inventory]
@@ -9793,6 +10273,72 @@ paths:
         '422': { $ref: '#/components/responses/BusinessRuleViolation' }
         '500': { $ref: '#/components/responses/InternalError' }
       x-permission: inventory_movements.create
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+  /inventory-count-sessions/{sessionId}/variance-approval:
+    get:
+      tags: [Inventory]
+      summary: قيمة فروقات الجرد مقارنة بحد الاعتماد وحالة طلب الموافقة
+      operationId: getInventoryCountVarianceApproval
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/InventoryCountSessionId'
+      responses:
+        '200':
+          description: قيمة الفروقات وهل تحتاج موافقة عبر محرك الموافقات
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/InventoryCountVarianceApproval' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+        '500': { $ref: '#/components/responses/InternalError' }
+      x-permission: inventory_counts.manage
+      security: [{ SessionCookie: [] }]
+  /inventory-count-settings:
+    get:
+      tags: [Inventory]
+      summary: إعدادات الجرد للشركة، ومنها حد قيمة الفروقات التي تحتاج موافقة
+      operationId: getInventoryCountSettings
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      responses:
+        '200':
+          description: إعدادات الجرد الحالية
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/InventoryCountSettings' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/InternalError' }
+      x-permission: inventory_counts.manage
+      security: [{ SessionCookie: [] }]
+    put:
+      tags: [Inventory]
+      summary: تعديل حد قيمة فروقات الجرد التي تحتاج موافقة
+      operationId: updateInventoryCountSettings
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/InventoryCountSettingsUpdateRequest' }
+      responses:
+        '200':
+          description: تم حفظ إعدادات الجرد
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/InventoryCountSettings' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+        '500': { $ref: '#/components/responses/InternalError' }
+      x-permission: accounting_defaults.manage
       security: [{ SessionCookie: [], CsrfToken: [] }]
   /external-inventory-parties:
     get:
@@ -13473,6 +14019,366 @@ paths:
         CsrfToken: []
       x-idempotency-scope: user + company + operation + key
       x-idempotency-retention: 24h (configurable)
+  /cheques:
+    get:
+      tags:
+      - Treasury
+      summary: عرض سجل الشيكات الآجلة
+      operationId: listCheques
+      responses:
+        '200':
+          description: قائمة النتائج
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Cheque'
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/BusinessRuleViolation'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PageSize'
+      - name: direction
+        in: query
+        schema:
+          $ref: '#/components/schemas/ChequeDirection'
+      - name: status
+        in: query
+        schema:
+          $ref: '#/components/schemas/ChequeStatus'
+      - name: dueFrom
+        in: query
+        schema:
+          type: string
+          format: date
+          example: '2026-07-30'
+      - name: dueTo
+        in: query
+        schema:
+          type: string
+          format: date
+          example: '2026-07-30'
+      - $ref: '#/components/parameters/Search'
+      x-permission: cheques.view
+      security:
+      - SessionCookie: []
+    post:
+      tags:
+      - Treasury
+      summary: تسجيل شيك آجل من سند قبض أو صرف
+      operationId: registerCheque
+      description: ADR-071. يربط الشيك بسند قبض (وارد) أو سند صرف (صادر) صندوقه حساب وسيط للشيكات، وينسخ منه العملة والسعر والمبلغ.
+      responses:
+        '201':
+          description: نجاح
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Cheque'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/BusinessRuleViolation'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChequeRegisterRequest'
+      x-permission: cheques.manage
+      security:
+      - SessionCookie: []
+        CsrfToken: []
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+  /cheques/{chequeId}:
+    get:
+      tags:
+      - Treasury
+      summary: عرض شيك
+      operationId: getCheque
+      responses:
+        '200':
+          description: نجاح
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Cheque'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/BusinessRuleViolation'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - name: chequeId
+        in: path
+        required: true
+        description: معرف الشيك في السجل
+        schema:
+          type: string
+          pattern: ^[1-9][0-9]*$
+          example: '1001'
+          description: معرّف BIGINT يُنقل كنص لتجنب فقدان الدقة في JavaScript.
+      x-permission: cheques.view
+      security:
+      - SessionCookie: []
+    patch:
+      tags:
+      - Treasury
+      summary: تعديل بيانات شيك معلق
+      operationId: updateCheque
+      responses:
+        '200':
+          description: نجاح
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Cheque'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/BusinessRuleViolation'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - name: chequeId
+        in: path
+        required: true
+        description: معرف الشيك في السجل
+        schema:
+          type: string
+          pattern: ^[1-9][0-9]*$
+          example: '1001'
+          description: معرّف BIGINT يُنقل كنص لتجنب فقدان الدقة في JavaScript.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChequeUpdateRequest'
+      x-permission: cheques.manage
+      security:
+      - SessionCookie: []
+        CsrfToken: []
+  /cheques/{chequeId}/deposit:
+    post:
+      tags:
+      - Treasury
+      summary: إيداع شيك وارد في البنك
+      operationId: depositCheque
+      description: إيداع بلا قيد؛ يحدد البنك الذي سيُحصّل فيه الشيك.
+      responses:
+        '200':
+          description: نجاح
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Cheque'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/BusinessRuleViolation'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - name: chequeId
+        in: path
+        required: true
+        description: معرف الشيك في السجل
+        schema:
+          type: string
+          pattern: ^[1-9][0-9]*$
+          example: '1001'
+          description: معرّف BIGINT يُنقل كنص لتجنب فقدان الدقة في JavaScript.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChequeDepositRequest'
+      x-permission: cheques.manage
+      security:
+      - SessionCookie: []
+        CsrfToken: []
+  /cheques/{chequeId}/clear:
+    post:
+      tags:
+      - Treasury
+      summary: تحصيل الشيك بقيد تحويل
+      operationId: clearCheque
+      description: يرحل تحويلًا داخليًا (ADR-070) بين الحساب الوسيط والبنك بسعر الشيك نفسه.
+      responses:
+        '200':
+          description: نجاح
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChequeClearResult'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/BusinessRuleViolation'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/ConcurrencyRetryExhausted'
+        '504':
+          $ref: '#/components/responses/RequestDeadlineExceeded'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - name: chequeId
+        in: path
+        required: true
+        description: معرف الشيك في السجل
+        schema:
+          type: string
+          pattern: ^[1-9][0-9]*$
+          example: '1001'
+          description: معرّف BIGINT يُنقل كنص لتجنب فقدان الدقة في JavaScript.
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChequeClearRequest'
+      x-permission: cheques.post
+      security:
+      - SessionCookie: []
+        CsrfToken: []
+      x-idempotency-scope: user + company + operation + key
+      x-idempotency-retention: 24h (configurable)
+  /cheques/{chequeId}/return:
+    post:
+      tags:
+      - Treasury
+      summary: تسجيل ارتداد الشيك
+      operationId: returnCheque
+      description: يتطلب عكس سند القبض أو الصرف المرتبط أو إلغاءه أولًا.
+      responses:
+        '200':
+          description: نجاح
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Cheque'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/BusinessRuleViolation'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - name: chequeId
+        in: path
+        required: true
+        description: معرف الشيك في السجل
+        schema:
+          type: string
+          pattern: ^[1-9][0-9]*$
+          example: '1001'
+          description: معرّف BIGINT يُنقل كنص لتجنب فقدان الدقة في JavaScript.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChequeReturnRequest'
+      x-permission: cheques.manage
+      security:
+      - SessionCookie: []
+        CsrfToken: []
   /reports/cash-flow:
     get:
       tags: [Reports]
@@ -14534,6 +15440,151 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
         '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+  /costing/preview:
+    post:
+      tags: [Costing]
+      operationId: previewCosting
+      summary: حساب تكلفة منتج أو خدمة وسعرها دون حفظ
+      description: حساب إداري مؤقت؛ لا يكتب في قاعدة البيانات ولا ينشئ قيدًا ولا يغير مخزونًا أو تكلفة مبيعات أو سعر بيع. سطور قائمة المواد مسطحة وتُربط بالأب عبر parentClientLineId.
+      x-permission: costing.calculate
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/CostingPreviewRequest' } } } }
+      responses:
+        '200': { description: نتيجة حساب غير محفوظة, content: { application/json: { schema: { $ref: '#/components/schemas/CostingPreviewResponse' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /costing/cards:
+    get:
+      tags: [Costing]
+      operationId: listCostingCards
+      summary: عرض بطاقات التكلفة المحفوظة
+      x-permission: costing.view
+      security: [{ SessionCookie: [] }]
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PageSize'
+      - { name: status, in: query, schema: { type: string, enum: [ACTIVE, ARCHIVED] } }
+      - $ref: '#/components/parameters/Search'
+      responses:
+        '200':
+          description: قائمة بطاقات التكلفة
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [data, meta]
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/CostingCard' } }
+                  meta: { $ref: '#/components/schemas/PaginationMeta' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+    post:
+      tags: [Costing]
+      operationId: createCostingCard
+      summary: حفظ حساب التكلفة بطاقةً
+      description: يحفظ الطلب كما بناه المستخدم ويعيد حساب النتيجة عند كل قراءة. لا ينشئ قيدًا ولا يغير مخزونًا أو سعرًا.
+      x-permission: costing.manage
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/CreateCostingCardRequest' } } } }
+      responses:
+        '201': { description: أُنشئت البطاقة, content: { application/json: { schema: { $ref: '#/components/schemas/CostingCardDetail' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /costing/cards/{costingCardId}:
+    get:
+      tags: [Costing]
+      operationId: getCostingCard
+      summary: عرض بطاقة تكلفة مع نتيجتها المحسوبة الآن
+      x-permission: costing.view
+      security: [{ SessionCookie: [] }]
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/CostingCardId'
+      responses:
+        '200': { description: البطاقة, content: { application/json: { schema: { $ref: '#/components/schemas/CostingCardDetail' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+    patch:
+      tags: [Costing]
+      operationId: updateCostingCard
+      summary: تعديل بطاقة تكلفة نشطة
+      x-permission: costing.manage
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/CostingCardId'
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/UpdateCostingCardRequest' } } } }
+      responses:
+        '200': { description: البطاقة بعد التعديل, content: { application/json: { schema: { $ref: '#/components/schemas/CostingCardDetail' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /costing/cards/{costingCardId}/archive:
+    post:
+      tags: [Costing]
+      operationId: archiveCostingCard
+      summary: أرشفة بطاقة تكلفة
+      x-permission: costing.manage
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/CostingCardId'
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/CostingCardVersionRequest' } } } }
+      responses:
+        '200': { description: البطاقة بعد الأرشفة, content: { application/json: { schema: { $ref: '#/components/schemas/CostingCard' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /costing/cards/{costingCardId}/restore:
+    post:
+      tags: [Costing]
+      operationId: restoreCostingCard
+      summary: إعادة بطاقة تكلفة مؤرشفة
+      x-permission: costing.manage
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/CostingCardId'
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/CostingCardVersionRequest' } } } }
+      responses:
+        '200': { description: البطاقة بعد إعادتها, content: { application/json: { schema: { $ref: '#/components/schemas/CostingCard' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
   /budgets:
     get:
       tags: [Fiscal]
@@ -14768,6 +15819,15 @@ components:
       required: true
       description: معرف الموازنة
       schema: { $ref: '#/components/schemas/BudgetBigIntId' }
+    CostingCardId:
+      name: costingCardId
+      in: path
+      required: true
+      description: معرف بطاقة التكلفة
+      schema:
+        type: string
+        pattern: ^[1-9][0-9]*$
+        example: '1001'
     PosExpectedUserId:
       name: X-POS-Expected-User-Id
       in: header
@@ -18537,7 +19597,7 @@ components:
           items: { $ref: '#/components/schemas/EmployeeExpenseCostCenter' }
     ApprovalSubjectType:
       type: string
-      enum: [FINANCIAL_CLOSE_RUN, PROFESSIONAL_TIMESHEET, EMPLOYEE_EXPENSE_CLAIM, PAYROLL_RUN]
+      enum: [FINANCIAL_CLOSE_RUN, PROFESSIONAL_TIMESHEET, EMPLOYEE_EXPENSE_CLAIM, PAYROLL_RUN, STOCK_COUNT_SESSION]
     ApprovalRequestStatus:
       type: string
       enum: [PENDING, APPROVED, REJECTED, CANCELLED]
@@ -18647,7 +19707,9 @@ components:
           $ref: '#/components/schemas/ApprovalSubjectType'
         subjectId:
           type: string
-          format: uuid
+          maxLength: 80
+          description: معرّف عام UUID، أو معرّف رقمي موجب لجلسات الجرد STOCK_COUNT_SESSION التي لا تملك معرفًا عامًا.
+          pattern: '^(?:[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}|[1-9][0-9]{0,18})$'
         subjectVersion:
           type: integer
           minimum: 0
@@ -19465,6 +20527,306 @@ components:
           - 'null'
           writeOnly: true
           maxLength: 64
+    FixedAssetStatus:
+      type: string
+      enum: [IN_USE, IN_STORAGE, UNDER_MAINTENANCE, VOIDED]
+      description: حالة الأصل؛ VOIDED للبطاقة المدخلة بالخطأ فقط.
+    FixedAssetActiveStatus:
+      type: string
+      enum: [IN_USE, IN_STORAGE, UNDER_MAINTENANCE]
+    FixedAssetAccountReference:
+      type: object
+      required: [id, code, nameAr, nameEn]
+      properties:
+        id:
+          type: string
+          pattern: ^[1-9][0-9]*$
+        code:
+          type: string
+        nameAr:
+          type: string
+        nameEn:
+          type: [string, 'null']
+    FixedAssetReference:
+      type: object
+      required: [id, code, nameAr, nameEn]
+      properties:
+        id:
+          type: string
+          pattern: ^[1-9][0-9]*$
+        code:
+          type: string
+        nameAr:
+          type: string
+        nameEn:
+          type: [string, 'null']
+    FixedAssetCategory:
+      type: object
+      required:
+      - id
+      - code
+      - nameAr
+      - nameEn
+      - assetAccount
+      - accumulatedDepreciationAccount
+      - depreciationExpenseAccount
+      - usefulLifeMonths
+      - isActive
+      - version
+      properties:
+        id:
+          type: string
+          pattern: ^[1-9][0-9]*$
+        code:
+          type: string
+          readOnly: true
+          pattern: ^FAC-[0-9]+$
+          maxLength: 40
+        nameAr:
+          type: string
+          minLength: 1
+          maxLength: 160
+        nameEn:
+          type: [string, 'null']
+          maxLength: 160
+        assetAccount:
+          $ref: '#/components/schemas/FixedAssetAccountReference'
+        accumulatedDepreciationAccount:
+          oneOf:
+          - $ref: '#/components/schemas/FixedAssetAccountReference'
+          - type: 'null'
+        depreciationExpenseAccount:
+          oneOf:
+          - $ref: '#/components/schemas/FixedAssetAccountReference'
+          - type: 'null'
+        usefulLifeMonths:
+          type: [integer, 'null']
+          minimum: 1
+          maximum: 1200
+        isActive:
+          type: boolean
+        version:
+          type: integer
+          minimum: 0
+    FixedAssetCategoryCreateRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - nameAr
+      - assetAccountId
+      properties:
+        nameAr:
+          type: string
+          x-trim: true
+          minLength: 1
+          maxLength: 160
+        nameEn:
+          type: [string, 'null']
+          maxLength: 160
+        assetAccountId:
+          type: string
+          pattern: ^[1-9][0-9]*$
+          description: حساب أصل ترحيلي من فئة الأصول، مثل 1210.
+        accumulatedDepreciationAccountId:
+          type: [string, 'null']
+          pattern: ^[1-9][0-9]*$
+          description: حساب مجمع الإهلاك من فئة الأصول، مثل 1291.
+        depreciationExpenseAccountId:
+          type: [string, 'null']
+          pattern: ^[1-9][0-9]*$
+          description: حساب مصروف الإهلاك من فئة المصروفات، مثل 5410.
+        usefulLifeMonths:
+          type: [integer, 'null']
+          minimum: 1
+          maximum: 1200
+    FixedAssetCategoryUpdateRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - version
+      properties:
+        version:
+          type: integer
+          minimum: 0
+        nameAr:
+          type: string
+          x-trim: true
+          minLength: 1
+          maxLength: 160
+        nameEn:
+          type: [string, 'null']
+          maxLength: 160
+        assetAccountId:
+          type: string
+          pattern: ^[1-9][0-9]*$
+        accumulatedDepreciationAccountId:
+          type: [string, 'null']
+          pattern: ^[1-9][0-9]*$
+        depreciationExpenseAccountId:
+          type: [string, 'null']
+          pattern: ^[1-9][0-9]*$
+        usefulLifeMonths:
+          type: [integer, 'null']
+          minimum: 1
+          maximum: 1200
+        isActive:
+          type: boolean
+    FixedAsset:
+      type: object
+      required:
+      - id
+      - code
+      - branch
+      - category
+      - nameAr
+      - nameEn
+      - description
+      - serialNumber
+      - acquisitionDate
+      - acquisitionCost
+      - location
+      - custodianName
+      - status
+      - voidReason
+      - version
+      properties:
+        id:
+          type: string
+          pattern: ^[1-9][0-9]*$
+        code:
+          type: string
+          readOnly: true
+          pattern: ^FA-[0-9]+$
+          maxLength: 40
+          description: رقم الأصل الثابت؛ هو القيمة التي تُطبع على الملصق ويُمسح في الجرد.
+        branch:
+          $ref: '#/components/schemas/FixedAssetReference'
+        category:
+          $ref: '#/components/schemas/FixedAssetReference'
+        nameAr:
+          type: string
+        nameEn:
+          type: [string, 'null']
+        description:
+          type: [string, 'null']
+        serialNumber:
+          type: [string, 'null']
+          description: الرقم التسلسلي للمصنّع؛ لا يتكرر داخل الشركة.
+        acquisitionDate:
+          type: string
+          format: date
+        acquisitionCost:
+          $ref: '#/components/schemas/Money'
+        location:
+          type: [string, 'null']
+        custodianName:
+          type: [string, 'null']
+        status:
+          $ref: '#/components/schemas/FixedAssetStatus'
+        voidReason:
+          type: [string, 'null']
+        version:
+          type: integer
+          minimum: 0
+    FixedAssetCreateRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - categoryId
+      - nameAr
+      - acquisitionDate
+      - acquisitionCost
+      properties:
+        categoryId:
+          type: string
+          pattern: ^[1-9][0-9]*$
+        branchId:
+          type: [string, 'null']
+          pattern: ^[1-9][0-9]*$
+        nameAr:
+          type: string
+          x-trim: true
+          minLength: 1
+          maxLength: 200
+        nameEn:
+          type: [string, 'null']
+          maxLength: 200
+        description:
+          type: [string, 'null']
+          maxLength: 500
+        serialNumber:
+          type: [string, 'null']
+          maxLength: 120
+        acquisitionDate:
+          type: string
+          format: date
+        acquisitionCost:
+          $ref: '#/components/schemas/Money'
+        location:
+          type: [string, 'null']
+          maxLength: 200
+        custodianName:
+          type: [string, 'null']
+          maxLength: 160
+        status:
+          $ref: '#/components/schemas/FixedAssetActiveStatus'
+    FixedAssetUpdateRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - version
+      properties:
+        version:
+          type: integer
+          minimum: 0
+        categoryId:
+          type: string
+          pattern: ^[1-9][0-9]*$
+        branchId:
+          type: string
+          pattern: ^[1-9][0-9]*$
+        nameAr:
+          type: string
+          x-trim: true
+          minLength: 1
+          maxLength: 200
+        nameEn:
+          type: [string, 'null']
+          maxLength: 200
+        description:
+          type: [string, 'null']
+          maxLength: 500
+        serialNumber:
+          type: [string, 'null']
+          maxLength: 120
+        acquisitionDate:
+          type: string
+          format: date
+        acquisitionCost:
+          $ref: '#/components/schemas/Money'
+        location:
+          type: [string, 'null']
+          maxLength: 200
+        custodianName:
+          type: [string, 'null']
+          maxLength: 160
+        status:
+          $ref: '#/components/schemas/FixedAssetActiveStatus'
+    FixedAssetVoidRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - version
+      - reason
+      properties:
+        version:
+          type: integer
+          minimum: 0
+        reason:
+          type: string
+          x-trim: true
+          minLength: 3
+          maxLength: 500
     Branch:
       type: object
       required:
@@ -20416,6 +21778,8 @@ components:
         surplus: { type: integer, minimum: 0 }
         shortage: { type: integer, minimum: 0 }
         conflicts: { type: integer, minimum: 0 }
+        countedCopies: { type: string, pattern: '^(?:0|[1-9][0-9]*)(?:\.[0-9]{1,6})?$' }
+        recountPending: { type: integer, minimum: 0, description: 'ADR-044: أسطر فوق حد إعادة العدّ بلا عدّ ثانٍ مطابق.' }
     InventoryCountSession:
       type: object
       additionalProperties: false
@@ -20460,6 +21824,15 @@ components:
           maxItems: 50
           items: { $ref: '#/components/schemas/InventoryCountCommitteeMember' }
         summary: { $ref: '#/components/schemas/InventoryCountSummary' }
+        varianceApproval:
+          oneOf:
+          - type: object
+            additionalProperties: false
+            required: [valueBase, pending]
+            properties:
+              valueBase: { type: string, pattern: '^\d+\.\d{4}$' }
+              pending: { type: boolean }
+          - { type: 'null' }
     InventoryCountMovementReference:
       type: object
       additionalProperties: false
@@ -20526,6 +21899,11 @@ components:
         countedByName: { type: [string, 'null'], maxLength: 160 }
         countedAt: { type: [string, 'null'], format: date-time }
         version: { type: integer, minimum: 0 }
+        recountRequired: { type: boolean, description: 'ADR-044: فرق السطر فوق حد إعادة العدّ.' }
+        recountPending: { type: boolean, description: 'ADR-044: يحتاج عدًّا ثانيًا مطابقًا من شخص آخر قبل التقديم.' }
+        recountQuantity: { type: [string, 'null'], pattern: '^(?:0|[1-9][0-9]*)(?:\.[0-9]{1,6})?$' }
+        recountByName: { type: [string, 'null'], maxLength: 160 }
+        recountAt: { type: [string, 'null'], format: date-time }
     InventoryCountBulkRequest:
       type: object
       additionalProperties: false
@@ -20566,6 +21944,70 @@ components:
       required: [expectedVersion]
       properties:
         expectedVersion: { type: integer, minimum: 0 }
+    InventoryCountVarianceApproval:
+      type: object
+      additionalProperties: false
+      required: [sessionId, thresholdBase, varianceValueBase, approvalRequired, pending, approvedThroughEngine, approvedVarianceValueBase]
+      properties:
+        sessionId: { type: string, pattern: '^[1-9][0-9]*$' }
+        thresholdBase: { type: [string, 'null'], pattern: '^\d+\.\d{4}$' }
+        varianceValueBase: { type: string, pattern: '^\d+\.\d{4}$' }
+        approvalRequired: { type: boolean }
+        pending: { type: boolean }
+        approvedThroughEngine: { type: boolean }
+        approvedVarianceValueBase: { type: [string, 'null'], pattern: '^\d+\.\d{4}$' }
+    InventoryCountSettings:
+      type: object
+      additionalProperties: false
+      required: [varianceApprovalThresholdBase, version, updatedAt]
+      properties:
+        varianceApprovalThresholdBase: { type: [string, 'null'], pattern: '^\d+\.\d{4}$' }
+        recountVarianceQuantity: { type: [string, 'null'], pattern: '^\d+\.\d{6}$' }
+        version: { type: integer, minimum: 0 }
+        updatedAt: { type: [string, 'null'], format: date-time }
+    InventoryCountSettingsUpdateRequest:
+      type: object
+      additionalProperties: false
+      required: [expectedVersion, varianceApprovalThresholdBase]
+      properties:
+        expectedVersion: { type: integer, minimum: 0 }
+        varianceApprovalThresholdBase: { type: [string, 'null'], pattern: '^\d{1,15}(\.\d{1,4})?$' }
+        recountVarianceQuantity:
+          type: [string, 'null']
+          pattern: '^\d{1,13}(\.\d{1,6})?$'
+          description: 'ADR-044: حد فرق الكمية للسطر الذي يحتاج عدًّا ثانيًا. غيابه يبقي الحد الحالي، وnull يوقفه.'
+    InventoryCountOpenLine:
+      type: object
+      additionalProperties: false
+      required: [inventoryItemId, warehouseId, sessionId, sessionStatus, countDate, counted, late]
+      properties:
+        inventoryItemId: { type: string, pattern: '^[1-9][0-9]*$' }
+        warehouseId: { type: string, pattern: '^[1-9][0-9]*$' }
+        sessionId: { type: string, pattern: '^[1-9][0-9]*$' }
+        sessionStatus: { $ref: '#/components/schemas/InventoryCountStatus' }
+        countDate: { type: string, format: date }
+        counted: { type: boolean }
+        late: { type: boolean }
+    InventoryCountRecountRequest:
+      type: object
+      additionalProperties: false
+      required: [quantity]
+      properties:
+        quantity: { type: string, x-trim: true, pattern: '^(?:0|[1-9][0-9]*)(?:\.[0-9]{1,6})?$' }
+    InventoryCountRecountResult:
+      type: object
+      additionalProperties: false
+      required: [lineId, countedQuantity, recountQuantity, recountByName, recountAt, matches, recountRequired, recountPending, summary]
+      properties:
+        lineId: { type: string, pattern: '^[1-9][0-9]*$' }
+        countedQuantity: { type: [string, 'null'], pattern: '^(?:0|[1-9][0-9]*)(?:\.[0-9]{1,6})?$' }
+        recountQuantity: { type: [string, 'null'], pattern: '^(?:0|[1-9][0-9]*)(?:\.[0-9]{1,6})?$' }
+        recountByName: { type: [string, 'null'], maxLength: 160 }
+        recountAt: { type: [string, 'null'], format: date-time }
+        matches: { type: boolean }
+        recountRequired: { type: boolean }
+        recountPending: { type: boolean }
+        summary: { $ref: '#/components/schemas/InventoryCountSummary' }
     InventoryCountApprovalRequest:
       type: object
       additionalProperties: false
@@ -20573,6 +22015,13 @@ components:
       properties:
         expectedVersion: { type: integer, minimum: 0 }
         approverName: { type: string, x-trim: true, minLength: 1, maxLength: 160 }
+    InventoryCountReopenRequest:
+      type: object
+      additionalProperties: false
+      required: [expectedVersion, reason]
+      properties:
+        expectedVersion: { type: integer, minimum: 0 }
+        reason: { type: string, x-trim: true, minLength: 1, maxLength: 500 }
     InventoryCountSettlementRequest:
       type: object
       additionalProperties: false
@@ -21266,6 +22715,9 @@ components:
           - 'null'
           pattern: ^[1-9][0-9]*$
           description: الفرع الذي يتبعه الصندوق، أو null لحساب مشترك بين الفروع (ADR-035).
+        holdsCheques:
+          type: boolean
+          description: حساب وسيط للشيكات الآجلة المستلمة أو الصادرة قبل تحصيلها (ADR-071).
     CashBankAccountCreateRequest:
       type: object
       additionalProperties: false
@@ -21314,6 +22766,9 @@ components:
           - 'null'
           pattern: ^[1-9][0-9]*$
           description: الفرع الذي يتبعه الصندوق، أو null لحساب مشترك بين الفروع (ADR-035).
+        holdsCheques:
+          type: boolean
+          description: حساب وسيط للشيكات الآجلة المستلمة أو الصادرة قبل تحصيلها (ADR-071).
     CashBankAccountUpdateRequest:
       type: object
       additionalProperties: false
@@ -21363,6 +22818,9 @@ components:
           - 'null'
           pattern: ^[1-9][0-9]*$
           description: الفرع الذي يتبعه الصندوق، أو null لحساب مشترك بين الفروع (ADR-035).
+        holdsCheques:
+          type: boolean
+          description: حساب وسيط للشيكات الآجلة المستلمة أو الصادرة قبل تحصيلها (ADR-071).
     EnabledCurrencyOption:
       type: object
       additionalProperties: false
@@ -23836,6 +25294,266 @@ components:
           type:
           - string
           - 'null'
+    ChequeDirection:
+      type: string
+      enum:
+      - INCOMING
+      - OUTGOING
+    ChequeStatus:
+      type: string
+      enum:
+      - PENDING
+      - DEPOSITED
+      - CLEARED
+      - RETURNED
+    ChequeRegisterRequest:
+      type: object
+      additionalProperties: false
+      description: ADR-071. الوارد يُربط بسند قبض والصادر بسند صرف.
+      required:
+      - direction
+      - chequeNumber
+      - dueDate
+      properties:
+        direction:
+          $ref: '#/components/schemas/ChequeDirection'
+        receiptId:
+          type: string
+          pattern: ^[1-9][0-9]*$
+          example: '1001'
+          description: معرّف BIGINT يُنقل كنص لتجنب فقدان الدقة في JavaScript.
+        paymentId:
+          type: string
+          pattern: ^[1-9][0-9]*$
+          example: '1001'
+          description: معرّف BIGINT يُنقل كنص لتجنب فقدان الدقة في JavaScript.
+        chequeNumber:
+          type: string
+          x-trim: true
+          minLength: 1
+          maxLength: 60
+        bankName:
+          type:
+          - string
+          - 'null'
+          maxLength: 160
+        dueDate:
+          type: string
+          format: date
+          example: '2026-07-30'
+        notes:
+          type:
+          - string
+          - 'null'
+          maxLength: 1000
+    ChequeUpdateRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - version
+      properties:
+        version:
+          type: integer
+          minimum: 0
+        chequeNumber:
+          type: string
+          x-trim: true
+          minLength: 1
+          maxLength: 60
+        bankName:
+          type:
+          - string
+          - 'null'
+          maxLength: 160
+        dueDate:
+          type: string
+          format: date
+          example: '2026-07-30'
+        notes:
+          type:
+          - string
+          - 'null'
+          maxLength: 1000
+    ChequeDepositRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - version
+      - bankCashBankAccountId
+      - depositDate
+      properties:
+        version:
+          type: integer
+          minimum: 0
+        bankCashBankAccountId:
+          type: string
+          pattern: ^[1-9][0-9]*$
+          example: '1001'
+          description: معرّف BIGINT يُنقل كنص لتجنب فقدان الدقة في JavaScript.
+        depositDate:
+          type: string
+          format: date
+          example: '2026-07-30'
+    ChequeClearRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - version
+      - clearDate
+      properties:
+        version:
+          type: integer
+          minimum: 0
+        clearDate:
+          type: string
+          format: date
+          example: '2026-07-30'
+        bankCashBankAccountId:
+          type: string
+          pattern: ^[1-9][0-9]*$
+          example: '1001'
+          description: معرّف BIGINT يُنقل كنص لتجنب فقدان الدقة في JavaScript.
+    ChequeReturnRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - version
+      - reason
+      properties:
+        version:
+          type: integer
+          minimum: 0
+        reason:
+          type: string
+          x-trim: true
+          minLength: 3
+          maxLength: 500
+    Cheque:
+      type: object
+      required:
+      - id
+      - direction
+      - status
+      - chequeNumber
+      - dueDate
+      - currencyId
+      - exchangeRate
+      - amount
+      - holdingCashBankAccountId
+      - version
+      properties:
+        id:
+          type: string
+          pattern: ^[1-9][0-9]*$
+          example: '1001'
+          description: معرّف BIGINT يُنقل كنص لتجنب فقدان الدقة في JavaScript.
+        direction:
+          $ref: '#/components/schemas/ChequeDirection'
+        status:
+          $ref: '#/components/schemas/ChequeStatus'
+        chequeNumber:
+          type: string
+        bankName:
+          type:
+          - string
+          - 'null'
+        dueDate:
+          type: string
+          format: date
+          example: '2026-07-30'
+        currencyId:
+          type: string
+          pattern: ^[1-9][0-9]*$
+          example: '1001'
+          description: معرّف BIGINT يُنقل كنص لتجنب فقدان الدقة في JavaScript.
+        exchangeRate:
+          type: string
+          pattern: ^[0-9]{1,11}\.[0-9]{8}$
+        amount:
+          type: string
+          pattern: ^(0|[1-9][0-9]{0,14})\.[0-9]{4}$
+        receiptId:
+          type:
+          - string
+          - 'null'
+          pattern: ^[1-9][0-9]*$
+        paymentId:
+          type:
+          - string
+          - 'null'
+          pattern: ^[1-9][0-9]*$
+        sourceDocumentNumber:
+          type:
+          - string
+          - 'null'
+        sourceDocumentStatus:
+          type:
+          - string
+          - 'null'
+        counterpartyName:
+          type:
+          - string
+          - 'null'
+        holdingCashBankAccountId:
+          type: string
+          pattern: ^[1-9][0-9]*$
+          example: '1001'
+          description: معرّف BIGINT يُنقل كنص لتجنب فقدان الدقة في JavaScript.
+        bankCashBankAccountId:
+          type:
+          - string
+          - 'null'
+          pattern: ^[1-9][0-9]*$
+        clearanceTransferId:
+          type:
+          - string
+          - 'null'
+          pattern: ^[1-9][0-9]*$
+        clearanceDocumentNumber:
+          type:
+          - string
+          - 'null'
+        depositedAt:
+          type:
+          - string
+          - 'null'
+          format: date
+        clearedAt:
+          type:
+          - string
+          - 'null'
+          format: date
+        returnedAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        returnReason:
+          type:
+          - string
+          - 'null'
+        notes:
+          type:
+          - string
+          - 'null'
+        version:
+          type: integer
+          minimum: 0
+    ChequeClearResult:
+      type: object
+      required:
+      - cheque
+      - generatedJournalEntryIds
+      - requestId
+      properties:
+        cheque:
+          $ref: '#/components/schemas/Cheque'
+        generatedJournalEntryIds:
+          type: array
+          items:
+            type: string
+        requestId:
+          type: string
     JournalReportRow:
       type: object
       required:
@@ -26675,6 +28393,304 @@ components:
       properties:
         leadId: { type: string, format: uuid }
         customerId: { type: string, pattern: '^[1-9][0-9]*$' }
+    CostingDecimalText:
+      type: string
+      pattern: '^-?(0|[1-9][0-9]*)(\.[0-9]{1,12})?$'
+      description: قيمة عشرية كنص، بحد أقصى 12 خانة كسرية.
+    CostingNonNegativeDecimalText:
+      type: string
+      pattern: '^(0|[1-9][0-9]*)(\.[0-9]{1,12})?$'
+      description: قيمة عشرية غير سالبة كنص، بحد أقصى 12 خانة كسرية.
+    CostingSource:
+      type: object
+      additionalProperties: false
+      required: [kind]
+      properties:
+        kind: { type: string, enum: [MANUAL, RATE, POOL, ITEM, SERVICE, CARD] }
+        referenceId: { type: string, minLength: 1, maxLength: 100 }
+        label: { type: string, maxLength: 200 }
+        snapshotDate: { type: string, format: date }
+        note: { type: string, maxLength: 500 }
+    CostingPoolInput:
+      type: object
+      additionalProperties: false
+      required: [poolAmount, totalDriverQuantity, driverQuantityPerOutput]
+      properties:
+        poolAmount: { $ref: '#/components/schemas/CostingDecimalText' }
+        totalDriverQuantity: { $ref: '#/components/schemas/CostingNonNegativeDecimalText' }
+        driverQuantityPerOutput: { $ref: '#/components/schemas/CostingNonNegativeDecimalText' }
+        denominatorKind: { type: string, enum: [PLANNED, NORMAL, ACTUAL] }
+    CostingPreviewLine:
+      type: object
+      additionalProperties: false
+      required: [clientLineId, label, kind, traceability, behavior, layer, function]
+      properties:
+        clientLineId: { type: string, minLength: 1, maxLength: 100 }
+        parentClientLineId: { type: [string, 'null'], minLength: 1, maxLength: 100, description: أب سطر BOM؛ null أو غائب للسطر الجذري. }
+        label: { type: string, minLength: 1, maxLength: 200 }
+        kind: { type: string, enum: [COMPONENT, LABOR, MACHINE, DIRECT_EXPENSE, POOL_ALLOCATION, PERCENT_OF_DIRECT, PERCENT_OF_LAYER, FIXED_PER_OUTPUT, BATCH_FIXED, SEMI_VARIABLE, STEP] }
+        traceability: { type: string, enum: [DIRECT, INDIRECT] }
+        behavior: { type: string, enum: [FIXED, VARIABLE, SEMI_VARIABLE, STEP] }
+        layer: { type: string, enum: [DIRECT, PRODUCTION, FULL, COMMERCIAL] }
+        function: { type: string, enum: [MATERIAL, LABOR, MACHINE, OPERATIONS, ADMINISTRATION, SELLING, FINANCING, OTHER] }
+        source: { $ref: '#/components/schemas/CostingSource' }
+        referenceId: { type: string, minLength: 1, maxLength: 100 }
+        quantityPerOutput: { $ref: '#/components/schemas/CostingNonNegativeDecimalText' }
+        unitCost: { $ref: '#/components/schemas/CostingDecimalText' }
+        conversionFactor: { $ref: '#/components/schemas/CostingNonNegativeDecimalText' }
+        scrapRate: { $ref: '#/components/schemas/CostingNonNegativeDecimalText' }
+        yieldRate: { $ref: '#/components/schemas/CostingNonNegativeDecimalText' }
+        amountPerOutput: { $ref: '#/components/schemas/CostingDecimalText' }
+        batchAmount: { $ref: '#/components/schemas/CostingDecimalText' }
+        pool: { $ref: '#/components/schemas/CostingPoolInput' }
+        fixedPartPerOutput: { $ref: '#/components/schemas/CostingDecimalText' }
+        variablePartPerOutput: { $ref: '#/components/schemas/CostingDecimalText' }
+        fixedAmountForPeriod: { $ref: '#/components/schemas/CostingDecimalText' }
+        variableRatePerOutput: { $ref: '#/components/schemas/CostingDecimalText' }
+        stepAmount: { $ref: '#/components/schemas/CostingDecimalText' }
+        stepCapacityQuantity: { $ref: '#/components/schemas/CostingNonNegativeDecimalText' }
+        percentageOfDirectRate: { $ref: '#/components/schemas/CostingNonNegativeDecimalText' }
+        percentageOfLayerRate: { $ref: '#/components/schemas/CostingNonNegativeDecimalText' }
+        baseLayer: { type: string, enum: [DIRECT, PRODUCTION, FULL, COMMERCIAL] }
+    CostingPricingInput:
+      type: object
+      additionalProperties: false
+      required: [method, rate]
+      properties:
+        basisLayer: { type: string, enum: [DIRECT, PRODUCTION, FULL, COMMERCIAL], default: FULL }
+        method: { type: string, enum: [MARKUP_ON_COST, GROSS_MARGIN_ON_PRICE] }
+        rate: { $ref: '#/components/schemas/CostingDecimalText' }
+        feeRate: { $ref: '#/components/schemas/CostingNonNegativeDecimalText' }
+        taxRate: { $ref: '#/components/schemas/CostingNonNegativeDecimalText' }
+        roundingIncrement: { $ref: '#/components/schemas/CostingNonNegativeDecimalText' }
+        userPriceExTaxPerOutput: { $ref: '#/components/schemas/CostingNonNegativeDecimalText' }
+    CostingBreakEvenInput:
+      type: object
+      additionalProperties: false
+      properties:
+        netPricePerUnit: { $ref: '#/components/schemas/CostingDecimalText' }
+        fixedCostsForPeriod: { $ref: '#/components/schemas/CostingDecimalText' }
+        variableCostPerUnit: { $ref: '#/components/schemas/CostingDecimalText' }
+        targetProfit: { $ref: '#/components/schemas/CostingDecimalText' }
+        expectedUnits: { $ref: '#/components/schemas/CostingNonNegativeDecimalText' }
+        nonCashFixedCostsForPeriod: { $ref: '#/components/schemas/CostingDecimalText' }
+    CostingSensitivityAdjustment:
+      type: object
+      additionalProperties: false
+      required: [clientLineId]
+      properties:
+        clientLineId: { type: string, minLength: 1, maxLength: 100 }
+        quantityMultiplier: { $ref: '#/components/schemas/CostingNonNegativeDecimalText' }
+        unitCostMultiplier: { $ref: '#/components/schemas/CostingNonNegativeDecimalText' }
+        amountMultiplier: { $ref: '#/components/schemas/CostingDecimalText' }
+        poolAmountMultiplier: { $ref: '#/components/schemas/CostingDecimalText' }
+        percentageOfDirectRateMultiplier: { $ref: '#/components/schemas/CostingNonNegativeDecimalText' }
+        percentageOfLayerRateMultiplier: { $ref: '#/components/schemas/CostingNonNegativeDecimalText' }
+    CostingSensitivityInput:
+      type: object
+      additionalProperties: false
+      required: [id, label]
+      properties:
+        id: { type: string, minLength: 1, maxLength: 100 }
+        label: { type: string, minLength: 1, maxLength: 200 }
+        adjustments: { type: array, maxItems: 500, items: { $ref: '#/components/schemas/CostingSensitivityAdjustment' } }
+        outputQuantity: { $ref: '#/components/schemas/CostingNonNegativeDecimalText' }
+        pricingRate: { $ref: '#/components/schemas/CostingDecimalText' }
+    CostingPreviewRequest:
+      type: object
+      additionalProperties: false
+      required: [calculationVersion, objectKind, currencyCode, outputQuantity, outputUnitLabel, lines]
+      properties:
+        calculationVersion: { type: string, const: costing-v1 }
+        objectKind: { type: string, enum: [PRODUCT, SERVICE] }
+        currencyCode: { type: string, pattern: '^[A-Z]{3}$' }
+        outputQuantity: { $ref: '#/components/schemas/CostingNonNegativeDecimalText' }
+        outputUnitLabel: { type: string, minLength: 1, maxLength: 50 }
+        lines: { type: array, maxItems: 500, items: { $ref: '#/components/schemas/CostingPreviewLine' } }
+        pricing: { $ref: '#/components/schemas/CostingPricingInput' }
+        breakEven: { $ref: '#/components/schemas/CostingBreakEvenInput' }
+        sensitivity: { type: array, maxItems: 100, items: { $ref: '#/components/schemas/CostingSensitivityInput' } }
+    CostingCalculatedLine:
+      type: object
+      additionalProperties: false
+      required: [clientLineId, parentClientLineId, depth, label, kind, traceability, behavior, layer, function, amountPerOutput, totalAmount, variablePerOutput, fixedPerOutput, fixedAmountForPeriod]
+      properties:
+        clientLineId: { type: string }
+        parentClientLineId: { type: [string, 'null'] }
+        depth: { type: integer, minimum: 0, maximum: 5 }
+        label: { type: string }
+        kind: { type: string, enum: [COMPONENT, LABOR, MACHINE, DIRECT_EXPENSE, POOL_ALLOCATION, PERCENT_OF_DIRECT, PERCENT_OF_LAYER, FIXED_PER_OUTPUT, BATCH_FIXED, SEMI_VARIABLE, STEP] }
+        traceability: { type: string, enum: [DIRECT, INDIRECT] }
+        behavior: { type: string, enum: [FIXED, VARIABLE, SEMI_VARIABLE, STEP] }
+        layer: { type: string, enum: [DIRECT, PRODUCTION, FULL, COMMERCIAL] }
+        function: { type: string, enum: [MATERIAL, LABOR, MACHINE, OPERATIONS, ADMINISTRATION, SELLING, FINANCING, OTHER] }
+        amountPerOutput: { $ref: '#/components/schemas/CostingDecimalText' }
+        totalAmount: { $ref: '#/components/schemas/CostingDecimalText' }
+        variablePerOutput: { $ref: '#/components/schemas/CostingDecimalText' }
+        fixedPerOutput: { $ref: '#/components/schemas/CostingDecimalText' }
+        fixedAmountForPeriod: { $ref: '#/components/schemas/CostingDecimalText' }
+        inputQuantityPerOutput: { $ref: '#/components/schemas/CostingDecimalText' }
+        poolRate: { $ref: '#/components/schemas/CostingDecimalText' }
+        unallocatedPoolAmount: { $ref: '#/components/schemas/CostingDecimalText' }
+        percentageOfDirectBasePerOutput: { $ref: '#/components/schemas/CostingDecimalText' }
+        percentageOfLayerBasePerOutput: { $ref: '#/components/schemas/CostingDecimalText' }
+        percentageBaseLayer: { type: string, enum: [DIRECT, PRODUCTION, FULL, COMMERCIAL] }
+    CostingPricingResult:
+      type: object
+      additionalProperties: false
+      required: [basisLayer, basisCostPerOutput, method, rate, targetNetPricePerOutput, priceExTaxPerOutput, priceIncTaxPerOutput, netReceivedPerOutput, actualMarkupRate, actualGrossMarginRate, roundingDifference, userPriceExTaxPerOutput, userPriceNetReceivedPerOutput, userPriceActualMarkupRate, userPriceActualGrossMarginRate]
+      properties:
+        basisLayer: { type: string, enum: [DIRECT, PRODUCTION, FULL, COMMERCIAL] }
+        basisCostPerOutput: { $ref: '#/components/schemas/CostingDecimalText' }
+        method: { type: string, enum: [MARKUP_ON_COST, GROSS_MARGIN_ON_PRICE] }
+        rate: { $ref: '#/components/schemas/CostingDecimalText' }
+        targetNetPricePerOutput: { $ref: '#/components/schemas/CostingDecimalText' }
+        priceExTaxPerOutput: { $ref: '#/components/schemas/CostingDecimalText' }
+        priceIncTaxPerOutput: { $ref: '#/components/schemas/CostingDecimalText' }
+        netReceivedPerOutput: { $ref: '#/components/schemas/CostingDecimalText' }
+        actualMarkupRate: { oneOf: [{ $ref: '#/components/schemas/CostingDecimalText' }, { type: 'null' }] }
+        actualGrossMarginRate: { oneOf: [{ $ref: '#/components/schemas/CostingDecimalText' }, { type: 'null' }] }
+        roundingDifference: { $ref: '#/components/schemas/CostingDecimalText' }
+        userPriceExTaxPerOutput: { oneOf: [{ $ref: '#/components/schemas/CostingDecimalText' }, { type: 'null' }] }
+        userPriceNetReceivedPerOutput: { oneOf: [{ $ref: '#/components/schemas/CostingDecimalText' }, { type: 'null' }] }
+        userPriceActualMarkupRate: { oneOf: [{ $ref: '#/components/schemas/CostingDecimalText' }, { type: 'null' }] }
+        userPriceActualGrossMarginRate: { oneOf: [{ $ref: '#/components/schemas/CostingDecimalText' }, { type: 'null' }] }
+    CostingBreakEvenResult:
+      type: object
+      additionalProperties: false
+      required: [netPricePerUnit, variableCostPerUnit, fixedCostsForPeriod, contributionPerUnit, breakEvenUnits, breakEvenWholeUnits, breakEvenRevenue, targetUnits, targetWholeUnits, marginOfSafetyRate, cashBreakEvenUnits, unavailableReason]
+      properties:
+        netPricePerUnit: { $ref: '#/components/schemas/CostingDecimalText' }
+        variableCostPerUnit: { $ref: '#/components/schemas/CostingDecimalText' }
+        fixedCostsForPeriod: { $ref: '#/components/schemas/CostingDecimalText' }
+        contributionPerUnit: { $ref: '#/components/schemas/CostingDecimalText' }
+        breakEvenUnits: { oneOf: [{ $ref: '#/components/schemas/CostingDecimalText' }, { type: 'null' }] }
+        breakEvenWholeUnits: { oneOf: [{ $ref: '#/components/schemas/CostingDecimalText' }, { type: 'null' }] }
+        breakEvenRevenue: { oneOf: [{ $ref: '#/components/schemas/CostingDecimalText' }, { type: 'null' }] }
+        targetUnits: { oneOf: [{ $ref: '#/components/schemas/CostingDecimalText' }, { type: 'null' }] }
+        targetWholeUnits: { oneOf: [{ $ref: '#/components/schemas/CostingDecimalText' }, { type: 'null' }] }
+        marginOfSafetyRate: { oneOf: [{ $ref: '#/components/schemas/CostingDecimalText' }, { type: 'null' }] }
+        cashBreakEvenUnits: { oneOf: [{ $ref: '#/components/schemas/CostingDecimalText' }, { type: 'null' }] }
+        unavailableReason: { type: [string, 'null'], enum: [NON_POSITIVE_CONTRIBUTION, null] }
+    CostingSensitivityResult:
+      type: object
+      additionalProperties: false
+      required: [id, label, fullPerOutput, fullPerOutputDifference, fullPerOutputDifferenceRate, priceExTaxPerOutput, priceDifference, breakEvenUnits]
+      properties:
+        id: { type: string }
+        label: { type: string }
+        fullPerOutput: { $ref: '#/components/schemas/CostingDecimalText' }
+        fullPerOutputDifference: { $ref: '#/components/schemas/CostingDecimalText' }
+        fullPerOutputDifferenceRate: { oneOf: [{ $ref: '#/components/schemas/CostingDecimalText' }, { type: 'null' }] }
+        priceExTaxPerOutput: { oneOf: [{ $ref: '#/components/schemas/CostingDecimalText' }, { type: 'null' }] }
+        priceDifference: { oneOf: [{ $ref: '#/components/schemas/CostingDecimalText' }, { type: 'null' }] }
+        breakEvenUnits: { oneOf: [{ $ref: '#/components/schemas/CostingDecimalText' }, { type: 'null' }] }
+    CostingWarning:
+      type: object
+      additionalProperties: false
+      required: [code, path, context]
+      properties:
+        code: { type: string, enum: [COSTING_ZERO_UNIT_COST, COSTING_MANUAL_SOURCE_WITHOUT_NOTE, COSTING_NEGATIVE_MARKUP, COSTING_PRICE_BELOW_BASIS, COSTING_DUPLICATE_SOURCE_ACROSS_LAYERS, COSTING_POOL_UNALLOCATED, COSTING_POOL_AND_DRIVER_ZERO] }
+        path: { type: string }
+        context: { type: object, additionalProperties: { type: string } }
+    CostingPreviewResponse:
+      type: object
+      additionalProperties: false
+      required: [calculationVersion, inputHash, persisted, currencyCode, lines, layers, batch, pricing, breakEven, sensitivity, warnings]
+      properties:
+        calculationVersion: { type: string, const: costing-v1 }
+        inputHash: { type: string, pattern: '^[0-9a-f]{64}$' }
+        persisted: { type: boolean, const: false }
+        currencyCode: { type: string, pattern: '^[A-Z]{3}$' }
+        lines: { type: array, maxItems: 500, items: { $ref: '#/components/schemas/CostingCalculatedLine' } }
+        layers:
+          type: object
+          additionalProperties: false
+          required: [directPerOutput, variablePerOutput, productionOrDeliveryPerOutput, fullPerOutput, commercialPerOutput]
+          properties:
+            directPerOutput: { $ref: '#/components/schemas/CostingDecimalText' }
+            variablePerOutput: { $ref: '#/components/schemas/CostingDecimalText' }
+            productionOrDeliveryPerOutput: { $ref: '#/components/schemas/CostingDecimalText' }
+            fullPerOutput: { $ref: '#/components/schemas/CostingDecimalText' }
+            commercialPerOutput: { oneOf: [{ $ref: '#/components/schemas/CostingDecimalText' }, { type: 'null' }] }
+        batch:
+          type: object
+          additionalProperties: false
+          required: [outputQuantity, variableTotalCost, fixedAmountForPeriod, totalCost]
+          properties:
+            outputQuantity: { $ref: '#/components/schemas/CostingDecimalText' }
+            variableTotalCost: { $ref: '#/components/schemas/CostingDecimalText' }
+            fixedAmountForPeriod: { $ref: '#/components/schemas/CostingDecimalText' }
+            totalCost: { $ref: '#/components/schemas/CostingDecimalText' }
+        pricing: { oneOf: [{ $ref: '#/components/schemas/CostingPricingResult' }, { type: 'null' }] }
+        breakEven: { oneOf: [{ $ref: '#/components/schemas/CostingBreakEvenResult' }, { type: 'null' }] }
+        sensitivity: { type: array, maxItems: 100, items: { $ref: '#/components/schemas/CostingSensitivityResult' } }
+        warnings: { type: array, items: { $ref: '#/components/schemas/CostingWarning' } }
+    CostingCard:
+      type: object
+      additionalProperties: false
+      required: [id, name, objectKind, currencyCode, calculationVersion, inputHash, fullCostPerOutput, priceExTaxPerOutput, notes, status, version, createdById, updatedById, createdAt, updatedAt]
+      properties:
+        id: { type: string, pattern: '^[1-9][0-9]*$' }
+        name: { type: string }
+        objectKind: { type: string, enum: [PRODUCT, SERVICE] }
+        currencyCode: { type: string, pattern: '^[A-Z]{3}$' }
+        calculationVersion: { type: string, const: costing-v1 }
+        inputHash: { type: string, pattern: '^[0-9a-f]{64}$' }
+        fullCostPerOutput: { $ref: '#/components/schemas/CostingDecimalText' }
+        priceExTaxPerOutput: { oneOf: [{ $ref: '#/components/schemas/CostingDecimalText' }, { type: 'null' }] }
+        notes: { type: [string, 'null'] }
+        status: { type: string, enum: [ACTIVE, ARCHIVED] }
+        version: { type: integer, minimum: 0 }
+        createdById: { type: string, pattern: '^[1-9][0-9]*$' }
+        updatedById: { type: string, pattern: '^[1-9][0-9]*$' }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    CostingCardDetail:
+      type: object
+      additionalProperties: false
+      required: [id, name, objectKind, currencyCode, calculationVersion, inputHash, fullCostPerOutput, priceExTaxPerOutput, notes, status, version, createdById, updatedById, createdAt, updatedAt, calculation, result]
+      properties:
+        id: { type: string, pattern: '^[1-9][0-9]*$' }
+        name: { type: string }
+        objectKind: { type: string, enum: [PRODUCT, SERVICE] }
+        currencyCode: { type: string, pattern: '^[A-Z]{3}$' }
+        calculationVersion: { type: string, const: costing-v1 }
+        inputHash: { type: string, pattern: '^[0-9a-f]{64}$' }
+        fullCostPerOutput: { $ref: '#/components/schemas/CostingDecimalText' }
+        priceExTaxPerOutput: { oneOf: [{ $ref: '#/components/schemas/CostingDecimalText' }, { type: 'null' }] }
+        notes: { type: [string, 'null'] }
+        status: { type: string, enum: [ACTIVE, ARCHIVED] }
+        version: { type: integer, minimum: 0 }
+        createdById: { type: string, pattern: '^[1-9][0-9]*$' }
+        updatedById: { type: string, pattern: '^[1-9][0-9]*$' }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+        calculation: { $ref: '#/components/schemas/CostingPreviewRequest' }
+        result: { $ref: '#/components/schemas/CostingPreviewResponse' }
+    CreateCostingCardRequest:
+      type: object
+      additionalProperties: false
+      required: [name, calculation]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 200 }
+        notes: { type: [string, 'null'], maxLength: 1000 }
+        calculation: { $ref: '#/components/schemas/CostingPreviewRequest' }
+    UpdateCostingCardRequest:
+      type: object
+      additionalProperties: false
+      required: [version]
+      properties:
+        version: { type: integer, minimum: 0 }
+        name: { type: string, minLength: 1, maxLength: 200 }
+        notes: { type: [string, 'null'], maxLength: 1000 }
+        calculation: { $ref: '#/components/schemas/CostingPreviewRequest' }
+    CostingCardVersionRequest:
+      type: object
+      additionalProperties: false
+      required: [version]
+      properties:
+        version: { type: integer, minimum: 0 }
 x-api-decisions:
   companyContext: server-side session
   documentNumberReservation: on draft creation

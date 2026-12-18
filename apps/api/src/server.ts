@@ -43,6 +43,8 @@ import { TaxService } from './tax/tax-service.js';
 import { TreasuryService } from './treasury/treasury-service.js';
 import { CashTransferService } from './treasury/cash-transfer-service.js';
 import { BudgetService } from './budgets/budget-service.js';
+import { ChequeService } from './treasury/cheque-service.js';
+import { CostingCardService } from './costing/costing-card-service.js';
 import { DataImportService } from './imports/data-import-service.js';
 import { InventoryService } from './inventory/inventory-service.js';
 import { InventoryCatalogService } from './inventory/inventory-catalog-service.js';
@@ -121,6 +123,8 @@ import { TaxAccountUsageQueryAdapter } from './tax/tax-account-usage-query-adapt
 import { TreasuryAccountUsageQueryAdapter } from './treasury/treasury-account-usage-query-adapter.js';
 import { InventoryAccountUsageQueryAdapter } from './inventory/inventory-account-usage-query-adapter.js';
 import { ReportingAccountUsageQueryAdapter } from './reports/reporting-account-usage-adapter.js';
+import { FixedAssetAccountUsageQueryAdapter } from './fixed-assets/fixed-asset-account-usage-query-adapter.js';
+import { FixedAssetService } from './fixed-assets/fixed-asset-service.js';
 import { createBarcodeLabelService } from './composition/create-barcode-label-service.js';
 import { CompanyCapabilityService } from './platform-subscriptions/company-capability-service.js';
 import { PrismaCompanyEntitlementQueryAdapter } from './platform-subscriptions/prisma-company-entitlement-query-adapter.js';
@@ -137,6 +141,7 @@ import { createOrganizationMembershipService } from './composition/create-organi
 import { createGroupCompanyOnboardingService } from './composition/create-group-company-onboarding-service.js';
 import { EmployeeExpenseService } from './employee-expenses/employee-expense-service.js';
 import { EmployeeExpenseApprovalAdapter } from './employee-expenses/employee-expense-approval-adapter.js';
+import { StockCountApprovalAdapter } from './inventory/inventory-count/stock-count-approval-adapter.js';
 import { EmployeeExpenseEmployeeAdapter } from './hr/employee-expense-employee-adapter.js';
 import { EmployeeExpenseCostCenterAdapter } from './accounts/employee-expense-cost-center-adapter.js';
 import { EmployeeExpenseCurrencyAdapter } from './companies/employee-expense-currency-adapter.js';
@@ -184,6 +189,7 @@ const accountUsageGuard = new AccountUsageGuard([
   new TreasuryAccountUsageQueryAdapter(),
   new InventoryAccountUsageQueryAdapter(),
   new ReportingAccountUsageQueryAdapter(),
+  new FixedAssetAccountUsageQueryAdapter(),
 ]).activate();
 const accountUsageComposition = accountUsageGuard.completeness();
 const taxes = new TaxService(database, accountReferenceLocks, accountQueries);
@@ -356,6 +362,7 @@ const approvals = new ApprovalService(database, {
   FINANCIAL_CLOSE_RUN: new FinancialCloseApprovalAdapter(financialClose),
   PROFESSIONAL_TIMESHEET: new ProfessionalTimesheetApprovalAdapter(professionalProjects),
   EMPLOYEE_EXPENSE_CLAIM: new EmployeeExpenseApprovalAdapter(employeeExpenses),
+  STOCK_COUNT_SESSION: new StockCountApprovalAdapter(inventoryMovements),
 });
 const hr = new HrService(database, new HrIdentityAdapter(database));
 const serviceCatalog = new ServiceCatalogService(database,
@@ -465,6 +472,8 @@ async function startServer() {
     payments,
     cashTransfers: new CashTransferService(database),
     budgets: new BudgetService(database),
+    cheques: new ChequeService(database),
+    costing: new CostingCardService(database),
     reports: new ReportService(database),
     cashFlow: new CashFlowService(database, new PrismaCashFlowLedgerQueryAdapter(), accountReferenceLocks, new TreasuryCashFlowAccountAdapter()),
     taxSummary: new TaxSummaryService(database, new PrismaTaxSummaryQueryAdapter()),
@@ -479,6 +488,7 @@ async function startServer() {
     purchaseOrders,
     branches,
     branchAccess,
+    fixedAssets: new FixedAssetService(database, accountReferenceLocks, accountQueries),
     posContext: createCashierContextService(database),
     sellingProfiles: createSellingProfileService(database, accountReferenceLocks),
   });

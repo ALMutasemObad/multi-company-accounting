@@ -9,12 +9,15 @@ import { createManualJournalRouter } from '../src/journals/manual-journal-router
 import { createPaymentRouter } from '../src/payments/payment-router.js';
 import { createCashTransferRouter } from '../src/treasury/cash-transfer-router.js';
 import { createBudgetRouter } from '../src/budgets/budget-router.js';
+import { createChequeRouter } from '../src/treasury/cheque-router.js';
+import { createCostingRouter } from '../src/costing/costing-router.js';
 import { createPrintRouter } from '../src/printing/print-router.js';
 import { createRetailReceiptRouter } from '../src/printing/retail-receipt-router.js';
 import { createBarcodeLabelRouter } from '../src/printing/barcode-label-router.js';
 import { createPurchaseInvoiceRouter } from '../src/purchases/purchase-invoice-router.js';
 import { createPurchaseOrderRouter } from '../src/purchases/purchase-order-router.js';
 import { createBranchRouter } from '../src/branches/branch-router.js';
+import { createFixedAssetRouter } from '../src/fixed-assets/fixed-asset-router.js';
 import { createReceiptRouter } from '../src/receipts/receipt-router.js';
 import { createCustomerRouter } from '../src/sales/customer-router.js';
 import { createCrmRouter } from '../src/crm/crm-router.js';
@@ -114,12 +117,15 @@ const routers = [
   { prefix: '', router: createPaymentRouter(stub, stub) },
   { prefix: '', router: createCashTransferRouter(stub, stub) },
   { prefix: '', router: createBudgetRouter(stub, stub) },
+  { prefix: '', router: createChequeRouter(stub, stub) },
+  { prefix: '', router: createCostingRouter(stub, stub) },
   { prefix: '', router: createTaxRouter(stub, stub) },
   { prefix: '', router: createSalesInvoiceRouter(stub, stub) },
   { prefix: '', router: createSellingProfileRouter(stub, stub) },
   { prefix: '', router: createPurchaseInvoiceRouter(stub, stub) },
   { prefix: '', router: createPurchaseOrderRouter(stub, stub) },
   { prefix: '', router: createBranchRouter(stub, stub, stub) },
+  { prefix: '', router: createFixedAssetRouter(stub, stub) },
   { prefix: '', router: createReportRouter(stub, stub, stub, stub, stub, stub) },
   { prefix: '', router: createDataImportRouter(stub, stub) },
   { prefix: '', router: createPosRouter(stub, stub, undefined, stub) },

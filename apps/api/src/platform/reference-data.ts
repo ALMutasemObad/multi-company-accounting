@@ -110,6 +110,8 @@ export const permissionDefinitions = [
   ['inventory_movements.reverse', 'inventory', 'عكس حركات المخزون اليدوية'],
   ['inventory_counts.enter', 'inventory', 'تسجيل دفعات العد في جلسات الجرد'],
   ['inventory_counts.manage', 'inventory', 'إنشاء جلسات الجرد ومراجعتها واعتمادها وتسويتها'],
+  ['fixed_assets.view', 'fixed_assets', 'عرض سجل الأصول الثابتة وفئاتها'],
+  ['fixed_assets.manage', 'fixed_assets', 'إدارة الأصول الثابتة وفئاتها وإلغاء البطاقات المدخلة بالخطأ'],
   ['pos.view', 'pos', 'عرض شاشة نقاط البيع والمبيعات النقدية'],
   ['pos.checkout', 'pos', 'تنفيذ بيع نقدي كامل عبر نقاط البيع'],
   ['pos.returns', 'pos', 'تنفيذ مرتجع نقدي لبيع نقاط البيع'],
@@ -163,6 +165,9 @@ export const permissionDefinitions = [
   ['budgets.view', 'budgets', 'عرض الموازنات وتقرير الفعلي مقابل الموازنة'],
   ['budgets.manage', 'budgets', 'إنشاء الموازنات وتعديل مسوداتها وحذفها'],
   ['budgets.approve', 'budgets', 'اعتماد الموازنات وإعادة فتحها'],
+  ['cheques.view', 'cheques', 'عرض سجل الشيكات الآجلة'],
+  ['cheques.manage', 'cheques', 'تسجيل الشيكات وإيداعها وتسجيل ارتدادها'],
+  ['cheques.post', 'cheques', 'تحصيل الشيكات بقيد تحويل إلى البنك'],
   ['purchase_invoices.create', 'purchase_invoices', 'إنشاء فواتير المشتريات والإشعارات المدينة'],
   ['purchase_invoices.update', 'purchase_invoices', 'تعديل فواتير المشتريات والإشعارات المدينة'],
   ['purchase_invoices.post', 'purchase_invoices', 'ترحيل فواتير المشتريات والإشعارات المدينة'],
@@ -173,6 +178,9 @@ export const permissionDefinitions = [
   ['reports.payables.view', 'reports', 'عرض أرصدة الموردين وأعمار الديون'],
   ['data_imports.view', 'data_imports', 'عرض قوالب ومعاينات وسجل استيراد البيانات'],
   ['data_imports.execute', 'data_imports', 'تنفيذ استيراد البيانات بعد المعاينة'],
+  ['costing.calculate', 'costing', 'حساب تكلفة منتج أو خدمة وسعرها دون حفظ'],
+  ['costing.view', 'costing', 'عرض بطاقات التكلفة المحفوظة'],
+  ['costing.manage', 'costing', 'حفظ بطاقات التكلفة وتعديلها وأرشفتها'],
 ] as const;
 
 export const currencyDefinitions = [
