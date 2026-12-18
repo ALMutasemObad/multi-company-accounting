@@ -1,3 +1,4 @@
+import { Prisma } from "@prisma/client";
 import { describe, expect, it } from "vitest";
 import {
   allocatePoolByDrivers,
@@ -9,6 +10,12 @@ import type {
   CostingCalculationInput,
   CostingLineInput,
 } from "../src/costing/calculation-types.js";
+
+/** Currency-final rounding: once to 2 places, ROUND_HALF_UP. */
+const currency2 = (value: string): string =>
+  new Prisma.Decimal(value)
+    .toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP)
+    .toFixed(2);
 
 const line = (
   partial: Partial<CostingLineInput> &
@@ -204,6 +211,157 @@ describe("costing calculation engine", () => {
       pricing: { method: "MARKUP_ON_COST", rate: "0.25" },
     });
     expect(markup.pricing?.priceExTaxPerOutput).toBe("1250.0000");
+  });
+
+  it("matches Claude example 1: indirect as a percentage of direct", () => {
+    const input: CostingCalculationInput = {
+      calculationVersion: "costing-v1",
+      objectKind: "PRODUCT",
+      currencyCode: "SAR",
+      outputQuantity: "1",
+      outputUnitLabel: "وحدة",
+      lines: [
+        line({
+          id: "material-a",
+          kind: "COMPONENT",
+          function: "MATERIAL",
+          quantityPerOutput: "2",
+          scrapRate: "0.05",
+          unitCost: "15",
+        }),
+        line({
+          id: "material-b",
+          kind: "COMPONENT",
+          function: "MATERIAL",
+          quantityPerOutput: "0.5",
+          scrapRate: "0.05",
+          unitCost: "40",
+        }),
+        line({
+          id: "labor",
+          kind: "LABOR",
+          function: "LABOR",
+          quantityPerOutput: "0.75",
+          unitCost: "60",
+        }),
+        line({
+          id: "indirect-percent",
+          kind: "PERCENT_OF_DIRECT",
+          traceability: "INDIRECT",
+          layer: "FULL",
+          function: "OPERATIONS",
+          percentageOfDirectRate: "0.20",
+        }),
+      ],
+      pricing: {
+        method: "GROSS_MARGIN_ON_PRICE",
+        rate: "0.30",
+        userPriceExTaxPerOutput: "150",
+      },
+    };
+    const result = calculateCosting(input);
+
+    // Materials after 5% scrap: 50 / 0.95 = 52.6316; labor 45.
+    expect(result.layers.directPerOutput).toBe("97.6316");
+    expect(result.lines.at(-1)).toMatchObject({
+      percentageOfDirectBasePerOutput: "97.6316",
+      amountPerOutput: "19.5263",
+    });
+    expect(result.layers.fullPerOutput).toBe("117.1579");
+    expect(currency2(result.layers.fullPerOutput)).toBe("117.16");
+    expect(currency2(result.pricing!.priceExTaxPerOutput)).toBe("167.37");
+    // Actual margin at the user-entered price of 150.
+    expect(result.pricing).toMatchObject({
+      userPriceExTaxPerOutput: "150.0000",
+      userPriceActualGrossMarginRate: "0.21894737",
+    });
+
+    const markup = calculateCosting({
+      ...input,
+      pricing: { method: "MARKUP_ON_COST", rate: "0.30" },
+    });
+    expect(currency2(markup.pricing!.priceExTaxPerOutput)).toBe("152.31");
+  });
+
+  it("matches Claude example 2: fixed indirect amount over expected volume", () => {
+    const result = calculateCosting({
+      calculationVersion: "costing-v1",
+      objectKind: "SERVICE",
+      currencyCode: "SAR",
+      outputQuantity: "1",
+      outputUnitLabel: "مهمة",
+      lines: [
+        line({
+          id: "labor",
+          kind: "LABOR",
+          function: "LABOR",
+          quantityPerOutput: "6",
+          unitCost: "80",
+        }),
+        line({
+          id: "travel",
+          kind: "DIRECT_EXPENSE",
+          quantityPerOutput: "1",
+          unitCost: "120",
+        }),
+        line({
+          id: "indirect-fixed",
+          kind: "POOL_ALLOCATION",
+          traceability: "INDIRECT",
+          behavior: "FIXED",
+          layer: "FULL",
+          function: "ADMINISTRATION",
+          pool: {
+            poolAmount: "1500",
+            totalDriverQuantity: "30",
+            driverQuantityPerOutput: "1",
+            denominatorKind: "PLANNED",
+          },
+        }),
+      ],
+      pricing: { method: "GROSS_MARGIN_ON_PRICE", rate: "0.25" },
+    });
+
+    expect(result.layers.directPerOutput).toBe("600.0000");
+    expect(result.lines.at(-1)?.amountPerOutput).toBe("50.0000");
+    expect(currency2(result.layers.fullPerOutput)).toBe("650.00");
+    expect(currency2(result.pricing!.priceExTaxPerOutput)).toBe("866.67");
+  });
+
+  it("rejects negative quantities/costs and out-of-range scrap and margin", () => {
+    const negativeQuantity = productInput();
+    negativeQuantity.lines[0] = {
+      ...negativeQuantity.lines[0]!,
+      quantityPerOutput: "-1",
+    };
+    expect(() => calculateCosting(negativeQuantity)).toThrowError(
+      expect.objectContaining({
+        code: "COSTING_NEGATIVE_VALUE_NOT_ALLOWED",
+      }),
+    );
+
+    const negativeCost = productInput();
+    negativeCost.lines[0] = { ...negativeCost.lines[0]!, unitCost: "-9" };
+    expect(() => calculateCosting(negativeCost)).toThrowError(
+      expect.objectContaining({
+        code: "COSTING_NEGATIVE_VALUE_NOT_ALLOWED",
+      }),
+    );
+
+    const scrapOver = productInput();
+    scrapOver.lines[0] = { ...scrapOver.lines[0]!, scrapRate: "1.5" };
+    expect(() => calculateCosting(scrapOver)).toThrowError(
+      expect.objectContaining({ code: "COSTING_SCRAP_RATE_OUT_OF_RANGE" }),
+    );
+
+    expect(() =>
+      calculateCosting({
+        ...productInput(),
+        pricing: { method: "GROSS_MARGIN_ON_PRICE", rate: "1.5" },
+      }),
+    ).toThrowError(
+      expect.objectContaining({ code: "COSTING_GROSS_MARGIN_OUT_OF_RANGE" }),
+    );
   });
 
   it("allocates the golden pool with largest-remainder rounding", () => {
