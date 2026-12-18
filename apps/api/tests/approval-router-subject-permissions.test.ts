@@ -78,5 +78,34 @@ describe("approval subject owner permissions", () => {
       permission: "fiscal_periods.close",
       requireCsrf: true,
     }));
+
+    await request(app)
+      .post("/approval-requests")
+      .set("Cookie", "sid=test-session")
+      .set("X-CSRF-Token", "csrf")
+      .set("Idempotency-Key", "stock-count-submit-key")
+      .send({
+        subjectType: "STOCK_COUNT_SESSION",
+        subjectId: "90",
+        subjectVersion: 3,
+      })
+      .expect(201);
+
+    expect(authorize).toHaveBeenLastCalledWith(expect.objectContaining({
+      permission: "inventory_counts.manage",
+      requireCsrf: true,
+    }));
+
+    await request(app)
+      .post("/approval-requests")
+      .set("Cookie", "sid=test-session")
+      .set("X-CSRF-Token", "csrf")
+      .set("Idempotency-Key", "bad-subject-id-key")
+      .send({
+        subjectType: "STOCK_COUNT_SESSION",
+        subjectId: "0; DROP",
+        subjectVersion: 3,
+      })
+      .expect(400);
   });
 });
