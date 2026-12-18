@@ -5,6 +5,29 @@ import {
   invoiceStockMovementType,
 } from "../src/inventory/inventory-movement-service.js";
 
+
+/** ADR-041: mapping rows and eligible leaf accounts, as the inspect port reads them. */
+function inventoryMappingMocks(rows: Record<string, [bigint, string]>) {
+  const byAccount = new Map(Object.values(rows).map(([id, accountClass]) => [id, accountClass]));
+  return {
+    companyAccountingDefaultMapping: {
+      findUnique: vi.fn(async ({ where }: { where: { companyId_key: { key: string } } }) => {
+        const row = rows[where.companyId_key.key];
+        return row ? { accountId: row[0], version: 0 } : null;
+      }),
+    },
+    account: {
+      findFirst: vi.fn(async ({ where }: { where: { id: bigint } }) => {
+        const accountClass = byAccount.get(where.id);
+        return accountClass ? {
+          isActive: true, allowsPosting: true, isControlAccount: false,
+          accountType: { class: accountClass }, _count: { children: 0 },
+        } : null;
+      }),
+    },
+  };
+}
+
 describe("Inventory movement service invariants", () => {
   const service = new InventoryMovementService({} as PrismaClient);
   const context = { companyId: 7n, userId: 3n };
@@ -154,10 +177,7 @@ describe("Inventory movement service invariants", () => {
     const tx = {
       inventoryMovement: { findUnique },
       company: { findFirst: vi.fn().mockResolvedValue({ baseCurrencyId: 1n }) },
-      account: { findMany: vi.fn().mockResolvedValue([
-        { id: 101n, sourceTemplateKey: "inventory", isActive: true, allowsPosting: true, _count: { children: 0 }, accountType: { class: "ASSET" } },
-        { id: 102n, sourceTemplateKey: "purchases", isActive: true, allowsPosting: true, _count: { children: 0 }, accountType: { class: "EXPENSE" } },
-      ]) },
+      ...inventoryMappingMocks({ INVENTORY_ASSET: [101n, "ASSET"], INVENTORY_COGS: [102n, "EXPENSE"] }),
     } as unknown as Prisma.TransactionClient;
     const input = {
       companyId: 7n,
