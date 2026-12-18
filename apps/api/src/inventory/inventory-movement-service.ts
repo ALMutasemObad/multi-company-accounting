@@ -11,6 +11,12 @@ import { IdempotentCommandExecutor } from "../platform/idempotent-command-execut
 import type { ActorContext } from "../platform/actor-context.js";
 import { ExternalStockPositionService } from "./stock-position/external-stock-position-service.js";
 import { InventoryCountService } from "./inventory-count/inventory-count-service.js";
+import {
+  businessDate,
+  expectedQuantityAtCount,
+  type CutoffMovementLine,
+  type LateMovement,
+} from "./inventory-count/count-cutoff-policy.js";
 
 export type InventoryMovementErrorReason =
   | "INVALID_BRANCH"
@@ -48,8 +54,20 @@ export type InventoryMovementErrorReason =
   | "ALREADY_REVERSED"
   | "IDEMPOTENCY_MISMATCH"
   | "IDEMPOTENCY_IN_PROGRESS"
-  | "COUNT_MOVED_SINCE_SNAPSHOT"
   | "MISSING_SURPLUS_COST";
+
+type CountSettlementLine = {
+  line: { id: bigint; inventoryItemId: bigint; bookUnitCostBase: Prisma.Decimal; countedQuantity: Prisma.Decimal | null };
+  cutoffAt: Date;
+  expectedQuantity: Prisma.Decimal;
+  netAfterCutoff: Prisma.Decimal;
+  variance: Prisma.Decimal;
+};
+
+type CountSettlementPlan = {
+  lines: CountSettlementLine[];
+  lateMovements: LateMovement[];
+};
 
 export class InventoryMovementError extends Error {
   constructor(public readonly reason: InventoryMovementErrorReason) {
@@ -431,29 +449,24 @@ export class InventoryMovementService implements InventoryInvoiceStockPort {
         await tx.$queryRaw(Prisma.sql`SELECT id FROM stock_count_sessions WHERE id = ${sessionId} AND company_id = ${context.companyId} FOR UPDATE`);
         const session = await tx.stockCountSession.findFirst({
           where: { id: sessionId, companyId: context.companyId },
-          include: { lines: { where: { varianceQuantity: { not: 0 } }, orderBy: { inventoryItemId: "asc" } } },
+          include: { lines: { orderBy: { inventoryItemId: "asc" } } },
         });
         if (!session) throw new InventoryMovementError("NOT_FOUND");
         if (session.status !== "APPROVED") throw new InventoryMovementError("INVALID_STATE");
         if (session.version !== input.expectedVersion) throw new InventoryMovementError("VERSION_CONFLICT");
         const settlementDate = movementDate(input.settlementDate);
         if (settlementDate < session.countDate) throw new InventoryMovementError("DATE_OUTSIDE_PERIOD");
-        const laterMovement = await tx.inventoryMovement.findFirst({
-          where: {
-            companyId: context.companyId,
-            status: "POSTED",
-            createdAt: { gt: session.snapshotAt },
-            lines: { some: { OR: [{ fromWarehouseId: session.warehouseId }, { toWarehouseId: session.warehouseId }] } },
-          },
-          select: { id: true },
-        });
-        if (laterMovement) throw new InventoryMovementError("COUNT_MOVED_SINCE_SNAPSHOT");
         if (session.lines.some((line) => line.countedQuantity === null)) throw new InventoryMovementError("INVALID_STATE");
+
+        // ADR-036: movement is not frozen during a count. Each line is compared
+        // with the book quantity at its own count cut-off, read in this
+        // transaction's single read view, before any balance is locked.
+        const plan = await this.planCountSettlement(tx, context.companyId, session);
 
         const surplusLines: InventoryMovementLineInput[] = [];
         const shortageLines: InventoryMovementLineInput[] = [];
-        for (const line of session.lines) {
-          const variance = line.varianceQuantity!;
+        for (const settled of plan.lines) {
+          const { line, variance } = settled;
           if (variance.gt(0)) {
             const fallbackCost = line.bookUnitCostBase.gt(0) ? line.bookUnitCostBase.toFixed(8) : null;
             const unitCostBase = suppliedCosts[line.inventoryItemId.toString()] ?? fallbackCost;
@@ -471,6 +484,7 @@ export class InventoryMovementService implements InventoryInvoiceStockPort {
         const shortage = shortageLines.length ? await this.createAccountedManualMovement(tx, context, {
           movementType: "ADJUSTMENT_OUT", movementDate: input.settlementDate, description, externalReference: `${reference}:SHORTAGE`, lines: shortageLines,
         }) : null;
+        await this.recordCountSettlementLines(tx, context.companyId, session.id, plan.lines);
         const settledAt = new Date();
         const updated = await tx.stockCountSession.update({
           where: { id: session.id },
@@ -486,7 +500,20 @@ export class InventoryMovementService implements InventoryInvoiceStockPort {
         });
         await appendAudit(tx, { data: {
           companyId: context.companyId, actorUserId: context.userId, action: "STOCK_COUNT_SETTLED", entityType: "STOCK_COUNT_SESSION", entityId: session.id.toString(),
-          details: { surplusMovementId: surplus?.id.toString() ?? null, shortageMovementId: shortage?.id.toString() ?? null },
+          details: {
+            surplusMovementId: surplus?.id.toString() ?? null,
+            shortageMovementId: shortage?.id.toString() ?? null,
+            cutoffPolicy: "PER_LINE_NO_FREEZE",
+            linesMovedAfterCutoff: plan.lines.filter((settled) => !settled.netAfterCutoff.isZero()).length,
+            lateMovements: plan.lateMovements.map((late) => ({
+              movementId: late.movementId.toString(),
+              movementNumber: late.movementNumber,
+              movementDate: late.movementDate,
+              recordedAt: late.recordedAt.toISOString(),
+              inventoryItemId: late.inventoryItemId.toString(),
+              netQuantity: late.netQuantity.toFixed(6),
+            })),
+          },
         } });
         return {
           sessionId: updated.id.toString(), status: updated.status, version: updated.version,
@@ -496,6 +523,124 @@ export class InventoryMovementService implements InventoryInvoiceStockPort {
         };
       },
     );
+  }
+
+  /**
+   * ADR-036: works out, for every counted line, the book quantity at the line's
+   * count cut-off and the variance to settle. Reads only; it locks nothing, so
+   * the inventory lock order (period → document number → warehouses → items →
+   * balances) is still taken by the posting that follows.
+   */
+  private async planCountSettlement(
+    tx: Prisma.TransactionClient,
+    companyId: bigint,
+    session: {
+      id: bigint;
+      warehouseId: bigint;
+      lines: Array<{
+        id: bigint;
+        inventoryItemId: bigint;
+        bookQuantity: Prisma.Decimal;
+        bookUnitCostBase: Prisma.Decimal;
+        countedQuantity: Prisma.Decimal | null;
+        countedAt: Date | null;
+        createdAt: Date;
+      }>;
+    },
+  ): Promise<CountSettlementPlan> {
+    if (!session.lines.length) return { lines: [], lateMovements: [] };
+    const company = await tx.company.findFirst({ where: { id: companyId }, select: { timezone: true } });
+    if (!company) throw new InventoryMovementError("NOT_FOUND");
+    const lastEntries = await tx.stockCountEntry.groupBy({
+      by: ["lineId"],
+      where: { companyId, sessionId: session.id, reversedAt: null },
+      _max: { createdAt: true },
+    });
+    const lastEntryAt = new Map(lastEntries.map((entry) => [entry.lineId.toString(), entry._max.createdAt]));
+    const cutoffs = session.lines.map((line) => lastEntryAt.get(line.id.toString()) ?? line.countedAt ?? line.createdAt);
+    const earliestCutoff = new Date(Math.min(...cutoffs.map((cutoff) => cutoff.getTime())));
+
+    const balances = await tx.inventoryBalance.findMany({
+      where: { companyId, warehouseId: session.warehouseId },
+      select: { inventoryItemId: true, onHand: true },
+    });
+    const onHand = new Map(balances.map((balance) => [balance.inventoryItemId.toString(), balance.onHand]));
+    const movedLines = await tx.inventoryMovementLine.findMany({
+      where: {
+        companyId,
+        OR: [{ fromWarehouseId: session.warehouseId }, { toWarehouseId: session.warehouseId }],
+        movement: { createdAt: { gt: earliestCutoff } },
+      },
+      select: {
+        inventoryItemId: true,
+        fromWarehouseId: true,
+        toWarehouseId: true,
+        quantity: true,
+        movement: { select: { id: true, movementNumber: true, createdAt: true, movementDate: true } },
+      },
+    });
+    const movementsByItem = new Map<string, CutoffMovementLine[]>();
+    for (const moved of movedLines) {
+      const key = moved.inventoryItemId.toString();
+      const list = movementsByItem.get(key) ?? [];
+      list.push({
+        inventoryItemId: moved.inventoryItemId,
+        fromWarehouseId: moved.fromWarehouseId,
+        toWarehouseId: moved.toWarehouseId,
+        quantity: moved.quantity,
+        movementId: moved.movement.id,
+        movementNumber: moved.movement.movementNumber,
+        createdAt: moved.movement.createdAt,
+        movementDate: moved.movement.movementDate,
+      });
+      movementsByItem.set(key, list);
+    }
+
+    const lines: CountSettlementLine[] = [];
+    const lateMovements: LateMovement[] = [];
+    session.lines.forEach((line, index) => {
+      const cutoffAt = cutoffs[index]!;
+      const result = expectedQuantityAtCount({
+        warehouseId: session.warehouseId,
+        inventoryItemId: line.inventoryItemId,
+        onHandNow: onHand.get(line.inventoryItemId.toString()) ?? new Prisma.Decimal(0),
+        cutoffAt,
+        cutoffBusinessDate: businessDate(cutoffAt, company.timezone),
+        movements: movementsByItem.get(line.inventoryItemId.toString()) ?? [],
+      });
+      lines.push({
+        line,
+        cutoffAt,
+        expectedQuantity: result.expectedQuantity,
+        netAfterCutoff: result.netAfterCutoff,
+        variance: line.countedQuantity!.minus(result.expectedQuantity),
+      });
+      lateMovements.push(...result.lateMovements);
+    });
+    return { lines, lateMovements };
+  }
+
+  /** Keeps the figures settlement used on each line, in a few bulk statements. */
+  private async recordCountSettlementLines(
+    tx: Prisma.TransactionClient,
+    companyId: bigint,
+    sessionId: bigint,
+    lines: readonly CountSettlementLine[],
+  ) {
+    const chunkSize = 500;
+    for (let start = 0; start < lines.length; start += chunkSize) {
+      const chunk = lines.slice(start, start + chunkSize);
+      const ids = Prisma.join(chunk.map((settled) => settled.line.id));
+      const cutoffCase = Prisma.join(chunk.map((settled) => Prisma.sql`WHEN ${settled.line.id} THEN ${settled.cutoffAt}`), " ");
+      const expectedCase = Prisma.join(chunk.map((settled) => Prisma.sql`WHEN ${settled.line.id} THEN ${settled.expectedQuantity.toFixed(6)}`), " ");
+      const varianceCase = Prisma.join(chunk.map((settled) => Prisma.sql`WHEN ${settled.line.id} THEN ${settled.variance.toFixed(6)}`), " ");
+      await tx.$executeRaw(Prisma.sql`
+        UPDATE stock_count_lines
+        SET settlement_cutoff_at = CASE id ${cutoffCase} END,
+            settlement_expected_quantity = CASE id ${expectedCase} END,
+            settlement_variance_quantity = CASE id ${varianceCase} END
+        WHERE company_id = ${companyId} AND session_id = ${sessionId} AND id IN (${ids})`);
+    }
   }
 
   async reverseMovement(
