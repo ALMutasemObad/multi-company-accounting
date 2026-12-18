@@ -25,6 +25,7 @@ import { Button,
   Spinner,
   PageHeader,
 } from "./ui";
+import { BudgetsPanel, budgetPermissionPolicies } from "./BudgetsPanel";
 
 type Notice = (message: string, tone?: "success" | "error") => void;
 type PeriodDraft = { periodNumber: number; name: string; startDate: string; endDate: string };
@@ -53,6 +54,8 @@ export function FiscalPage({ notify }: { notify: Notice }) {
   const [editingYear, setEditingYear] = useState<FiscalYear | null>(null);
   const [editingPeriod, setEditingPeriod] = useState<FiscalPeriod | null>(null);
   const [closingPeriod, setClosingPeriod] = useState<FiscalPeriod | null>(null);
+  const canViewBudgets = allows(permissionSet, budgetPermissionPolicies.view);
+  const [tab, setTab] = useState<"periods" | "budgets">("periods");
 
   const load = useCallback(async () => {
     setLoading(true); setError("");
@@ -81,6 +84,8 @@ export function FiscalPage({ notify }: { notify: Notice }) {
 
   return <section className="workspace-page">
     <PageHeader kicker={t("pages.accounts.013")} title={t("pages.fiscal.010")} description={t("pages.fiscal.011")} actions={<Can policy={permissions.manage}><Button icon="plus" onClick={() => { if (allows(permissionSet, permissions.manage)) setCreating(true); }}>{t("pages.fiscal.012")}</Button></Can>} />
+    {canViewBudgets && <div className="section-tabs" role="tablist" aria-label={t("budgets.tabsLabel")}><button type="button" role="tab" aria-selected={tab === "periods"} className={tab === "periods" ? "active" : ""} onClick={() => setTab("periods")}>{t("budgets.periodsTab")}</button><button type="button" role="tab" aria-selected={tab === "budgets"} className={tab === "budgets" ? "active" : ""} onClick={() => setTab("budgets")}>{t("budgets.tab")}</button></div>}
+    {tab === "budgets" && canViewBudgets ? <BudgetsPanel notify={notify} /> : <>
     <div className="toolbar fiscal-filters"><select aria-label={t("pages.fiscal.013")} value={status} onChange={(event) => setStatus(event.target.value)}><option value="">{t("pages.fiscal.014")}</option><option value="OPEN">{t("pages.fiscal.015")}</option><option value="REOPENED">{t("pages.fiscal.016")}</option><option value="CLOSED">{t("pages.fiscal.017")}</option></select></div>
     {error ? <div className="error-panel" role="alert"><p>{error}</p><Button variant="secondary" onClick={() => void load()}>{t("pages.accounts.030")}</Button></div>
       : loading ? <Spinner label={t("pages.fiscal.019")} />
@@ -89,6 +94,7 @@ export function FiscalPage({ notify }: { notify: Notice }) {
         <header><div><h2>{year.name}</h2><p>{new Date(year.startDate).toLocaleDateString(activeIntlLocale())} — {new Date(year.endDate).toLocaleDateString(activeIntlLocale())}</p></div><Can policy={permissions.manage}><Button variant="ghost" icon="edit" onClick={() => { if (allows(permissionSet, permissions.manage)) setEditingYear(year); }}>{t("pages.fiscal.023")}</Button></Can></header>
         <div className="data-table-wrap" role="region" tabIndex={0} aria-label={t("common.scrollableTable")}><table className="data-table"><thead><tr><th>{t("pages.fiscal.024")}</th><th>{t("pages.dashboard.013")}</th><th>{t("pages.dashboard.014")}</th><th>{t("pages.accounts.043")}</th><th>{t("pages.fiscal.028")}</th></tr></thead><tbody>{year.periods.map((period) => <tr key={period.id}><td><strong>{period.periodNumber}. {period.name}</strong>{period.reopenReason && <small>{t("pages.fiscal.029")}{period.reopenReason}</small>}</td><td>{new Date(period.startDate).toLocaleDateString(activeIntlLocale())}</td><td>{new Date(period.endDate).toLocaleDateString(activeIntlLocale())}</td><td><span className={`status-chip ${period.status.toLowerCase()}`}>{period.status === "CLOSED" ? t("pages.fiscal.017") : period.status === "REOPENED" ? t("pages.fiscal.016") : t("pages.fiscal.015")}</span></td><td className="row-actions"><Can policy={permissions.manage}><Button variant="ghost" icon="edit" onClick={() => { if (allows(permissionSet, permissions.manage)) setEditingPeriod(period); }}>{t("pages.accounts.048")}</Button></Can>{period.status === "CLOSED" ? <Can policy={permissions.reopen}><Button variant="secondary" icon="reverse" onClick={() => void reopenPeriod(period)}>{t("pages.fiscal.031")}</Button></Can> : <Can policy={permissions.close}><Button variant="secondary" icon="check" onClick={() => { if (allows(permissionSet, permissions.close)) setClosingPeriod(period); }}>{t("pages.audit-logs.037")}</Button></Can>}</td></tr>)}</tbody></table></div>
       </article>)}<Pagination {...meta} page={page} onChange={setPage} /></>}
+    </>}
     {creating && allows(permissionSet, permissions.manage) && <YearForm policy={permissions.manage} onClose={() => setCreating(false)} onSaved={async () => { setCreating(false); notify(t("pages.fiscal.033")); await load(); }} />}
     {editingYear && allows(permissionSet, permissions.manage) && <YearEdit policy={permissions.manage} year={editingYear} onClose={() => setEditingYear(null)} onSaved={async () => { setEditingYear(null); notify(t("pages.fiscal.034")); await load(); }} />}
     {editingPeriod && allows(permissionSet, permissions.manage) && <PeriodEdit policy={permissions.manage} period={editingPeriod} onClose={() => setEditingPeriod(null)} onSaved={async () => { setEditingPeriod(null); notify(t("pages.fiscal.035")); await load(); }} />}
