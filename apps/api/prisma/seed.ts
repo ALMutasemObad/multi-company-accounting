@@ -181,6 +181,8 @@ try {
     ['inventory_movements.reverse', 'inventory', 'عكس حركات المخزون اليدوية'],
     ['inventory_counts.enter', 'inventory', 'تسجيل دفعات العد في جلسات الجرد'],
     ['inventory_counts.manage', 'inventory', 'إنشاء جلسات الجرد ومراجعتها واعتمادها وتسويتها'],
+    ['fixed_assets.view', 'fixed_assets', 'عرض سجل الأصول الثابتة وفئاتها'],
+    ['fixed_assets.manage', 'fixed_assets', 'إدارة الأصول الثابتة وفئاتها وإلغاء البطاقات المدخلة بالخطأ'],
     ['receipts.view', 'receipts', 'عرض سندات القبض'],
     ['receipts.create', 'receipts', 'إنشاء سندات القبض'],
     ['receipts.update', 'receipts', 'تعديل سندات القبض'],

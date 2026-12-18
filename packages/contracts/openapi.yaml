@@ -114,6 +114,8 @@ tags:
   description: الموردون وعناوينهم وحسابات الذمم.
 - name: Treasury
   description: حسابات النقد والبنوك وطرق الدفع.
+- name: Fixed Assets
+  description: سجل الأصول الثابتة الخفيف (ADR-037)؛ فئات مربوطة بحسابات الأستاذ وبطاقات أصول حسب الفرع والموقع والعهدة، دون قيود محاسبية.
 - name: Inventory
   description: المستودعات والكتالوج والحركات الكمية والقيمية؛ يملك Inventory التقييم ولا يكتب Ledger مباشرة، بينما تنشئ الفواتير قيود المخزون والتكلفة عبر PostingEngine.
 - name: Manual Journals
@@ -7799,6 +7801,374 @@ paths:
         '504': { $ref: '#/components/responses/RequestDeadlineExceeded' }
       x-permission: currencies.view
       security: [{ SessionCookie: [] }]
+  /fixed-asset-categories:
+    get:
+      tags:
+      - Fixed Assets
+      summary: عرض فئات الأصول الثابتة
+      operationId: listFixedAssetCategories
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PageSize'
+      - $ref: '#/components/parameters/Search'
+      - name: active
+        in: query
+        schema:
+          type: boolean
+      responses:
+        '200':
+          description: قائمة فئات الأصول
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/FixedAssetCategory'
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      x-permission: fixed_assets.view
+      security:
+      - SessionCookie: []
+    post:
+      tags:
+      - Fixed Assets
+      summary: إنشاء فئة أصول وربطها بحساباتها
+      operationId: createFixedAssetCategory
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FixedAssetCategoryCreateRequest'
+      responses:
+        '201':
+          description: تم إنشاء الفئة
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FixedAssetCategory'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/BusinessRuleViolation'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      x-permission: fixed_assets.manage
+      security:
+      - SessionCookie: []
+        CsrfToken: []
+  /fixed-asset-categories/{categoryId}:
+    get:
+      tags:
+      - Fixed Assets
+      summary: عرض فئة أصول
+      operationId: getFixedAssetCategory
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - name: categoryId
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[1-9][0-9]*$
+      responses:
+        '200':
+          description: بيانات الفئة
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FixedAssetCategory'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      x-permission: fixed_assets.view
+      security:
+      - SessionCookie: []
+    patch:
+      tags:
+      - Fixed Assets
+      summary: تعديل فئة أصول أو تعطيلها
+      description: لا يتغير حساب الأصل لفئة فيها أصول، لأن السجل يُطابق مع الأستاذ العام حسب حساب الأصل.
+      operationId: updateFixedAssetCategory
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - name: categoryId
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[1-9][0-9]*$
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FixedAssetCategoryUpdateRequest'
+      responses:
+        '200':
+          description: تم تعديل الفئة
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FixedAssetCategory'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/BusinessRuleViolation'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      x-permission: fixed_assets.manage
+      security:
+      - SessionCookie: []
+        CsrfToken: []
+  /fixed-assets:
+    get:
+      tags:
+      - Fixed Assets
+      summary: عرض سجل الأصول الثابتة ضمن فروع المستخدم
+      operationId: listFixedAssets
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PageSize'
+      - $ref: '#/components/parameters/Search'
+      - name: branchId
+        in: query
+        schema:
+          type: string
+          pattern: ^[1-9][0-9]*$
+      - name: categoryId
+        in: query
+        schema:
+          type: string
+          pattern: ^[1-9][0-9]*$
+      - name: status
+        in: query
+        schema:
+          $ref: '#/components/schemas/FixedAssetStatus'
+      responses:
+        '200':
+          description: قائمة الأصول
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/FixedAsset'
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      x-permission: fixed_assets.view
+      security:
+      - SessionCookie: []
+    post:
+      tags:
+      - Fixed Assets
+      summary: إضافة بطاقة أصل ثابت
+      description: تسجل البطاقة الأصل دون أي قيد محاسبي؛ الفرع الافتراضي هو الفرع الرئيسي.
+      operationId: createFixedAsset
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FixedAssetCreateRequest'
+      responses:
+        '201':
+          description: تمت إضافة الأصل
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FixedAsset'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/BusinessRuleViolation'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      x-permission: fixed_assets.manage
+      security:
+      - SessionCookie: []
+        CsrfToken: []
+  /fixed-assets/{assetId}:
+    get:
+      tags:
+      - Fixed Assets
+      summary: عرض بطاقة أصل
+      operationId: getFixedAsset
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - name: assetId
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[1-9][0-9]*$
+      responses:
+        '200':
+          description: بيانات الأصل
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FixedAsset'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      x-permission: fixed_assets.view
+      security:
+      - SessionCookie: []
+    patch:
+      tags:
+      - Fixed Assets
+      summary: تعديل بطاقة أصل أو نقلها إلى فرع أو موقع أو عهدة أخرى
+      operationId: updateFixedAsset
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - name: assetId
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[1-9][0-9]*$
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FixedAssetUpdateRequest'
+      responses:
+        '200':
+          description: تم تعديل الأصل
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FixedAsset'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/BusinessRuleViolation'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      x-permission: fixed_assets.manage
+      security:
+      - SessionCookie: []
+        CsrfToken: []
+  /fixed-assets/{assetId}/void:
+    post:
+      tags:
+      - Fixed Assets
+      summary: إلغاء بطاقة أصل أُدخلت بالخطأ
+      description: تبقى البطاقة الملغاة في السجل لأغراض التدقيق ولا تدخل في الجرد. الاستبعاد الفعلي للأصل يأتي لاحقًا عبر مستند معتمد وقيد.
+      operationId: voidFixedAsset
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - name: assetId
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[1-9][0-9]*$
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FixedAssetVoidRequest'
+      responses:
+        '200':
+          description: تم إلغاء البطاقة
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FixedAsset'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/BusinessRuleViolation'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      x-permission: fixed_assets.manage
+      security:
+      - SessionCookie: []
+        CsrfToken: []
   /branches:
     get:
       tags:
@@ -19207,6 +19577,306 @@ components:
           - 'null'
           writeOnly: true
           maxLength: 64
+    FixedAssetStatus:
+      type: string
+      enum: [IN_USE, IN_STORAGE, UNDER_MAINTENANCE, VOIDED]
+      description: حالة الأصل؛ VOIDED للبطاقة المدخلة بالخطأ فقط.
+    FixedAssetActiveStatus:
+      type: string
+      enum: [IN_USE, IN_STORAGE, UNDER_MAINTENANCE]
+    FixedAssetAccountReference:
+      type: object
+      required: [id, code, nameAr, nameEn]
+      properties:
+        id:
+          type: string
+          pattern: ^[1-9][0-9]*$
+        code:
+          type: string
+        nameAr:
+          type: string
+        nameEn:
+          type: [string, 'null']
+    FixedAssetReference:
+      type: object
+      required: [id, code, nameAr, nameEn]
+      properties:
+        id:
+          type: string
+          pattern: ^[1-9][0-9]*$
+        code:
+          type: string
+        nameAr:
+          type: string
+        nameEn:
+          type: [string, 'null']
+    FixedAssetCategory:
+      type: object
+      required:
+      - id
+      - code
+      - nameAr
+      - nameEn
+      - assetAccount
+      - accumulatedDepreciationAccount
+      - depreciationExpenseAccount
+      - usefulLifeMonths
+      - isActive
+      - version
+      properties:
+        id:
+          type: string
+          pattern: ^[1-9][0-9]*$
+        code:
+          type: string
+          readOnly: true
+          pattern: ^FAC-[0-9]+$
+          maxLength: 40
+        nameAr:
+          type: string
+          minLength: 1
+          maxLength: 160
+        nameEn:
+          type: [string, 'null']
+          maxLength: 160
+        assetAccount:
+          $ref: '#/components/schemas/FixedAssetAccountReference'
+        accumulatedDepreciationAccount:
+          oneOf:
+          - $ref: '#/components/schemas/FixedAssetAccountReference'
+          - type: 'null'
+        depreciationExpenseAccount:
+          oneOf:
+          - $ref: '#/components/schemas/FixedAssetAccountReference'
+          - type: 'null'
+        usefulLifeMonths:
+          type: [integer, 'null']
+          minimum: 1
+          maximum: 1200
+        isActive:
+          type: boolean
+        version:
+          type: integer
+          minimum: 0
+    FixedAssetCategoryCreateRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - nameAr
+      - assetAccountId
+      properties:
+        nameAr:
+          type: string
+          x-trim: true
+          minLength: 1
+          maxLength: 160
+        nameEn:
+          type: [string, 'null']
+          maxLength: 160
+        assetAccountId:
+          type: string
+          pattern: ^[1-9][0-9]*$
+          description: حساب أصل ترحيلي من فئة الأصول، مثل 1210.
+        accumulatedDepreciationAccountId:
+          type: [string, 'null']
+          pattern: ^[1-9][0-9]*$
+          description: حساب مجمع الإهلاك من فئة الأصول، مثل 1291.
+        depreciationExpenseAccountId:
+          type: [string, 'null']
+          pattern: ^[1-9][0-9]*$
+          description: حساب مصروف الإهلاك من فئة المصروفات، مثل 5410.
+        usefulLifeMonths:
+          type: [integer, 'null']
+          minimum: 1
+          maximum: 1200
+    FixedAssetCategoryUpdateRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - version
+      properties:
+        version:
+          type: integer
+          minimum: 0
+        nameAr:
+          type: string
+          x-trim: true
+          minLength: 1
+          maxLength: 160
+        nameEn:
+          type: [string, 'null']
+          maxLength: 160
+        assetAccountId:
+          type: string
+          pattern: ^[1-9][0-9]*$
+        accumulatedDepreciationAccountId:
+          type: [string, 'null']
+          pattern: ^[1-9][0-9]*$
+        depreciationExpenseAccountId:
+          type: [string, 'null']
+          pattern: ^[1-9][0-9]*$
+        usefulLifeMonths:
+          type: [integer, 'null']
+          minimum: 1
+          maximum: 1200
+        isActive:
+          type: boolean
+    FixedAsset:
+      type: object
+      required:
+      - id
+      - code
+      - branch
+      - category
+      - nameAr
+      - nameEn
+      - description
+      - serialNumber
+      - acquisitionDate
+      - acquisitionCost
+      - location
+      - custodianName
+      - status
+      - voidReason
+      - version
+      properties:
+        id:
+          type: string
+          pattern: ^[1-9][0-9]*$
+        code:
+          type: string
+          readOnly: true
+          pattern: ^FA-[0-9]+$
+          maxLength: 40
+          description: رقم الأصل الثابت؛ هو القيمة التي تُطبع على الملصق ويُمسح في الجرد.
+        branch:
+          $ref: '#/components/schemas/FixedAssetReference'
+        category:
+          $ref: '#/components/schemas/FixedAssetReference'
+        nameAr:
+          type: string
+        nameEn:
+          type: [string, 'null']
+        description:
+          type: [string, 'null']
+        serialNumber:
+          type: [string, 'null']
+          description: الرقم التسلسلي للمصنّع؛ لا يتكرر داخل الشركة.
+        acquisitionDate:
+          type: string
+          format: date
+        acquisitionCost:
+          $ref: '#/components/schemas/Money'
+        location:
+          type: [string, 'null']
+        custodianName:
+          type: [string, 'null']
+        status:
+          $ref: '#/components/schemas/FixedAssetStatus'
+        voidReason:
+          type: [string, 'null']
+        version:
+          type: integer
+          minimum: 0
+    FixedAssetCreateRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - categoryId
+      - nameAr
+      - acquisitionDate
+      - acquisitionCost
+      properties:
+        categoryId:
+          type: string
+          pattern: ^[1-9][0-9]*$
+        branchId:
+          type: [string, 'null']
+          pattern: ^[1-9][0-9]*$
+        nameAr:
+          type: string
+          x-trim: true
+          minLength: 1
+          maxLength: 200
+        nameEn:
+          type: [string, 'null']
+          maxLength: 200
+        description:
+          type: [string, 'null']
+          maxLength: 500
+        serialNumber:
+          type: [string, 'null']
+          maxLength: 120
+        acquisitionDate:
+          type: string
+          format: date
+        acquisitionCost:
+          $ref: '#/components/schemas/Money'
+        location:
+          type: [string, 'null']
+          maxLength: 200
+        custodianName:
+          type: [string, 'null']
+          maxLength: 160
+        status:
+          $ref: '#/components/schemas/FixedAssetActiveStatus'
+    FixedAssetUpdateRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - version
+      properties:
+        version:
+          type: integer
+          minimum: 0
+        categoryId:
+          type: string
+          pattern: ^[1-9][0-9]*$
+        branchId:
+          type: string
+          pattern: ^[1-9][0-9]*$
+        nameAr:
+          type: string
+          x-trim: true
+          minLength: 1
+          maxLength: 200
+        nameEn:
+          type: [string, 'null']
+          maxLength: 200
+        description:
+          type: [string, 'null']
+          maxLength: 500
+        serialNumber:
+          type: [string, 'null']
+          maxLength: 120
+        acquisitionDate:
+          type: string
+          format: date
+        acquisitionCost:
+          $ref: '#/components/schemas/Money'
+        location:
+          type: [string, 'null']
+          maxLength: 200
+        custodianName:
+          type: [string, 'null']
+          maxLength: 160
+        status:
+          $ref: '#/components/schemas/FixedAssetActiveStatus'
+    FixedAssetVoidRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - version
+      - reason
+      properties:
+        version:
+          type: integer
+          minimum: 0
+        reason:
+          type: string
+          x-trim: true
+          minLength: 3
+          maxLength: 500
     Branch:
       type: object
       required:
