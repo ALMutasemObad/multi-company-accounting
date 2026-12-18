@@ -1,3 +1,9 @@
+/**
+ * Monetary inputs and outputs are Decimal strings. Internal arithmetic is
+ * unrounded; monetary outputs are presented to 4 decimal places with
+ * ROUND_HALF_UP so intermediate layers remain auditable. Currency-final
+ * values are the same results rounded once to 2 decimal places.
+ */
 export type DecimalString = string;
 
 export type CostingObjectKind = "PRODUCT" | "SERVICE";
@@ -20,6 +26,7 @@ export type CostingLineKind =
   | "MACHINE"
   | "DIRECT_EXPENSE"
   | "POOL_ALLOCATION"
+  | "PERCENT_OF_DIRECT"
   | "FIXED_PER_OUTPUT"
   | "BATCH_FIXED"
   | "SEMI_VARIABLE"
@@ -69,6 +76,12 @@ export type CostingLineInput = {
   batchAmount?: DecimalString;
 
   pool?: CostingPoolInput;
+  /**
+   * For PERCENT_OF_DIRECT lines: indirect cost as a fraction of the direct
+   * layer per output (for example "0.20" for 20% of direct cost). The line
+   * itself must sit outside the DIRECT layer to avoid a circular base.
+   */
+  percentageOfDirectRate?: DecimalString;
 
   /** Explicit fixed/variable split, notably for machine rates. */
   fixedPartPerOutput?: DecimalString;
@@ -89,6 +102,8 @@ export type PricingInput = {
   taxRate?: DecimalString;
   /** Optional commercial rounding increment, e.g. "0.05", "0.25", "1". */
   roundingIncrement?: DecimalString;
+  /** Optional user-entered price (ex tax) to report its actual margin. */
+  userPriceExTaxPerOutput?: DecimalString;
 };
 
 export type BreakEvenInput = {
@@ -106,6 +121,7 @@ export type SensitivityAdjustment = {
   unitCostMultiplier?: DecimalString;
   amountMultiplier?: DecimalString;
   poolAmountMultiplier?: DecimalString;
+  percentageOfDirectRateMultiplier?: DecimalString;
 };
 
 export type SensitivityInput = {
@@ -157,6 +173,7 @@ export type CalculatedLine = {
   inputQuantityPerOutput?: DecimalString;
   poolRate?: DecimalString;
   unallocatedPoolAmount?: DecimalString;
+  percentageOfDirectBasePerOutput?: DecimalString;
   children: CalculatedLine[];
 };
 
@@ -172,6 +189,10 @@ export type PricingResult = {
   actualMarkupRate: DecimalString | null;
   actualGrossMarginRate: DecimalString | null;
   roundingDifference: DecimalString;
+  userPriceExTaxPerOutput: DecimalString | null;
+  userPriceNetReceivedPerOutput: DecimalString | null;
+  userPriceActualMarkupRate: DecimalString | null;
+  userPriceActualGrossMarginRate: DecimalString | null;
 };
 
 export type BreakEvenResult = {
