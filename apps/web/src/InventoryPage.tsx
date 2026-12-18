@@ -59,7 +59,7 @@ export function InventoryPage({ notify, section, onSectionChange }: {
     {tab === "barcode-settings" && <BarcodeSettingsPanel notify={notify} />}
     {tab === "valuation-report" && <InventoryValuationReportPanel notify={notify} />}
     {tab === "external-stock" && <ExternalStockPositionsPanel notify={notify} />}
-    {tab === "inventory-count" && <InventoryCountPanel notify={notify} canEnter={allows(permissionSet, inventoryPermissionPolicies.enterCount)} canManage={allows(permissionSet, inventoryPermissionPolicies.manageCounts)} />}
+    {tab === "inventory-count" && <InventoryCountPanel notify={notify} canEnter={allows(permissionSet, inventoryPermissionPolicies.enterCount)} canManage={allows(permissionSet, inventoryPermissionPolicies.manageCounts)} canConfigure={allows(permissionSet, inventoryPermissionPolicies.configureCountApproval)} />}
   </section>;
 }
 

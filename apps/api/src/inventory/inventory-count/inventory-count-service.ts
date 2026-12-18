@@ -4,6 +4,7 @@ import type { ActorContext } from "../../platform/actor-context.js";
 import { IdempotentCommandExecutor } from "../../platform/idempotent-command-executor.js";
 import { TransactionExecutor } from "../../platform/transaction-executor.js";
 import { normalizeBarcodeLookup } from "../barcode-codec.js";
+import { appendAudit } from "../../audit/prisma-audit-append-adapter.js";
 
 export type InventoryCountErrorReason =
   | "NOT_FOUND"
@@ -18,7 +19,8 @@ export type InventoryCountErrorReason =
   | "DUPLICATE_LINE"
   | "IDEMPOTENCY_MISMATCH"
   | "IDEMPOTENCY_IN_PROGRESS"
-  | "ENTRY_ALREADY_REVERSED";
+  | "ENTRY_ALREADY_REVERSED"
+  | "INVALID_THRESHOLD";
 
 export class InventoryCountError extends Error {
   constructor(public readonly reason: InventoryCountErrorReason) {
@@ -134,6 +136,8 @@ const sessionSelect = {
   surplusMovementId: true,
   shortageMovementId: true,
   settledAt: true,
+  approvalVarianceValueBase: true,
+  approvalSnapshotHashSha256: true,
 } satisfies Prisma.StockCountSessionSelect;
 
 const toSessionDto = (session: Prisma.StockCountSessionGetPayload<{ select: typeof sessionSelect }>) => ({
@@ -162,6 +166,11 @@ const toSessionDto = (session: Prisma.StockCountSessionGetPayload<{ select: type
     surplusMovementId: session.surplusMovementId?.toString() ?? null,
     shortageMovementId: session.shortageMovementId?.toString() ?? null,
   } : null,
+  // ADR-042: an approval-engine request pins the variances on a submitted session.
+  varianceApproval: session.approvalSnapshotHashSha256 ? {
+    valueBase: session.approvalVarianceValueBase!.toFixed(4),
+    pending: session.status === "SUBMITTED",
+  } : null,
 });
 
 const countEntryInclude = {
@@ -184,11 +193,21 @@ function countEntryWhere(context: ActorContext, sessionId: bigint, input: { line
   };
 }
 
+export type CommitteeApprovalGate = (
+  tx: Prisma.TransactionClient,
+  companyId: bigint,
+  sessionId: bigint,
+) => Promise<void>;
+
 export class InventoryCountService {
   private readonly transactions: TransactionExecutor;
   private readonly idempotency: IdempotentCommandExecutor;
 
-  constructor(private readonly prisma: PrismaClient) {
+  constructor(
+    private readonly prisma: PrismaClient,
+    /** ADR-042: refuses the committee approval when the variances need the approval engine. */
+    private readonly committeeApprovalGate: CommitteeApprovalGate = async () => undefined,
+  ) {
     this.transactions = new TransactionExecutor(prisma);
     this.idempotency = new IdempotentCommandExecutor(prisma, this.transactions);
   }
@@ -736,6 +755,71 @@ export class InventoryCountService {
     };
   }
 
+  /** ADR-042: the company's variance approval threshold; null means the control is off. */
+  async getSettings(context: ActorContext) {
+    const settings = await this.prisma.inventoryCountSettings.findFirst({
+      where: { companyId: context.companyId },
+      select: { varianceApprovalThresholdBase: true, version: true, updatedAt: true },
+    });
+    return {
+      varianceApprovalThresholdBase: settings?.varianceApprovalThresholdBase?.toFixed(4) ?? null,
+      version: settings?.version ?? 0,
+      updatedAt: settings?.updatedAt.toISOString() ?? null,
+    };
+  }
+
+  async updateSettings(
+    context: ActorContext,
+    input: { expectedVersion: number; varianceApprovalThresholdBase: string | null },
+  ) {
+    let threshold: Prisma.Decimal | null = null;
+    if (input.varianceApprovalThresholdBase !== null) {
+      if (!/^\d{1,15}(\.\d{1,4})?$/.test(input.varianceApprovalThresholdBase)) throw new InventoryCountError("INVALID_THRESHOLD");
+      threshold = new Prisma.Decimal(input.varianceApprovalThresholdBase);
+      if (threshold.lte(0)) throw new InventoryCountError("INVALID_THRESHOLD");
+    }
+    return this.transactions.execute({ operation: "UPDATE_INVENTORY_COUNT_SETTINGS", companyId: context.companyId }, async (tx) => {
+      const current = await tx.inventoryCountSettings.findFirst({
+        where: { companyId: context.companyId },
+        select: { version: true, varianceApprovalThresholdBase: true },
+      });
+      if ((current?.version ?? 0) !== input.expectedVersion) throw new InventoryCountError("VERSION_CONFLICT");
+      if (current) {
+        const changed = await tx.inventoryCountSettings.updateMany({
+          where: { companyId: context.companyId, version: input.expectedVersion },
+          data: { varianceApprovalThresholdBase: threshold, updatedById: context.userId, version: { increment: 1 } },
+        });
+        if (changed.count !== 1) throw new InventoryCountError("VERSION_CONFLICT");
+      } else {
+        await tx.inventoryCountSettings.create({
+          data: { companyId: context.companyId, varianceApprovalThresholdBase: threshold, updatedById: context.userId, version: 1 },
+        }).catch((error: unknown) => {
+          if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+            throw new InventoryCountError("VERSION_CONFLICT");
+          }
+          throw error;
+        });
+      }
+      await appendAudit(tx, { data: {
+        companyId: context.companyId, actorUserId: context.userId, action: "INVENTORY_COUNT_SETTINGS_UPDATED",
+        entityType: "INVENTORY_COUNT_SETTINGS", entityId: context.companyId.toString(),
+        details: {
+          previousThresholdBase: current?.varianceApprovalThresholdBase?.toFixed(4) ?? null,
+          thresholdBase: threshold?.toFixed(4) ?? null,
+        },
+      } });
+      const saved = await tx.inventoryCountSettings.findFirst({
+        where: { companyId: context.companyId },
+        select: { varianceApprovalThresholdBase: true, version: true, updatedAt: true },
+      });
+      return {
+        varianceApprovalThresholdBase: saved!.varianceApprovalThresholdBase?.toFixed(4) ?? null,
+        version: saved!.version,
+        updatedAt: saved!.updatedAt.toISOString(),
+      };
+    });
+  }
+
   async submit(context: ActorContext, sessionId: bigint, expectedVersion: number) {
     return this.transition(context, sessionId, expectedVersion, "DRAFT", async (tx, now) => {
       const remaining = await tx.stockCountLine.count({ where: { companyId: context.companyId, sessionId, countedQuantity: null } });
@@ -748,6 +832,7 @@ export class InventoryCountService {
     const name = trimmed(approverName, 160);
     if (!name) throw new InventoryCountError("INVALID_COMMITTEE");
     return this.transition(context, sessionId, expectedVersion, "SUBMITTED", async (tx, now) => {
+      await this.committeeApprovalGate(tx, context.companyId, sessionId);
       return { status: "APPROVED" as const, approvedById: context.userId, approvedByName: name, approvedAt: now };
     });
   }

@@ -1023,6 +1023,7 @@ export const localeDictionary = {
   "approvals.subject.FINANCIAL_CLOSE_RUN": "مالی مدت کے اختتام کا جائزہ",
   "approvals.subject.PROFESSIONAL_TIMESHEET": "ہفتہ وار ٹائم شیٹ کی منظوری",
   "approvals.subject.EMPLOYEE_EXPENSE_CLAIM": "ملازم کے خرچ کا دعویٰ",
+  "approvals.subject.STOCK_COUNT_SESSION": "اسٹاک گنتی کے فرق",
   "approvals.requestedBy": "درخواست گزار",
   "approvals.requestedAt": "درخواست کا وقت",
   "approvals.statusLabel": "حالت",

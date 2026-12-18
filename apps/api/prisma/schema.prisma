@@ -56,6 +56,7 @@ enum ApprovalSubjectType {
   FINANCIAL_CLOSE_RUN
   PROFESSIONAL_TIMESHEET
   EMPLOYEE_EXPENSE_CLAIM
+  STOCK_COUNT_SESSION
 }
 
 enum EmployeeExpenseClaimStatus {
@@ -682,6 +683,7 @@ model Currency {
 }
 
 model Company {
+  inventoryCountSettings            InventoryCountSettings?
   payrollScope                      PayrollCompanyScope?
   payrollAgreements                 PayrollPayAgreement[]
   payrollRuns                       PayrollRun[]
@@ -925,6 +927,7 @@ model CompanyAddress {
 }
 
 model User {
+  inventoryCountSettingsUpdated        InventoryCountSettings[]           @relation("InventoryCountSettingsUpdatedBy")
   payrollAgreementsCreated             PayrollPayAgreement[]              @relation("PayrollAgreementCreator")
   payrollRunsPrepared                  PayrollRun[]                       @relation("PayrollRunMaker")
   payrollRunsApproved                  PayrollRun[]                       @relation("PayrollRunApprover")
@@ -3487,43 +3490,45 @@ model InventoryValuationInitialization {
 }
 
 model StockCountSession {
-  id                        BigInt                      @id @default(autoincrement()) @db.UnsignedBigInt
-  companyId                 BigInt                      @map("company_id") @db.UnsignedBigInt
-  warehouseId               BigInt                      @map("warehouse_id") @db.UnsignedBigInt
-  countDate                 DateTime                    @map("count_date") @db.Date
-  snapshotAt                DateTime                    @default(now()) @map("snapshot_at")
-  status                    StockCountSessionStatus     @default(DRAFT)
-  lastReceiptMovementId     BigInt?                     @map("last_receipt_movement_id") @db.UnsignedBigInt
-  lastReceiptMovementNumber String?                     @map("last_receipt_movement_number") @db.VarChar(40)
-  lastIssueMovementId       BigInt?                     @map("last_issue_movement_id") @db.UnsignedBigInt
-  lastIssueMovementNumber   String?                     @map("last_issue_movement_number") @db.VarChar(40)
-  version                   Int                         @default(0) @db.UnsignedInt
-  createdById               BigInt                      @map("created_by_id") @db.UnsignedBigInt
-  submittedById             BigInt?                     @map("submitted_by_id") @db.UnsignedBigInt
-  submittedAt               DateTime?                   @map("submitted_at")
-  approvedById              BigInt?                     @map("approved_by_id") @db.UnsignedBigInt
-  approvedByName            String?                     @map("approved_by_name") @db.VarChar(160)
-  approvedAt                DateTime?                   @map("approved_at")
-  settlementDate            DateTime?                   @map("settlement_date") @db.Date
-  surplusMovementId         BigInt?                     @map("surplus_movement_id") @db.UnsignedBigInt
-  shortageMovementId        BigInt?                     @map("shortage_movement_id") @db.UnsignedBigInt
-  settledById               BigInt?                     @map("settled_by_id") @db.UnsignedBigInt
-  settledAt                 DateTime?                   @map("settled_at")
-  createdAt                 DateTime                    @default(now()) @map("created_at")
-  updatedAt                 DateTime                    @updatedAt @map("updated_at")
-  company                   Company                     @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  warehouse                 Warehouse                   @relation(fields: [warehouseId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
-  lastReceiptMovement       InventoryMovement?          @relation("StockCountLastReceipt", fields: [lastReceiptMovementId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
-  lastIssueMovement         InventoryMovement?          @relation("StockCountLastIssue", fields: [lastIssueMovementId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
-  createdBy                 User                        @relation("StockCountCreatedBy", fields: [createdById], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  submittedBy               User?                       @relation("StockCountSubmittedBy", fields: [submittedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  approvedBy                User?                       @relation("StockCountApprovedBy", fields: [approvedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  settledBy                 User?                       @relation("StockCountSettledBy", fields: [settledById], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  surplusMovement           InventoryMovement?          @relation("StockCountSurplusSettlement", fields: [surplusMovementId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
-  shortageMovement          InventoryMovement?          @relation("StockCountShortageSettlement", fields: [shortageMovementId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
-  committeeMembers          StockCountCommitteeMember[]
-  lines                     StockCountLine[]
-  entries                   StockCountEntry[]
+  id                         BigInt                      @id @default(autoincrement()) @db.UnsignedBigInt
+  companyId                  BigInt                      @map("company_id") @db.UnsignedBigInt
+  warehouseId                BigInt                      @map("warehouse_id") @db.UnsignedBigInt
+  countDate                  DateTime                    @map("count_date") @db.Date
+  snapshotAt                 DateTime                    @default(now()) @map("snapshot_at")
+  status                     StockCountSessionStatus     @default(DRAFT)
+  lastReceiptMovementId      BigInt?                     @map("last_receipt_movement_id") @db.UnsignedBigInt
+  lastReceiptMovementNumber  String?                     @map("last_receipt_movement_number") @db.VarChar(40)
+  lastIssueMovementId        BigInt?                     @map("last_issue_movement_id") @db.UnsignedBigInt
+  lastIssueMovementNumber    String?                     @map("last_issue_movement_number") @db.VarChar(40)
+  version                    Int                         @default(0) @db.UnsignedInt
+  createdById                BigInt                      @map("created_by_id") @db.UnsignedBigInt
+  submittedById              BigInt?                     @map("submitted_by_id") @db.UnsignedBigInt
+  submittedAt                DateTime?                   @map("submitted_at")
+  approvedById               BigInt?                     @map("approved_by_id") @db.UnsignedBigInt
+  approvedByName             String?                     @map("approved_by_name") @db.VarChar(160)
+  approvedAt                 DateTime?                   @map("approved_at")
+  settlementDate             DateTime?                   @map("settlement_date") @db.Date
+  surplusMovementId          BigInt?                     @map("surplus_movement_id") @db.UnsignedBigInt
+  shortageMovementId         BigInt?                     @map("shortage_movement_id") @db.UnsignedBigInt
+  settledById                BigInt?                     @map("settled_by_id") @db.UnsignedBigInt
+  settledAt                  DateTime?                   @map("settled_at")
+  approvalVarianceValueBase  Decimal?                    @map("approval_variance_value_base") @db.Decimal(19, 4)
+  approvalSnapshotHashSha256 Bytes?                      @map("approval_snapshot_hash_sha256") @db.Binary(32)
+  createdAt                  DateTime                    @default(now()) @map("created_at")
+  updatedAt                  DateTime                    @updatedAt @map("updated_at")
+  company                    Company                     @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  warehouse                  Warehouse                   @relation(fields: [warehouseId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  lastReceiptMovement        InventoryMovement?          @relation("StockCountLastReceipt", fields: [lastReceiptMovementId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  lastIssueMovement          InventoryMovement?          @relation("StockCountLastIssue", fields: [lastIssueMovementId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  createdBy                  User                        @relation("StockCountCreatedBy", fields: [createdById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  submittedBy                User?                       @relation("StockCountSubmittedBy", fields: [submittedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  approvedBy                 User?                       @relation("StockCountApprovedBy", fields: [approvedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  settledBy                  User?                       @relation("StockCountSettledBy", fields: [settledById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  surplusMovement            InventoryMovement?          @relation("StockCountSurplusSettlement", fields: [surplusMovementId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  shortageMovement           InventoryMovement?          @relation("StockCountShortageSettlement", fields: [shortageMovementId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  committeeMembers           StockCountCommitteeMember[]
+  lines                      StockCountLine[]
+  entries                    StockCountEntry[]
 
   @@unique([id, companyId])
   @@unique([surplusMovementId, companyId])
@@ -3531,6 +3536,22 @@ model StockCountSession {
   @@index([companyId, warehouseId, countDate, id])
   @@index([companyId, status, countDate, id])
   @@map("stock_count_sessions")
+}
+
+/// ADR-042: per-company control over stock count variances. A null threshold
+/// turns the control off.
+model InventoryCountSettings {
+  companyId                     BigInt   @id @map("company_id") @db.UnsignedBigInt
+  varianceApprovalThresholdBase Decimal? @map("variance_approval_threshold_base") @db.Decimal(19, 4)
+  version                       Int      @default(0) @db.UnsignedInt
+  updatedById                   BigInt   @map("updated_by_id") @db.UnsignedBigInt
+  createdAt                     DateTime @default(now()) @map("created_at")
+  updatedAt                     DateTime @updatedAt @map("updated_at")
+  company                       Company  @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  updatedBy                     User     @relation("InventoryCountSettingsUpdatedBy", fields: [updatedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([updatedById])
+  @@map("inventory_count_settings")
 }
 
 model StockCountCommitteeMember {

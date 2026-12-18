@@ -137,6 +137,7 @@ import { createOrganizationMembershipService } from './composition/create-organi
 import { createGroupCompanyOnboardingService } from './composition/create-group-company-onboarding-service.js';
 import { EmployeeExpenseService } from './employee-expenses/employee-expense-service.js';
 import { EmployeeExpenseApprovalAdapter } from './employee-expenses/employee-expense-approval-adapter.js';
+import { StockCountApprovalAdapter } from './inventory/inventory-count/stock-count-approval-adapter.js';
 import { EmployeeExpenseEmployeeAdapter } from './hr/employee-expense-employee-adapter.js';
 import { EmployeeExpenseCostCenterAdapter } from './accounts/employee-expense-cost-center-adapter.js';
 import { EmployeeExpenseCurrencyAdapter } from './companies/employee-expense-currency-adapter.js';
@@ -356,6 +357,7 @@ const approvals = new ApprovalService(database, {
   FINANCIAL_CLOSE_RUN: new FinancialCloseApprovalAdapter(financialClose),
   PROFESSIONAL_TIMESHEET: new ProfessionalTimesheetApprovalAdapter(professionalProjects),
   EMPLOYEE_EXPENSE_CLAIM: new EmployeeExpenseApprovalAdapter(employeeExpenses),
+  STOCK_COUNT_SESSION: new StockCountApprovalAdapter(inventoryMovements),
 });
 const hr = new HrService(database, new HrIdentityAdapter(database));
 const serviceCatalog = new ServiceCatalogService(database,
