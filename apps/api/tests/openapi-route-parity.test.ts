@@ -56,6 +56,7 @@ import { createSubscriptionUsageRouter } from '../src/platform-subscriptions/sub
 import { createOrganizationOwnerRouter } from '../src/organizations/organization-owner-router.js';
 import { createEmployeeExpenseRouter } from '../src/employee-expenses/employee-expense-router.js';
 import { createSocialAuthRouter } from '../src/social-auth/social-auth-router.js';
+import { createCostingRouter } from '../src/costing/costing-router.js';
 
 type RouteLayer = {
   route?: {
@@ -121,6 +122,7 @@ const routers = [
   { prefix: '', router: createReportRouter(stub, stub, stub, stub, stub, stub) },
   { prefix: '', router: createDataImportRouter(stub, stub) },
   { prefix: '', router: createPosRouter(stub, stub, undefined, stub) },
+  { prefix: '', router: createCostingRouter(stub) },
   { prefix: '', router: createCashierContextRouter(stub, stub) },
 ] as const;
 
