@@ -126,6 +126,7 @@ type StockState = {
   onHand?: Record<string, number>;
   moved?: MovedLine[];
   entries?: Array<{ lineId: bigint; createdAt: Date }>;
+  thresholdBase?: string;
 };
 
 function fixture(session: SessionFixture, stock: StockState = {}) {
@@ -158,6 +159,11 @@ function fixture(session: SessionFixture, stock: StockState = {}) {
       }))),
     },
     inventoryMovementLine: { findMany: vi.fn().mockResolvedValue(stock.moved ?? []) },
+    inventoryCountSettings: {
+      findFirst: vi.fn().mockResolvedValue(stock.thresholdBase
+        ? { varianceApprovalThresholdBase: new Prisma.Decimal(stock.thresholdBase) }
+        : null),
+    },
     auditLog: { create: auditCreate },
     organizationAuditLog: { create: vi.fn() },
   };
@@ -179,6 +185,27 @@ function fixture(session: SessionFixture, stock: StockState = {}) {
 }
 
 describe("inventory count settlement", () => {
+  it("refuses to settle variances above the company threshold that were approved only by name (ADR-042)", async () => {
+    const setup = fixture(approvedSession(), { thresholdBase: "1" });
+
+    await expect(setup.service.settleApprovedCount(context, 90n, {
+      expectedVersion: 2,
+      settlementDate: "2026-09-22",
+    }, "settle-count-90-threshold")).rejects.toMatchObject({ reason: "VARIANCE_APPROVAL_REQUIRED" });
+    expect(setup.createdInputs).toEqual([]);
+    expect(setup.update).not.toHaveBeenCalled();
+  });
+
+  it("settles under a threshold the variances stay within (ADR-042)", async () => {
+    const setup = fixture(approvedSession(), { thresholdBase: "1000000" });
+
+    await setup.service.settleApprovedCount(context, 90n, {
+      expectedVersion: 2,
+      settlementDate: "2026-09-22",
+    }, "settle-count-90-under-threshold");
+    expect(setup.createdInputs).toHaveLength(2);
+  });
+
   it("posts one inbound and one outbound adjustment, then marks the count settled", async () => {
     const setup = fixture(approvedSession());
 

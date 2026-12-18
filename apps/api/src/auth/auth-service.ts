@@ -1,5 +1,6 @@
 import type { AuthStore, ClientMetadata, PasswordVerifier, StoredSession } from './auth-store.js';
 import type { CompanyCapabilityPort } from '../platform-subscriptions/company-capability-service.js';
+import type { LoginSecondFactorPort, SecondFactorUser } from './second-factor-port.js';
 import {
   AUTHENTICATED_CSRF_TTL_MS,
   authenticatedCsrfSigningKey,
@@ -16,7 +17,8 @@ import {
 const DUMMY_PASSWORD_HASH = '$argon2id$v=19$m=65536,p=4,t=3$MDEyMzQ1Njc4OWFiY2RlZg$gLpnTAbsSMkKR/Zs3x82Wsr3k5ntmvImI0rlwrCNjDk';
 
 export class AuthError extends Error {
-  constructor(public readonly reason: 'UNAUTHENTICATED' | 'INVALID_CSRF' | 'INVALID_CREDENTIALS' | 'ACCOUNT_LOCKED' | 'FORBIDDEN') {
+  constructor(public readonly reason: 'UNAUTHENTICATED' | 'INVALID_CSRF' | 'INVALID_CREDENTIALS' | 'ACCOUNT_LOCKED' | 'FORBIDDEN'
+    | 'MFA_REQUIRED' | 'INVALID_MFA_CODE' | 'MFA_UNAVAILABLE') {
     super(reason);
   }
 }
@@ -25,7 +27,16 @@ type AuthOptions = {
   preAuthTtlMinutes: number;
   sessionTtlHours: number;
   companyCapabilities: CompanyCapabilityPort;
+  /** ADR-073: when present, users with a confirmed second factor must pass it. */
+  secondFactor?: LoginSecondFactorPort | undefined;
 };
+
+/** HTTP status for an AuthError, shared by the auth router and the app-wide handler. */
+export function authErrorStatus(reason: AuthError['reason']) {
+  if (reason === 'MFA_UNAVAILABLE') return 503;
+  if (reason === 'FORBIDDEN' || reason === 'INVALID_CSRF') return 403;
+  return 401;
+}
 
 export class AuthService {
   constructor(
@@ -71,17 +82,52 @@ export class AuthService {
       throw new AuthError('ACCOUNT_LOCKED');
     }
 
+    if (this.options.secondFactor && await this.options.secondFactor.requiresSecondFactor(user.id)) {
+      // The password was right, but the session stays PRE_AUTH until the
+      // second step. The browser keeps the same SID and CSRF token for it.
+      await this.options.secondFactor.beginChallenge({ sessionId: session.id, userId: user.id });
+      throw new AuthError('MFA_REQUIRED');
+    }
+    return this.completeLogin(session.id, user, now, input.metadata);
+  }
+
+  /** ADR-073: second step of a login (password or provider) that is waiting for a code. */
+  async loginSecondFactor(input: { sid?: string | undefined; csrfToken?: string | undefined; code: string; metadata?: ClientMetadata }) {
+    const session = await this.requireSession(input.sid, input.csrfToken, 'PRE_AUTH');
+    if (!this.options.secondFactor) throw new AuthError('UNAUTHENTICATED');
+    const result = await this.options.secondFactor.verifyChallenge({ sessionId: session.id, code: input.code, metadata: input.metadata });
+    const now = this.now();
+    if (result.status === 'NO_CHALLENGE') throw new AuthError('UNAUTHENTICATED');
+    if (result.status === 'UNAVAILABLE') throw new AuthError('MFA_UNAVAILABLE');
+    if (result.status === 'INVALID' || result.status === 'EXHAUSTED') {
+      // Wrong codes count toward the same account lockout as wrong passwords.
+      await this.store.recordFailedLogin(result.userId, now, input.metadata);
+      throw new AuthError(result.status === 'EXHAUSTED' ? 'UNAUTHENTICATED' : 'INVALID_MFA_CODE');
+    }
+    const user = result.user;
+    if (!user.isActive) {
+      await this.store.recordDisabledLogin(user.id, now, input.metadata);
+      throw new AuthError('INVALID_CREDENTIALS');
+    }
+    if (user.lockedUntil && user.lockedUntil > now) {
+      await this.store.recordLockedLogin(user.id, now, input.metadata);
+      throw new AuthError('ACCOUNT_LOCKED');
+    }
+    return this.completeLogin(session.id, user, now, input.metadata);
+  }
+
+  private async completeLogin(oldSessionId: bigint, user: Pick<SecondFactorUser, 'id' | 'displayName'>, now: Date, metadata?: ClientMetadata) {
     const sid = createOpaqueToken();
     const csrfToken = createOpaqueToken();
     const expiresAt = new Date(now.getTime() + this.options.sessionTtlHours * 3_600_000);
     await this.store.rotateToAuthenticated({
-      oldSessionId: session.id,
+      oldSessionId,
       userId: user.id,
       tokenHash: hashToken(sid),
       csrfHash: hashToken(csrfToken),
       authenticatedAt: now,
       expiresAt,
-      metadata: input.metadata,
+      metadata,
     });
     return { sid, csrfToken, expiresAt, user: { id: user.id.toString(), displayName: user.displayName } };
   }

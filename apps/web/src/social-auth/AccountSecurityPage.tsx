@@ -8,6 +8,7 @@ import {
 import { activeIntlLocale, useI18n } from "../i18n";
 import { assertRequestActive } from "../request-scope";
 import { Button, Spinner } from "../ui";
+import { TwoFactorPanel } from "./TwoFactorPanel";
 import "./social-auth.css";
 
 type ProviderSlug = "google" | "apple";
@@ -87,6 +88,7 @@ export function AccountSecurityPage({ notify }: {
         <h1>{t("accountSecurity.title")}</h1>
         <p>{t("accountSecurity.description")}</p>
       </header>
+      <TwoFactorPanel notify={notify} />
       {recentAuthenticationRequired && <p className="social-account-warning" role="alert">{t("accountSecurity.recentRequired")}</p>}
       <div className="social-account-grid">
         {accounts.map((account) => {

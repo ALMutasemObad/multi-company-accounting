@@ -246,6 +246,39 @@ export function createInventoryMovementRouter(
     ));
   });
 
+  router.post("/inventory-count-sessions/:sessionId/lines/:lineId/recount", async (request, response) => {
+    const context = await authorize(request, "inventory_counts.enter", true);
+    const input = bodies.recountInventoryCountLine.parse(request.body);
+    response.json(await service.inventoryCount.recountLine(
+      context,
+      id.parse(request.params.sessionId),
+      id.parse(request.params.lineId),
+      input.quantity,
+    ));
+  });
+
+  router.post("/inventory-count-sessions/:sessionId/reopen", async (request, response) => {
+    const context = await authorize(request, "inventory_counts.manage", true);
+    const input = bodies.reopenInventoryCountSession.parse(request.body);
+    response.json(await service.inventoryCount.reopen(context, id.parse(request.params.sessionId), input.expectedVersion, input.reason));
+  });
+
+  router.get("/inventory-count-sessions/:sessionId/variance-approval", async (request, response) => {
+    const context = await authorize(request, "inventory_counts.manage", false);
+    response.json(await service.countVarianceApproval(context, id.parse(request.params.sessionId)));
+  });
+
+  router.get("/inventory-count-settings", async (request, response) => {
+    const context = await authorize(request, "inventory_counts.manage", false);
+    response.json(await service.inventoryCount.getSettings(context));
+  });
+
+  router.put("/inventory-count-settings", async (request, response) => {
+    const context = await authorize(request, "accounting_defaults.manage", true);
+    const input = bodies.updateInventoryCountSettings.parse(request.body);
+    response.json(await service.inventoryCount.updateSettings(context, input));
+  });
+
   router.post("/inventory-count-sessions/:sessionId/settle", async (request, response) => {
     const context = await authorize(request, "inventory_counts.manage", true);
     const input = bodies.settleInventoryCountSession.parse(request.body);
@@ -370,6 +403,8 @@ export function createInventoryMovementRouter(
             "VALUATION_ALREADY_INITIALIZED",
             "INVALID_STATE",
             "ALREADY_REVERSED",
+            "APPROVAL_PENDING",
+            "VARIANCE_CHANGED_SINCE_APPROVAL",
           ].includes(error.reason)
           ? 409
           : 422;
@@ -400,6 +435,7 @@ export function createInventoryMovementRouter(
             "IDEMPOTENCY_IN_PROGRESS",
             "INVALID_STATE",
             "ENTRY_ALREADY_REVERSED",
+            "APPROVAL_PENDING",
           ].includes(error.reason)
           ? 409
           : 422;
