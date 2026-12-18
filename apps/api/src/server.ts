@@ -4,6 +4,8 @@ import { loadConfig } from './config.js';
 import { hash, verify } from 'argon2';
 import { randomBytes } from 'node:crypto';
 import { AuthService } from './auth/auth-service.js';
+import { MfaService } from './auth/mfa-service.js';
+import { TotpSecretVault } from './auth/totp.js';
 import { PrismaAuthStore } from './auth/prisma-auth-store.js';
 import { createDatabase } from './database.js';
 import { UserService } from './users/user-service.js';
@@ -39,6 +41,7 @@ import { operationalMetrics } from './operations/metrics.js';
 import { PrismaRateLimitStore } from './operations/rate-limit.js';
 import { TaxService } from './tax/tax-service.js';
 import { TreasuryService } from './treasury/treasury-service.js';
+import { CashTransferService } from './treasury/cash-transfer-service.js';
 import { DataImportService } from './imports/data-import-service.js';
 import { InventoryService } from './inventory/inventory-service.js';
 import { InventoryCatalogService } from './inventory/inventory-catalog-service.js';
@@ -137,6 +140,7 @@ import { createOrganizationMembershipService } from './composition/create-organi
 import { createGroupCompanyOnboardingService } from './composition/create-group-company-onboarding-service.js';
 import { EmployeeExpenseService } from './employee-expenses/employee-expense-service.js';
 import { EmployeeExpenseApprovalAdapter } from './employee-expenses/employee-expense-approval-adapter.js';
+import { StockCountApprovalAdapter } from './inventory/inventory-count/stock-count-approval-adapter.js';
 import { EmployeeExpenseEmployeeAdapter } from './hr/employee-expense-employee-adapter.js';
 import { EmployeeExpenseCostCenterAdapter } from './accounts/employee-expense-cost-center-adapter.js';
 import { EmployeeExpenseCurrencyAdapter } from './companies/employee-expense-currency-adapter.js';
@@ -196,12 +200,21 @@ const bankReconciliation = config.BANK_RECONCILIATION_ENABLED
       new PrismaReconciliationLedgerQueryAdapter(),
     )
   : undefined;
+// ADR-073: outside production a fixed development key keeps local setup simple;
+// production enables two-step sign-in only once MFA_TOTP_ENCRYPTION_KEY is set.
+const mfaKeyMaterial = config.MFA_TOTP_ENCRYPTION_KEY
+  ?? (config.NODE_ENV === 'production' ? undefined : 'development-only-mfa-totp-encryption-key');
+const mfa = new MfaService(database, {
+  vault: mfaKeyMaterial ? new TotpSecretVault(mfaKeyMaterial) : null,
+  issuer: config.MFA_TOTP_ISSUER,
+});
 const auth = new AuthService(new PrismaAuthStore(database), { verify }, {
   preAuthTtlMinutes: config.PRE_AUTH_TTL_MINUTES,
   sessionTtlHours: config.SESSION_TTL_HOURS,
   companyCapabilities: new CompanyCapabilityService(
     new PrismaCompanyEntitlementQueryAdapter(database),
   ),
+  secondFactor: mfa,
 });
 const socialProviders = {
   ...(config.GOOGLE_OIDC_ENABLED ? { GOOGLE: new OidcProviderAdapter({ provider: 'GOOGLE', clientId: config.GOOGLE_OIDC_CLIENT_ID!, clientSecret: config.GOOGLE_OIDC_CLIENT_SECRET!, redirectUri: config.GOOGLE_OIDC_REDIRECT_URI!, authorizationEndpoint: config.GOOGLE_OIDC_AUTHORIZATION_ENDPOINT, tokenEndpoint: config.GOOGLE_OIDC_TOKEN_ENDPOINT, jwksUri: config.GOOGLE_OIDC_JWKS_URI }) } : {}),
@@ -214,6 +227,7 @@ const socialAuth = new SocialAuthService(database, {
   transactionSecret: config.SOCIAL_AUTH_TRANSACTION_SECRET ?? randomBytes(32).toString('base64url'),
   transactionTtlMinutes: config.SOCIAL_AUTH_TRANSACTION_TTL_MINUTES,
   sessionTtlHours: config.SESSION_TTL_HOURS,
+  secondFactorChallengeTtlMinutes: config.PRE_AUTH_TTL_MINUTES,
   providers: socialProviders,
   onboarding: {
     continuationTtlMinutes: config.SOCIAL_ONBOARDING_CONTINUATION_TTL_MINUTES,
@@ -347,6 +361,7 @@ const approvals = new ApprovalService(database, {
   FINANCIAL_CLOSE_RUN: new FinancialCloseApprovalAdapter(financialClose),
   PROFESSIONAL_TIMESHEET: new ProfessionalTimesheetApprovalAdapter(professionalProjects),
   EMPLOYEE_EXPENSE_CLAIM: new EmployeeExpenseApprovalAdapter(employeeExpenses),
+  STOCK_COUNT_SESSION: new StockCountApprovalAdapter(inventoryMovements),
 });
 const hr = new HrService(database, new HrIdentityAdapter(database));
 const serviceCatalog = new ServiceCatalogService(database,
@@ -405,6 +420,7 @@ async function startServer() {
       config.RATE_LIMIT_IDENTITY_SECRET ?? 'local-development-rate-limit-identity-secret',
     ),
     auth,
+    mfa,
     socialAuth,
     ...(registration ? { registration } : {}),
     ...(passwordReset ? { passwordReset } : {}),
@@ -453,6 +469,7 @@ async function startServer() {
     receipts,
     suppliers,
     payments,
+    cashTransfers: new CashTransferService(database),
     reports: new ReportService(database),
     cashFlow: new CashFlowService(database, new PrismaCashFlowLedgerQueryAdapter(), accountReferenceLocks, new TreasuryCashFlowAccountAdapter()),
     taxSummary: new TaxSummaryService(database, new PrismaTaxSummaryQueryAdapter()),
