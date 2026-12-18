@@ -9766,6 +9766,42 @@ paths:
         '500': { $ref: '#/components/responses/InternalError' }
       x-permission: inventory_movements.create
       security: [{ SessionCookie: [], CsrfToken: [] }]
+  /inventory-count-sessions/{sessionId}/lines/{lineId}/recount:
+    post:
+      tags: [Inventory]
+      summary: تسجيل عدّ ثانٍ مستقل لسطر جرد (ADR-044)
+      description: |
+        يسجّل شخص غير من عدّ السطر كمية عدّه الثاني. يُحفظ العدّ الثاني حتى لو اختلف، ولا يؤكد السطر
+        إلا إذا ساوى الكمية المعدودة. إذا تجاوز فرق السطر حد إعادة العدّ في إعدادات الجرد، لا تُقدَّم
+        الجلسة حتى يتأكد السطر.
+      operationId: recountInventoryCountLine
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/InventoryCountSessionId'
+      - name: lineId
+        in: path
+        required: true
+        schema: { type: string, pattern: '^[1-9][0-9]*$' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/InventoryCountRecountRequest' }
+      responses:
+        '200':
+          description: سُجّل العدّ الثاني
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/InventoryCountRecountResult' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+        '500': { $ref: '#/components/responses/InternalError' }
+      x-permission: inventory_counts.enter
+      security: [{ SessionCookie: [], CsrfToken: [] }]
   /inventory-count-sessions/{sessionId}/reopen:
     post:
       tags: [Inventory]
@@ -20082,6 +20118,8 @@ components:
         surplus: { type: integer, minimum: 0 }
         shortage: { type: integer, minimum: 0 }
         conflicts: { type: integer, minimum: 0 }
+        countedCopies: { type: string, pattern: '^(?:0|[1-9][0-9]*)(?:\.[0-9]{1,6})?$' }
+        recountPending: { type: integer, minimum: 0, description: 'ADR-044: أسطر فوق حد إعادة العدّ بلا عدّ ثانٍ مطابق.' }
     InventoryCountSession:
       type: object
       additionalProperties: false
@@ -20201,6 +20239,11 @@ components:
         countedByName: { type: [string, 'null'], maxLength: 160 }
         countedAt: { type: [string, 'null'], format: date-time }
         version: { type: integer, minimum: 0 }
+        recountRequired: { type: boolean, description: 'ADR-044: فرق السطر فوق حد إعادة العدّ.' }
+        recountPending: { type: boolean, description: 'ADR-044: يحتاج عدًّا ثانيًا مطابقًا من شخص آخر قبل التقديم.' }
+        recountQuantity: { type: [string, 'null'], pattern: '^(?:0|[1-9][0-9]*)(?:\.[0-9]{1,6})?$' }
+        recountByName: { type: [string, 'null'], maxLength: 160 }
+        recountAt: { type: [string, 'null'], format: date-time }
     InventoryCountBulkRequest:
       type: object
       additionalProperties: false
@@ -20259,6 +20302,7 @@ components:
       required: [varianceApprovalThresholdBase, version, updatedAt]
       properties:
         varianceApprovalThresholdBase: { type: [string, 'null'], pattern: '^\d+\.\d{4}$' }
+        recountVarianceQuantity: { type: [string, 'null'], pattern: '^\d+\.\d{6}$' }
         version: { type: integer, minimum: 0 }
         updatedAt: { type: [string, 'null'], format: date-time }
     InventoryCountSettingsUpdateRequest:
@@ -20268,6 +20312,30 @@ components:
       properties:
         expectedVersion: { type: integer, minimum: 0 }
         varianceApprovalThresholdBase: { type: [string, 'null'], pattern: '^\d{1,15}(\.\d{1,4})?$' }
+        recountVarianceQuantity:
+          type: [string, 'null']
+          pattern: '^\d{1,13}(\.\d{1,6})?$'
+          description: 'ADR-044: حد فرق الكمية للسطر الذي يحتاج عدًّا ثانيًا. غيابه يبقي الحد الحالي، وnull يوقفه.'
+    InventoryCountRecountRequest:
+      type: object
+      additionalProperties: false
+      required: [quantity]
+      properties:
+        quantity: { type: string, x-trim: true, pattern: '^(?:0|[1-9][0-9]*)(?:\.[0-9]{1,6})?$' }
+    InventoryCountRecountResult:
+      type: object
+      additionalProperties: false
+      required: [lineId, countedQuantity, recountQuantity, recountByName, recountAt, matches, recountRequired, recountPending, summary]
+      properties:
+        lineId: { type: string, pattern: '^[1-9][0-9]*$' }
+        countedQuantity: { type: [string, 'null'], pattern: '^(?:0|[1-9][0-9]*)(?:\.[0-9]{1,6})?$' }
+        recountQuantity: { type: [string, 'null'], pattern: '^(?:0|[1-9][0-9]*)(?:\.[0-9]{1,6})?$' }
+        recountByName: { type: [string, 'null'], maxLength: 160 }
+        recountAt: { type: [string, 'null'], format: date-time }
+        matches: { type: boolean }
+        recountRequired: { type: boolean }
+        recountPending: { type: boolean }
+        summary: { $ref: '#/components/schemas/InventoryCountSummary' }
     InventoryCountApprovalRequest:
       type: object
       additionalProperties: false

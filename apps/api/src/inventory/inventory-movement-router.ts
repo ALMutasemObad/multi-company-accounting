@@ -246,6 +246,17 @@ export function createInventoryMovementRouter(
     ));
   });
 
+  router.post("/inventory-count-sessions/:sessionId/lines/:lineId/recount", async (request, response) => {
+    const context = await authorize(request, "inventory_counts.enter", true);
+    const input = bodies.recountInventoryCountLine.parse(request.body);
+    response.json(await service.inventoryCount.recountLine(
+      context,
+      id.parse(request.params.sessionId),
+      id.parse(request.params.lineId),
+      input.quantity,
+    ));
+  });
+
   router.post("/inventory-count-sessions/:sessionId/reopen", async (request, response) => {
     const context = await authorize(request, "inventory_counts.manage", true);
     const input = bodies.reopenInventoryCountSession.parse(request.body);
