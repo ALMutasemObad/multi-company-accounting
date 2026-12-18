@@ -89,6 +89,8 @@ import type { TaxService } from './tax/tax-service.js';
 import { createTaxRouter } from './tax/tax-router.js';
 import type { TreasuryService } from './treasury/treasury-service.js';
 import { createTreasuryRouter } from './treasury/treasury-router.js';
+import type { CashTransferService } from './treasury/cash-transfer-service.js';
+import { createCashTransferRouter } from './treasury/cash-transfer-router.js';
 import {
   createOpenApiResponseValidator,
   OpenApiResponseContractError,
@@ -249,6 +251,7 @@ export type AppServices = {
   receipts?: ReceiptService;
   suppliers?: SupplierService;
   payments?: PaymentService;
+  cashTransfers?: CashTransferService;
   accountingDefaultMappings?: AccountingDefaultMappingService;
   reports?: ReportService;
   cashFlow?: CashFlowService;
@@ -493,6 +496,7 @@ export function createApp(config: AppConfig, services: AppServices = {}) {
   if (services.auth && services.receipts) app.use('/api/v1', createReceiptRouter(services.auth, services.receipts));
   if (services.auth && services.suppliers) app.use('/api/v1', createSupplierRouter(services.auth, services.suppliers));
   if (services.auth && services.payments) app.use('/api/v1', createPaymentRouter(services.auth, services.payments));
+  if (services.auth && services.cashTransfers) app.use('/api/v1', createCashTransferRouter(services.auth, services.cashTransfers));
   if (services.auth && services.taxes) app.use('/api/v1', createTaxRouter(services.auth, services.taxes));
   if (services.auth && services.salesInvoices) app.use('/api/v1', createSalesInvoiceRouter(services.auth, services.salesInvoices));
   if (services.auth && services.purchaseInvoices) app.use('/api/v1', createPurchaseInvoiceRouter(services.auth, services.purchaseInvoices));
