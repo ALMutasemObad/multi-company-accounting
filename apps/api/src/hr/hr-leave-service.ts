@@ -179,7 +179,7 @@ export class HrLeaveService {
     return { data: rows.map(leaveTypeJson) };
   }
 
-  createLeaveType(context: ActorContext, input: LeaveTypeInput & { idempotencyKey: string }) {
+  async createLeaveType(context: ActorContext, input: LeaveTypeInput & { idempotencyKey: string }) {
     const policy = {
       annualEntitlementDays: input.annualEntitlementDays ?? 21,
       longServiceEntitlementDays: input.longServiceEntitlementDays ?? 30,
@@ -220,7 +220,7 @@ export class HrLeaveService {
     });
   }
 
-  updateLeaveType(
+  async updateLeaveType(
     context: ActorContext,
     publicId: string,
     input: Partial<LeaveTypeInput> & { version: number; isActive?: boolean; reason?: string },
@@ -295,7 +295,7 @@ export class HrLeaveService {
     };
   }
 
-  updateLeaveSettings(context: ActorContext, input: { leaveYearStartMonth?: number; weekendDays?: number[] }) {
+  async updateLeaveSettings(context: ActorContext, input: { leaveYearStartMonth?: number; weekendDays?: number[] }) {
     return this.transactions.execute({ operation: "UPDATE_HR_LEAVE_SETTINGS", companyId: context.companyId }, async (tx) => {
       await tx.$queryRaw`SELECT id FROM companies WHERE id = ${context.companyId} FOR UPDATE`;
       const company = await tx.company.findFirstOrThrow({
@@ -364,7 +364,7 @@ export class HrLeaveService {
    * most once per balance (unique grantKind), so a repeat run only adds a
    * supplementary grant that has since become due.
    */
-  grantLeave(
+  async grantLeave(
     context: ActorContext,
     input: { employeeId: string; leaveTypeId: string; leaveYear: number; idempotencyKey: string },
   ) {
@@ -496,7 +496,7 @@ export class HrLeaveService {
     });
   }
 
-  adjustBalance(
+  async adjustBalance(
     context: ActorContext,
     balancePublicId: string,
     input: { amountDays: number; reason: string; version: number; idempotencyKey: string },
