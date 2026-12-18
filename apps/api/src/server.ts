@@ -34,6 +34,9 @@ import { OutboxWorker } from './outbox/outbox-worker.js';
 import { RegistrationVerificationHandler } from './registration/registration-verification-handler.js';
 import { PasswordResetService } from './auth/password-reset-service.js';
 import { PasswordResetHandler } from './auth/password-reset-handler.js';
+import { ApprovalNotificationHandler } from './notifications/approval-notification-handler.js';
+import { NotificationService } from './notifications/notification-service.js';
+import { APPROVAL_REQUEST_CREATED, APPROVAL_REQUEST_DECIDED } from './notifications/notification-events.js';
 import { configureHttpServerTimeouts } from './operations/http-server.js';
 import { operationalMetrics } from './operations/metrics.js';
 import { PrismaRateLimitStore } from './operations/rate-limit.js';
@@ -256,6 +259,9 @@ const passwordResetHandler = passwordReset
 const outboxHandlers = new Map<string, OutboxHandler>();
 if (registrationVerificationHandler) outboxHandlers.set(REGISTRATION_VERIFICATION_REQUESTED, registrationVerificationHandler.handle);
 if (passwordResetHandler) outboxHandlers.set(PASSWORD_RESET_REQUESTED, passwordResetHandler.handle);
+const approvalNotificationHandler = new ApprovalNotificationHandler(database);
+outboxHandlers.set(APPROVAL_REQUEST_CREATED, approvalNotificationHandler.handle);
+outboxHandlers.set(APPROVAL_REQUEST_DECIDED, approvalNotificationHandler.handle);
 outboxHandlers.set('DataImportCommitted', async (event) => { logEvent('info', 'data_import_committed', { eventId: event.eventId, aggregateId: event.aggregateId, companyId: event.companyId?.toString() ?? null }); });
 const outboxWorker = outboxHandlers.size
   ? new OutboxWorker(database, outboxHandlers, {
@@ -342,7 +348,8 @@ const approvals = new ApprovalService(database, {
   FINANCIAL_CLOSE_RUN: new FinancialCloseApprovalAdapter(financialClose),
   PROFESSIONAL_TIMESHEET: new ProfessionalTimesheetApprovalAdapter(professionalProjects),
   EMPLOYEE_EXPENSE_CLAIM: new EmployeeExpenseApprovalAdapter(employeeExpenses),
-});
+}, outboxAppender);
+const notifications = new NotificationService(database);
 const hr = new HrService(database, new HrIdentityAdapter(database));
 const serviceCatalog = new ServiceCatalogService(database,
   new ServiceCatalogRevenueAccountAdapter(database), new ServiceCatalogOutputTaxAdapter(database));
@@ -422,6 +429,7 @@ async function startServer() {
     fiscal,
     financialClose,
     approvals,
+    notifications,
     professionalProjects,
     generalProjects,
     crm,
