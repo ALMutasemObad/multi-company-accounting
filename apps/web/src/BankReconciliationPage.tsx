@@ -1,18 +1,23 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api, idempotencyKey } from "./api";
 import {
+  activeGroupForLine,
   activeMatchForLine,
   type BankReconciliationWriteAction,
   canWriteBankReconciliation,
+  groupDraftTotals,
+  groupedBookMovementKeys,
   isZeroDecimal,
   reconciliationCsv,
   reconciliationLineState,
+  sessionLineState,
   unresolvedLineCount,
 } from "./bank-reconciliation";
 import { localizedReferenceName, type TranslationKey, useI18n } from "./i18n";
 import type {
   BankReconciliationBookMovement,
   BankReconciliationCapabilities,
+  BankReconciliationGroup,
   BankReconciliationMatch,
   BankReconciliationSession,
   BankReconciliationSessionDetail,
@@ -30,7 +35,7 @@ import { Button, EmptyState, Icon, Modal, Pagination, Spinner } from "./ui";
 
 type Notice = (message: string, tone?: "success" | "error") => void;
 type WorkspaceTab = "new" | "history";
-type LineFilter = "ALL" | "UNMATCHED" | "PROPOSED" | "APPROVED" | "CLASSIFIED";
+type LineFilter = "ALL" | "UNMATCHED" | "PROPOSED" | "APPROVED" | "GROUPED" | "CLASSIFIED";
 
 const classifications: BankStatementLineClassification[] = [
   "PENDING_TRANSACTION",
@@ -301,6 +306,8 @@ function ReconciliationSessionView({ sessionId, capabilities, notify, onBack }: 
   const [linePage, setLinePage] = useState(1);
   const [reviewLine, setReviewLine] = useState<BankStatementLine | null>(null);
   const [closingExplanation, setClosingExplanation] = useState("");
+  const [groupOpen, setGroupOpen] = useState(false);
+  const [releaseGroup, setReleaseGroup] = useState<BankReconciliationGroup | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true); setError("");
@@ -317,7 +324,7 @@ function ReconciliationSessionView({ sessionId, capabilities, notify, onBack }: 
   useEffect(() => { void load(); }, [load]);
 
   const filteredLines = useMemo(() => session?.lines.filter((line) => {
-    const state = reconciliationLineState(line, activeMatchForLine(session.matches, line.id));
+    const state = sessionLineState(session, line);
     return (lineFilter === "ALL" || state === lineFilter)
       && (!amountFilter.trim() || line.amount.includes(amountFilter.trim()))
       && (!dateFrom || line.bookingDate >= dateFrom)
@@ -334,7 +341,7 @@ function ReconciliationSessionView({ sessionId, capabilities, notify, onBack }: 
     setBusy(true); setError("");
     try {
       await api(path, { method: "POST", idempotencyKey: idempotencyKey(operation, sessionId), body: JSON.stringify(body) });
-      notify(success); setReviewLine(null); await load();
+      notify(success); setReviewLine(null); setGroupOpen(false); setReleaseGroup(null); await load();
     } catch (cause) { setError(cause instanceof Error ? cause.message : t("reconciliation.actionError")); }
     finally { setBusy(false); }
   }
@@ -349,8 +356,8 @@ function ReconciliationSessionView({ sessionId, capabilities, notify, onBack }: 
     await write("CLOSE", `/bank-reconciliation/sessions/${session.id}/close`, "bank-reconciliation-close", { sessionVersion: session.version, ...(closingExplanation.trim() ? { explanation: closingExplanation.trim() } : {}) }, t("reconciliation.sessionClosed"));
   }
 
-  function statusLabel(line: BankStatementLine, match: BankReconciliationMatch | null) {
-    return t(`reconciliation.lineStatus.${reconciliationLineState(line, match)}`);
+  function statusLabel(line: BankStatementLine, match: BankReconciliationMatch | null, group: BankReconciliationGroup | null) {
+    return t(`reconciliation.lineStatus.${reconciliationLineState(line, match, group)}`);
   }
   function ruleLabel(match: BankReconciliationMatch) { return t(`reconciliation.rule.${match.rule}`); }
   function classificationLabel(value: BankStatementLineClassification) { return t(`reconciliation.classification.${value}`); }
@@ -370,14 +377,19 @@ function ReconciliationSessionView({ sessionId, capabilities, notify, onBack }: 
 
   function exportReport(exceptionsOnly: boolean) {
     if (!session) return;
-    const lines = session.lines.filter((line) => !exceptionsOnly || reconciliationLineState(line, activeMatchForLine(session.matches, line.id)) !== "APPROVED");
+    const lines = session.lines.filter((line) => {
+      const state = sessionLineState(session, line);
+      return !exceptionsOnly || (state !== "APPROVED" && state !== "GROUPED");
+    });
     const rows = lines.map((line) => {
       const match = activeMatchForLine(session.matches, line.id);
-      const state = reconciliationLineState(line, match);
+      const group = activeGroupForLine(session.groups ?? [], line.id);
+      const state = reconciliationLineState(line, match, group);
+      const groupDocuments = group?.bookMovements.map((movement) => movement.documentNumber).join(" + ") ?? "";
       return [
         String(line.sourceRowNumber), line.bookingDate, line.reference ?? line.externalId ?? "", line.description ?? "",
         line.amount, line.currency, t(`reconciliation.lineStatus.${state}`),
-        match?.bookMovement.documentNumber ?? "", match ? documentTypeLabel(match.bookMovement.documentType) : "",
+        match?.bookMovement.documentNumber ?? groupDocuments, match ? documentTypeLabel(match.bookMovement.documentType) : group ? t("reconciliation.groupDocumentType") : "",
         line.classification ? classificationLabel(line.classification) : "",
       ];
     });
@@ -403,22 +415,27 @@ function ReconciliationSessionView({ sessionId, capabilities, notify, onBack }: 
     </div>
     <div className="reconciliation-actions-bar">
       {capabilities.canSuggest && <><label><span>{t("reconciliation.dateWindow")}</span><input type="number" min={0} max={30} value={dateWindowDays} onChange={(event) => setDateWindowDays(Number(event.target.value))} /></label><Button variant="secondary" onClick={() => void generateSuggestions()} disabled={busy || session.status === "CLOSED"}>{t("reconciliation.generateSuggestions")}</Button></>}
+      {capabilities.canReview && session.status === "OPEN" && <Button variant="secondary" icon="journal" onClick={() => setGroupOpen(true)} disabled={busy}>{t("reconciliation.groupMatch")}</Button>}
       <div className="export-actions"><Button variant="ghost" icon="arrowDown" onClick={() => exportReport(false)}>{t("reconciliation.exportReport")}</Button><Button variant="ghost" icon="arrowDown" onClick={() => exportReport(true)}>{t("reconciliation.exportExceptions")}</Button></div>
     </div>
     {!capabilities.canReview && session.status === "OPEN" && <div className="inline-notice neutral">{t("reconciliation.shadowNotice")}</div>}
     <div className="toolbar reconciliation-filters">
-      <select aria-label={t("reconciliation.lineStatusFilter")} value={lineFilter} onChange={(event) => setLineFilter(event.target.value as LineFilter)}><option value="ALL">{t("reconciliation.allLineStatuses")}</option><option value="UNMATCHED">{t("reconciliation.lineStatus.UNMATCHED")}</option><option value="PROPOSED">{t("reconciliation.lineStatus.PROPOSED")}</option><option value="APPROVED">{t("reconciliation.lineStatus.APPROVED")}</option><option value="CLASSIFIED">{t("reconciliation.lineStatus.CLASSIFIED")}</option></select>
+      <select aria-label={t("reconciliation.lineStatusFilter")} value={lineFilter} onChange={(event) => setLineFilter(event.target.value as LineFilter)}><option value="ALL">{t("reconciliation.allLineStatuses")}</option><option value="UNMATCHED">{t("reconciliation.lineStatus.UNMATCHED")}</option><option value="PROPOSED">{t("reconciliation.lineStatus.PROPOSED")}</option><option value="APPROVED">{t("reconciliation.lineStatus.APPROVED")}</option><option value="GROUPED">{t("reconciliation.lineStatus.GROUPED")}</option><option value="CLASSIFIED">{t("reconciliation.lineStatus.CLASSIFIED")}</option></select>
       <input aria-label={t("reconciliation.amountFilter")} placeholder={t("reconciliation.amountFilter")} dir="ltr" value={amountFilter} onChange={(event) => setAmountFilter(event.target.value)} />
       <label><span>{t("reconciliation.fromDate")}</span><input type="date" value={dateFrom} onChange={(event) => setDateFrom(event.target.value)} /></label>
       <label><span>{t("reconciliation.toDate")}</span><input type="date" value={dateTo} onChange={(event) => setDateTo(event.target.value)} /></label>
     </div>
     <div className="data-table-wrap reconciliation-table-wrap" role="region" tabIndex={0} aria-label={t("reconciliation.comparisonTable")}><table className="data-table reconciliation-table"><thead><tr><th>{t("reconciliation.bankStatementSide")}</th><th>{t("reconciliation.bookSide")}</th><th>{t("reconciliation.matchStatus")}</th><th></th></tr></thead><tbody>{visibleLines.length ? visibleLines.map((line) => {
       const match = activeMatchForLine(session.matches, line.id);
-      const state = reconciliationLineState(line, match);
-      return <tr key={line.id}><td><div className="movement-cell"><strong dir="ltr">{line.amount} {line.currency}</strong><span dir="ltr">{line.bookingDate}</span><small>{line.reference || line.externalId || t("reconciliation.noReference")}</small><p>{line.description || "—"}</p></div></td><td>{match ? <div className="movement-cell"><strong>{match.bookMovement.documentNumber}</strong><span>{documentTypeLabel(match.bookMovement.documentType)} · <span dir="ltr">{match.bookMovement.occurredOn}</span></span><small dir="ltr">{match.bookMovement.amount} {match.bookMovement.currency}</small><p>{match.bookMovement.reference || t("reconciliation.noReference")}</p></div> : <span className="muted-value">{t("reconciliation.noBookMovement")}</span>}</td><td><span className={`status-chip reconciliation-${state.toLowerCase()}`}>{statusLabel(line, match)}</span>{match?.status === "PROPOSED" && <small className="match-reason">{ruleLabel(match)} · {formatNumber(match.score)}%</small>}{line.classification && <small className="match-reason">{classificationLabel(line.classification)}</small>}</td><td>{session.status === "OPEN" && (capabilities.canReview || match?.status === "PROPOSED") && <Button variant="ghost" onClick={() => setReviewLine(line)}>{capabilities.canReview ? t("reconciliation.reviewLine") : t("reconciliation.viewSuggestion")}</Button>}</td></tr>;
+      const group = match ? null : activeGroupForLine(session.groups ?? [], line.id);
+      const state = reconciliationLineState(line, match, group);
+      return <tr key={line.id}><td><div className="movement-cell"><strong dir="ltr">{line.amount} {line.currency}</strong><span dir="ltr">{line.bookingDate}</span><small>{line.reference || line.externalId || t("reconciliation.noReference")}</small><p>{line.description || "—"}</p></div></td><td>{match ? <div className="movement-cell"><strong>{match.bookMovement.documentNumber}</strong><span>{documentTypeLabel(match.bookMovement.documentType)} · <span dir="ltr">{match.bookMovement.occurredOn}</span></span><small dir="ltr">{match.bookMovement.amount} {match.bookMovement.currency}</small><p>{match.bookMovement.reference || t("reconciliation.noReference")}</p></div> : group ? <div className="movement-cell"><strong>{t("reconciliation.groupLabel", { value: group.id })}</strong><span>{group.bookMovements.map((movement) => movement.documentNumber).join(" + ")}</span><small dir="ltr">{group.totalAmount} {group.currency}</small></div> : <span className="muted-value">{t("reconciliation.noBookMovement")}</span>}</td><td><span className={`status-chip reconciliation-${state.toLowerCase()}`}>{statusLabel(line, match, group)}</span>{match?.status === "PROPOSED" && <small className="match-reason">{ruleLabel(match)} · {formatNumber(match.score)}%</small>}{line.classification && <small className="match-reason">{classificationLabel(line.classification)}</small>}</td><td>{session.status === "OPEN" && !group && (capabilities.canReview || match?.status === "PROPOSED") && <Button variant="ghost" onClick={() => setReviewLine(line)}>{capabilities.canReview ? t("reconciliation.reviewLine") : t("reconciliation.viewSuggestion")}</Button>}</td></tr>;
     }) : <tr><td colSpan={4}>{t("reconciliation.noFilteredLines")}</td></tr>}</tbody></table></div>
     {filteredLines.length > pageSize && <Pagination page={linePage} totalPages={totalPages} total={filteredLines.length} onChange={setLinePage} />}
+    <GroupsPanel session={session} canReview={capabilities.canReview} busy={busy} onRelease={setReleaseGroup} />
     <section className="reconciliation-close-panel"><div><h3>{t("reconciliation.closeTitle")}</h3><p>{t("reconciliation.closeDescription", { value: formatNumber(unresolved) })}</p></div>{capabilities.canClose && !differenceIsZero && <label><span>{t("reconciliation.closingExplanation")}</span><textarea value={closingExplanation} minLength={3} maxLength={500} onChange={(event) => setClosingExplanation(event.target.value)} disabled={session.status === "CLOSED"} /></label>}{capabilities.canClose ? <Button icon="check" onClick={() => void closeSession()} disabled={busy || !canClose}>{session.status === "CLOSED" ? t("reconciliation.closed") : t("reconciliation.closeSession")}</Button> : session.status === "OPEN" ? <small>{t("reconciliation.closeNotEnabled")}</small> : null}</section>
+    {groupOpen && <GroupMatchModal session={session} movements={movements} busy={busy} onClose={() => setGroupOpen(false)} onWrite={(path, operation, body, success) => write("REVIEW", path, operation, body, success)} />}
+    {releaseGroup && <GroupReleaseModal session={session} group={releaseGroup} busy={busy} onClose={() => setReleaseGroup(null)} onWrite={(path, operation, body, success) => write("REVIEW", path, operation, body, success)} />}
     {reviewLine && <LineReviewModal session={session} line={reviewLine} match={activeMatchForLine(session.matches, reviewLine.id)} movements={movements} canReview={capabilities.canReview} busy={busy} onClose={() => setReviewLine(null)} onWrite={(path, operation, body, success) => write("REVIEW", path, operation, body, success)} />}
   </div>;
 }
@@ -437,5 +454,62 @@ function LineReviewModal({ session, line, match, movements, canReview, busy, onC
       <section className="review-action-card"><h3>{t("reconciliation.classifyException")}</h3><p>{t("reconciliation.classifyDescription")}</p><label><span>{t("reconciliation.classification")}</span><select value={classification} onChange={(event) => setClassification(event.target.value as BankStatementLineClassification)}>{classifications.map((value) => <option key={value} value={value}>{t(`reconciliation.classification.${value}`)}</option>)}</select></label><label><span>{t("reconciliation.classificationNote")}</span><textarea value={note} minLength={3} maxLength={500} onChange={(event) => setNote(event.target.value)} /></label><Button variant="secondary" disabled={busy || note.trim().length < 3} onClick={() => void onWrite(`/bank-reconciliation/sessions/${session.id}/lines/${line.id}/classify`, "bank-reconciliation-classify", { sessionVersion: session.version, lineVersion: line.version, classification, note: note.trim() }, t("reconciliation.lineClassified"))}>{t("reconciliation.saveClassification")}</Button></section>
     </div>}
     <div className="form-actions"><Button variant="ghost" onClick={onClose}>{t("common.close")}</Button></div>
+  </Modal>;
+}
+
+// ADR-077: active many-to-many groups, with a release that needs a reason.
+function GroupsPanel({ session, canReview, busy, onRelease }: { session: BankReconciliationSessionDetail; canReview: boolean; busy: boolean; onRelease: (group: BankReconciliationGroup) => void }) {
+  const { formatNumber, t } = useI18n();
+  const groups = (session.groups ?? []).filter((group) => group.status === "APPROVED");
+  if (!groups.length) return null;
+  const lineById = new Map(session.lines.map((line) => [line.id, line]));
+  return <section className="reconciliation-groups-panel" aria-labelledby="reconciliation-groups-title">
+    <h3 id="reconciliation-groups-title">{t("reconciliation.groupsTitle", { value: formatNumber(groups.length) })}</h3>
+    <ul className="reconciliation-group-list">{groups.map((group) => <li key={group.id}>
+      <div><strong>{t("reconciliation.groupLabel", { value: group.id })}</strong> <span dir="ltr">{group.totalAmount} {group.currency}</span></div>
+      <small>{t("reconciliation.groupLinesCount", { value: formatNumber(group.bankStatementLineIds.length) })}: {group.bankStatementLineIds.map((id) => lineById.get(id)?.reference || lineById.get(id)?.externalId || `#${lineById.get(id)?.sourceRowNumber ?? id}`).join("، ")}</small>
+      <small>{t("reconciliation.groupMovementsCount", { value: formatNumber(group.bookMovements.length) })}: {group.bookMovements.map((movement) => movement.documentNumber).join("، ")}</small>
+      {group.note && <p>{group.note}</p>}
+      {canReview && session.status === "OPEN" && <Button variant="ghost" disabled={busy} onClick={() => onRelease(group)}>{t("reconciliation.release")}</Button>}
+    </li>)}</ul>
+  </section>;
+}
+
+function GroupMatchModal({ session, movements, busy, onClose, onWrite }: { session: BankReconciliationSessionDetail; movements: BankReconciliationBookMovement[]; busy: boolean; onClose: () => void; onWrite: (path: string, operation: string, body: Record<string, unknown>, success: string) => Promise<void> }) {
+  const { t } = useI18n();
+  const [lineIds, setLineIds] = useState<string[]>([]);
+  const [movementKeys, setMovementKeys] = useState<string[]>([]);
+  const [note, setNote] = useState("");
+  const grouped = useMemo(() => groupedBookMovementKeys(session.groups ?? []), [session.groups]);
+  const openLines = session.lines.filter((line) => sessionLineState(session, line) === "UNMATCHED");
+  const openMovements = movements.filter((movement) => !movement.matched && !grouped.has(movement.key) && movement.currency === session.currency);
+  const selectedLines = openLines.filter((line) => lineIds.includes(line.id));
+  const selectedMovements = openMovements.filter((movement) => movementKeys.includes(movement.key));
+  const totals = groupDraftTotals(selectedLines.map((line) => line.amount), selectedMovements.map((movement) => movement.amount));
+  const toggle = (values: string[], value: string) => values.includes(value) ? values.filter((item) => item !== value) : [...values, value];
+  const ready = totals.sizeOk && totals.balanced && !busy;
+
+  return <Modal title={t("reconciliation.groupMatchTitle")} description={t("reconciliation.groupMatchDescription")} onClose={onClose} wide>
+    <div className="group-match-columns">
+      <fieldset><legend>{t("reconciliation.bankStatementSide")}</legend>{openLines.length ? openLines.map((line) => <label key={line.id} className="checkbox-row"><input type="checkbox" checked={lineIds.includes(line.id)} onChange={() => setLineIds((values) => toggle(values, line.id))} /><span dir="ltr">{line.bookingDate}</span> <span>{line.reference || line.externalId || t("reconciliation.noReference")}</span> <strong dir="ltr">{line.amount} {line.currency}</strong></label>) : <p className="muted-value">{t("reconciliation.groupNoLines")}</p>}</fieldset>
+      <fieldset><legend>{t("reconciliation.bookSide")}</legend>{openMovements.length ? openMovements.map((movement) => <label key={movement.key} className="checkbox-row"><input type="checkbox" checked={movementKeys.includes(movement.key)} onChange={() => setMovementKeys((values) => toggle(values, movement.key))} /><span dir="ltr">{movement.occurredOn}</span> <span>{movement.documentNumber}</span> <strong dir="ltr">{movement.amount} {movement.currency}</strong></label>) : <p className="muted-value">{t("reconciliation.groupNoMovements")}</p>}</fieldset>
+    </div>
+    <div className="reconciliation-summary group-totals">
+      <div><span>{t("reconciliation.groupLinesTotal")}</span><strong dir="ltr">{totals.lines} {session.currency}</strong></div>
+      <div><span>{t("reconciliation.groupMovementsTotal")}</span><strong dir="ltr">{totals.movements} {session.currency}</strong></div>
+      <div className={totals.balanced ? "balanced" : "difference"}><span>{t("reconciliation.difference")}</span><strong dir="ltr">{totals.difference} {session.currency}</strong></div>
+    </div>
+    {!totals.sizeOk && <p className="table-note">{t("reconciliation.groupSizeHint")}</p>}
+    <label><span>{t("reconciliation.groupNote")}</span><textarea value={note} maxLength={500} onChange={(event) => setNote(event.target.value)} /></label>
+    <div className="form-actions"><Button variant="ghost" onClick={onClose}>{t("common.close")}</Button><Button icon="check" disabled={!ready} onClick={() => void onWrite(`/bank-reconciliation/sessions/${session.id}/groups`, "bank-reconciliation-group", { sessionVersion: session.version, bankStatementLineIds: lineIds, bookMovementKeys: movementKeys, ...(note.trim() ? { note: note.trim() } : {}) }, t("reconciliation.groupCreated"))}>{t("reconciliation.confirmGroupMatch")}</Button></div>
+  </Modal>;
+}
+
+function GroupReleaseModal({ session, group, busy, onClose, onWrite }: { session: BankReconciliationSessionDetail; group: BankReconciliationGroup; busy: boolean; onClose: () => void; onWrite: (path: string, operation: string, body: Record<string, unknown>, success: string) => Promise<void> }) {
+  const { t } = useI18n();
+  const [reason, setReason] = useState("");
+  return <Modal title={t("reconciliation.releaseGroupTitle", { value: group.id })} description={t("reconciliation.releaseGroupDescription")} onClose={onClose}>
+    <label><span>{t("reconciliation.releaseReason")}</span><textarea value={reason} minLength={3} maxLength={500} onChange={(event) => setReason(event.target.value)} /></label>
+    <div className="form-actions"><Button variant="ghost" onClick={onClose}>{t("common.close")}</Button><Button variant="danger" disabled={busy || reason.trim().length < 3} onClick={() => void onWrite(`/bank-reconciliation/sessions/${session.id}/groups/${group.id}/release`, "bank-reconciliation-group-release", { sessionVersion: session.version, groupVersion: group.version, reason: reason.trim() }, t("reconciliation.groupReleased"))}>{t("reconciliation.release")}</Button></div>
   </Modal>;
 }

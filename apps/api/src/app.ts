@@ -53,6 +53,8 @@ import type { AuditService } from './audit/audit-service.js';
 import { createAuditRouter } from './audit/audit-router.js';
 import type { SalesInvoiceService } from './sales/sales-invoice-service.js';
 import { createSalesInvoiceRouter } from './sales/sales-invoice-router.js';
+import type { RecurringSalesInvoiceService } from './sales/recurring-sales-invoice-service.js';
+import { createRecurringSalesInvoiceRouter } from './sales/recurring-sales-invoice-router.js';
 import type { SellingProfileService } from './sales/selling-profile-service.js';
 import { createSellingProfileRouter } from './sales/selling-profile-router.js';
 import type { PurchaseInvoiceService } from './purchases/purchase-invoice-service.js';
@@ -107,6 +109,8 @@ import type { BudgetService } from './budgets/budget-service.js';
 import { createBudgetRouter } from './budgets/budget-router.js';
 import type { ChequeService } from './treasury/cheque-service.js';
 import { createChequeRouter } from './treasury/cheque-router.js';
+import type { CollectionFollowUpService } from './sales/collection-follow-up-service.js';
+import { createCollectionFollowUpRouter } from './sales/collection-follow-up-router.js';
 import type { CostingCardService } from './costing/costing-card-service.js';
 import { createCostingRouter } from './costing/costing-router.js';
 import {
@@ -278,6 +282,7 @@ export type AppServices = {
   cashTransfers?: CashTransferService;
   budgets?: BudgetService;
   cheques?: ChequeService;
+  collections?: CollectionFollowUpService;
   costing?: CostingCardService;
   accountingDefaultMappings?: AccountingDefaultMappingService;
   reports?: ReportService;
@@ -286,6 +291,7 @@ export type AppServices = {
   costCenterActivity?: CostCenterActivityService;
   taxes?: TaxService;
   salesInvoices?: SalesInvoiceService;
+  recurringSalesInvoices?: RecurringSalesInvoiceService;
   purchaseInvoices?: PurchaseInvoiceService;
   purchaseOrders?: PurchaseOrderService;
   salesOrders?: SalesOrderService;
@@ -533,9 +539,11 @@ export function createApp(config: AppConfig, services: AppServices = {}) {
   if (services.auth && services.cashTransfers) app.use('/api/v1', createCashTransferRouter(services.auth, services.cashTransfers));
   if (services.auth && services.budgets) app.use('/api/v1', createBudgetRouter(services.auth, services.budgets));
   if (services.auth && services.cheques) app.use('/api/v1', createChequeRouter(services.auth, services.cheques));
+  if (services.auth && services.collections) app.use('/api/v1', createCollectionFollowUpRouter(services.auth, services.collections));
   if (services.auth && services.costing) app.use('/api/v1', createCostingRouter(services.auth, services.costing));
   if (services.auth && services.taxes) app.use('/api/v1', createTaxRouter(services.auth, services.taxes));
   if (services.auth && services.salesInvoices) app.use('/api/v1', createSalesInvoiceRouter(services.auth, services.salesInvoices));
+  if (services.auth && services.recurringSalesInvoices) app.use('/api/v1', createRecurringSalesInvoiceRouter(services.auth, services.recurringSalesInvoices));
   if (services.auth && services.purchaseInvoices) app.use('/api/v1', createPurchaseInvoiceRouter(services.auth, services.purchaseInvoices));
   if (services.auth && services.purchaseOrders) app.use('/api/v1', createPurchaseOrderRouter(services.auth, services.purchaseOrders));
   if (services.auth && services.salesOrders) app.use('/api/v1', createSalesOrderRouter(services.auth, services.salesOrders));

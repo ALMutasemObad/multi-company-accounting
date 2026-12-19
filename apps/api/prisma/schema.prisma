@@ -338,6 +338,16 @@ enum BankReconciliationMatchRule {
   MANUAL
 }
 
+enum BankReconciliationGroupStatus {
+  APPROVED
+  RELEASED
+}
+
+enum BankReconciliationGroupMemberKind {
+  STATEMENT_LINE
+  BOOK_MOVEMENT
+}
+
 enum ProfessionalProjectKind {
   LEGAL_MATTER
   CONSULTING_ENGAGEMENT
@@ -786,6 +796,8 @@ model Company {
   bankStatementLines                BankStatementLine[]
   bankReconciliationSessions        BankReconciliationSession[]
   bankReconciliationMatches         BankReconciliationMatch[]
+  bankReconciliationGroups          BankReconciliationGroup[]
+  bankReconciliationGroupMembers    BankReconciliationGroupMember[]
   financialCloseRuns                FinancialCloseRun[]
   approvalRequests                  ApprovalRequest[]
   approvalDecisions                 ApprovalDecision[]
@@ -852,10 +864,13 @@ model Company {
   purchaseOrders                    PurchaseOrder[]
   purchaseReceipts                  PurchaseReceipt[]
   recurringJournalTemplates RecurringJournalTemplate[]
+  recurringSalesInvoiceTemplates RecurringSalesInvoiceTemplate[]
   salesOrders                       SalesOrder[]
   budgets                           Budget[]
   budgetLines                       BudgetLine[]
   notifications                     Notification[]
+
+  customerCollectionFollowUps CustomerCollectionFollowUp[]
 
   @@unique([organizationId, code])
   @@index([organizationId])
@@ -1023,6 +1038,8 @@ model User {
   bankReconciliationSessionsClosed     BankReconciliationSession[]        @relation("BankReconciliationSessionClosedBy")
   bankReconciliationMatchesApproved    BankReconciliationMatch[]          @relation("BankReconciliationMatchApprovedBy")
   bankReconciliationMatchesReleased    BankReconciliationMatch[]          @relation("BankReconciliationMatchReleasedBy")
+  bankReconciliationGroupsApproved     BankReconciliationGroup[]          @relation("BankReconciliationGroupApprovedBy")
+  bankReconciliationGroupsReleased     BankReconciliationGroup[]          @relation("BankReconciliationGroupReleasedBy")
   financialCloseRunsStarted            FinancialCloseRun[]                @relation("FinancialCloseRunStartedBy")
   financialCloseRunsReviewed           FinancialCloseRun[]                @relation("FinancialCloseRunReviewedBy")
   financialCloseRunsReturned           FinancialCloseRun[]                @relation("FinancialCloseRunReturnedBy")
@@ -1115,6 +1132,8 @@ model User {
   purchaseOrderInvoicesCreated         PurchaseOrderInvoice[]             @relation("PurchaseOrderInvoiceCreatedBy")
   recurringJournalTemplatesCreated RecurringJournalTemplate[] @relation("RecurringJournalTemplateCreatedBy")
   recurringJournalRunsCreated RecurringJournalRun[] @relation("RecurringJournalRunCreatedBy")
+  recurringSalesInvoiceTemplatesCreated RecurringSalesInvoiceTemplate[] @relation("RecurringSalesInvoiceTemplateCreatedBy")
+  recurringSalesInvoiceRunsCreated RecurringSalesInvoiceRun[] @relation("RecurringSalesInvoiceRunCreatedBy")
   salesOrdersCreated                   SalesOrder[]                       @relation("SalesOrderCreatedBy")
   salesOrdersConfirmed                 SalesOrder[]                       @relation("SalesOrderConfirmedBy")
   salesOrderInvoicesCreated            SalesOrderInvoice[]                @relation("SalesOrderInvoiceCreatedBy")
@@ -1122,6 +1141,8 @@ model User {
   budgetsApproved                      Budget[]                           @relation("BudgetApprovedBy")
   notificationsReceived                Notification[]                     @relation("NotificationRecipient")
 
+  collectionFollowUpsCreated CustomerCollectionFollowUp[] @relation("CollectionFollowUpCreatedBy")
+  collectionFollowUpsVoided  CustomerCollectionFollowUp[] @relation("CollectionFollowUpVoidedBy")
   fixedAssetCountsOpened    FixedAssetCount[]     @relation("FixedAssetCountOpenedBy")
   fixedAssetCountsCompleted FixedAssetCount[]     @relation("FixedAssetCountCompletedBy")
   fixedAssetCountScans      FixedAssetCountLine[] @relation("FixedAssetCountScannedBy")
@@ -1339,6 +1360,7 @@ model BankStatementLine {
   statementImport    BankStatementImport              @relation(fields: [statementImportId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
   classifiedBy       User?                            @relation("BankStatementLineClassifiedBy", fields: [classifiedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
   matches            BankReconciliationMatch[]
+  groupMembers       BankReconciliationGroupMember[]
 
   @@unique([id, companyId])
   @@unique([statementImportId, sourceRowNumber])
@@ -1378,6 +1400,7 @@ model BankReconciliationSession {
   createdBy          User                            @relation("BankReconciliationSessionCreatedBy", fields: [createdById], references: [id], onDelete: Restrict, onUpdate: Restrict)
   closedBy           User?                           @relation("BankReconciliationSessionClosedBy", fields: [closedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
   matches            BankReconciliationMatch[]
+  groups             BankReconciliationGroup[]
 
   @@unique([id, companyId])
   @@unique([statementImportId, companyId])
@@ -1952,6 +1975,7 @@ model Account {
   fixedAssetAccumulated    FixedAssetCategory[]              @relation("FixedAssetCategoryAccumulatedAccount")
   fixedAssetExpense        FixedAssetCategory[]              @relation("FixedAssetCategoryExpenseAccount")
   recurringJournalLines RecurringJournalTemplateLine[]
+  recurringSalesInvoiceLines RecurringSalesInvoiceTemplateLine[]
   salesOrderLines          SalesOrderLine[]                  @relation("SalesOrderRevenueAccount")
 
   @@unique([companyId, code])
@@ -2022,6 +2046,7 @@ model CostCenter {
   employeeExpenseLines EmployeeExpenseLine[]
   purchaseOrderLines   PurchaseOrderLine[]
   recurringJournalLines RecurringJournalTemplateLine[]
+  recurringSalesInvoiceLines RecurringSalesInvoiceTemplateLine[]
   salesOrderLines      SalesOrderLine[]
 
   @@unique([companyId, code])
@@ -2055,7 +2080,10 @@ model Customer {
   generalProjects      GeneralProject[]
   crmLeads             CrmLead[]
   crmOpportunities     CrmOpportunity[]
+  recurringSalesInvoiceTemplates RecurringSalesInvoiceTemplate[]
   salesOrders      SalesOrder[]
+
+  collectionFollowUps CustomerCollectionFollowUp[]
 
   @@unique([companyId, code])
   @@unique([id, companyId])
@@ -3978,6 +4006,7 @@ model TaxRate {
   purchaseInvoiceLines  PurchaseInvoiceLine[]
   serviceOutputVariants ServiceOfferingVariant[]  @relation("ServiceVariantOutputTax")
   purchaseOrderLines    PurchaseOrderLine[]
+  recurringSalesInvoiceLines RecurringSalesInvoiceTemplateLine[]
   salesOrderLines       SalesOrderLine[]
 
   @@unique([companyId, code])
@@ -4048,7 +4077,10 @@ model SalesInvoice {
   posSale                 PosSale?                @relation("PosSaleInvoice")
   posReturn               PosReturn?              @relation("PosReturnCreditNote")
   professionalBillingRun  ProfessionalBillingRun?
+  recurringSalesInvoiceRun RecurringSalesInvoiceRun?
   salesOrderInvoice       SalesOrderInvoice?
+
+  collectionFollowUps CustomerCollectionFollowUp[]
 
   @@unique([id, companyId])
   @@unique([accountingDocumentId, companyId])
@@ -5546,6 +5578,69 @@ model CashTransfer {
   @@map("cash_transfers")
 }
 
+// ADR-077: manual group matches (one bank line to many book movements, many to
+// one, or many to many). No ledger effect; members are exclusive company-wide.
+model BankReconciliationGroup {
+  id            BigInt                          @id @default(autoincrement()) @db.UnsignedBigInt
+  companyId     BigInt                          @map("company_id") @db.UnsignedBigInt
+  sessionId     BigInt                          @map("session_id") @db.UnsignedBigInt
+  currencyCode  String                          @map("currency_code") @db.Char(3)
+  totalAmount   Decimal                         @map("total_amount") @db.Decimal(19, 4)
+  lineCount     Int                             @map("line_count") @db.UnsignedSmallInt
+  movementCount Int                             @map("movement_count") @db.UnsignedSmallInt
+  note          String?                         @db.VarChar(500)
+  status        BankReconciliationGroupStatus   @default(APPROVED)
+  version       Int                             @default(0) @db.UnsignedInt
+  approvedById  BigInt                          @map("approved_by_id") @db.UnsignedBigInt
+  approvedAt    DateTime                        @map("approved_at")
+  releasedById  BigInt?                         @map("released_by_id") @db.UnsignedBigInt
+  releasedAt    DateTime?                       @map("released_at")
+  releaseReason String?                         @map("release_reason") @db.VarChar(500)
+  createdAt     DateTime                        @default(now()) @map("created_at")
+  updatedAt     DateTime                        @updatedAt @map("updated_at")
+  company       Company                         @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  session       BankReconciliationSession       @relation(fields: [sessionId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  approvedBy    User                            @relation("BankReconciliationGroupApprovedBy", fields: [approvedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  releasedBy    User?                           @relation("BankReconciliationGroupReleasedBy", fields: [releasedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  members       BankReconciliationGroupMember[]
+
+  @@unique([id, companyId])
+  @@index([companyId, sessionId, status, id])
+  @@index([sessionId, companyId])
+  @@index([approvedById, approvedAt])
+  @@index([releasedById, releasedAt])
+  @@map("bank_reconciliation_groups")
+}
+
+model BankReconciliationGroupMember {
+  id                        BigInt                           @id @default(autoincrement()) @db.UnsignedBigInt
+  companyId                 BigInt                           @map("company_id") @db.UnsignedBigInt
+  groupId                   BigInt                           @map("group_id") @db.UnsignedBigInt
+  kind                      BankReconciliationGroupMemberKind
+  bankStatementLineId       BigInt?                          @map("bank_statement_line_id") @db.UnsignedBigInt
+  bookMovementKey           String?                          @map("book_movement_key") @db.VarChar(120)
+  bookMovementDate          DateTime?                        @map("book_movement_date") @db.Date
+  amount                    Decimal                          @db.Decimal(19, 4)
+  bookReference             String?                          @map("book_reference") @db.VarChar(160)
+  bookDocumentType          String?                          @map("book_document_type") @db.VarChar(40)
+  bookDocumentNumber        String?                          @map("book_document_number") @db.VarChar(60)
+  activeBankStatementLineId BigInt?                          @map("active_bank_statement_line_id") @db.UnsignedBigInt
+  activeBookMovementKey     String?                          @map("active_book_movement_key") @db.VarChar(120)
+  createdAt                 DateTime                         @default(now()) @map("created_at")
+  company                   Company                          @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  group                     BankReconciliationGroup          @relation(fields: [groupId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  bankStatementLine         BankStatementLine?               @relation(fields: [bankStatementLineId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([companyId, activeBankStatementLineId])
+  @@unique([companyId, activeBookMovementKey])
+  @@unique([groupId, bankStatementLineId])
+  @@unique([groupId, bookMovementKey])
+  @@index([groupId, companyId])
+  @@index([bankStatementLineId, companyId])
+  @@index([companyId, bookMovementKey])
+  @@map("bank_reconciliation_group_members")
+}
+
 enum RecurringJournalFrequency {
   MONTHLY
   QUARTERLY
@@ -5907,4 +6002,142 @@ model CostingCard {
   @@index([createdById])
   @@index([updatedById])
   @@map("costing_cards")
+}
+
+enum RecurringSalesInvoiceStatus {
+  ACTIVE
+  PAUSED
+  ENDED
+}
+
+/// ADR-079: a template that drafts one sales invoice per due date, on request.
+model RecurringSalesInvoiceTemplate {
+  id          BigInt                              @id @default(autoincrement()) @db.UnsignedBigInt
+  companyId   BigInt                              @map("company_id") @db.UnsignedBigInt
+  name        String                              @db.VarChar(200)
+  customerId  BigInt                              @map("customer_id") @db.UnsignedBigInt
+  description String                              @db.VarChar(500)
+  notes       String?                             @db.VarChar(1000)
+  dueDays     Int                                 @default(0) @map("due_days") @db.UnsignedSmallInt
+  frequency   RecurringJournalFrequency
+  startDate   DateTime                            @map("start_date") @db.Date
+  endDate     DateTime?                           @map("end_date") @db.Date
+  nextRunDate DateTime?                           @map("next_run_date") @db.Date
+  runCount    Int                                 @default(0) @map("run_count") @db.UnsignedInt
+  status      RecurringSalesInvoiceStatus         @default(ACTIVE)
+  createdById BigInt                              @map("created_by_id") @db.UnsignedBigInt
+  version     Int                                 @default(0) @db.UnsignedInt
+  createdAt   DateTime                            @default(now()) @map("created_at")
+  updatedAt   DateTime                            @updatedAt @map("updated_at")
+  company     Company                             @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  customer    Customer                            @relation(fields: [customerId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  createdBy   User                                @relation("RecurringSalesInvoiceTemplateCreatedBy", fields: [createdById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  lines       RecurringSalesInvoiceTemplateLine[]
+  runs        RecurringSalesInvoiceRun[]
+
+  @@unique([companyId, name])
+  @@unique([id, companyId])
+  @@index([companyId, status, nextRunDate, id])
+  @@index([customerId, companyId])
+  @@index([createdById])
+  @@map("recurring_sales_invoice_templates")
+}
+
+model RecurringSalesInvoiceTemplateLine {
+  id               BigInt                        @id @default(autoincrement()) @db.UnsignedBigInt
+  companyId        BigInt                        @map("company_id") @db.UnsignedBigInt
+  templateId       BigInt                        @map("template_id") @db.UnsignedBigInt
+  lineNumber       Int                           @map("line_number") @db.UnsignedSmallInt
+  description      String                        @db.VarChar(500)
+  quantity         Decimal                       @db.Decimal(19, 4)
+  unitPrice        Decimal                       @map("unit_price") @db.Decimal(19, 4)
+  discountAmount   Decimal                       @default(0) @map("discount_amount") @db.Decimal(19, 4)
+  revenueAccountId BigInt                        @map("revenue_account_id") @db.UnsignedBigInt
+  costCenterId     BigInt?                       @map("cost_center_id") @db.UnsignedBigInt
+  taxRateId        BigInt?                       @map("tax_rate_id") @db.UnsignedBigInt
+  template         RecurringSalesInvoiceTemplate @relation(fields: [templateId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  revenueAccount   Account                       @relation(fields: [revenueAccountId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  costCenter       CostCenter?                   @relation(fields: [costCenterId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  taxRate          TaxRate?                      @relation(fields: [taxRateId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([templateId, lineNumber])
+  @@index([templateId, companyId])
+  @@index([revenueAccountId, companyId])
+  @@index([costCenterId, companyId])
+  @@index([taxRateId, companyId])
+  @@map("recurring_sales_invoice_template_lines")
+}
+
+model RecurringSalesInvoiceRun {
+  id             BigInt                        @id @default(autoincrement()) @db.UnsignedBigInt
+  companyId      BigInt                        @map("company_id") @db.UnsignedBigInt
+  templateId     BigInt                        @map("template_id") @db.UnsignedBigInt
+  runDate        DateTime                      @map("run_date") @db.Date
+  salesInvoiceId BigInt                        @unique @map("sales_invoice_id") @db.UnsignedBigInt
+  createdById    BigInt                        @map("created_by_id") @db.UnsignedBigInt
+  createdAt      DateTime                      @default(now()) @map("created_at")
+  template       RecurringSalesInvoiceTemplate @relation(fields: [templateId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  salesInvoice   SalesInvoice                  @relation(fields: [salesInvoiceId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  createdBy      User                          @relation("RecurringSalesInvoiceRunCreatedBy", fields: [createdById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([templateId, runDate])
+  @@unique([salesInvoiceId, companyId])
+  @@index([templateId, companyId])
+  @@index([createdById])
+  @@map("recurring_sales_invoice_runs")
+}
+
+// ADR-078: a collector's record of contacting a customer about overdue balances.
+enum CollectionFollowUpChannel {
+  CALL
+  EMAIL
+  VISIT
+  MESSAGE
+  OTHER
+}
+
+enum CollectionFollowUpOutcome {
+  PROMISED_TO_PAY
+  DISPUTED
+  NO_ANSWER
+  PAYMENT_CLAIMED
+  OTHER
+}
+
+enum CollectionFollowUpStatus {
+  ACTIVE
+  VOIDED
+}
+
+model CustomerCollectionFollowUp {
+  id                  BigInt                    @id @default(autoincrement()) @db.UnsignedBigInt
+  companyId           BigInt                    @map("company_id") @db.UnsignedBigInt
+  customerId          BigInt                    @map("customer_id") @db.UnsignedBigInt
+  salesInvoiceId      BigInt?                   @map("sales_invoice_id") @db.UnsignedBigInt
+  contactedOn         DateTime                  @map("contacted_on") @db.Date
+  channel             CollectionFollowUpChannel
+  outcome             CollectionFollowUpOutcome
+  note                String                    @db.VarChar(1000)
+  promisedPaymentDate DateTime?                 @map("promised_payment_date") @db.Date
+  promisedAmount      Decimal?                  @map("promised_amount") @db.Decimal(19, 4)
+  nextFollowUpOn      DateTime?                 @map("next_follow_up_on") @db.Date
+  status              CollectionFollowUpStatus  @default(ACTIVE)
+  version             Int                       @default(0) @db.UnsignedInt
+  createdById         BigInt                    @map("created_by_id") @db.UnsignedBigInt
+  voidedById          BigInt?                   @map("voided_by_id") @db.UnsignedBigInt
+  voidedAt            DateTime?                 @map("voided_at")
+  voidReason          String?                   @map("void_reason") @db.VarChar(500)
+  createdAt           DateTime                  @default(now()) @map("created_at")
+  updatedAt           DateTime                  @updatedAt @map("updated_at")
+  company             Company                   @relation(fields: [companyId], references: [id])
+  customer            Customer                  @relation(fields: [customerId, companyId], references: [id, companyId])
+  salesInvoice        SalesInvoice?             @relation(fields: [salesInvoiceId, companyId], references: [id, companyId])
+  createdBy           User                      @relation("CollectionFollowUpCreatedBy", fields: [createdById], references: [id])
+  voidedBy            User?                     @relation("CollectionFollowUpVoidedBy", fields: [voidedById], references: [id])
+
+  @@unique([id, companyId])
+  @@index([companyId, customerId, status, contactedOn])
+  @@index([companyId, status, nextFollowUpOn])
+  @@index([salesInvoiceId, companyId])
+  @@map("customer_collection_follow_ups")
 }
