@@ -313,12 +313,13 @@
         "apps/api/src/sales/sales-invoice-service.ts",
         "apps/api/src/purchases/purchase-invoice-service.ts",
         "apps/api/src/fixed-assets/fixed-asset-service.ts",
+        "apps/api/src/fixed-assets/fixed-asset-count-service.ts",
         "apps/api/src/treasury/cash-transfer-service.ts"
       ],
       "toPaths": ["apps/api/src/branches/branch-reference.ts"],
       "typeOnly": false,
       "status": "implemented",
-      "reason": "ADR-035: tenant provisioning creates the head office, Inventory/Treasury validate the branch their own rows link to, the posting engine resolves a document's default branch, and reports apply the user's branch scope, and source documents, internal transfers (ADR-070) included, resolve the branch they are filed under (phase 3a). The fixed-asset register (ADR-037) files each asset under a branch the user may work in. Only branch-reference.ts writes or reads branches for them."
+      "reason": "ADR-035: tenant provisioning creates the head office, Inventory/Treasury validate the branch their own rows link to, the posting engine resolves a document's default branch, and reports apply the user's branch scope, and source documents, internal transfers (ADR-070) included, resolve the branch they are filed under (phase 3a). The fixed-asset register (ADR-037) files each asset under a branch the user may work in, and asset counts (ADR-038) run per branch and may move a found asset to the counted branch. Only branch-reference.ts writes or reads branches for them."
     }
   ],
   "forbiddenImports": [
