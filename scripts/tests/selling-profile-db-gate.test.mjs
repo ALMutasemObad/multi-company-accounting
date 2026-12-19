@@ -168,6 +168,15 @@ test('a successful runner exit is insufficient: all six actual DB assertions mus
 
 const workflow = parseDocument(await readFile(new URL('../../.github/workflows/ci.yml', import.meta.url), 'utf8')).toJS();
 const upgradeScript = await readFile(new URL('../ci/database-upgrade-compatibility.sh', import.meta.url), 'utf8');
+const databaseStartScript = await readFile(new URL('../ci/start-database-service.sh', import.meta.url), 'utf8');
+// Each DB job starts its disposable database from a step (retried image pull)
+// rather than a services: container. Returns the image argument of that step.
+const databaseStartImage = (job) => {
+  const step = job.steps.find((candidate) => candidate.run?.includes('scripts/ci/start-database-service.sh'));
+  assert.ok(step, 'job starts its test database with scripts/ci/start-database-service.sh');
+  assert.equal(job.services, undefined);
+  return step.run.match(/start-database-service\.sh\s+"([^"]+)"/u)[1];
+};
 
 test('fresh MariaDB/MySQL and both populated upgrade jobs wire explicit R2 opt-in to disposable service databases', () => {
   for (const [id, mode] of [['hosting-compatibility', 'fresh'], ['verify', 'fresh'], ['migration-upgrade-compatibility', 'upgrade']]) {
@@ -181,7 +190,8 @@ test('fresh MariaDB/MySQL and both populated upgrade jobs wire explicit R2 opt-i
     assert.equal(job.steps[0].run, 'echo "R2_DB_GATE_ARTIFACT_DIR=$RUNNER_TEMP/r2-db-gate" >> "$GITHUB_ENV"');
     assert.equal(job.env.DATABASE_URL, job.env.R2_DATABASE_URL);
     assert.equal(new URL(job.env.R2_DATABASE_URL).pathname, '/test_mcap_finance');
-    assert.equal(Object.values(job.services)[0].env.MYSQL_DATABASE, 'test_mcap_finance');
+    databaseStartImage(job);
+    assert.match(databaseStartScript, /--env MYSQL_DATABASE=test_mcap_finance/u);
     assert.ok(job.steps.some((step) => step.uses?.startsWith('actions/upload-artifact@') && step.if === 'always()' && step.with.path.includes('r2-db-gate')));
     if (mode === 'fresh') {
       const migrationIndex = job.steps.findIndex((step) => step.run?.includes('prisma migrate deploy'));
@@ -192,12 +202,12 @@ test('fresh MariaDB/MySQL and both populated upgrade jobs wire explicit R2 opt-i
   }
   const hosting = workflow.jobs['hosting-compatibility'];
   assert.equal(hosting.name, 'iFastNet compatibility (Node 22 / MariaDB ${{ matrix.engine_label }})');
-  assert.equal(hosting.services.mariadb.image, '${{ matrix.image }}');
+  assert.equal(databaseStartImage(hosting), '${{ matrix.image }}');
   assert.deepEqual(hosting.strategy.matrix.include.map((entry) => entry.engine_label), ['10.11', '11.4.13']);
   assert.match(hosting.strategy.matrix.include[0].image, /^mariadb:10\.11\.11@sha256:/);
   assert.match(hosting.strategy.matrix.include[1].image, /^mariadb:11\.4\.13@sha256:/);
   assert.equal(hosting.env.EXPECTED_DATABASE_VERSION_PREFIX, '${{ matrix.expected_version }}');
-  assert.match(workflow.jobs.verify.services.mysql.image, /^mysql:8\.4\./);
+  assert.match(databaseStartImage(workflow.jobs.verify), /^mysql:8\.4\./);
   assert.deepEqual(workflow.jobs['migration-upgrade-compatibility'].strategy.matrix.include.map((entry) => entry.engine_name), ['MariaDB 11.4.13', 'MariaDB 10.11', 'MySQL 8.4']);
   const upgradeMatrix = workflow.jobs['migration-upgrade-compatibility'].strategy.matrix.include;
   assert.deepEqual(upgradeMatrix.map((entry) => entry.baseline_mode), ['deployed', 'historical', 'historical']);
