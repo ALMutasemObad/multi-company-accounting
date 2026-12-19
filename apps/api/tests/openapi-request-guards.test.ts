@@ -53,7 +53,7 @@ describe('generated OpenAPI request guards', () => {
   });
 
   it('exposes the guarded operation inventory', () => {
-    expect(openApiContractCoverage).toEqual({ operations: 553, requestBodies: 291, responseBodies: 3689 });
+    expect(openApiContractCoverage).toEqual({ operations: 571, requestBodies: 302, responseBodies: 3817 });
     expect(openApiOperationRoutes).toMatchObject({
       'GET /service-catalog/selection-options': 'listServiceSelectionOptions',
       'GET /service-catalog/reference-options/revenue-accounts': 'listServiceRevenueAccountOptions',
@@ -121,8 +121,10 @@ describe('generated OpenAPI request guards', () => {
       'POST /auth/login/mfa': 'loginSecondFactor',
       'GET /auth/mfa': 'getMfaStatus',
       'POST /auth/mfa/totp/disable': 'disableTotp',
+      'PUT /budgets/{budgetId}/lines': 'replaceBudgetLines',
+      'GET /budgets/{budgetId}/variance': 'getBudgetVariance',
     });
-    expect(guardedOpenApiOperations).toHaveLength(291);
+    expect(guardedOpenApiOperations).toHaveLength(302);
     expect(guardedOpenApiOperations).toEqual(expect.arrayContaining([
       'updateInventoryBarcodeSettings', 'previewInventoryCatalogImport', 'commitInventoryCatalogImport',
     ]));
