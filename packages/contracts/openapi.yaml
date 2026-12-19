@@ -8558,6 +8558,72 @@ paths:
       security:
       - SessionCookie: []
         CsrfToken: []
+  /fixed-asset-labels.pdf:
+    get:
+      tags:
+      - Fixed Assets
+      summary: تنزيل ملصقات الأصول الثابتة بكود الأصل
+      description: >-
+        ملف PDF بملصق لكل صفحة على مقاس ملصقات الشركة (50 × 25 أو 75 × 50 مم)،
+        بباركود CODE 128 لكود الأصل واسمه وموقعه، أو اسم الفرع إذا لم يكن له موقع.
+        يطبع الأصول التي تطابق المرشحات ضمن فروع المستخدم، ولا يطبع البطاقات الملغاة،
+        وحده الأقصى 300 ملصق في المرة. يعيد 422 برمز NO_LABELS إذا لم يطابق شيء،
+        وTOO_MANY_LABELS إذا تجاوز الحد، وLABEL_TOO_WIDE إذا لم يتسع الكود للملصق.
+      operationId: printFixedAssetLabels
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - name: assetIds
+        in: query
+        description: أرقام بطاقات محددة مفصولة بفواصل، ضمن المرشحات وفروع المستخدم.
+        schema:
+          type: string
+          pattern: ^[1-9][0-9]*(,[1-9][0-9]*)*$
+      - name: branchId
+        in: query
+        schema:
+          type: string
+          pattern: ^[1-9][0-9]*$
+      - name: categoryId
+        in: query
+        schema:
+          type: string
+          pattern: ^[1-9][0-9]*$
+      - name: status
+        in: query
+        schema:
+          $ref: '#/components/schemas/FixedAssetActiveStatus'
+      - name: search
+        in: query
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 160
+      responses:
+        '200':
+          description: ملصق لكل صفحة لكل أصل مطابق، بترتيب الكود.
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum: [no-store]
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/BusinessRuleViolation'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      x-permission: fixed_assets.print
+      security:
+      - SessionCookie: []
   /branches:
     get:
       tags:
