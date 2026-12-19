@@ -64,6 +64,8 @@ import type { FixedAssetService } from './fixed-assets/fixed-asset-service.js';
 import { createFixedAssetCountRouter } from './fixed-assets/fixed-asset-count-router.js';
 import type { FixedAssetCountService } from './fixed-assets/fixed-asset-count-service.js';
 import type { PurchaseOrderService } from './purchases/purchase-order-service.js';
+import { createSalesOrderRouter } from './sales/sales-order-router.js';
+import type { SalesOrderService } from './sales/sales-order-service.js';
 import type { SecurityEventService } from './security/security-event-service.js';
 import { createSecurityEventRouter } from './security/security-event-router.js';
 import type { ReadinessCheck } from './operations/readiness-service.js';
@@ -274,6 +276,7 @@ export type AppServices = {
   salesInvoices?: SalesInvoiceService;
   purchaseInvoices?: PurchaseInvoiceService;
   purchaseOrders?: PurchaseOrderService;
+  salesOrders?: SalesOrderService;
   branches?: BranchService;
   branchAccess?: BranchAccessService;
   fixedAssets?: FixedAssetService;
@@ -519,6 +522,7 @@ export function createApp(config: AppConfig, services: AppServices = {}) {
   if (services.auth && services.salesInvoices) app.use('/api/v1', createSalesInvoiceRouter(services.auth, services.salesInvoices));
   if (services.auth && services.purchaseInvoices) app.use('/api/v1', createPurchaseInvoiceRouter(services.auth, services.purchaseInvoices));
   if (services.auth && services.purchaseOrders) app.use('/api/v1', createPurchaseOrderRouter(services.auth, services.purchaseOrders));
+  if (services.auth && services.salesOrders) app.use('/api/v1', createSalesOrderRouter(services.auth, services.salesOrders));
   if (services.auth && services.branches) app.use('/api/v1', createBranchRouter(services.auth, services.branches, services.branchAccess));
   if (services.auth && services.fixedAssets) app.use('/api/v1', createFixedAssetRouter(services.auth, services.fixedAssets));
   if (services.auth && services.fixedAssetCounts) app.use('/api/v1', createFixedAssetCountRouter(services.auth, services.fixedAssetCounts));
