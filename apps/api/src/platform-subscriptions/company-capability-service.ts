@@ -23,6 +23,7 @@ const permissionEntitlementPrefixes = [
   ['accounting_defaults.', 'CORE_ACCOUNTING'],
   ['cost_centers.', 'CORE_ACCOUNTING'],
   ['manual_journals.', 'CORE_ACCOUNTING'],
+  ['recurring_journals.', 'CORE_ACCOUNTING'],
   ['customers.', 'SALES'],
   ['crm.', 'SALES'],
   ['sales_invoices.', 'SALES'],

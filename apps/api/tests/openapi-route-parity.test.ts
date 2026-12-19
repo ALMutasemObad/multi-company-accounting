@@ -6,6 +6,7 @@ import { createAuthRouter } from '../src/auth/auth-router.js';
 import { createCompanyRouter } from '../src/companies/company-router.js';
 import { createFiscalRouter } from '../src/fiscal/fiscal-router.js';
 import { createManualJournalRouter } from '../src/journals/manual-journal-router.js';
+import { createRecurringJournalRouter } from '../src/journals/recurring-journal-router.js';
 import { createPaymentRouter } from '../src/payments/payment-router.js';
 import { createCashTransferRouter } from '../src/treasury/cash-transfer-router.js';
 import { createBudgetRouter } from '../src/budgets/budget-router.js';
@@ -108,6 +109,7 @@ const routers = [
   { prefix: '', router: createAccountingDefaultMappingRouter(stub, stub) },
   { prefix: '', router: createAccountRouter(stub, stub) },
   { prefix: '', router: createManualJournalRouter(stub, stub) },
+  { prefix: '', router: createRecurringJournalRouter(stub, stub) },
   { prefix: '', router: createCustomerRouter(stub, stub) },
   { prefix: '', router: createCrmRouter(stub, stub) },
   { prefix: '', router: createTreasuryRouter(stub, stub) },
