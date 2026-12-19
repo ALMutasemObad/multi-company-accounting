@@ -14,6 +14,12 @@ import type {
   SupportedApprovalSubjectType,
 } from "./approval-subject-port.js";
 import { approvalWorkflow } from "./approval-workflow.js";
+import type { OutboxAppender } from "../outbox/outbox.js";
+import {
+  APPROVAL_REQUEST_AGGREGATE,
+  APPROVAL_REQUEST_CREATED,
+  APPROVAL_REQUEST_DECIDED,
+} from "../notifications/notification-events.js";
 
 export type ApprovalFailureReason =
   | "NOT_FOUND"
@@ -73,6 +79,8 @@ export class ApprovalService {
   constructor(
     private readonly prisma: PrismaClient,
     private readonly ports: ApprovalSubjectPorts,
+    // ADR-072: optional so callers without notifications keep working.
+    private readonly outbox?: OutboxAppender,
   ) {
     this.transactions = new TransactionExecutor(prisma);
     this.commands = new IdempotentCommandExecutor(prisma, this.transactions);
@@ -159,6 +167,14 @@ export class ApprovalService {
         subjectType: input.subjectType,
         subjectId: subject.subjectId,
         makerCheckerRequired: true,
+      });
+      await this.outbox?.append(tx, {
+        eventType: APPROVAL_REQUEST_CREATED,
+        schemaVersion: 1,
+        aggregateType: APPROVAL_REQUEST_AGGREGATE,
+        aggregateId: request.publicId,
+        companyId: context.companyId,
+        payload: { approvalPublicId: request.publicId },
       });
       return this.loadResponse(tx, context.companyId, request.id);
     });
@@ -260,6 +276,14 @@ export class ApprovalService {
         subjectId: request.subjectId,
         decision: input.decision,
         ...(input.reason ? { reason: input.reason } : {}),
+      });
+      await this.outbox?.append(tx, {
+        eventType: APPROVAL_REQUEST_DECIDED,
+        schemaVersion: 1,
+        aggregateType: APPROVAL_REQUEST_AGGREGATE,
+        aggregateId: request.publicId,
+        companyId: context.companyId,
+        payload: { approvalPublicId: request.publicId, decision: input.decision },
       });
       return this.loadResponse(tx, context.companyId, request.id);
     });
