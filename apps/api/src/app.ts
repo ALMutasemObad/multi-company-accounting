@@ -99,6 +99,8 @@ import type { TreasuryService } from './treasury/treasury-service.js';
 import { createTreasuryRouter } from './treasury/treasury-router.js';
 import type { CashTransferService } from './treasury/cash-transfer-service.js';
 import { createCashTransferRouter } from './treasury/cash-transfer-router.js';
+import type { BudgetService } from './budgets/budget-service.js';
+import { createBudgetRouter } from './budgets/budget-router.js';
 import type { ChequeService } from './treasury/cheque-service.js';
 import { createChequeRouter } from './treasury/cheque-router.js';
 import type { CostingCardService } from './costing/costing-card-service.js';
@@ -150,6 +152,7 @@ import { createProfessionalBillingRouter } from './projects/professional-billing
 import type { ProfessionalProjectAccessService } from './projects/professional-project-access-service.js';
 import { createProfessionalProjectAccessRouter } from './projects/professional-project-access-router.js';
 import type { HrService } from './hr/hr-service.js';
+import type { HrLeaveService } from './hr/hr-leave-service.js';
 import { createHrRouter } from './hr/hr-router.js';
 import type { ServiceCatalogService } from './service-catalog/service-catalog-service.js';
 import type { PayrollService } from './payroll/payroll-service.js';
@@ -248,6 +251,7 @@ export type AppServices = {
   professionalBilling?: ProfessionalBillingService;
   professionalProjectAccess?: ProfessionalProjectAccessService;
   hr?: HrService;
+  hrLeave?: HrLeaveService;
   serviceCatalog?: ServiceCatalogService;
   payroll?: PayrollService;
   employeeExpenses?: EmployeeExpenseService;
@@ -267,6 +271,7 @@ export type AppServices = {
   suppliers?: SupplierService;
   payments?: PaymentService;
   cashTransfers?: CashTransferService;
+  budgets?: BudgetService;
   cheques?: ChequeService;
   costing?: CostingCardService;
   accountingDefaultMappings?: AccountingDefaultMappingService;
@@ -486,7 +491,7 @@ export function createApp(config: AppConfig, services: AppServices = {}) {
   if (services.auth && services.professionalProjectPlanning) app.use('/api/v1', createProfessionalProjectPlanningRouter(services.auth, services.professionalProjectPlanning));
   if (services.auth && services.professionalBilling) app.use('/api/v1', createProfessionalBillingRouter(services.auth, services.professionalBilling));
   if (services.auth && services.professionalProjectAccess) app.use('/api/v1', createProfessionalProjectAccessRouter(services.auth, services.professionalProjectAccess));
-  if (services.auth && services.hr) app.use('/api/v1', createHrRouter(services.auth, services.hr));
+  if (services.auth && services.hr && services.hrLeave) app.use('/api/v1', createHrRouter(services.auth, services.hr, services.hrLeave));
   if (services.auth && services.serviceCatalog) app.use('/api/v1', createServiceCatalogRouter(services.auth, services.serviceCatalog));
   if (services.auth && services.payroll) app.use('/api/v1', createPayrollRouter(services.auth, services.payroll));
   if (services.auth && services.employeeExpenses) app.use('/api/v1', createEmployeeExpenseRouter(services.auth, services.employeeExpenses));
@@ -519,6 +524,7 @@ export function createApp(config: AppConfig, services: AppServices = {}) {
   if (services.auth && services.suppliers) app.use('/api/v1', createSupplierRouter(services.auth, services.suppliers));
   if (services.auth && services.payments) app.use('/api/v1', createPaymentRouter(services.auth, services.payments));
   if (services.auth && services.cashTransfers) app.use('/api/v1', createCashTransferRouter(services.auth, services.cashTransfers));
+  if (services.auth && services.budgets) app.use('/api/v1', createBudgetRouter(services.auth, services.budgets));
   if (services.auth && services.cheques) app.use('/api/v1', createChequeRouter(services.auth, services.cheques));
   if (services.auth && services.costing) app.use('/api/v1', createCostingRouter(services.auth, services.costing));
   if (services.auth && services.taxes) app.use('/api/v1', createTaxRouter(services.auth, services.taxes));
