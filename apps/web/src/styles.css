@@ -321,6 +321,20 @@ h1, h2, h3, .brand strong { font-family: "Cairo", "Noto Sans Devanagari", Tahoma
 /* ADR-035: the session's working branch, beside the user menu. */
 .branch-switcher { display: flex; min-width: 0; margin-inline-start: auto; }
 .branch-switcher select { max-width: 220px; min-height: 36px; padding: 0 10px; border: 1px solid var(--border, #d9dee7); border-radius: 10px; background: #fff; font: inherit; font-size: .85rem; }
+.notification-bell { position: relative; display: flex; }
+.branch-switcher + .notification-bell { margin-inline-start: 8px; }
+.topbar-title + .notification-bell { margin-inline-start: auto; }
+.notification-bell-button { position: relative; display: grid; place-items: center; width: 36px; height: 36px; border: 1px solid var(--border, #d9dee7); border-radius: 10px; background: #fff; color: inherit; cursor: pointer; }
+.notification-badge { position: absolute; inset-block-start: -6px; inset-inline-end: -6px; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 9px; background: #c62828; color: #fff; font-size: .7rem; line-height: 18px; text-align: center; }
+.notification-panel { position: absolute; inset-block-start: calc(100% + 8px); inset-inline-end: 0; z-index: 40; width: min(340px, 90vw); max-height: 420px; overflow: auto; border: 1px solid var(--border, #d9dee7); border-radius: 12px; background: #fff; box-shadow: 0 12px 32px rgb(15 23 42 / 14%); }
+.notification-panel-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 12px 14px; border-block-end: 1px solid var(--border, #d9dee7); }
+.notification-mark-all { border: 0; background: transparent; color: #1d4ed8; font: inherit; font-size: .8rem; cursor: pointer; }
+.notification-list { margin: 0; padding: 0; list-style: none; }
+.notification-item { display: grid; gap: 4px; width: 100%; padding: 10px 14px; border: 0; border-block-end: 1px solid var(--border, #eef1f5); background: transparent; color: inherit; font: inherit; font-size: .85rem; text-align: start; cursor: pointer; }
+.notification-item.unread { background: #f1f6ff; font-weight: 600; }
+.notification-item small { color: #6b7280; font-weight: 400; }
+.notification-empty, .notification-error { margin: 0; padding: 14px; font-size: .85rem; }
+.notification-error { color: #b42318; }
 .settings-subsection { margin-top: 24px; padding-top: 18px; border-top: 1px solid var(--border, #e5e7eb); }
 .user-menu { display: flex; align-items: center; gap: 9px; }
 .user-menu > span { font-size: .85rem; }
@@ -1747,3 +1761,10 @@ h1, h2, h3, .brand strong { font-family: "Cairo", "Noto Sans Devanagari", Tahoma
   .platform-alert-grid > div, .platform-growth-grid > div { min-height: 76px; }
   .platform-row-actions { align-items: stretch; flex-direction: column; }
 }
+
+/* ADR-061: costing calculator. */
+.costing-page .form-grid { grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); padding: 0 0 16px; }
+.costing-page h3 { margin: 20px 0 10px; }
+.costing-page .metric-grid { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+.costing-lines input, .costing-lines select { width: 100%; min-width: 90px; }
+.costing-page .inline-notice.neutral { color: var(--ink, inherit); }

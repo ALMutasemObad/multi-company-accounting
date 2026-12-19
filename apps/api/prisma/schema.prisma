@@ -56,6 +56,7 @@ enum ApprovalSubjectType {
   FINANCIAL_CLOSE_RUN
   PROFESSIONAL_TIMESHEET
   EMPLOYEE_EXPENSE_CLAIM
+  STOCK_COUNT_SESSION
 }
 
 enum EmployeeExpenseClaimStatus {
@@ -99,6 +100,7 @@ enum AccountingDocumentType {
   PAYROLL_ACCRUAL
   EMPLOYEE_EXPENSE_ACCRUAL
   CUSTOMER_REFUND
+  CASH_TRANSFER
 }
 
 enum AccountingDocumentStatus {
@@ -666,6 +668,8 @@ model Currency {
   receipts          Receipt[]
   customerRefunds   CustomerRefund[]
   payments          Payment[]
+  cashTransfers     CashTransfer[]
+  cheques           Cheque[]
   salesInvoices     SalesInvoice[]
   purchaseInvoices  PurchaseInvoice[]
   receivableItems   ReceivableItem[]
@@ -679,6 +683,7 @@ model Currency {
 }
 
 model Company {
+  inventoryCountSettings            InventoryCountSettings?
   payrollScope                      PayrollCompanyScope?
   payrollAgreements                 PayrollPayAgreement[]
   payrollRuns                       PayrollRun[]
@@ -715,6 +720,10 @@ model Company {
   customerAddresses                 CustomerAddress[]
   cashBankAccounts                  CashBankAccount[]
   branches                          Branch[]
+  fixedAssetCategories              FixedAssetCategory[]
+  fixedAssets                       FixedAsset[]
+  fixedAssetCounts                  FixedAssetCount[]
+  fixedAssetCountLines              FixedAssetCountLine[]
   warehouses                        Warehouse[]
   unitsOfMeasure                    UnitOfMeasure[]
   inventoryItems                    InventoryItem[]
@@ -763,6 +772,9 @@ model Company {
   posShifts                         PosShift[]
   posReturns                        PosReturn[]
   customerRefunds                   CustomerRefund[]
+  cashTransfers                     CashTransfer[]
+  cheques                           Cheque[]
+  costingCards                      CostingCard[]
   professionalProjects              ProfessionalProject[]
   serviceCategories                 ServiceCategory[]
   serviceOfferings                  ServiceOffering[]
@@ -814,6 +826,7 @@ model Company {
   accountingDefaultMappings         CompanyAccountingDefaultMapping[]
   purchaseOrders                    PurchaseOrder[]
   purchaseReceipts                  PurchaseReceipt[]
+  notifications                     Notification[]
 
   @@unique([organizationId, code])
   @@index([organizationId])
@@ -920,6 +933,7 @@ model CompanyAddress {
 }
 
 model User {
+  inventoryCountSettingsUpdated        InventoryCountSettings[]           @relation("InventoryCountSettingsUpdatedBy")
   payrollAgreementsCreated             PayrollPayAgreement[]              @relation("PayrollAgreementCreator")
   payrollRunsPrepared                  PayrollRun[]                       @relation("PayrollRunMaker")
   payrollRunsApproved                  PayrollRun[]                       @relation("PayrollRunApprover")
@@ -937,7 +951,10 @@ model User {
   assignments                          UserCompany[]
   organizationMemberships              OrganizationMembership[]
   organizationIdempotency              OrganizationIdempotencyRecord[]
-  sessions                             Session[]
+  sessions                             Session[]                          @relation("SessionUser")
+  mfaPendingSessions                   Session[]                          @relation("SessionMfaPendingUser")
+  totpCredential                       UserTotpCredential?                @relation("UserTotpCredential")
+  mfaRecoveryCodes                     UserMfaRecoveryCode[]              @relation("UserMfaRecoveryCodes")
   externalIdentities                   ExternalIdentity[]
   socialAuthorizationTransactions      SocialAuthorizationTransaction[]
   socialOnboardingContinuations        SocialOnboardingContinuation[]     @relation("SocialOnboardingCompletedUser")
@@ -968,6 +985,7 @@ model User {
   stockCountSessionsApproved           StockCountSession[]                @relation("StockCountApprovedBy")
   stockCountSessionsSettled            StockCountSession[]                @relation("StockCountSettledBy")
   stockCountLinesCounted               StockCountLine[]                   @relation("StockCountLineCountedBy")
+  stockCountLinesRecounted             StockCountLine[]                   @relation("StockCountLineRecountBy")
   stockCountEntriesCreated             StockCountEntry[]                  @relation("StockCountEntryCreatedBy")
   stockCountEntriesReversed            StockCountEntry[]                  @relation("StockCountEntryReversedBy")
   bankStatementImportsCreated          BankStatementImport[]              @relation("BankStatementImportCreatedBy")
@@ -1044,6 +1062,8 @@ model User {
   professionalDependenciesCreated      ProfessionalTaskDependency[]       @relation("ProfessionalTaskDependencyCreatedBy")
   professionalDependenciesUpdated      ProfessionalTaskDependency[]       @relation("ProfessionalTaskDependencyUpdatedBy")
   professionalDependenciesRemoved      ProfessionalTaskDependency[]       @relation("ProfessionalTaskDependencyRemovedBy")
+  costingCardsCreated                  CostingCard[]                      @relation("CostingCardCreatedBy")
+  costingCardsUpdated                  CostingCard[]                      @relation("CostingCardUpdatedBy")
   platformBillingAccountsCreated       PlatformBillingAccount[]           @relation("PlatformBillingAccountCreatedBy")
   platformBillingAccountsUpdated       PlatformBillingAccount[]           @relation("PlatformBillingAccountUpdatedBy")
   platformBillingInvoicesIssued        PlatformBillingInvoice[]           @relation("PlatformBillingInvoiceIssuedBy")
@@ -1059,6 +1079,11 @@ model User {
   purchaseReceiptsCancelled            PurchaseReceipt[]                  @relation("PurchaseReceiptCancelledBy")
   purchaseOrdersApproved               PurchaseOrder[]                    @relation("PurchaseOrderApprovedBy")
   purchaseOrderInvoicesCreated         PurchaseOrderInvoice[]             @relation("PurchaseOrderInvoiceCreatedBy")
+  notificationsReceived                Notification[]                     @relation("NotificationRecipient")
+
+  fixedAssetCountsOpened    FixedAssetCount[]     @relation("FixedAssetCountOpenedBy")
+  fixedAssetCountsCompleted FixedAssetCount[]     @relation("FixedAssetCountCompletedBy")
+  fixedAssetCountScans      FixedAssetCountLine[] @relation("FixedAssetCountScannedBy")
 
   @@map("users")
 }
@@ -1635,6 +1660,7 @@ model ApprovalRequest {
   company                   Company               @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   requestedBy               User                  @relation("ApprovalRequestCreatedBy", fields: [requestedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
   decisions                 ApprovalDecision[]
+  notifications             Notification[]
 
   @@unique([id, companyId])
   @@unique([companyId, activeSubjectKey])
@@ -1726,6 +1752,7 @@ model AccountingDocument {
   journalEntries         JournalEntry[]
   receipt                Receipt?
   customerRefund         CustomerRefund?          @relation("CustomerRefundDocument")
+  cashTransfer           CashTransfer?            @relation("CashTransferDocument")
   payment                Payment?
   salesInvoice           SalesInvoice?
   purchaseInvoice        PurchaseInvoice?
@@ -1876,6 +1903,9 @@ model Account {
   serviceRevenueVariants   ServiceOfferingVariant[]          @relation("ServiceVariantRevenueAccount")
   defaultMappings          CompanyAccountingDefaultMapping[]
   purchaseOrderLines       PurchaseOrderLine[]               @relation("PurchaseOrderDebitAccount")
+  fixedAssetCategories     FixedAssetCategory[]              @relation("FixedAssetCategoryAssetAccount")
+  fixedAssetAccumulated    FixedAssetCategory[]              @relation("FixedAssetCategoryAccumulatedAccount")
+  fixedAssetExpense        FixedAssetCategory[]              @relation("FixedAssetCategoryExpenseAccount")
 
   @@unique([companyId, code])
   @@unique([companyId, sourceTemplateCode, sourceTemplateKey])
@@ -3106,16 +3136,22 @@ model CashBankAccount {
   accountNumberLast4         String?                     @map("account_number_last4") @db.VarChar(4)
   ibanLast4                  String?                     @map("iban_last4") @db.VarChar(4)
   isActive                   Boolean                     @default(true) @map("is_active")
+  // ADR-071: a holding account for cheques received or issued but not yet cleared.
+  holdsCheques               Boolean                     @default(false) @map("holds_cheques")
   version                    Int                         @default(0) @db.UnsignedInt
   createdAt                  DateTime                    @default(now()) @map("created_at")
   updatedAt                  DateTime                    @updatedAt @map("updated_at")
   company                    Company                     @relation(fields: [companyId], references: [id])
   ledgerAccount              Account                     @relation(fields: [ledgerAccountId, companyId], references: [id, companyId])
+  chequesHeld                Cheque[]                    @relation("ChequeHolding")
+  chequesCleared             Cheque[]                    @relation("ChequeBank")
   receipts                   Receipt[]
   posShifts                  PosShift[]
   posOpenShifts              PosOpenShift[]
   customerRefunds            CustomerRefund[]
   payments                   Payment[]
+  cashTransfersOut           CashTransfer[]              @relation("CashTransferFrom")
+  cashTransfersIn            CashTransfer[]              @relation("CashTransferTo")
   bankStatementImports       BankStatementImport[]
   bankReconciliationSessions BankReconciliationSession[]
   // ADR-035: null = shared by every branch (e.g. the central bank account).
@@ -3150,6 +3186,8 @@ model Branch {
   sessionSelections   SessionBranchSelection[]
   accountingDocuments AccountingDocument[]
   journalLines        JournalLine[]
+  fixedAssets         FixedAsset[]
+  fixedAssetCounts    FixedAssetCount[]
 
   @@unique([companyId, code])
   @@unique([id, companyId])
@@ -3472,43 +3510,45 @@ model InventoryValuationInitialization {
 }
 
 model StockCountSession {
-  id                        BigInt                      @id @default(autoincrement()) @db.UnsignedBigInt
-  companyId                 BigInt                      @map("company_id") @db.UnsignedBigInt
-  warehouseId               BigInt                      @map("warehouse_id") @db.UnsignedBigInt
-  countDate                 DateTime                    @map("count_date") @db.Date
-  snapshotAt                DateTime                    @default(now()) @map("snapshot_at")
-  status                    StockCountSessionStatus     @default(DRAFT)
-  lastReceiptMovementId     BigInt?                     @map("last_receipt_movement_id") @db.UnsignedBigInt
-  lastReceiptMovementNumber String?                     @map("last_receipt_movement_number") @db.VarChar(40)
-  lastIssueMovementId       BigInt?                     @map("last_issue_movement_id") @db.UnsignedBigInt
-  lastIssueMovementNumber   String?                     @map("last_issue_movement_number") @db.VarChar(40)
-  version                   Int                         @default(0) @db.UnsignedInt
-  createdById               BigInt                      @map("created_by_id") @db.UnsignedBigInt
-  submittedById             BigInt?                     @map("submitted_by_id") @db.UnsignedBigInt
-  submittedAt               DateTime?                   @map("submitted_at")
-  approvedById              BigInt?                     @map("approved_by_id") @db.UnsignedBigInt
-  approvedByName            String?                     @map("approved_by_name") @db.VarChar(160)
-  approvedAt                DateTime?                   @map("approved_at")
-  settlementDate            DateTime?                   @map("settlement_date") @db.Date
-  surplusMovementId         BigInt?                     @map("surplus_movement_id") @db.UnsignedBigInt
-  shortageMovementId        BigInt?                     @map("shortage_movement_id") @db.UnsignedBigInt
-  settledById               BigInt?                     @map("settled_by_id") @db.UnsignedBigInt
-  settledAt                 DateTime?                   @map("settled_at")
-  createdAt                 DateTime                    @default(now()) @map("created_at")
-  updatedAt                 DateTime                    @updatedAt @map("updated_at")
-  company                   Company                     @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  warehouse                 Warehouse                   @relation(fields: [warehouseId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
-  lastReceiptMovement       InventoryMovement?          @relation("StockCountLastReceipt", fields: [lastReceiptMovementId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
-  lastIssueMovement         InventoryMovement?          @relation("StockCountLastIssue", fields: [lastIssueMovementId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
-  createdBy                 User                        @relation("StockCountCreatedBy", fields: [createdById], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  submittedBy               User?                       @relation("StockCountSubmittedBy", fields: [submittedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  approvedBy                User?                       @relation("StockCountApprovedBy", fields: [approvedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  settledBy                 User?                       @relation("StockCountSettledBy", fields: [settledById], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  surplusMovement           InventoryMovement?          @relation("StockCountSurplusSettlement", fields: [surplusMovementId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
-  shortageMovement          InventoryMovement?          @relation("StockCountShortageSettlement", fields: [shortageMovementId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
-  committeeMembers          StockCountCommitteeMember[]
-  lines                     StockCountLine[]
-  entries                   StockCountEntry[]
+  id                         BigInt                      @id @default(autoincrement()) @db.UnsignedBigInt
+  companyId                  BigInt                      @map("company_id") @db.UnsignedBigInt
+  warehouseId                BigInt                      @map("warehouse_id") @db.UnsignedBigInt
+  countDate                  DateTime                    @map("count_date") @db.Date
+  snapshotAt                 DateTime                    @default(now()) @map("snapshot_at")
+  status                     StockCountSessionStatus     @default(DRAFT)
+  lastReceiptMovementId      BigInt?                     @map("last_receipt_movement_id") @db.UnsignedBigInt
+  lastReceiptMovementNumber  String?                     @map("last_receipt_movement_number") @db.VarChar(40)
+  lastIssueMovementId        BigInt?                     @map("last_issue_movement_id") @db.UnsignedBigInt
+  lastIssueMovementNumber    String?                     @map("last_issue_movement_number") @db.VarChar(40)
+  version                    Int                         @default(0) @db.UnsignedInt
+  createdById                BigInt                      @map("created_by_id") @db.UnsignedBigInt
+  submittedById              BigInt?                     @map("submitted_by_id") @db.UnsignedBigInt
+  submittedAt                DateTime?                   @map("submitted_at")
+  approvedById               BigInt?                     @map("approved_by_id") @db.UnsignedBigInt
+  approvedByName             String?                     @map("approved_by_name") @db.VarChar(160)
+  approvedAt                 DateTime?                   @map("approved_at")
+  settlementDate             DateTime?                   @map("settlement_date") @db.Date
+  surplusMovementId          BigInt?                     @map("surplus_movement_id") @db.UnsignedBigInt
+  shortageMovementId         BigInt?                     @map("shortage_movement_id") @db.UnsignedBigInt
+  settledById                BigInt?                     @map("settled_by_id") @db.UnsignedBigInt
+  settledAt                  DateTime?                   @map("settled_at")
+  approvalVarianceValueBase  Decimal?                    @map("approval_variance_value_base") @db.Decimal(19, 4)
+  approvalSnapshotHashSha256 Bytes?                      @map("approval_snapshot_hash_sha256") @db.Binary(32)
+  createdAt                  DateTime                    @default(now()) @map("created_at")
+  updatedAt                  DateTime                    @updatedAt @map("updated_at")
+  company                    Company                     @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  warehouse                  Warehouse                   @relation(fields: [warehouseId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  lastReceiptMovement        InventoryMovement?          @relation("StockCountLastReceipt", fields: [lastReceiptMovementId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  lastIssueMovement          InventoryMovement?          @relation("StockCountLastIssue", fields: [lastIssueMovementId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  createdBy                  User                        @relation("StockCountCreatedBy", fields: [createdById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  submittedBy                User?                       @relation("StockCountSubmittedBy", fields: [submittedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  approvedBy                 User?                       @relation("StockCountApprovedBy", fields: [approvedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  settledBy                  User?                       @relation("StockCountSettledBy", fields: [settledById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  surplusMovement            InventoryMovement?          @relation("StockCountSurplusSettlement", fields: [surplusMovementId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  shortageMovement           InventoryMovement?          @relation("StockCountShortageSettlement", fields: [shortageMovementId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  committeeMembers           StockCountCommitteeMember[]
+  lines                      StockCountLine[]
+  entries                    StockCountEntry[]
 
   @@unique([id, companyId])
   @@unique([surplusMovementId, companyId])
@@ -3516,6 +3556,24 @@ model StockCountSession {
   @@index([companyId, warehouseId, countDate, id])
   @@index([companyId, status, countDate, id])
   @@map("stock_count_sessions")
+}
+
+/// ADR-042: per-company control over stock count variances. A null threshold
+/// turns the control off.
+model InventoryCountSettings {
+  companyId                     BigInt   @id @map("company_id") @db.UnsignedBigInt
+  varianceApprovalThresholdBase Decimal? @map("variance_approval_threshold_base") @db.Decimal(19, 4)
+  /// ADR-044: a line whose absolute quantity variance is above this needs a second count by another person.
+  recountVarianceQuantity       Decimal? @map("recount_variance_quantity") @db.Decimal(19, 6)
+  version                       Int      @default(0) @db.UnsignedInt
+  updatedById                   BigInt   @map("updated_by_id") @db.UnsignedBigInt
+  createdAt                     DateTime @default(now()) @map("created_at")
+  updatedAt                     DateTime @updatedAt @map("updated_at")
+  company                       Company  @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  updatedBy                     User     @relation("InventoryCountSettingsUpdatedBy", fields: [updatedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([updatedById])
+  @@map("inventory_count_settings")
 }
 
 model StockCountCommitteeMember {
@@ -3553,6 +3611,15 @@ model StockCountLine {
   countedById            BigInt?           @map("counted_by_id") @db.UnsignedBigInt
   countedByNameSnapshot  String?           @map("counted_by_name_snapshot") @db.VarChar(160)
   countedAt              DateTime?         @map("counted_at")
+  /// ADR-036: book quantity at the line's count cut-off, used by settlement.
+  settlementCutoffAt     DateTime?         @map("settlement_cutoff_at")
+  settlementExpectedQty  Decimal?          @map("settlement_expected_quantity") @db.Decimal(19, 6)
+  settlementVarianceQty  Decimal?          @map("settlement_variance_quantity") @db.Decimal(19, 6)
+  /// ADR-044: an independent second count; it confirms the line only while it equals countedQuantity.
+  recountQuantity        Decimal?          @map("recount_quantity") @db.Decimal(19, 6)
+  recountById            BigInt?           @map("recount_by_id") @db.UnsignedBigInt
+  recountByNameSnapshot  String?           @map("recount_by_name_snapshot") @db.VarChar(160)
+  recountAt              DateTime?         @map("recount_at")
   version                Int               @default(0) @db.UnsignedInt
   createdAt              DateTime          @default(now()) @map("created_at")
   updatedAt              DateTime          @updatedAt @map("updated_at")
@@ -3560,6 +3627,7 @@ model StockCountLine {
   session                StockCountSession @relation(fields: [sessionId, companyId], references: [id, companyId], onDelete: Cascade, onUpdate: Restrict)
   inventoryItem          InventoryItem     @relation(fields: [inventoryItemId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
   countedBy              User?             @relation("StockCountLineCountedBy", fields: [countedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  recountBy              User?             @relation("StockCountLineRecountBy", fields: [recountById], references: [id], onDelete: Restrict, onUpdate: Restrict)
   entries                StockCountEntry[]
 
   @@unique([companyId, sessionId, inventoryItemId])
@@ -3720,6 +3788,7 @@ model Receipt {
   currency                    Currency            @relation(fields: [currencyId], references: [id])
   allocations                 ReceiptAllocation[]
   posSale                     PosSale?            @relation("PosSaleReceipt")
+  cheque                      Cheque?
 
   @@unique([id, companyId])
   @@unique([accountingDocumentId, companyId])
@@ -4361,6 +4430,7 @@ model Payment {
   counterAccount              Account?              @relation("PaymentCounterAccount", fields: [counterAccountId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
   cashBankAccount             CashBankAccount       @relation(fields: [cashBankAccountId, companyId], references: [id, companyId])
   paymentMethod               PaymentMethod         @relation(fields: [paymentMethodId], references: [id])
+  cheque                      Cheque?
   currency                    Currency              @relation(fields: [currencyId], references: [id])
   allocations                 PaymentAllocation[]
   payrollRun                  PayrollRun?           @relation("PayrollRunPayment")
@@ -4918,7 +4988,10 @@ model Session {
   lastSeenAt                      DateTime                         @default(now()) @map("last_seen_at")
   revokedAt                       DateTime?                        @map("revoked_at")
   createdAt                       DateTime                         @default(now()) @map("created_at")
-  user                            User?                            @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  mfaPendingUserId                BigInt?                          @map("mfa_pending_user_id") @db.UnsignedBigInt
+  mfaFailedAttempts               Int                              @default(0) @map("mfa_failed_attempts") @db.UnsignedTinyInt
+  user                            User?                            @relation("SessionUser", fields: [userId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  mfaPendingUser                  User?                            @relation("SessionMfaPendingUser", fields: [mfaPendingUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   selectedCompany                 Company?                         @relation(fields: [selectedCompanyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   socialAuthorizationTransactions SocialAuthorizationTransaction[]
   socialOnboardingContinuations   SocialOnboardingContinuation[]
@@ -4926,7 +4999,36 @@ model Session {
 
   @@index([userId, revokedAt, expiresAt])
   @@index([selectedCompanyId])
+  @@index([mfaPendingUserId], map: "sessions_mfa_pending_user_id_idx")
   @@map("sessions")
+}
+
+/// ADR-073: one authenticator-app (TOTP) credential per user. The shared
+/// secret is stored only as AES-256-GCM ciphertext; confirmedAt null means
+/// setup was started but never proven with a code.
+model UserTotpCredential {
+  userId           BigInt    @id @map("user_id") @db.UnsignedBigInt
+  secretCiphertext Bytes     @map("secret_ciphertext") @db.VarBinary(128)
+  confirmedAt      DateTime? @map("confirmed_at")
+  lastUsedStep     BigInt?   @map("last_used_step")
+  createdAt        DateTime  @default(now()) @map("created_at")
+  updatedAt        DateTime  @updatedAt @map("updated_at")
+  user             User      @relation("UserTotpCredential", fields: [userId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@map("user_totp_credentials")
+}
+
+/// ADR-073: single-use recovery codes, stored as SHA-256 digests only.
+model UserMfaRecoveryCode {
+  id        BigInt    @id @default(autoincrement()) @db.UnsignedBigInt
+  userId    BigInt    @map("user_id") @db.UnsignedBigInt
+  codeHash  Bytes     @map("code_hash") @db.Binary(32)
+  usedAt    DateTime? @map("used_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+  user      User      @relation("UserMfaRecoveryCodes", fields: [userId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([userId, codeHash], map: "user_mfa_recovery_codes_user_hash_key")
+  @@map("user_mfa_recovery_codes")
 }
 
 model ExternalIdentity {
@@ -5077,4 +5179,326 @@ model PurchaseReceiptLine {
   @@index([purchaseReceiptId, companyId])
   @@index([purchaseOrderLineId, companyId])
   @@map("purchase_receipt_lines")
+}
+
+// ADR-072: in-app notifications. Written by the outbox handler, never inside
+// the business transaction, and read only by their recipient.
+enum NotificationKind {
+  APPROVAL_REQUESTED
+  APPROVAL_APPROVED
+  APPROVAL_REJECTED
+}
+
+model Notification {
+  id                BigInt           @id @default(autoincrement()) @db.UnsignedBigInt
+  companyId         BigInt           @map("company_id") @db.UnsignedBigInt
+  recipientUserId   BigInt           @map("recipient_user_id") @db.UnsignedBigInt
+  kind              NotificationKind
+  eventKey          String           @map("event_key") @db.VarChar(120)
+  approvalRequestId BigInt?          @map("approval_request_id") @db.UnsignedBigInt
+  subjectType       String           @map("subject_type") @db.VarChar(40)
+  readAt            DateTime?        @map("read_at")
+  emailedAt         DateTime?        @map("emailed_at")
+  createdAt         DateTime         @default(now()) @map("created_at")
+  company           Company          @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  recipient         User             @relation("NotificationRecipient", fields: [recipientUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  approvalRequest   ApprovalRequest? @relation(fields: [approvalRequestId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([recipientUserId, eventKey])
+  @@index([companyId, recipientUserId, readAt, createdAt], map: "notifications_inbox_idx")
+  @@index([approvalRequestId, companyId], map: "notifications_approval_request_idx")
+  @@map("notifications")
+}
+
+// ADR-037: the light fixed-asset register. Categories map to ledger accounts;
+// asset cards hold who has the asset and where. Nothing here posts to the
+// ledger yet: acquisition, disposal and depreciation come in later slices.
+enum FixedAssetStatus {
+  IN_USE
+  IN_STORAGE
+  UNDER_MAINTENANCE
+  VOIDED
+}
+
+model FixedAssetCategory {
+  id                               BigInt            @id @default(autoincrement()) @db.UnsignedBigInt
+  companyId                        BigInt            @map("company_id") @db.UnsignedBigInt
+  code                             String            @db.VarChar(40)
+  nameAr                           String            @map("name_ar") @db.VarChar(160)
+  nameEn                           String?           @map("name_en") @db.VarChar(160)
+  assetAccountId                   BigInt            @map("asset_account_id") @db.UnsignedBigInt
+  accumulatedDepreciationAccountId BigInt?           @map("accumulated_depreciation_account_id") @db.UnsignedBigInt
+  depreciationExpenseAccountId     BigInt?           @map("depreciation_expense_account_id") @db.UnsignedBigInt
+  usefulLifeMonths                 Int?              @map("useful_life_months") @db.UnsignedSmallInt
+  isActive                         Boolean           @default(true) @map("is_active")
+  version                          Int               @default(0) @db.UnsignedInt
+  createdAt                        DateTime          @default(now()) @map("created_at")
+  updatedAt                        DateTime          @updatedAt @map("updated_at")
+  company                          Company           @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  assetAccount                     Account           @relation("FixedAssetCategoryAssetAccount", fields: [assetAccountId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  accumulatedDepreciationAccount   Account?          @relation("FixedAssetCategoryAccumulatedAccount", fields: [accumulatedDepreciationAccountId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  depreciationExpenseAccount       Account?          @relation("FixedAssetCategoryExpenseAccount", fields: [depreciationExpenseAccountId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  assets                           FixedAsset[]
+  counts                           FixedAssetCount[]
+
+  @@unique([companyId, code])
+  @@unique([id, companyId])
+  @@index([companyId, isActive, nameAr])
+  @@index([assetAccountId, companyId])
+  @@index([accumulatedDepreciationAccountId, companyId])
+  @@index([depreciationExpenseAccountId, companyId])
+  @@map("fixed_asset_categories")
+}
+
+model FixedAsset {
+  id              BigInt                @id @default(autoincrement()) @db.UnsignedBigInt
+  companyId       BigInt                @map("company_id") @db.UnsignedBigInt
+  branchId        BigInt                @map("branch_id") @db.UnsignedBigInt
+  categoryId      BigInt                @map("category_id") @db.UnsignedBigInt
+  code            String                @db.VarChar(40)
+  nameAr          String                @map("name_ar") @db.VarChar(200)
+  nameEn          String?               @map("name_en") @db.VarChar(200)
+  description     String?               @db.VarChar(500)
+  serialNumber    String?               @map("serial_number") @db.VarChar(120)
+  acquisitionDate DateTime              @map("acquisition_date") @db.Date
+  acquisitionCost Decimal               @map("acquisition_cost") @db.Decimal(19, 4)
+  location        String?               @db.VarChar(200)
+  custodianName   String?               @map("custodian_name") @db.VarChar(160)
+  importSourceKey String?               @map("import_source_key") @db.VarChar(120)
+  status          FixedAssetStatus      @default(IN_USE)
+  voidReason      String?               @map("void_reason") @db.VarChar(500)
+  version         Int                   @default(0) @db.UnsignedInt
+  createdAt       DateTime              @default(now()) @map("created_at")
+  updatedAt       DateTime              @updatedAt @map("updated_at")
+  company         Company               @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  branch          Branch                @relation(fields: [branchId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  category        FixedAssetCategory    @relation(fields: [categoryId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  countLines      FixedAssetCountLine[]
+
+  @@unique([companyId, code])
+  @@unique([id, companyId])
+  @@unique([companyId, serialNumber])
+  @@unique([companyId, importSourceKey])
+  @@index([companyId, branchId, status])
+  @@index([branchId, companyId])
+  @@index([categoryId, companyId])
+  @@index([companyId, nameAr])
+  @@map("fixed_assets")
+}
+
+enum FixedAssetCountStatus {
+  OPEN
+  COMPLETED
+  CANCELLED
+}
+
+enum FixedAssetCountResult {
+  PENDING
+  FOUND
+  FOUND_ELSEWHERE
+  MISSING
+  UNREGISTERED
+}
+
+/// ADR-038: a field count of fixed-asset cards in one branch.
+model FixedAssetCount {
+  id             BigInt                @id @default(autoincrement()) @db.UnsignedBigInt
+  companyId      BigInt                @map("company_id") @db.UnsignedBigInt
+  branchId       BigInt                @map("branch_id") @db.UnsignedBigInt
+  categoryId     BigInt?               @map("category_id") @db.UnsignedBigInt
+  code           String                @db.VarChar(40)
+  locationFilter String?               @map("location_filter") @db.VarChar(200)
+  notes          String?               @db.VarChar(500)
+  status         FixedAssetCountStatus @default(OPEN)
+  applyMoves     Boolean               @default(false) @map("apply_moves")
+  cancelReason   String?               @map("cancel_reason") @db.VarChar(500)
+  openedById     BigInt                @map("opened_by_id") @db.UnsignedBigInt
+  completedById  BigInt?               @map("completed_by_id") @db.UnsignedBigInt
+  completedAt    DateTime?             @map("completed_at")
+  version        Int                   @default(0) @db.UnsignedInt
+  createdAt      DateTime              @default(now()) @map("created_at")
+  updatedAt      DateTime              @updatedAt @map("updated_at")
+  company        Company               @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  branch         Branch                @relation(fields: [branchId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  category       FixedAssetCategory?   @relation(fields: [categoryId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  openedBy       User                  @relation("FixedAssetCountOpenedBy", fields: [openedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  completedBy    User?                 @relation("FixedAssetCountCompletedBy", fields: [completedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  lines          FixedAssetCountLine[]
+
+  @@unique([companyId, code])
+  @@unique([id, companyId])
+  @@index([companyId, status, createdAt])
+  @@index([branchId, companyId])
+  @@index([categoryId, companyId])
+  @@index([openedById])
+  @@index([completedById])
+  @@map("fixed_asset_counts")
+}
+
+/// ADR-038: one expected card, or one find, inside a fixed-asset count.
+model FixedAssetCountLine {
+  id                      BigInt                @id @default(autoincrement()) @db.UnsignedBigInt
+  companyId               BigInt                @map("company_id") @db.UnsignedBigInt
+  countId                 BigInt                @map("count_id") @db.UnsignedBigInt
+  assetId                 BigInt?               @map("asset_id") @db.UnsignedBigInt
+  inScope                 Boolean               @default(true) @map("in_scope")
+  expectedBranchId        BigInt?               @map("expected_branch_id") @db.UnsignedBigInt
+  expectedLocation        String?               @map("expected_location") @db.VarChar(200)
+  expectedCustodian       String?               @map("expected_custodian") @db.VarChar(160)
+  result                  FixedAssetCountResult @default(PENDING)
+  observedLocation        String?               @map("observed_location") @db.VarChar(200)
+  observedCustodian       String?               @map("observed_custodian") @db.VarChar(160)
+  unregisteredDescription String?               @map("unregistered_description") @db.VarChar(300)
+  unregisteredSerial      String?               @map("unregistered_serial") @db.VarChar(120)
+  note                    String?               @db.VarChar(500)
+  scannedById             BigInt?               @map("scanned_by_id") @db.UnsignedBigInt
+  scannedAt               DateTime?             @map("scanned_at")
+  createdAt               DateTime              @default(now()) @map("created_at")
+  updatedAt               DateTime              @updatedAt @map("updated_at")
+  company                 Company               @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  count                   FixedAssetCount       @relation(fields: [countId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  asset                   FixedAsset?           @relation(fields: [assetId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  scannedBy               User?                 @relation("FixedAssetCountScannedBy", fields: [scannedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([countId, assetId])
+  @@index([companyId, countId, result])
+  @@index([countId, companyId])
+  @@index([assetId, companyId])
+  @@index([scannedById])
+  @@map("fixed_asset_count_lines")
+}
+
+// ADR-070: an internal transfer of money between two of the company's own
+// cash or bank accounts. Treasury owns it; it posts through the PostingEngine.
+model CashTransfer {
+  id                    BigInt             @id @default(autoincrement()) @db.UnsignedBigInt
+  companyId             BigInt             @map("company_id") @db.UnsignedBigInt
+  accountingDocumentId  BigInt             @unique @map("accounting_document_id") @db.UnsignedBigInt
+  fromCashBankAccountId BigInt             @map("from_cash_bank_account_id") @db.UnsignedBigInt
+  toCashBankAccountId   BigInt             @map("to_cash_bank_account_id") @db.UnsignedBigInt
+  currencyId            BigInt             @map("currency_id") @db.UnsignedBigInt
+  exchangeRate          Decimal            @map("exchange_rate") @db.Decimal(19, 8)
+  amount                Decimal            @db.Decimal(19, 4)
+  baseAmount            Decimal            @map("base_amount") @db.Decimal(19, 4)
+  referenceNumber       String?            @map("reference_number") @db.VarChar(100)
+  notes                 String?            @db.VarChar(1000)
+  createdAt             DateTime           @default(now()) @map("created_at")
+  updatedAt             DateTime           @updatedAt @map("updated_at")
+  company               Company            @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  accountingDocument    AccountingDocument @relation("CashTransferDocument", fields: [accountingDocumentId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  fromCashBankAccount   CashBankAccount    @relation("CashTransferFrom", fields: [fromCashBankAccountId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  toCashBankAccount     CashBankAccount    @relation("CashTransferTo", fields: [toCashBankAccountId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  currency              Currency           @relation(fields: [currencyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  chequeClearance Cheque? @relation("ChequeClearance")
+
+  @@unique([id, companyId])
+  @@unique([accountingDocumentId, companyId])
+  @@index([fromCashBankAccountId, companyId])
+  @@index([toCashBankAccountId, companyId])
+  @@index([currencyId])
+  @@map("cash_transfers")
+}
+
+enum ChequeDirection {
+  INCOMING
+  OUTGOING
+}
+
+enum ChequeStatus {
+  PENDING
+  DEPOSITED
+  CLEARED
+  RETURNED
+}
+
+/// ADR-071: register of a post-dated cheque. The receipt or payment that put
+/// it in a cheque holding account owns the receivable or payable effect;
+/// clearing posts an internal transfer (ADR-070) between the holding account
+/// and the bank, and a return needs that receipt or payment reversed first.
+model Cheque {
+  id                       BigInt           @id @default(autoincrement()) @db.UnsignedBigInt
+  companyId                BigInt           @map("company_id") @db.UnsignedBigInt
+  direction                ChequeDirection
+  status                   ChequeStatus     @default(PENDING)
+  chequeNumber             String           @map("cheque_number") @db.VarChar(60)
+  bankName                 String?          @map("bank_name") @db.VarChar(160)
+  dueDate                  DateTime         @map("due_date") @db.Date
+  currencyId               BigInt           @map("currency_id") @db.UnsignedBigInt
+  exchangeRate             Decimal          @map("exchange_rate") @db.Decimal(19, 8)
+  amount                   Decimal          @db.Decimal(19, 4)
+  receiptId                BigInt?          @unique @map("receipt_id") @db.UnsignedBigInt
+  paymentId                BigInt?          @unique @map("payment_id") @db.UnsignedBigInt
+  holdingCashBankAccountId BigInt           @map("holding_cash_bank_account_id") @db.UnsignedBigInt
+  bankCashBankAccountId    BigInt?          @map("bank_cash_bank_account_id") @db.UnsignedBigInt
+  clearanceTransferId      BigInt?          @unique @map("clearance_transfer_id") @db.UnsignedBigInt
+  depositedAt              DateTime?        @map("deposited_at") @db.Date
+  clearedAt                DateTime?        @map("cleared_at") @db.Date
+  returnedAt               DateTime?        @map("returned_at")
+  returnReason             String?          @map("return_reason") @db.VarChar(500)
+  notes                    String?          @db.VarChar(1000)
+  version                  Int              @default(0) @db.UnsignedInt
+  createdBy                BigInt           @map("created_by") @db.UnsignedBigInt
+  createdAt                DateTime         @default(now()) @map("created_at")
+  updatedAt                DateTime         @updatedAt @map("updated_at")
+  company                  Company          @relation(fields: [companyId], references: [id])
+  currency                 Currency         @relation(fields: [currencyId], references: [id])
+  receipt                  Receipt?         @relation(fields: [receiptId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  payment                  Payment?         @relation(fields: [paymentId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  holdingCashBankAccount   CashBankAccount  @relation("ChequeHolding", fields: [holdingCashBankAccountId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  bankCashBankAccount      CashBankAccount? @relation("ChequeBank", fields: [bankCashBankAccountId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  clearanceTransfer        CashTransfer?    @relation("ChequeClearance", fields: [clearanceTransferId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([id, companyId])
+  @@unique([receiptId, companyId])
+  @@unique([paymentId, companyId])
+  @@unique([clearanceTransferId, companyId])
+  @@index([companyId, status, dueDate])
+  @@index([companyId, direction, dueDate])
+  @@index([holdingCashBankAccountId, companyId])
+  @@index([bankCashBankAccountId, companyId])
+  @@index([currencyId])
+  @@map("cheques")
+}
+
+enum CostingObjectKind {
+  PRODUCT
+  SERVICE
+}
+
+enum CostingCardStatus {
+  ACTIVE
+  ARCHIVED
+}
+
+/// ADR-061: a saved costing calculation (cost card). It stores the engine
+/// input as a snapshot; the result is recomputed on read and only a summary
+/// is kept for lists. It posts nothing and changes no stock, COGS or price.
+model CostingCard {
+  id                  BigInt            @id @default(autoincrement()) @db.UnsignedBigInt
+  companyId           BigInt            @map("company_id") @db.UnsignedBigInt
+  name                String            @db.VarChar(200)
+  objectKind          CostingObjectKind @map("object_kind")
+  currencyCode        String            @map("currency_code") @db.Char(3)
+  calculationVersion  String            @map("calculation_version") @db.VarChar(20)
+  inputSnapshot       Json              @map("input_snapshot")
+  inputHash           String            @map("input_hash") @db.VarChar(80)
+  fullCostPerOutput   Decimal           @map("full_cost_per_output") @db.Decimal(19, 4)
+  priceExTaxPerOutput Decimal?          @map("price_ex_tax_per_output") @db.Decimal(19, 4)
+  notes               String?           @db.VarChar(1000)
+  status              CostingCardStatus @default(ACTIVE)
+  version             Int               @default(0) @db.UnsignedInt
+  createdById         BigInt            @map("created_by_id") @db.UnsignedBigInt
+  updatedById         BigInt            @map("updated_by_id") @db.UnsignedBigInt
+  createdAt           DateTime          @default(now()) @map("created_at")
+  updatedAt           DateTime          @updatedAt @map("updated_at")
+  company             Company           @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  createdBy           User              @relation("CostingCardCreatedBy", fields: [createdById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  updatedBy           User              @relation("CostingCardUpdatedBy", fields: [updatedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([id, companyId])
+  @@index([companyId, status, updatedAt])
+  @@index([createdById])
+  @@index([updatedById])
+  @@map("costing_cards")
 }

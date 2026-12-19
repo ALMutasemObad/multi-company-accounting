@@ -218,6 +218,7 @@ describe("inventory count MVP", () => {
       },
       stockCountEntry: { create: vi.fn().mockResolvedValue({ id: 1n }) },
       user: { findUnique: vi.fn().mockResolvedValue({ displayName: "ليان" }) },
+      inventoryCountSettings: { findFirst: vi.fn().mockResolvedValue(null) },
     };
     const service = buildService(tx);
     const result = await service.bulkEnterCounts(context, 20n, [
@@ -234,7 +235,7 @@ describe("inventory count MVP", () => {
       { lineId: "2", expectedVersion: 3, actualVersion: 4 },
       { lineId: "999", expectedVersion: 0, actualVersion: null },
     ]);
-    expect(result.summary).toEqual({ total: 300, counted: 299, remaining: 1, surplus: 1, shortage: 0, conflicts: 2, countedCopies: "1002" });
+    expect(result.summary).toEqual({ total: 300, counted: 299, remaining: 1, surplus: 1, shortage: 0, conflicts: 2, countedCopies: "1002", recountPending: 0 });
     expect(tx.$queryRaw).toHaveBeenCalledTimes(2);
   });
 
@@ -302,6 +303,7 @@ describe("inventory count MVP", () => {
         count: vi.fn().mockResolvedValueOnce(4).mockResolvedValueOnce(2).mockResolvedValueOnce(0).mockResolvedValueOnce(0).mockResolvedValueOnce(4).mockResolvedValueOnce(2).mockResolvedValueOnce(0).mockResolvedValueOnce(0),
         aggregate: vi.fn().mockResolvedValue({ _sum: { countedQuantity: new Prisma.Decimal(1035) } }),
       },
+      inventoryCountSettings: { findFirst: vi.fn().mockResolvedValue(null) },
     };
     const service = new InventoryCountService(database as unknown as PrismaClient);
     const record = await service.report(context, 7n);
