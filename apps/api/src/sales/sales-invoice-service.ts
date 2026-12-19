@@ -689,7 +689,7 @@ export class SalesInvoiceService implements ProfessionalBillingSalesPort, SalesI
     tx: Prisma.TransactionClient,
     context: ActorContext,
     input: SalesInvoiceInput,
-    source: "DATA_IMPORT" | "POS" | "PROFESSIONAL_BILLING" | "SALES_ORDER",
+    source: "DATA_IMPORT" | "POS" | "PROFESSIONAL_BILLING" | "SALES_ORDER" | "RECURRING",
     deferCreditLimit = false,
   ) {
     const period = await tx.fiscalPeriod.findFirst({ where: { id: input.fiscalPeriodId, companyId: context.companyId } });
@@ -709,6 +709,17 @@ export class SalesInvoiceService implements ProfessionalBillingSalesPort, SalesI
 
   async createImportedDraft(tx: Prisma.TransactionClient, context: ActorContext, input: SalesInvoiceInput, source: "DATA_IMPORT" | "SALES_ORDER" = "DATA_IMPORT") {
     return this.createDraftInTransaction(tx, context, input, source);
+  }
+
+  /** ADR-079: checks a recurring template's lines the way a draft would be checked, and writes nothing. */
+  async validateRecurringDraft(tx: Prisma.TransactionClient, companyId: bigint, input: SalesInvoiceInput) {
+    await this.prepare(tx, companyId, input, undefined, false);
+  }
+
+  /** ADR-079: drafts the invoice for one due date of a recurring template, inside the caller's transaction. */
+  async createRecurringDraft(tx: Prisma.TransactionClient, context: ActorContext, input: SalesInvoiceInput) {
+    const invoice = await this.createDraftInTransaction(tx, context, input, "RECURRING");
+    return { id: invoice.id, documentNumber: invoice.accountingDocument.documentNumber };
   }
 
   async lockProfessionalBillingPeriod(
