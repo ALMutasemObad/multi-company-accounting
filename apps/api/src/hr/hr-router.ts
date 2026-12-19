@@ -3,6 +3,7 @@ import { z, ZodError } from "zod";
 import type { AuthService } from "../auth/auth-service.js";
 import { openApiRequestBodySchemas as bodies } from "../generated/openapi-request-guards.js";
 import { HrError, type HrService } from "./hr-service.js";
+import type { HrLeaveService } from "./hr-leave-service.js";
 
 const publicId = z.string().uuid();
 const booleanQuery = z.enum(["true", "false"]).transform((value) => value === "true");
@@ -10,6 +11,11 @@ const idempotencyKey = (request: Request) => z.string().min(16).max(100).parse(r
 const structureQuery = z.object({
   active: booleanQuery.optional(),
   search: z.string().trim().min(1).max(160).optional(),
+});
+const balanceQuery = z.object({
+  employeeId: publicId.optional(),
+  leaveTypeId: publicId.optional(),
+  leaveYear: z.coerce.number().int().min(2000).max(2100).optional(),
 });
 const employeeQuery = z.object({
   page: z.coerce.number().int().min(1).default(1),
@@ -23,7 +29,7 @@ function sid(request: Request) {
   return Object.fromEntries((request.headers.cookie ?? "").split(";").map((part) => part.trim().split("=", 2)).filter(([key, value]) => key && value)).sid;
 }
 
-export function createHrRouter(auth: AuthService, hr: HrService) {
+export function createHrRouter(auth: AuthService, hr: HrService, leave: HrLeaveService) {
   const router = Router();
   const authorize = (request: Request, permission: string, requireCsrf: boolean) => auth.authorize({
     sid: sid(request),
@@ -105,6 +111,46 @@ export function createHrRouter(auth: AuthService, hr: HrService) {
       publicId.parse(request.params.contractId),
       { ...bodies.endEmploymentContract.parse(request.body), idempotencyKey: idempotencyKey(request) },
     ));
+  });
+
+  router.get("/hr/leave/types", async (request, response) => {
+    const context = await authorize(request, "hr.leave.view", false);
+    response.json(await leave.listLeaveTypes(context, structureQuery.parse(request.query)));
+  });
+  router.post("/hr/leave/types", async (request, response) => {
+    const context = await authorize(request, "hr.leave.manage", true);
+    response.status(201).json(await leave.createLeaveType(context, { ...bodies.createHrLeaveType.parse(request.body), idempotencyKey: idempotencyKey(request) }));
+  });
+  router.patch("/hr/leave/types/:leaveTypeId", async (request, response) => {
+    const context = await authorize(request, "hr.leave.manage", true);
+    response.json(await leave.updateLeaveType(context, publicId.parse(request.params.leaveTypeId), bodies.updateHrLeaveType.parse(request.body)));
+  });
+  router.get("/hr/leave/settings", async (request, response) => {
+    const context = await authorize(request, "hr.leave.view", false);
+    response.json(await leave.getLeaveSettings(context));
+  });
+  router.patch("/hr/leave/settings", async (request, response) => {
+    const context = await authorize(request, "hr.leave.manage", true);
+    response.json(await leave.updateLeaveSettings(context, bodies.updateHrLeaveSettings.parse(request.body)));
+  });
+  router.get("/hr/leave/balances", async (request, response) => {
+    const context = await authorize(request, "hr.leave.view", false);
+    response.json(await leave.listBalances(context, balanceQuery.parse(request.query)));
+  });
+  router.get("/hr/leave/balances/:balanceId/movements", async (request, response) => {
+    const context = await authorize(request, "hr.leave.view", false);
+    response.json(await leave.listMovements(context, publicId.parse(request.params.balanceId)));
+  });
+  router.post("/hr/leave/balances/:balanceId/adjustments", async (request, response) => {
+    const context = await authorize(request, "hr.leave.manage", true);
+    response.json(await leave.adjustBalance(context, publicId.parse(request.params.balanceId), {
+      ...bodies.adjustHrLeaveBalance.parse(request.body),
+      idempotencyKey: idempotencyKey(request),
+    }));
+  });
+  router.post("/hr/leave/grants", async (request, response) => {
+    const context = await authorize(request, "hr.leave.manage", true);
+    response.json(await leave.grantLeave(context, { ...bodies.grantHrLeave.parse(request.body), idempotencyKey: idempotencyKey(request) }));
   });
 
   const errors: ErrorRequestHandler = (error, _request, response, next) => {

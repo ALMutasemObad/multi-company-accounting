@@ -1662,6 +1662,57 @@ export type EmploymentContract = {
   updatedAt: string;
 };
 
+export type HrLeaveCountMode = "WORKING_DAYS" | "CALENDAR_DAYS";
+export type HrLeaveMovementType = "GRANT" | "DEDUCT" | "REVERSAL" | "CARRY_OVER" | "EXPIRY" | "ADJUSTMENT";
+export type HrLeaveType = {
+  id: string;
+  code: string;
+  nameAr: string;
+  nameEn: string | null;
+  description: string | null;
+  isActive: boolean;
+  countMode: HrLeaveCountMode;
+  annualEntitlementDays: number;
+  longServiceEntitlementDays: number;
+  longServiceYears: number;
+  carryOverCapDays: number | null;
+  effectiveCarryOverCapDays: number;
+  allowNegativeBalance: boolean;
+  negativeBalanceLimitDays: number;
+  allowHalfDay: boolean;
+  setsOnLeaveStatus: boolean;
+  deductsBalance: boolean;
+  statutoryWarnings: string[];
+  version: number;
+  createdAt: string;
+  updatedAt: string;
+};
+export type HrLeaveSettings = { leaveYearStartMonth: number; weekendDays: number[]; timezone: string };
+export type HrLeaveBalance = {
+  id: string;
+  employee: EmployeeReference;
+  leaveType: { id: string; code: string; nameAr: string; nameEn: string | null };
+  leaveYear: number;
+  periodStart: string;
+  periodEndExclusive: string;
+  entitlementDays: number;
+  currentBalanceDays: number;
+  version: number;
+  createdAt: string;
+  updatedAt: string;
+};
+export type HrLeaveBalanceMovement = {
+  id: string;
+  movementType: HrLeaveMovementType;
+  grantKind: "INITIAL" | "LONG_SERVICE" | null;
+  amountDays: number;
+  effectiveDate: string;
+  reason: string | null;
+  sourceType: string | null;
+  sourceId: string | null;
+  createdAt: string;
+};
+
 export type EmployeeExpenseClaimStatus = "DRAFT" | "AWAITING_APPROVAL" | "READY_FOR_PAYMENT" | "POSTED";
 export type EmployeeExpenseCostCenter = {
   id: string;
