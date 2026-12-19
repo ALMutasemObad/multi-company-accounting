@@ -447,12 +447,13 @@ describe("core accounting architecture guardrails", () => {
     expect(webNavigation).toContain('!access.moduleSet.has(item.module)');
   });
 
-  it("keeps file parsers inside their owning Inventory and Treasury contexts", async () => {
+  it("keeps file parsers inside the shared import reader and the Treasury statement adapters", async () => {
     const sources = await allTypeScriptSources();
     const parserImport = /from\s+["'](?:csv-parse(?:\/sync)?|fast-xml-parser)["']/u;
     const importers = sources.filter(({ content }) => parserImport.test(content)).map(({ path }) => path).sort();
+    // ADR-040: the catalog and the opening asset import share one reader with the XLSX safety checks.
     expect(importers).toEqual([
-      "inventory/inventory-catalog-import-service.ts",
+      "platform/tabular-import-file.ts",
       "treasury/reconciliation/adapters/camt053-bank-statement-adapter.ts",
       "treasury/reconciliation/adapters/csv-bank-statement-adapter.ts",
     ]);

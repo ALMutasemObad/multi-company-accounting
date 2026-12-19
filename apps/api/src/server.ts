@@ -45,6 +45,7 @@ import { PrismaRateLimitStore } from './operations/rate-limit.js';
 import { TaxService } from './tax/tax-service.js';
 import { TreasuryService } from './treasury/treasury-service.js';
 import { CashTransferService } from './treasury/cash-transfer-service.js';
+import { BudgetService } from './budgets/budget-service.js';
 import { ChequeService } from './treasury/cheque-service.js';
 import { CostingCardService } from './costing/costing-card-service.js';
 import { DataImportService } from './imports/data-import-service.js';
@@ -96,6 +97,7 @@ import { ProfessionalProjectAccessService } from './projects/professional-projec
 import { ProfessionalCustomerAdapter } from './sales/professional-customer-adapter.js';
 import { ProfessionalPeopleAdapter } from './users/professional-people-adapter.js';
 import { HrService } from './hr/hr-service.js';
+import { HrLeaveService } from './hr/hr-leave-service.js';
 import { ServiceCatalogService } from './service-catalog/service-catalog-service.js';
 import { ServiceCatalogRevenueAccountAdapter } from './accounts/service-catalog-revenue-account-adapter.js';
 import { ServiceCatalogOutputTaxAdapter } from './tax/service-catalog-output-tax-adapter.js';
@@ -128,6 +130,7 @@ import { ReportingAccountUsageQueryAdapter } from './reports/reporting-account-u
 import { FixedAssetAccountUsageQueryAdapter } from './fixed-assets/fixed-asset-account-usage-query-adapter.js';
 import { FixedAssetService } from './fixed-assets/fixed-asset-service.js';
 import { FixedAssetCountService } from './fixed-assets/fixed-asset-count-service.js';
+import { createFixedAssetImportService } from './composition/create-fixed-asset-import-service.js';
 import { createFixedAssetLabelService } from './composition/create-fixed-asset-label-service.js';
 import { createBarcodeLabelService } from './composition/create-barcode-label-service.js';
 import { CompanyCapabilityService } from './platform-subscriptions/company-capability-service.js';
@@ -373,6 +376,7 @@ const approvals = new ApprovalService(database, {
 }, outboxAppender);
 const notifications = new NotificationService(database);
 const hr = new HrService(database, new HrIdentityAdapter(database));
+const hrLeave = new HrLeaveService(database);
 const serviceCatalog = new ServiceCatalogService(database,
   new ServiceCatalogRevenueAccountAdapter(database), new ServiceCatalogOutputTaxAdapter(database));
 const users = new UserService(database);
@@ -460,6 +464,7 @@ async function startServer() {
     professionalProjectAccess,
     professionalBilling,
     hr,
+    hrLeave,
     serviceCatalog,
     ...(payroll ? { payroll } : {}),
     employeeExpenses,
@@ -480,6 +485,7 @@ async function startServer() {
     suppliers,
     payments,
     cashTransfers: new CashTransferService(database),
+    budgets: new BudgetService(database),
     cheques: new ChequeService(database),
     costing: new CostingCardService(database),
     reports: new ReportService(database),
@@ -499,6 +505,7 @@ async function startServer() {
     fixedAssets: new FixedAssetService(database, accountReferenceLocks, accountQueries),
     fixedAssetCounts: new FixedAssetCountService(database),
     fixedAssetLabels: createFixedAssetLabelService(database),
+    fixedAssetImport: createFixedAssetImportService(database),
     posContext: createCashierContextService(database),
     sellingProfiles: createSellingProfileService(database, accountReferenceLocks),
   });

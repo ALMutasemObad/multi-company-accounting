@@ -520,6 +520,25 @@ enum HrContractStatus {
   ENDED
 }
 
+enum HrLeaveCountMode {
+  WORKING_DAYS
+  CALENDAR_DAYS
+}
+
+enum HrLeaveMovementType {
+  GRANT
+  DEDUCT
+  REVERSAL
+  CARRY_OVER
+  EXPIRY
+  ADJUSTMENT
+}
+
+enum HrLeaveGrantKind {
+  INITIAL
+  LONG_SERVICE
+}
+
 enum PlatformBillingAccountStatus {
   TRIAL
   ACTIVE
@@ -693,6 +712,8 @@ model Company {
   code                              String                             @default(uuid()) @db.VarChar(80)
   name                              String                             @db.VarChar(200)
   timezone                          String                             @db.VarChar(64)
+  hrLeaveYearStartMonth             Int                                @default(1) @map("hr_leave_year_start_month") @db.UnsignedTinyInt
+  hrWeekendDays                     String                             @default("5,6") @map("hr_weekend_days") @db.VarChar(20)
   isActive                          Boolean                            @default(true) @map("is_active")
   manualJournalMakerCheckerEnabled  Boolean                            @default(true) @map("manual_journal_maker_checker_enabled")
   createdAt                         DateTime                           @default(now()) @map("created_at")
@@ -803,6 +824,9 @@ model Company {
   professionalBillingRuns           ProfessionalBillingRun[]
   professionalBillingSourceLines    ProfessionalBillingSourceLine[]
   hrDepartments                     HrDepartment[]
+  hrLeaveTypes                      HrLeaveType[]
+  hrLeaveBalances                   HrLeaveBalance[]
+  hrLeaveBalanceMovements           HrLeaveBalanceMovement[]
   hrPositions                       HrPosition[]
   employees                         Employee[]
   employmentContracts               EmploymentContract[]
@@ -826,6 +850,8 @@ model Company {
   accountingDefaultMappings         CompanyAccountingDefaultMapping[]
   purchaseOrders                    PurchaseOrder[]
   purchaseReceipts                  PurchaseReceipt[]
+  budgets                           Budget[]
+  budgetLines                       BudgetLine[]
   notifications                     Notification[]
 
   @@unique([organizationId, code])
@@ -1046,6 +1072,11 @@ model User {
   employmentContractsCreated           EmploymentContract[]               @relation("EmploymentContractCreatedBy")
   employmentContractsUpdated           EmploymentContract[]               @relation("EmploymentContractUpdatedBy")
   employmentContractsEnded             EmploymentContract[]               @relation("EmploymentContractEndedBy")
+  hrLeaveTypesCreated                  HrLeaveType[]                      @relation("HrLeaveTypeCreatedBy")
+  hrLeaveTypesUpdated                  HrLeaveType[]                      @relation("HrLeaveTypeUpdatedBy")
+  hrLeaveBalancesCreated               HrLeaveBalance[]                   @relation("HrLeaveBalanceCreatedBy")
+  hrLeaveBalancesUpdated               HrLeaveBalance[]                   @relation("HrLeaveBalanceUpdatedBy")
+  hrLeaveMovementsCreated              HrLeaveBalanceMovement[]           @relation("HrLeaveMovementCreatedBy")
   employeeExpenseClaimsCreated         EmployeeExpenseClaim[]             @relation("EmployeeExpenseClaimCreatedBy")
   employeeExpenseClaimsUpdated         EmployeeExpenseClaim[]             @relation("EmployeeExpenseClaimUpdatedBy")
   employeeExpenseClaimsApproved        EmployeeExpenseClaim[]             @relation("EmployeeExpenseClaimApprovedBy")
@@ -1079,6 +1110,8 @@ model User {
   purchaseReceiptsCancelled            PurchaseReceipt[]                  @relation("PurchaseReceiptCancelledBy")
   purchaseOrdersApproved               PurchaseOrder[]                    @relation("PurchaseOrderApprovedBy")
   purchaseOrderInvoicesCreated         PurchaseOrderInvoice[]             @relation("PurchaseOrderInvoiceCreatedBy")
+  budgetsCreated                       Budget[]                           @relation("BudgetCreatedBy")
+  budgetsApproved                      Budget[]                           @relation("BudgetApprovedBy")
   notificationsReceived                Notification[]                     @relation("NotificationRecipient")
 
   fixedAssetCountsOpened    FixedAssetCount[]     @relation("FixedAssetCountOpenedBy")
@@ -1563,6 +1596,7 @@ model FiscalYear {
   company   Company            @relation(fields: [companyId], references: [id])
   periods   FiscalPeriod[]
   sequences DocumentSequence[]
+  budgets   Budget[]
 
   @@unique([companyId, name])
   @@unique([id, companyId])
@@ -1593,6 +1627,7 @@ model FiscalPeriod {
   reopenedByUser User?                @relation("PeriodReopenedBy", fields: [reopenedBy], references: [id], onDelete: Restrict, onUpdate: Restrict)
   documents      AccountingDocument[]
   closeRuns      FinancialCloseRun[]
+  budgetLines    BudgetLine[]
 
   @@unique([fiscalYearId, periodNumber])
   @@unique([id, companyId])
@@ -1903,6 +1938,7 @@ model Account {
   serviceRevenueVariants   ServiceOfferingVariant[]          @relation("ServiceVariantRevenueAccount")
   defaultMappings          CompanyAccountingDefaultMapping[]
   purchaseOrderLines       PurchaseOrderLine[]               @relation("PurchaseOrderDebitAccount")
+  budgetLines              BudgetLine[]
   fixedAssetCategories     FixedAssetCategory[]              @relation("FixedAssetCategoryAssetAccount")
   fixedAssetAccumulated    FixedAssetCategory[]              @relation("FixedAssetCategoryAccumulatedAccount")
   fixedAssetExpense        FixedAssetCategory[]              @relation("FixedAssetCategoryExpenseAccount")
@@ -3006,6 +3042,7 @@ model Employee {
   manager                   Employee?              @relation("EmployeeManager", fields: [managerEmployeeId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
   directReports             Employee[]             @relation("EmployeeManager")
   contracts                 EmploymentContract[]
+  leaveBalances             HrLeaveBalance[]
   expenseClaims             EmployeeExpenseClaim[]
   generalProjectMemberships GeneralProjectMember[]
   createdBy                 User                   @relation("EmployeeCreatedBy", fields: [createdById], references: [id], onDelete: Restrict, onUpdate: Restrict)
@@ -3054,6 +3091,96 @@ model EmploymentContract {
   @@index([employeeId, companyId, status, startDate])
   @@index([companyId, status, endDate])
   @@map("employment_contracts")
+}
+
+model HrLeaveType {
+  id                          BigInt                   @id @default(autoincrement()) @db.UnsignedBigInt
+  publicId                    String                   @unique @default(uuid()) @map("public_id") @db.Char(36)
+  companyId                   BigInt                   @map("company_id") @db.UnsignedBigInt
+  code                        String                   @db.VarChar(40)
+  nameAr                      String                   @map("name_ar") @db.VarChar(160)
+  nameEn                      String?                  @map("name_en") @db.VarChar(160)
+  description                 String?                  @db.VarChar(500)
+  isActive                    Boolean                  @default(true) @map("is_active")
+  countMode                   HrLeaveCountMode         @default(WORKING_DAYS) @map("count_mode")
+  annualEntitlementDays       Decimal                  @default(21) @map("annual_entitlement_days") @db.Decimal(7, 2)
+  longServiceEntitlementDays  Decimal                  @default(30) @map("long_service_entitlement_days") @db.Decimal(7, 2)
+  longServiceYears            Int                      @default(5) @map("long_service_years") @db.UnsignedTinyInt
+  carryOverCapDays            Decimal?                 @map("carry_over_cap_days") @db.Decimal(7, 2)
+  allowNegativeBalance        Boolean                  @default(false) @map("allow_negative_balance")
+  negativeBalanceLimitDays    Decimal                  @default(0) @map("negative_balance_limit_days") @db.Decimal(7, 2)
+  allowHalfDay                Boolean                  @default(true) @map("allow_half_day")
+  setsOnLeaveStatus           Boolean                  @default(true) @map("sets_on_leave_status")
+  deductsBalance              Boolean                  @default(true) @map("deducts_balance")
+  version                     Int                      @default(0) @db.UnsignedInt
+  createdById                 BigInt                   @map("created_by_id") @db.UnsignedBigInt
+  updatedById                 BigInt                   @map("updated_by_id") @db.UnsignedBigInt
+  createdAt                   DateTime                 @default(now()) @map("created_at")
+  updatedAt                   DateTime                 @updatedAt @map("updated_at")
+  company                     Company                  @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  createdBy                   User                     @relation("HrLeaveTypeCreatedBy", fields: [createdById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  updatedBy                   User                     @relation("HrLeaveTypeUpdatedBy", fields: [updatedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  balances                    HrLeaveBalance[]
+
+  @@unique([companyId, code])
+  @@unique([id, companyId])
+  @@index([companyId, isActive, nameAr])
+  @@map("hr_leave_types")
+}
+
+model HrLeaveBalance {
+  id                 BigInt                   @id @default(autoincrement()) @db.UnsignedBigInt
+  publicId           String                   @unique @default(uuid()) @map("public_id") @db.Char(36)
+  companyId          BigInt                   @map("company_id") @db.UnsignedBigInt
+  employeeId         BigInt                   @map("employee_id") @db.UnsignedBigInt
+  leaveTypeId        BigInt                   @map("leave_type_id") @db.UnsignedBigInt
+  leaveYear          Int                      @map("leave_year") @db.SmallInt
+  periodStart        DateTime                 @map("period_start") @db.Date
+  periodEndExclusive DateTime                 @map("period_end_exclusive") @db.Date
+  entitlementDays    Decimal                  @default(0) @map("entitlement_days") @db.Decimal(7, 2)
+  currentBalanceDays Decimal                  @default(0) @map("current_balance_days") @db.Decimal(7, 2)
+  version            Int                      @default(0) @db.UnsignedInt
+  createdById        BigInt                   @map("created_by_id") @db.UnsignedBigInt
+  updatedById        BigInt                   @map("updated_by_id") @db.UnsignedBigInt
+  createdAt          DateTime                 @default(now()) @map("created_at")
+  updatedAt          DateTime                 @updatedAt @map("updated_at")
+  company            Company                  @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  employee           Employee                 @relation(fields: [employeeId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  leaveType          HrLeaveType              @relation(fields: [leaveTypeId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  createdBy          User                     @relation("HrLeaveBalanceCreatedBy", fields: [createdById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  updatedBy          User                     @relation("HrLeaveBalanceUpdatedBy", fields: [updatedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  movements          HrLeaveBalanceMovement[]
+
+  @@unique([companyId, employeeId, leaveTypeId, leaveYear])
+  @@unique([id, companyId])
+  @@index([companyId, leaveYear, leaveTypeId])
+  @@index([employeeId, companyId, leaveYear])
+  @@map("hr_leave_balances")
+}
+
+model HrLeaveBalanceMovement {
+  id            BigInt              @id @default(autoincrement()) @db.UnsignedBigInt
+  publicId      String              @unique @default(uuid()) @map("public_id") @db.Char(36)
+  companyId     BigInt              @map("company_id") @db.UnsignedBigInt
+  balanceId     BigInt              @map("balance_id") @db.UnsignedBigInt
+  movementType  HrLeaveMovementType @map("movement_type")
+  grantKind     HrLeaveGrantKind?   @map("grant_kind")
+  amountDays    Decimal             @map("amount_days") @db.Decimal(7, 2)
+  effectiveDate DateTime            @map("effective_date") @db.Date
+  reason        String?             @db.VarChar(500)
+  sourceType    String?             @map("source_type") @db.VarChar(40)
+  sourceId      String?             @map("source_id") @db.Char(36)
+  createdById   BigInt              @map("created_by_id") @db.UnsignedBigInt
+  createdAt     DateTime            @default(now()) @map("created_at")
+  company       Company             @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  balance       HrLeaveBalance      @relation(fields: [balanceId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  createdBy     User                @relation("HrLeaveMovementCreatedBy", fields: [createdById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([balanceId, grantKind])
+  @@unique([id, companyId])
+  @@index([companyId, balanceId, createdAt])
+  @@index([balanceId, companyId, movementType])
+  @@map("hr_leave_balance_movements")
 }
 
 model EmployeeExpenseClaim {
@@ -3186,6 +3313,7 @@ model Branch {
   sessionSelections   SessionBranchSelection[]
   accountingDocuments AccountingDocument[]
   journalLines        JournalLine[]
+  budgets             Budget[]
   fixedAssets         FixedAsset[]
   fixedAssetCounts    FixedAssetCount[]
 
@@ -5264,6 +5392,7 @@ model FixedAsset {
   acquisitionCost Decimal               @map("acquisition_cost") @db.Decimal(19, 4)
   location        String?               @db.VarChar(200)
   custodianName   String?               @map("custodian_name") @db.VarChar(160)
+  importSourceKey String?               @map("import_source_key") @db.VarChar(120)
   status          FixedAssetStatus      @default(IN_USE)
   voidReason      String?               @map("void_reason") @db.VarChar(500)
   version         Int                   @default(0) @db.UnsignedInt
@@ -5277,6 +5406,7 @@ model FixedAsset {
   @@unique([companyId, code])
   @@unique([id, companyId])
   @@unique([companyId, serialNumber])
+  @@unique([companyId, importSourceKey])
   @@index([companyId, branchId, status])
   @@index([branchId, companyId])
   @@index([categoryId, companyId])
@@ -5396,6 +5526,63 @@ model CashTransfer {
   @@index([toCashBankAccountId, companyId])
   @@index([currencyId])
   @@map("cash_transfers")
+}
+
+// ADR-074: annual operating budgets. No accounting effect; amounts are the
+// expected movement of a revenue or expense account in its natural direction,
+// in base currency, per fiscal period.
+enum BudgetStatus {
+  DRAFT
+  APPROVED
+}
+
+model Budget {
+  id             BigInt       @id @default(autoincrement()) @db.UnsignedBigInt
+  companyId      BigInt       @map("company_id") @db.UnsignedBigInt
+  fiscalYearId   BigInt       @map("fiscal_year_id") @db.UnsignedBigInt
+  branchId       BigInt?      @map("branch_id") @db.UnsignedBigInt
+  name           String       @db.VarChar(120)
+  status         BudgetStatus @default(DRAFT)
+  notes          String?      @db.VarChar(1000)
+  version        Int          @default(0) @db.UnsignedInt
+  createdBy      BigInt       @map("created_by") @db.UnsignedBigInt
+  approvedBy     BigInt?      @map("approved_by") @db.UnsignedBigInt
+  approvedAt     DateTime?    @map("approved_at")
+  createdAt      DateTime     @default(now()) @map("created_at")
+  updatedAt      DateTime     @updatedAt @map("updated_at")
+  company        Company      @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  fiscalYear     FiscalYear   @relation(fields: [fiscalYearId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  branch         Branch?      @relation(fields: [branchId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  createdByUser  User         @relation("BudgetCreatedBy", fields: [createdBy], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  approvedByUser User?        @relation("BudgetApprovedBy", fields: [approvedBy], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  lines          BudgetLine[]
+
+  @@unique([id, companyId])
+  @@unique([companyId, fiscalYearId, name], map: "budgets_company_year_name_key")
+  @@index([fiscalYearId, companyId])
+  @@index([branchId, companyId])
+  @@index([createdBy])
+  @@index([approvedBy])
+  @@map("budgets")
+}
+
+model BudgetLine {
+  id             BigInt       @id @default(autoincrement()) @db.UnsignedBigInt
+  companyId      BigInt       @map("company_id") @db.UnsignedBigInt
+  budgetId       BigInt       @map("budget_id") @db.UnsignedBigInt
+  accountId      BigInt       @map("account_id") @db.UnsignedBigInt
+  fiscalPeriodId BigInt       @map("fiscal_period_id") @db.UnsignedBigInt
+  amount         Decimal      @db.Decimal(19, 4)
+  company        Company      @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  budget         Budget       @relation(fields: [budgetId, companyId], references: [id, companyId], onDelete: Cascade, onUpdate: Restrict)
+  account        Account      @relation(fields: [accountId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  fiscalPeriod   FiscalPeriod @relation(fields: [fiscalPeriodId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([budgetId, accountId, fiscalPeriodId], map: "budget_lines_budget_account_period_key")
+  @@index([budgetId, companyId])
+  @@index([accountId, companyId])
+  @@index([fiscalPeriodId, companyId])
+  @@map("budget_lines")
 }
 
 enum ChequeDirection {
