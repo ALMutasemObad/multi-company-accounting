@@ -824,6 +824,7 @@ model Company {
   accountingDefaultMappings         CompanyAccountingDefaultMapping[]
   purchaseOrders                    PurchaseOrder[]
   purchaseReceipts                  PurchaseReceipt[]
+  notifications                     Notification[]
 
   @@unique([organizationId, code])
   @@index([organizationId])
@@ -1076,6 +1077,7 @@ model User {
   purchaseReceiptsCancelled            PurchaseReceipt[]                  @relation("PurchaseReceiptCancelledBy")
   purchaseOrdersApproved               PurchaseOrder[]                    @relation("PurchaseOrderApprovedBy")
   purchaseOrderInvoicesCreated         PurchaseOrderInvoice[]             @relation("PurchaseOrderInvoiceCreatedBy")
+  notificationsReceived                Notification[]                     @relation("NotificationRecipient")
 
   @@map("users")
 }
@@ -1652,6 +1654,7 @@ model ApprovalRequest {
   company                   Company               @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   requestedBy               User                  @relation("ApprovalRequestCreatedBy", fields: [requestedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
   decisions                 ApprovalDecision[]
+  notifications             Notification[]
 
   @@unique([id, companyId])
   @@unique([companyId, activeSubjectKey])
@@ -5169,6 +5172,35 @@ model PurchaseReceiptLine {
   @@index([purchaseReceiptId, companyId])
   @@index([purchaseOrderLineId, companyId])
   @@map("purchase_receipt_lines")
+}
+
+// ADR-072: in-app notifications. Written by the outbox handler, never inside
+// the business transaction, and read only by their recipient.
+enum NotificationKind {
+  APPROVAL_REQUESTED
+  APPROVAL_APPROVED
+  APPROVAL_REJECTED
+}
+
+model Notification {
+  id                BigInt           @id @default(autoincrement()) @db.UnsignedBigInt
+  companyId         BigInt           @map("company_id") @db.UnsignedBigInt
+  recipientUserId   BigInt           @map("recipient_user_id") @db.UnsignedBigInt
+  kind              NotificationKind
+  eventKey          String           @map("event_key") @db.VarChar(120)
+  approvalRequestId BigInt?          @map("approval_request_id") @db.UnsignedBigInt
+  subjectType       String           @map("subject_type") @db.VarChar(40)
+  readAt            DateTime?        @map("read_at")
+  emailedAt         DateTime?        @map("emailed_at")
+  createdAt         DateTime         @default(now()) @map("created_at")
+  company           Company          @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  recipient         User             @relation("NotificationRecipient", fields: [recipientUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  approvalRequest   ApprovalRequest? @relation(fields: [approvalRequestId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([recipientUserId, eventKey])
+  @@index([companyId, recipientUserId, readAt, createdAt], map: "notifications_inbox_idx")
+  @@index([approvalRequestId, companyId], map: "notifications_approval_request_idx")
+  @@map("notifications")
 }
 
 // ADR-037: the light fixed-asset register. Categories map to ledger accounts;
