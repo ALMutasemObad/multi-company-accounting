@@ -99,7 +99,7 @@ const routers = [
   { prefix: '', router: createProfessionalProjectPlanningRouter(stub, stub) },
   { prefix: '', router: createProfessionalBillingRouter(stub, stub) },
   { prefix: '', router: createProfessionalProjectAccessRouter(stub, stub) },
-  { prefix: '', router: createHrRouter(stub, stub) },
+  { prefix: '', router: createHrRouter(stub, stub, stub) },
   { prefix: '', router: createPayrollRouter(stub, stub) },
   { prefix: '', router: createServiceCatalogRouter(stub, stub) },
   { prefix: '', router: createEmployeeExpenseRouter(stub, stub) },

@@ -5856,6 +5856,177 @@ paths:
       x-permission: hr.contracts.manage
       security: [{ SessionCookie: [], CsrfToken: [] }]
       x-idempotency-scope: user + company + operation + key
+  /hr/leave/types:
+    get:
+      tags: [Human Resources]
+      summary: عرض أنواع إجازات الشركة
+      operationId: listHrLeaveTypes
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/Search'
+      - { name: active, in: query, schema: { type: boolean } }
+      responses:
+        '200': { description: أنواع الإجازات المعزولة حسب الشركة, content: { application/json: { schema: { $ref: '#/components/schemas/HrLeaveTypeListResponse' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+      x-permission: hr.leave.view
+      security: [{ SessionCookie: [] }]
+    post:
+      tags: [Human Resources]
+      summary: إنشاء نوع إجازة برمز خادمي LVT
+      operationId: createHrLeaveType
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/CreateHrLeaveTypeRequest' } } }
+      responses:
+        '201': { description: نوع الإجازة المنشأ مع تحذيرات الحد القانوني, content: { application/json: { schema: { $ref: '#/components/schemas/HrLeaveTypeResponse' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+      x-permission: hr.leave.manage
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+      x-idempotency-scope: user + company + operation + key
+  /hr/leave/types/{leaveTypeId}:
+    patch:
+      tags: [Human Resources]
+      summary: تعديل أو تعطيل نوع إجازة
+      operationId: updateHrLeaveType
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - { name: leaveTypeId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/UpdateHrLeaveTypeRequest' } } }
+      responses:
+        '200': { description: نوع الإجازة المحدث, content: { application/json: { schema: { $ref: '#/components/schemas/HrLeaveTypeResponse' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+      x-permission: hr.leave.manage
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+  /hr/leave/settings:
+    get:
+      tags: [Human Resources]
+      summary: عرض إعدادات إجازات الشركة
+      operationId: getHrLeaveSettings
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      responses:
+        '200': { description: شهر بداية سنة الإجازة وأيام نهاية الأسبوع, content: { application/json: { schema: { $ref: '#/components/schemas/HrLeaveSettingsResponse' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+      x-permission: hr.leave.view
+      security: [{ SessionCookie: [] }]
+    patch:
+      tags: [Human Resources]
+      summary: تعديل إعدادات إجازات الشركة
+      operationId: updateHrLeaveSettings
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/UpdateHrLeaveSettingsRequest' } } }
+      responses:
+        '200': { description: الإعدادات المحدثة, content: { application/json: { schema: { $ref: '#/components/schemas/HrLeaveSettingsResponse' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+      x-permission: hr.leave.manage
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+  /hr/leave/balances:
+    get:
+      tags: [Human Resources]
+      summary: عرض أرصدة الإجازات
+      operationId: listHrLeaveBalances
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - { name: employeeId, in: query, schema: { type: string, format: uuid } }
+      - { name: leaveTypeId, in: query, schema: { type: string, format: uuid } }
+      - { name: leaveYear, in: query, schema: { type: integer, minimum: 2000, maximum: 2100 } }
+      responses:
+        '200': { description: الأرصدة المعزولة حسب الشركة, content: { application/json: { schema: { $ref: '#/components/schemas/HrLeaveBalanceListResponse' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+      x-permission: hr.leave.view
+      security: [{ SessionCookie: [] }]
+  /hr/leave/balances/{balanceId}/movements:
+    get:
+      tags: [Human Resources]
+      summary: عرض حركات رصيد إجازة
+      operationId: listHrLeaveBalanceMovements
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - { name: balanceId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: دفتر الحركات غير القابل للتعديل, content: { application/json: { schema: { $ref: '#/components/schemas/HrLeaveMovementListResponse' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+      x-permission: hr.leave.view
+      security: [{ SessionCookie: [] }]
+  /hr/leave/balances/{balanceId}/adjustments:
+    post:
+      tags: [Human Resources]
+      summary: تسوية رصيد إجازة بسبب إلزامي
+      operationId: adjustHrLeaveBalance
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      - { name: balanceId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/AdjustHrLeaveBalanceRequest' } } }
+      responses:
+        '200': { description: الرصيد بعد التسوية وحركتها, content: { application/json: { schema: { $ref: '#/components/schemas/HrLeaveAdjustmentResponse' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+      x-permission: hr.leave.manage
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+      x-idempotency-scope: user + company + operation + key
+  /hr/leave/grants:
+    post:
+      tags: [Human Resources]
+      summary: منح إجازة سنوي أو تناسبي قابل للإعادة بأمان
+      operationId: grantHrLeave
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/GrantHrLeaveRequest' } } }
+      responses:
+        '200': { description: الرصيد وما منح في هذا الأمر, content: { application/json: { schema: { $ref: '#/components/schemas/HrLeaveGrantResponse' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+      x-permission: hr.leave.manage
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+      x-idempotency-scope: user + company + operation + key
   /employee-expense-claims:
     get:
       tags: [Employee Expenses]
@@ -28789,6 +28960,205 @@ components:
         expectedVersion: { type: integer, minimum: 0 }
         to: { $ref: '#/components/schemas/ServiceCategoryStatus' }
         reason: { type: string, x-trim: true, minLength: 10, maxLength: 500 }
+    HrLeaveCountMode:
+      type: string
+      enum: [WORKING_DAYS, CALENDAR_DAYS]
+    HrLeaveMovementType:
+      type: string
+      enum: [GRANT, DEDUCT, REVERSAL, CARRY_OVER, EXPIRY, ADJUSTMENT]
+    HrLeaveGrantKind:
+      type: string
+      enum: [INITIAL, LONG_SERVICE]
+    HrLeaveType:
+      type: object
+      additionalProperties: false
+      required: [id, code, nameAr, nameEn, description, isActive, countMode, annualEntitlementDays, longServiceEntitlementDays, longServiceYears, carryOverCapDays, effectiveCarryOverCapDays, allowNegativeBalance, negativeBalanceLimitDays, allowHalfDay, setsOnLeaveStatus, deductsBalance, statutoryWarnings, version, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        code: { type: string, maxLength: 40, readOnly: true }
+        nameAr: { type: string, maxLength: 160 }
+        nameEn: { type: [string, 'null'], maxLength: 160 }
+        description: { type: [string, 'null'], maxLength: 500 }
+        isActive: { type: boolean }
+        countMode: { $ref: '#/components/schemas/HrLeaveCountMode' }
+        annualEntitlementDays: { type: number, minimum: 0, maximum: 366, multipleOf: 0.5 }
+        longServiceEntitlementDays: { type: number, minimum: 0, maximum: 366, multipleOf: 0.5 }
+        longServiceYears: { type: integer, minimum: 1, maximum: 50 }
+        carryOverCapDays: { type: [number, 'null'], minimum: 0, maximum: 366, multipleOf: 0.5 }
+        effectiveCarryOverCapDays: { type: number, minimum: 0, maximum: 366, multipleOf: 0.5 }
+        allowNegativeBalance: { type: boolean }
+        negativeBalanceLimitDays: { type: number, minimum: 0, maximum: 366, multipleOf: 0.5 }
+        allowHalfDay: { type: boolean }
+        setsOnLeaveStatus: { type: boolean }
+        deductsBalance: { type: boolean }
+        statutoryWarnings: { type: array, items: { type: string, enum: [BELOW_ARTICLE_109_ANNUAL, BELOW_ARTICLE_109_LONG_SERVICE] } }
+        version: { type: integer, minimum: 0 }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    HrLeaveTypeResponse:
+      type: object
+      additionalProperties: false
+      required: [leaveType]
+      properties:
+        leaveType: { $ref: '#/components/schemas/HrLeaveType' }
+    HrLeaveTypeListResponse:
+      type: object
+      additionalProperties: false
+      required: [data]
+      properties:
+        data: { type: array, items: { $ref: '#/components/schemas/HrLeaveType' } }
+    CreateHrLeaveTypeRequest:
+      type: object
+      additionalProperties: false
+      required: [nameAr]
+      properties:
+        nameAr: { type: string, x-trim: true, minLength: 1, maxLength: 160 }
+        nameEn: { type: [string, 'null'], x-trim: true, maxLength: 160 }
+        description: { type: [string, 'null'], x-trim: true, maxLength: 500 }
+        countMode: { $ref: '#/components/schemas/HrLeaveCountMode' }
+        annualEntitlementDays: { type: number, minimum: 0, maximum: 366, multipleOf: 0.5 }
+        longServiceEntitlementDays: { type: number, minimum: 0, maximum: 366, multipleOf: 0.5 }
+        longServiceYears: { type: integer, minimum: 1, maximum: 50 }
+        carryOverCapDays: { type: [number, 'null'], minimum: 0, maximum: 366, multipleOf: 0.5 }
+        allowNegativeBalance: { type: boolean }
+        negativeBalanceLimitDays: { type: number, minimum: 0, maximum: 366, multipleOf: 0.5 }
+        allowHalfDay: { type: boolean }
+        setsOnLeaveStatus: { type: boolean }
+        deductsBalance: { type: boolean }
+    UpdateHrLeaveTypeRequest:
+      type: object
+      additionalProperties: false
+      required: [version]
+      minProperties: 2
+      properties:
+        version: { type: integer, minimum: 0 }
+        nameAr: { type: string, x-trim: true, minLength: 1, maxLength: 160 }
+        nameEn: { type: [string, 'null'], x-trim: true, maxLength: 160 }
+        description: { type: [string, 'null'], x-trim: true, maxLength: 500 }
+        isActive: { type: boolean }
+        reason: { type: string, x-trim: true, minLength: 3, maxLength: 500 }
+        countMode: { $ref: '#/components/schemas/HrLeaveCountMode' }
+        annualEntitlementDays: { type: number, minimum: 0, maximum: 366, multipleOf: 0.5 }
+        longServiceEntitlementDays: { type: number, minimum: 0, maximum: 366, multipleOf: 0.5 }
+        longServiceYears: { type: integer, minimum: 1, maximum: 50 }
+        carryOverCapDays: { type: [number, 'null'], minimum: 0, maximum: 366, multipleOf: 0.5 }
+        allowNegativeBalance: { type: boolean }
+        negativeBalanceLimitDays: { type: number, minimum: 0, maximum: 366, multipleOf: 0.5 }
+        allowHalfDay: { type: boolean }
+        setsOnLeaveStatus: { type: boolean }
+        deductsBalance: { type: boolean }
+    HrLeaveSettings:
+      type: object
+      additionalProperties: false
+      required: [leaveYearStartMonth, weekendDays, timezone]
+      properties:
+        leaveYearStartMonth: { type: integer, minimum: 1, maximum: 12 }
+        weekendDays: { type: array, maxItems: 6, uniqueItems: true, items: { type: integer, minimum: 0, maximum: 6 } }
+        timezone: { type: string, maxLength: 64 }
+    HrLeaveSettingsResponse:
+      type: object
+      additionalProperties: false
+      required: [settings]
+      properties:
+        settings: { $ref: '#/components/schemas/HrLeaveSettings' }
+    UpdateHrLeaveSettingsRequest:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        leaveYearStartMonth: { type: integer, minimum: 1, maximum: 12 }
+        weekendDays: { type: array, maxItems: 6, uniqueItems: true, items: { type: integer, minimum: 0, maximum: 6 } }
+    HrLeaveBalance:
+      type: object
+      additionalProperties: false
+      required: [id, employee, leaveType, leaveYear, periodStart, periodEndExclusive, entitlementDays, currentBalanceDays, version, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        employee: { $ref: '#/components/schemas/EmployeeReference' }
+        leaveType:
+          type: object
+          additionalProperties: false
+          required: [id, code, nameAr, nameEn]
+          properties:
+            id: { type: string, format: uuid }
+            code: { type: string, maxLength: 40 }
+            nameAr: { type: string, maxLength: 160 }
+            nameEn: { type: [string, 'null'], maxLength: 160 }
+        leaveYear: { type: integer, minimum: 2000, maximum: 2100 }
+        periodStart: { type: string, format: date }
+        periodEndExclusive: { type: string, format: date }
+        entitlementDays: { type: number, multipleOf: 0.5 }
+        currentBalanceDays: { type: number, multipleOf: 0.5 }
+        version: { type: integer, minimum: 0 }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    HrLeaveBalanceListResponse:
+      type: object
+      additionalProperties: false
+      required: [data]
+      properties:
+        data: { type: array, items: { $ref: '#/components/schemas/HrLeaveBalance' } }
+    HrLeaveBalanceMovement:
+      type: object
+      additionalProperties: false
+      required: [id, movementType, grantKind, amountDays, effectiveDate, reason, sourceType, sourceId, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        movementType: { $ref: '#/components/schemas/HrLeaveMovementType' }
+        grantKind:
+          oneOf:
+          - { $ref: '#/components/schemas/HrLeaveGrantKind' }
+          - { type: 'null' }
+        amountDays: { type: number, multipleOf: 0.5 }
+        effectiveDate: { type: string, format: date }
+        reason: { type: [string, 'null'], maxLength: 500 }
+        sourceType: { type: [string, 'null'], maxLength: 40 }
+        sourceId: { type: [string, 'null'], format: uuid }
+        createdAt: { type: string, format: date-time }
+    HrLeaveMovementListResponse:
+      type: object
+      additionalProperties: false
+      required: [balance, data]
+      properties:
+        balance: { $ref: '#/components/schemas/HrLeaveBalance' }
+        data: { type: array, items: { $ref: '#/components/schemas/HrLeaveBalanceMovement' } }
+    GrantHrLeaveRequest:
+      type: object
+      additionalProperties: false
+      required: [employeeId, leaveTypeId, leaveYear]
+      properties:
+        employeeId: { type: string, format: uuid }
+        leaveTypeId: { type: string, format: uuid }
+        leaveYear: { type: integer, minimum: 2000, maximum: 2100 }
+    HrLeaveGrantResponse:
+      type: object
+      additionalProperties: false
+      required: [balance, granted, statutoryWarnings]
+      properties:
+        balance: { $ref: '#/components/schemas/HrLeaveBalance' }
+        granted:
+          type: object
+          additionalProperties: false
+          required: [initialAmountDays, longServiceAmountDays]
+          properties:
+            initialAmountDays: { type: [number, 'null'], multipleOf: 0.5 }
+            longServiceAmountDays: { type: [number, 'null'], multipleOf: 0.5 }
+        statutoryWarnings: { type: array, items: { type: string, enum: [BELOW_ARTICLE_109_ANNUAL, BELOW_ARTICLE_109_LONG_SERVICE] } }
+    AdjustHrLeaveBalanceRequest:
+      type: object
+      additionalProperties: false
+      required: [amountDays, reason, version]
+      properties:
+        amountDays: { type: number, minimum: -366, maximum: 366, multipleOf: 0.5 }
+        reason: { type: string, x-trim: true, minLength: 3, maxLength: 500 }
+        version: { type: integer, minimum: 0 }
+    HrLeaveAdjustmentResponse:
+      type: object
+      additionalProperties: false
+      required: [balance, movement]
+      properties:
+        balance: { $ref: '#/components/schemas/HrLeaveBalance' }
+        movement: { $ref: '#/components/schemas/HrLeaveBalanceMovement' }
     CreateHrDepartmentRequest:
       type: object
       additionalProperties: false
