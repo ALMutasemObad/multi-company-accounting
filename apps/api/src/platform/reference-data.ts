@@ -160,6 +160,8 @@ export const permissionDefinitions = [
   ['sales_invoices.cancel', 'sales_invoices', 'إلغاء مسودات فواتير المبيعات'],
   ['sales_invoices.reverse', 'sales_invoices', 'عكس فواتير المبيعات المرحلة'],
   ['sales_invoices.print', 'sales_invoices', 'طباعة وأرشفة فواتير المبيعات والإشعارات الدائنة'],
+  ['recurring_sales_invoices.view', 'recurring_sales_invoices', 'عرض قوالب فواتير المبيعات المتكررة'],
+  ['recurring_sales_invoices.manage', 'recurring_sales_invoices', 'إنشاء قوالب فواتير المبيعات المتكررة وتعديلها وإيقافها وتوليد مسوداتها'],
   ['sales_orders.view', 'sales_orders', 'عرض عروض الأسعار وأوامر البيع'],
   ['sales_orders.manage', 'sales_orders', 'إنشاء عروض الأسعار وإرسالها وتأكيدها أوامر بيع وإلغاؤها وإقفالها'],
   ['tax_rates.manage', 'sales_invoices', 'إدارة نسب ضريبة المبيعات'],

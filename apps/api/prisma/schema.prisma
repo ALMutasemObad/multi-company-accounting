@@ -864,6 +864,7 @@ model Company {
   purchaseOrders                    PurchaseOrder[]
   purchaseReceipts                  PurchaseReceipt[]
   recurringJournalTemplates RecurringJournalTemplate[]
+  recurringSalesInvoiceTemplates RecurringSalesInvoiceTemplate[]
   salesOrders                       SalesOrder[]
   budgets                           Budget[]
   budgetLines                       BudgetLine[]
@@ -1131,6 +1132,8 @@ model User {
   purchaseOrderInvoicesCreated         PurchaseOrderInvoice[]             @relation("PurchaseOrderInvoiceCreatedBy")
   recurringJournalTemplatesCreated RecurringJournalTemplate[] @relation("RecurringJournalTemplateCreatedBy")
   recurringJournalRunsCreated RecurringJournalRun[] @relation("RecurringJournalRunCreatedBy")
+  recurringSalesInvoiceTemplatesCreated RecurringSalesInvoiceTemplate[] @relation("RecurringSalesInvoiceTemplateCreatedBy")
+  recurringSalesInvoiceRunsCreated RecurringSalesInvoiceRun[] @relation("RecurringSalesInvoiceRunCreatedBy")
   salesOrdersCreated                   SalesOrder[]                       @relation("SalesOrderCreatedBy")
   salesOrdersConfirmed                 SalesOrder[]                       @relation("SalesOrderConfirmedBy")
   salesOrderInvoicesCreated            SalesOrderInvoice[]                @relation("SalesOrderInvoiceCreatedBy")
@@ -1972,6 +1975,7 @@ model Account {
   fixedAssetAccumulated    FixedAssetCategory[]              @relation("FixedAssetCategoryAccumulatedAccount")
   fixedAssetExpense        FixedAssetCategory[]              @relation("FixedAssetCategoryExpenseAccount")
   recurringJournalLines RecurringJournalTemplateLine[]
+  recurringSalesInvoiceLines RecurringSalesInvoiceTemplateLine[]
   salesOrderLines          SalesOrderLine[]                  @relation("SalesOrderRevenueAccount")
 
   @@unique([companyId, code])
@@ -2042,6 +2046,7 @@ model CostCenter {
   employeeExpenseLines EmployeeExpenseLine[]
   purchaseOrderLines   PurchaseOrderLine[]
   recurringJournalLines RecurringJournalTemplateLine[]
+  recurringSalesInvoiceLines RecurringSalesInvoiceTemplateLine[]
   salesOrderLines      SalesOrderLine[]
 
   @@unique([companyId, code])
@@ -2075,6 +2080,7 @@ model Customer {
   generalProjects      GeneralProject[]
   crmLeads             CrmLead[]
   crmOpportunities     CrmOpportunity[]
+  recurringSalesInvoiceTemplates RecurringSalesInvoiceTemplate[]
   salesOrders      SalesOrder[]
 
   collectionFollowUps CustomerCollectionFollowUp[]
@@ -4000,6 +4006,7 @@ model TaxRate {
   purchaseInvoiceLines  PurchaseInvoiceLine[]
   serviceOutputVariants ServiceOfferingVariant[]  @relation("ServiceVariantOutputTax")
   purchaseOrderLines    PurchaseOrderLine[]
+  recurringSalesInvoiceLines RecurringSalesInvoiceTemplateLine[]
   salesOrderLines       SalesOrderLine[]
 
   @@unique([companyId, code])
@@ -4070,6 +4077,7 @@ model SalesInvoice {
   posSale                 PosSale?                @relation("PosSaleInvoice")
   posReturn               PosReturn?              @relation("PosReturnCreditNote")
   professionalBillingRun  ProfessionalBillingRun?
+  recurringSalesInvoiceRun RecurringSalesInvoiceRun?
   salesOrderInvoice       SalesOrderInvoice?
 
   collectionFollowUps CustomerCollectionFollowUp[]
@@ -5994,6 +6002,89 @@ model CostingCard {
   @@index([createdById])
   @@index([updatedById])
   @@map("costing_cards")
+}
+
+enum RecurringSalesInvoiceStatus {
+  ACTIVE
+  PAUSED
+  ENDED
+}
+
+/// ADR-079: a template that drafts one sales invoice per due date, on request.
+model RecurringSalesInvoiceTemplate {
+  id          BigInt                              @id @default(autoincrement()) @db.UnsignedBigInt
+  companyId   BigInt                              @map("company_id") @db.UnsignedBigInt
+  name        String                              @db.VarChar(200)
+  customerId  BigInt                              @map("customer_id") @db.UnsignedBigInt
+  description String                              @db.VarChar(500)
+  notes       String?                             @db.VarChar(1000)
+  dueDays     Int                                 @default(0) @map("due_days") @db.UnsignedSmallInt
+  frequency   RecurringJournalFrequency
+  startDate   DateTime                            @map("start_date") @db.Date
+  endDate     DateTime?                           @map("end_date") @db.Date
+  nextRunDate DateTime?                           @map("next_run_date") @db.Date
+  runCount    Int                                 @default(0) @map("run_count") @db.UnsignedInt
+  status      RecurringSalesInvoiceStatus         @default(ACTIVE)
+  createdById BigInt                              @map("created_by_id") @db.UnsignedBigInt
+  version     Int                                 @default(0) @db.UnsignedInt
+  createdAt   DateTime                            @default(now()) @map("created_at")
+  updatedAt   DateTime                            @updatedAt @map("updated_at")
+  company     Company                             @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  customer    Customer                            @relation(fields: [customerId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  createdBy   User                                @relation("RecurringSalesInvoiceTemplateCreatedBy", fields: [createdById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  lines       RecurringSalesInvoiceTemplateLine[]
+  runs        RecurringSalesInvoiceRun[]
+
+  @@unique([companyId, name])
+  @@unique([id, companyId])
+  @@index([companyId, status, nextRunDate, id])
+  @@index([customerId, companyId])
+  @@index([createdById])
+  @@map("recurring_sales_invoice_templates")
+}
+
+model RecurringSalesInvoiceTemplateLine {
+  id               BigInt                        @id @default(autoincrement()) @db.UnsignedBigInt
+  companyId        BigInt                        @map("company_id") @db.UnsignedBigInt
+  templateId       BigInt                        @map("template_id") @db.UnsignedBigInt
+  lineNumber       Int                           @map("line_number") @db.UnsignedSmallInt
+  description      String                        @db.VarChar(500)
+  quantity         Decimal                       @db.Decimal(19, 4)
+  unitPrice        Decimal                       @map("unit_price") @db.Decimal(19, 4)
+  discountAmount   Decimal                       @default(0) @map("discount_amount") @db.Decimal(19, 4)
+  revenueAccountId BigInt                        @map("revenue_account_id") @db.UnsignedBigInt
+  costCenterId     BigInt?                       @map("cost_center_id") @db.UnsignedBigInt
+  taxRateId        BigInt?                       @map("tax_rate_id") @db.UnsignedBigInt
+  template         RecurringSalesInvoiceTemplate @relation(fields: [templateId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  revenueAccount   Account                       @relation(fields: [revenueAccountId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  costCenter       CostCenter?                   @relation(fields: [costCenterId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  taxRate          TaxRate?                      @relation(fields: [taxRateId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([templateId, lineNumber])
+  @@index([templateId, companyId])
+  @@index([revenueAccountId, companyId])
+  @@index([costCenterId, companyId])
+  @@index([taxRateId, companyId])
+  @@map("recurring_sales_invoice_template_lines")
+}
+
+model RecurringSalesInvoiceRun {
+  id             BigInt                        @id @default(autoincrement()) @db.UnsignedBigInt
+  companyId      BigInt                        @map("company_id") @db.UnsignedBigInt
+  templateId     BigInt                        @map("template_id") @db.UnsignedBigInt
+  runDate        DateTime                      @map("run_date") @db.Date
+  salesInvoiceId BigInt                        @unique @map("sales_invoice_id") @db.UnsignedBigInt
+  createdById    BigInt                        @map("created_by_id") @db.UnsignedBigInt
+  createdAt      DateTime                      @default(now()) @map("created_at")
+  template       RecurringSalesInvoiceTemplate @relation(fields: [templateId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  salesInvoice   SalesInvoice                  @relation(fields: [salesInvoiceId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  createdBy      User                          @relation("RecurringSalesInvoiceRunCreatedBy", fields: [createdById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([templateId, runDate])
+  @@unique([salesInvoiceId, companyId])
+  @@index([templateId, companyId])
+  @@index([createdById])
+  @@map("recurring_sales_invoice_runs")
 }
 
 // ADR-078: a collector's record of contacting a customer about overdue balances.

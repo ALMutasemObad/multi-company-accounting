@@ -13,6 +13,7 @@ import { FiscalService } from './fiscal/fiscal-service.js';
 import { AccountService } from './accounts/account-service.js';
 import { ManualJournalService } from './journals/manual-journal-service.js';
 import { RecurringJournalService } from './journals/recurring-journal-service.js';
+import { RecurringSalesInvoiceService } from './sales/recurring-sales-invoice-service.js';
 import { CustomerService } from './sales/customer-service.js';
 import { SupplierService } from './suppliers/supplier-service.js';
 import { ReportService } from './reports/report-service.js';
@@ -501,6 +502,7 @@ async function startServer() {
     costCenterActivity: new CostCenterActivityService(database, new PrismaCostCenterActivityLedgerQueryAdapter()),
     taxes,
     salesInvoices,
+    recurringSalesInvoices: new RecurringSalesInvoiceService(database, salesInvoices),
     purchaseInvoices,
     dataImports,
     pos,

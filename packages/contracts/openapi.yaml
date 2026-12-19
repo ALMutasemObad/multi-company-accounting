@@ -2,7 +2,7 @@ openapi: 3.1.0
 jsonSchemaDialect: https://json-schema.org/draft/2020-12/schema
 info:
   title: Core Accounting MVP API
-  version: 1.71.0
+  version: 1.73.0
   description: 'مواصفات REST API للنواة المحاسبية القابلة للتوسع.
 
 
@@ -126,6 +126,8 @@ tags:
   description: القيود اليومية اليدوية ودورة الترحيل والعكس.
 - name: Recurring Journals
   description: قوالب القيود المتكررة التي تولد مسودات قيود يدوية عند استحقاقها بطلب المستخدم (ADR-076).
+- name: Recurring Sales Invoices
+  description: قوالب فواتير المبيعات المتكررة التي تولد مسودات فواتير عند استحقاقها بطلب المستخدم (ADR-079).
 - name: Receipts
   description: سندات القبض والتخصيصات والطباعة.
 - name: Payments
@@ -12967,6 +12969,425 @@ paths:
           description: معرّف BIGINT يُنقل كنص لتجنب فقدان الدقة في JavaScript.
       - $ref: '#/components/parameters/IdempotencyKey'
       x-permission: recurring_journals.manage
+      security:
+      - SessionCookie: []
+        CsrfToken: []
+      x-idempotency-scope: user + company + operation + key
+      x-idempotency-retention: 24h (configurable)
+  /recurring-sales-invoices:
+    get:
+      tags:
+      - Recurring Sales Invoices
+      summary: عرض قوالب فواتير المبيعات المتكررة
+      operationId: listRecurringSalesInvoices
+      responses:
+        '200':
+          description: قائمة النتائج
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/RecurringSalesInvoice'
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/BusinessRuleViolation'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PageSize'
+      - name: status
+        in: query
+        schema:
+          $ref: '#/components/schemas/RecurringSalesInvoiceStatus'
+      - name: dueOnly
+        in: query
+        description: القوالب النشطة التي حل موعدها في تقويم الشركة فقط.
+        schema:
+          type: string
+          enum:
+          - 'true'
+          - 'false'
+      - name: customerId
+        in: query
+        schema:
+          type: string
+          pattern: ^[1-9][0-9]*$
+      x-permission: recurring_sales_invoices.view
+      security:
+      - SessionCookie: []
+    post:
+      tags:
+      - Recurring Sales Invoices
+      summary: إنشاء قالب فاتورة مبيعات متكررة
+      operationId: createRecurringSalesInvoice
+      description: القالب لا يكتب شيئًا في الدفاتر ولا في الذمم؛ يولد مسودات فواتير مبيعات عند الاستحقاق فقط.
+      responses:
+        '201':
+          description: نجاح
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecurringSalesInvoice'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/BusinessRuleViolation'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/ConcurrencyRetryExhausted'
+        '504':
+          $ref: '#/components/responses/RequestDeadlineExceeded'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RecurringSalesInvoiceCreateRequest'
+      x-permission: recurring_sales_invoices.manage
+      security:
+      - SessionCookie: []
+        CsrfToken: []
+  /recurring-sales-invoices/{templateId}:
+    get:
+      tags:
+      - Recurring Sales Invoices
+      summary: عرض قالب فاتورة متكررة وآخر مسوداته
+      operationId: getRecurringSalesInvoice
+      responses:
+        '200':
+          description: نجاح
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecurringSalesInvoice'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/BusinessRuleViolation'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - name: templateId
+        in: path
+        required: true
+        description: معرف قالب الفاتورة المتكررة
+        schema:
+          type: string
+          pattern: ^[1-9][0-9]*$
+          example: '1001'
+          description: معرّف BIGINT يُنقل كنص لتجنب فقدان الدقة في JavaScript.
+      x-permission: recurring_sales_invoices.view
+      security:
+      - SessionCookie: []
+    put:
+      tags:
+      - Recurring Sales Invoices
+      summary: تعديل قالب فاتورة متكررة
+      operationId: updateRecurringSalesInvoice
+      description: لا يتغير التكرار ولا تاريخ البدء بعد أول توليد.
+      responses:
+        '200':
+          description: نجاح
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecurringSalesInvoice'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/BusinessRuleViolation'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/ConcurrencyRetryExhausted'
+        '504':
+          $ref: '#/components/responses/RequestDeadlineExceeded'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - name: templateId
+        in: path
+        required: true
+        description: معرف قالب الفاتورة المتكررة
+        schema:
+          type: string
+          pattern: ^[1-9][0-9]*$
+          example: '1001'
+          description: معرّف BIGINT يُنقل كنص لتجنب فقدان الدقة في JavaScript.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RecurringSalesInvoiceUpdateRequest'
+      x-permission: recurring_sales_invoices.manage
+      security:
+      - SessionCookie: []
+        CsrfToken: []
+  /recurring-sales-invoices/{templateId}/pause:
+    post:
+      tags:
+      - Recurring Sales Invoices
+      summary: إيقاف قالب فاتورة متكررة مؤقتًا
+      operationId: pauseRecurringSalesInvoice
+      responses:
+        '200':
+          description: نجاح
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecurringSalesInvoice'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/BusinessRuleViolation'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/ConcurrencyRetryExhausted'
+        '504':
+          $ref: '#/components/responses/RequestDeadlineExceeded'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - name: templateId
+        in: path
+        required: true
+        description: معرف قالب الفاتورة المتكررة
+        schema:
+          type: string
+          pattern: ^[1-9][0-9]*$
+          example: '1001'
+          description: معرّف BIGINT يُنقل كنص لتجنب فقدان الدقة في JavaScript.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RecurringSalesInvoiceStatusRequest'
+      x-permission: recurring_sales_invoices.manage
+      security:
+      - SessionCookie: []
+        CsrfToken: []
+  /recurring-sales-invoices/{templateId}/resume:
+    post:
+      tags:
+      - Recurring Sales Invoices
+      summary: استئناف قالب فاتورة متكررة
+      operationId: resumeRecurringSalesInvoice
+      responses:
+        '200':
+          description: نجاح
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecurringSalesInvoice'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/BusinessRuleViolation'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/ConcurrencyRetryExhausted'
+        '504':
+          $ref: '#/components/responses/RequestDeadlineExceeded'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - name: templateId
+        in: path
+        required: true
+        description: معرف قالب الفاتورة المتكررة
+        schema:
+          type: string
+          pattern: ^[1-9][0-9]*$
+          example: '1001'
+          description: معرّف BIGINT يُنقل كنص لتجنب فقدان الدقة في JavaScript.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RecurringSalesInvoiceStatusRequest'
+      x-permission: recurring_sales_invoices.manage
+      security:
+      - SessionCookie: []
+        CsrfToken: []
+  /recurring-sales-invoices/{templateId}/end:
+    post:
+      tags:
+      - Recurring Sales Invoices
+      summary: إنهاء قالب فاتورة متكررة نهائيًا
+      operationId: endRecurringSalesInvoice
+      responses:
+        '200':
+          description: نجاح
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecurringSalesInvoice'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/BusinessRuleViolation'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/ConcurrencyRetryExhausted'
+        '504':
+          $ref: '#/components/responses/RequestDeadlineExceeded'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - name: templateId
+        in: path
+        required: true
+        description: معرف قالب الفاتورة المتكررة
+        schema:
+          type: string
+          pattern: ^[1-9][0-9]*$
+          example: '1001'
+          description: معرّف BIGINT يُنقل كنص لتجنب فقدان الدقة في JavaScript.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RecurringSalesInvoiceStatusRequest'
+      x-permission: recurring_sales_invoices.manage
+      security:
+      - SessionCookie: []
+        CsrfToken: []
+  /recurring-sales-invoices/{templateId}/generate:
+    post:
+      tags:
+      - Recurring Sales Invoices
+      summary: توليد مسودة الفاتورة المستحقة التالية
+      operationId: generateRecurringSalesInvoice
+      description: ينشئ مسودة فاتورة مبيعات واحدة بالعملة الأساسية لتاريخ الاستحقاق التالي متى حل في تقويم الشركة، ويتطلب أيضًا sales_invoices.create. الترحيل يتم من شاشة فواتير المبيعات.
+      responses:
+        '201':
+          description: نجاح
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecurringSalesInvoiceGenerateResult'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/BusinessRuleViolation'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/ConcurrencyRetryExhausted'
+        '504':
+          $ref: '#/components/responses/RequestDeadlineExceeded'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - name: templateId
+        in: path
+        required: true
+        description: معرف قالب الفاتورة المتكررة
+        schema:
+          type: string
+          pattern: ^[1-9][0-9]*$
+          example: '1001'
+          description: معرّف BIGINT يُنقل كنص لتجنب فقدان الدقة في JavaScript.
+      - $ref: '#/components/parameters/IdempotencyKey'
+      x-permission: recurring_sales_invoices.manage
       security:
       - SessionCookie: []
         CsrfToken: []
@@ -26551,6 +26972,323 @@ components:
           type: string
         template:
           $ref: '#/components/schemas/RecurringJournal'
+    RecurringSalesInvoiceStatus:
+      type: string
+      enum:
+      - ACTIVE
+      - PAUSED
+      - ENDED
+    RecurringSalesInvoiceLineInput:
+      type: object
+      additionalProperties: false
+      required:
+      - description
+      - quantity
+      - unitPrice
+      - revenueAccountId
+      properties:
+        description:
+          type: string
+          x-trim: true
+          minLength: 1
+          maxLength: 500
+        quantity:
+          type: string
+          pattern: ^(0|[1-9][0-9]{0,14})\.[0-9]{1,4}$
+          example: '1.0000'
+        unitPrice:
+          $ref: '#/components/schemas/Money'
+        discountAmount:
+          $ref: '#/components/schemas/Money'
+        revenueAccountId:
+          type: string
+          pattern: ^[1-9][0-9]*$
+          example: '1001'
+          description: معرّف BIGINT يُنقل كنص لتجنب فقدان الدقة في JavaScript.
+        costCenterId:
+          type:
+          - string
+          - 'null'
+          pattern: ^[1-9][0-9]*$
+          example: '1001'
+        taxRateId:
+          type:
+          - string
+          - 'null'
+          pattern: ^[1-9][0-9]*$
+          example: '1001'
+    RecurringSalesInvoiceCreateRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - name
+      - customerId
+      - description
+      - dueDays
+      - frequency
+      - startDate
+      - lines
+      properties:
+        name:
+          type: string
+          x-trim: true
+          minLength: 1
+          maxLength: 200
+        customerId:
+          type: string
+          pattern: ^[1-9][0-9]*$
+          example: '1001'
+          description: معرّف BIGINT يُنقل كنص لتجنب فقدان الدقة في JavaScript.
+        description:
+          type: string
+          x-trim: true
+          minLength: 1
+          maxLength: 500
+        notes:
+          type:
+          - string
+          - 'null'
+          x-trim: true
+          maxLength: 1000
+        dueDays:
+          type: integer
+          minimum: 0
+          maximum: 365
+          description: أيام الاستحقاق بعد تاريخ الفاتورة.
+        frequency:
+          $ref: '#/components/schemas/RecurringJournalFrequency'
+        startDate:
+          type: string
+          format: date
+          example: '2026-07-01'
+        endDate:
+          type:
+          - string
+          - 'null'
+          format: date
+          example: '2027-06-30'
+        lines:
+          type: array
+          minItems: 1
+          maxItems: 200
+          items:
+            $ref: '#/components/schemas/RecurringSalesInvoiceLineInput'
+    RecurringSalesInvoiceUpdateRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - name
+      - customerId
+      - description
+      - dueDays
+      - frequency
+      - startDate
+      - lines
+      - version
+      properties:
+        name:
+          type: string
+          x-trim: true
+          minLength: 1
+          maxLength: 200
+        customerId:
+          type: string
+          pattern: ^[1-9][0-9]*$
+          example: '1001'
+          description: معرّف BIGINT يُنقل كنص لتجنب فقدان الدقة في JavaScript.
+        description:
+          type: string
+          x-trim: true
+          minLength: 1
+          maxLength: 500
+        notes:
+          type:
+          - string
+          - 'null'
+          x-trim: true
+          maxLength: 1000
+        dueDays:
+          type: integer
+          minimum: 0
+          maximum: 365
+          description: أيام الاستحقاق بعد تاريخ الفاتورة.
+        frequency:
+          $ref: '#/components/schemas/RecurringJournalFrequency'
+        startDate:
+          type: string
+          format: date
+          example: '2026-07-01'
+        endDate:
+          type:
+          - string
+          - 'null'
+          format: date
+          example: '2027-06-30'
+        lines:
+          type: array
+          minItems: 1
+          maxItems: 200
+          items:
+            $ref: '#/components/schemas/RecurringSalesInvoiceLineInput'
+        version:
+          type: integer
+          minimum: 0
+          example: 0
+    RecurringSalesInvoiceStatusRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - version
+      properties:
+        version:
+          type: integer
+          minimum: 0
+          example: 0
+    RecurringSalesInvoice:
+      type: object
+      required:
+      - id
+      - name
+      - customer
+      - description
+      - notes
+      - dueDays
+      - frequency
+      - startDate
+      - endDate
+      - nextRunDate
+      - due
+      - runCount
+      - status
+      - version
+      - subtotal
+      - lines
+      - runs
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        customer:
+          type: object
+          required:
+          - id
+          - code
+          - nameAr
+          properties:
+            id:
+              type: string
+            code:
+              type: string
+            nameAr:
+              type: string
+        description:
+          type: string
+        notes:
+          type:
+          - string
+          - 'null'
+        dueDays:
+          type: integer
+          minimum: 0
+        frequency:
+          $ref: '#/components/schemas/RecurringJournalFrequency'
+        startDate:
+          type: string
+          format: date
+        endDate:
+          type:
+          - string
+          - 'null'
+          format: date
+        nextRunDate:
+          type:
+          - string
+          - 'null'
+          format: date
+        due:
+          type: boolean
+          description: نشط وحل موعده في تقويم الشركة.
+        runCount:
+          type: integer
+          minimum: 0
+        status:
+          $ref: '#/components/schemas/RecurringSalesInvoiceStatus'
+        version:
+          type: integer
+        subtotal:
+          $ref: '#/components/schemas/Money'
+          description: مجموع السطور بعد الخصم وقبل الضريبة.
+        lines:
+          type: array
+          items:
+            type: object
+            required:
+            - lineNumber
+            - description
+            - quantity
+            - unitPrice
+            - discountAmount
+            - revenueAccountId
+            - costCenterId
+            - taxRateId
+            properties:
+              lineNumber:
+                type: integer
+              description:
+                type: string
+              quantity:
+                type: string
+              unitPrice:
+                $ref: '#/components/schemas/Money'
+              discountAmount:
+                $ref: '#/components/schemas/Money'
+              revenueAccountId:
+                type: string
+              costCenterId:
+                type:
+                - string
+                - 'null'
+              taxRateId:
+                type:
+                - string
+                - 'null'
+        runs:
+          type: array
+          description: آخر 24 مسودة ولدها القالب.
+          items:
+            type: object
+            required:
+            - runDate
+            - salesInvoiceId
+            - documentNumber
+            - status
+            - total
+            properties:
+              runDate:
+                type: string
+                format: date
+              salesInvoiceId:
+                type: string
+              documentNumber:
+                type: string
+              status:
+                $ref: '#/components/schemas/AccountingDocumentStatus'
+              total:
+                $ref: '#/components/schemas/Money'
+    RecurringSalesInvoiceGenerateResult:
+      type: object
+      required:
+      - salesInvoiceId
+      - documentNumber
+      - template
+      properties:
+        salesInvoiceId:
+          type: string
+        documentNumber:
+          type: string
+        template:
+          $ref: '#/components/schemas/RecurringSalesInvoice'
     ManualJournalUpdateRequest:
       type: object
       additionalProperties: false
