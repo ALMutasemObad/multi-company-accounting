@@ -1,11 +1,13 @@
 import { type FormEvent, useEffect, useState } from "react";
-import { api } from "../api";
+import { api, ApiError, downloadPdf } from "../api";
 import { useAuthorization } from "../authorization-context";
 import { branchLabel, useActiveBranches } from "../BranchesPanel";
 import { activeIntlLocale, localizedCopyFor, localizedReferenceName, useI18n } from "../i18n";
 import { fixedAssetsCopy } from "../i18n/locales/fixed-assets";
 import { fixedAssetCountsCopy } from "../i18n/locales/fixed-asset-counts";
 import { FixedAssetCountsSection } from "./FixedAssetCountsSection";
+import { FixedAssetImportModal } from "./FixedAssetImportModal";
+import { fixedAssetImportCopy } from "../i18n/locales/fixed-asset-import";
 import type { Account, FixedAsset, FixedAssetCategory, FixedAssetReference, FixedAssetStatus, ListResponse } from "../types";
 import { Button, EmptyState, Modal, Pagination, Spinner } from "../ui";
 
@@ -24,7 +26,24 @@ function useFixedAssetsCopy() {
 // ADR-037: who may see and change the register.
 export function fixedAssetAccess(permissionSet: ReadonlySet<string>) {
   const canView = permissionSet.has("fixed_assets.view");
-  return { canView, canManage: canView && permissionSet.has("fixed_assets.manage") };
+  return {
+    canView,
+    canManage: canView && permissionSet.has("fixed_assets.manage"),
+    // ADR-039: printing labels is its own permission.
+    canPrint: canView && permissionSet.has("fixed_assets.print"),
+  };
+}
+
+/** ADR-039: the labels PDF for the list's filters, or for the given cards. Voided cards never get labels. */
+export function fixedAssetLabelPath(filters: { search?: string; branchId?: string; categoryId?: string; status?: string; assetIds?: readonly string[] }) {
+  const query = new URLSearchParams();
+  if (filters.assetIds?.length) query.set("assetIds", filters.assetIds.join(","));
+  if (filters.search?.trim()) query.set("search", filters.search.trim());
+  if (filters.branchId) query.set("branchId", filters.branchId);
+  if (filters.categoryId) query.set("categoryId", filters.categoryId);
+  if (filters.status && filters.status !== "VOIDED") query.set("status", filters.status);
+  const text = query.toString();
+  return `/fixed-asset-labels.pdf${text ? `?${text}` : ""}`;
 }
 
 /** The asset card values a form sends; empty optional text becomes null. */
@@ -52,7 +71,7 @@ const referenceLabel = (reference: FixedAssetReference | null, copy: Copy) => re
 export function FixedAssetsPanel({ notify }: { notify: Notice }) {
   const copy = useFixedAssetsCopy();
   const { permissionSet } = useAuthorization();
-  const { canView, canManage } = fixedAssetAccess(permissionSet);
+  const { canView, canManage, canPrint } = fixedAssetAccess(permissionSet);
   const [view, setView] = useState<"assets" | "categories" | "counts">("assets");
   const { locale } = useI18n();
   const countsTab = localizedCopyFor(fixedAssetCountsCopy, locale, "ar").view;
@@ -77,14 +96,14 @@ export function FixedAssetsPanel({ notify }: { notify: Notice }) {
       <Button variant={view === "counts" ? "primary" : "secondary"} onClick={() => setView("counts")}>{countsTab}</Button>
     </div>
     {view === "assets"
-      ? <AssetsSection copy={copy} canManage={canManage} categories={categories} notify={notify} />
+      ? <AssetsSection copy={copy} canManage={canManage} canPrint={canPrint} categories={categories} notify={notify} />
       : view === "counts"
         ? <FixedAssetCountsSection permissionSet={permissionSet} categories={categories} notify={notify} />
         : <CategoriesSection copy={copy} canManage={canManage} categories={categories} notify={notify} onChanged={() => setCategoriesKey((key) => key + 1)} />}
   </>;
 }
 
-function AssetsSection({ copy, canManage, categories, notify }: { copy: Copy; canManage: boolean; categories: FixedAssetCategory[]; notify: Notice }) {
+function AssetsSection({ copy, canManage, canPrint, categories, notify }: { copy: Copy; canManage: boolean; canPrint: boolean; categories: FixedAssetCategory[]; notify: Notice }) {
   const branches = useActiveBranches();
   const [rows, setRows] = useState<FixedAsset[]>([]);
   const [meta, setMeta] = useState<PageMeta>(emptyMeta);
@@ -97,6 +116,9 @@ function AssetsSection({ copy, canManage, categories, notify }: { copy: Copy; ca
   const [error, setError] = useState("");
   const [form, setForm] = useState<FixedAsset | "new" | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
+  const [importing, setImporting] = useState(false);
+  const { locale } = useI18n();
+  const importCopy = localizedCopyFor(fixedAssetImportCopy, locale, "ar");
 
   useEffect(() => {
     let active = true;
@@ -128,6 +150,22 @@ function AssetsSection({ copy, canManage, categories, notify }: { copy: Copy; ca
     }
   }
 
+  const [printing, setPrinting] = useState(false);
+  async function printLabels(assetIds?: readonly string[]) {
+    setPrinting(true);
+    try {
+      await downloadPdf(fixedAssetLabelPath({ search, branchId, categoryId, status, ...(assetIds ? { assetIds } : {}) }));
+    } catch (cause) {
+      const code = cause instanceof ApiError ? cause.code : undefined;
+      notify(code === "TOO_MANY_LABELS" ? copy.tooManyLabels
+        : code === "NO_LABELS" ? copy.noLabels
+          : code === "LABEL_TOO_WIDE" ? copy.labelTooWide
+            : cause instanceof Error ? cause.message : copy.labelsError, "error");
+    } finally {
+      setPrinting(false);
+    }
+  }
+
   return <>
     <div className="toolbar treasury-filters inventory-catalog-toolbar">
       <input aria-label={copy.search} placeholder={copy.search} value={search} onChange={(event) => filter(() => setSearch(event.target.value))} />
@@ -135,6 +173,8 @@ function AssetsSection({ copy, canManage, categories, notify }: { copy: Copy; ca
       <select aria-label={copy.category} value={categoryId} onChange={(event) => filter(() => setCategoryId(event.target.value))}><option value="">{copy.allCategories}</option>{categories.map((category) => <option key={category.id} value={category.id}>{referenceLabel(category, copy)}</option>)}</select>
       <select aria-label={copy.status} value={status} onChange={(event) => filter(() => setStatus(event.target.value))}><option value="">{copy.allStatuses}</option>{[...activeStatuses, "VOIDED" as const].map((value) => <option key={value} value={value}>{copy[value]}</option>)}</select>
       {canManage && <Button icon="plus" onClick={() => setForm("new")} disabled={!categories.some((category) => category.isActive)}>{copy.createAsset}</Button>}
+      {canManage && <Button variant="secondary" icon="arrowUp" title={importCopy.openHint} onClick={() => setImporting(true)} disabled={!categories.some((category) => category.isActive)}>{importCopy.open}</Button>}
+      {canPrint && <Button variant="secondary" icon="print" title={copy.printLabelsHint} onClick={() => void printLabels()} disabled={printing || !meta.total || status === "VOIDED"}>{copy.printLabels}</Button>}
     </div>
     {canManage && !categories.length && <div className="inline-notice neutral">{copy.needCategory}</div>}
     {error ? <div className="form-error" role="alert">{error}</div> : loading ? <Spinner label={copy.loading} /> : !rows.length ? <EmptyState title={copy.emptyAssets} description={copy.description} /> : <div className="data-table-wrap" role="region" tabIndex={0} aria-label={copy.title}>
@@ -149,9 +189,10 @@ function AssetsSection({ copy, canManage, categories, notify }: { copy: Copy; ca
           <td>{asset.custodianName || "—"}</td>
           <td dir="ltr">{money(asset.acquisitionCost)}</td>
           <td><span className={`status-chip ${asset.status === "VOIDED" ? "inactive" : "active"}`}>{copy[asset.status]}</span>{asset.voidReason && <small>{asset.voidReason}</small>}</td>
-          <td>{canManage && asset.status !== "VOIDED" && <div className="inline-actions">
-            <Button variant="ghost" icon="edit" onClick={() => setForm(asset)}>{copy.edit}</Button>
-            <Button variant="ghost" icon="ban" onClick={() => void voidCard(asset)}>{copy.void}</Button>
+          <td>{(canManage || canPrint) && asset.status !== "VOIDED" && <div className="inline-actions">
+            {canManage && <Button variant="ghost" icon="edit" onClick={() => setForm(asset)}>{copy.edit}</Button>}
+            {canPrint && <Button variant="ghost" icon="print" disabled={printing} onClick={() => void printLabels([asset.id])}>{copy.printLabel}</Button>}
+            {canManage && <Button variant="ghost" icon="ban" onClick={() => void voidCard(asset)}>{copy.void}</Button>}
           </div>}</td>
         </tr>)}</tbody>
       </table>
@@ -159,6 +200,8 @@ function AssetsSection({ copy, canManage, categories, notify }: { copy: Copy; ca
     <Pagination {...meta} page={page} onChange={(next) => { setPage(next); setLoading(true); }} />
     {form && canManage && <AssetForm copy={copy} asset={form === "new" ? null : form} categories={categories} branches={branches}
       onClose={() => setForm(null)} onSaved={() => { const created = form === "new"; setForm(null); notify(created ? copy.assetCreated : copy.assetUpdated); reload(); }} />}
+    {importing && canManage && <FixedAssetImportModal categories={categories} onClose={() => setImporting(false)}
+      onImported={(message) => { setImporting(false); notify(message); reload(); }} />}
   </>;
 }
 

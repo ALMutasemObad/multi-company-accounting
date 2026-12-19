@@ -308,28 +308,11 @@ export class FixedAssetService {
     },
   ) {
     return this.prisma.$transaction(async (tx) => {
-      const scope = await userBranchScope(tx, context.companyId, context.userId);
-      const branchFilter = scope === null
-        ? (input.branchId === undefined ? {} : { branchId: input.branchId })
-        : { branchId: { in: input.branchId === undefined ? scope : scope.filter((id) => id === input.branchId) } };
-      const where: Prisma.FixedAssetWhereInput = {
-        companyId: context.companyId,
-        ...branchFilter,
-        ...(input.categoryId === undefined ? {} : { categoryId: input.categoryId }),
-        ...(input.status === undefined ? {} : { status: input.status }),
-        ...(input.search
-          ? {
-              OR: [
-                { code: { contains: input.search } },
-                { nameAr: { contains: input.search } },
-                { nameEn: { contains: input.search } },
-                { serialNumber: { contains: input.search } },
-                { location: { contains: input.search } },
-                { custodianName: { contains: input.search } },
-              ],
-            }
-          : {}),
-      };
+      const where = assetListWhere(
+        context.companyId,
+        await userBranchScope(tx, context.companyId, context.userId),
+        input,
+      );
       return {
         data: await tx.fixedAsset.findMany({
           where,
@@ -607,6 +590,42 @@ export class FixedAssetService {
       },
     });
   }
+}
+
+export type FixedAssetListFilter = {
+  search?: string | undefined;
+  branchId?: bigint | undefined;
+  categoryId?: bigint | undefined;
+  status?: FixedAssetStatus | undefined;
+};
+
+/** The asset list's filter within the user's branch scope (null = all branches). Labels reuse it. */
+export function assetListWhere(
+  companyId: bigint,
+  scope: bigint[] | null,
+  input: FixedAssetListFilter,
+): Prisma.FixedAssetWhereInput {
+  const branchFilter = scope === null
+    ? (input.branchId === undefined ? {} : { branchId: input.branchId })
+    : { branchId: { in: input.branchId === undefined ? scope : scope.filter((id) => id === input.branchId) } };
+  return {
+    companyId,
+    ...branchFilter,
+    ...(input.categoryId === undefined ? {} : { categoryId: input.categoryId }),
+    ...(input.status === undefined ? {} : { status: input.status }),
+    ...(input.search
+      ? {
+          OR: [
+            { code: { contains: input.search } },
+            { nameAr: { contains: input.search } },
+            { nameEn: { contains: input.search } },
+            { serialNumber: { contains: input.search } },
+            { location: { contains: input.search } },
+            { custodianName: { contains: input.search } },
+          ],
+        }
+      : {}),
+  };
 }
 
 // ADR-035: branch problems surface as fixed-asset business-rule violations.
