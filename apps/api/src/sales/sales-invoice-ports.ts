@@ -82,6 +82,7 @@ export interface SalesInvoiceImportPort {
     tx: Prisma.TransactionClient,
     context: ActorContext,
     input: SalesInvoiceInput,
+    source?: "DATA_IMPORT" | "SALES_ORDER",
   ): Promise<SalesInvoiceImportReference>;
 }
 
