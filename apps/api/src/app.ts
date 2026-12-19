@@ -135,6 +135,8 @@ import { createCashierContextRouter } from './pos/cashier-context-router.js';
 import type { CashierContextService } from './pos/cashier-context-service.js';
 import type { ApprovalService } from './approvals/approval-service.js';
 import { createApprovalRouter } from './approvals/approval-router.js';
+import type { NotificationService } from './notifications/notification-service.js';
+import { createNotificationRouter } from './notifications/notification-router.js';
 import type { ProfessionalProjectService } from './projects/professional-project-service.js';
 import { createProfessionalProjectRouter } from './projects/professional-project-router.js';
 import type { GeneralProjectService } from './general-projects/general-project-service.js';
@@ -238,6 +240,7 @@ export type AppServices = {
   fiscal?: FiscalService;
   financialClose?: FinancialCloseService;
   approvals?: ApprovalService;
+  notifications?: NotificationService;
   professionalProjects?: ProfessionalProjectService;
   generalProjects?: GeneralProjectService;
   crm?: CrmService;
@@ -476,6 +479,7 @@ export function createApp(config: AppConfig, services: AppServices = {}) {
   if (services.auth && services.security) app.use('/api/v1', createSecurityEventRouter(services.auth, services.security));
   if (services.auth && services.fiscal) app.use('/api/v1', createFiscalRouter(services.auth, services.fiscal, services.financialClose));
   if (services.auth && services.approvals) app.use('/api/v1', createApprovalRouter(services.auth, services.approvals));
+  if (services.auth && services.notifications) app.use('/api/v1', createNotificationRouter(services.auth, services.notifications));
   if (services.auth && services.professionalProjects) app.use('/api/v1', createProfessionalProjectRouter(services.auth, services.professionalProjects));
   if (services.auth && services.generalProjects) app.use('/api/v1', createGeneralProjectRouter(services.auth, services.generalProjects));
   if (services.auth && services.crm) app.use('/api/v1', createCrmRouter(services.auth, services.crm));
