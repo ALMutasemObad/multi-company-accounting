@@ -6,6 +6,8 @@ import { activeIntlLocale, localizedCopyFor, localizedReferenceName, useI18n } f
 import { fixedAssetsCopy } from "../i18n/locales/fixed-assets";
 import { fixedAssetCountsCopy } from "../i18n/locales/fixed-asset-counts";
 import { FixedAssetCountsSection } from "./FixedAssetCountsSection";
+import { FixedAssetImportModal } from "./FixedAssetImportModal";
+import { fixedAssetImportCopy } from "../i18n/locales/fixed-asset-import";
 import type { Account, FixedAsset, FixedAssetCategory, FixedAssetReference, FixedAssetStatus, ListResponse } from "../types";
 import { Button, EmptyState, Modal, Pagination, Spinner } from "../ui";
 
@@ -114,6 +116,9 @@ function AssetsSection({ copy, canManage, canPrint, categories, notify }: { copy
   const [error, setError] = useState("");
   const [form, setForm] = useState<FixedAsset | "new" | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
+  const [importing, setImporting] = useState(false);
+  const { locale } = useI18n();
+  const importCopy = localizedCopyFor(fixedAssetImportCopy, locale, "ar");
 
   useEffect(() => {
     let active = true;
@@ -168,6 +173,7 @@ function AssetsSection({ copy, canManage, canPrint, categories, notify }: { copy
       <select aria-label={copy.category} value={categoryId} onChange={(event) => filter(() => setCategoryId(event.target.value))}><option value="">{copy.allCategories}</option>{categories.map((category) => <option key={category.id} value={category.id}>{referenceLabel(category, copy)}</option>)}</select>
       <select aria-label={copy.status} value={status} onChange={(event) => filter(() => setStatus(event.target.value))}><option value="">{copy.allStatuses}</option>{[...activeStatuses, "VOIDED" as const].map((value) => <option key={value} value={value}>{copy[value]}</option>)}</select>
       {canManage && <Button icon="plus" onClick={() => setForm("new")} disabled={!categories.some((category) => category.isActive)}>{copy.createAsset}</Button>}
+      {canManage && <Button variant="secondary" icon="arrowUp" title={importCopy.openHint} onClick={() => setImporting(true)} disabled={!categories.some((category) => category.isActive)}>{importCopy.open}</Button>}
       {canPrint && <Button variant="secondary" icon="print" title={copy.printLabelsHint} onClick={() => void printLabels()} disabled={printing || !meta.total || status === "VOIDED"}>{copy.printLabels}</Button>}
     </div>
     {canManage && !categories.length && <div className="inline-notice neutral">{copy.needCategory}</div>}
@@ -194,6 +200,8 @@ function AssetsSection({ copy, canManage, canPrint, categories, notify }: { copy
     <Pagination {...meta} page={page} onChange={(next) => { setPage(next); setLoading(true); }} />
     {form && canManage && <AssetForm copy={copy} asset={form === "new" ? null : form} categories={categories} branches={branches}
       onClose={() => setForm(null)} onSaved={() => { const created = form === "new"; setForm(null); notify(created ? copy.assetCreated : copy.assetUpdated); reload(); }} />}
+    {importing && canManage && <FixedAssetImportModal categories={categories} onClose={() => setImporting(false)}
+      onImported={(message) => { setImporting(false); notify(message); reload(); }} />}
   </>;
 }
 
