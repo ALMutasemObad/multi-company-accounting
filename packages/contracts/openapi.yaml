@@ -2,7 +2,7 @@ openapi: 3.1.0
 jsonSchemaDialect: https://json-schema.org/draft/2020-12/schema
 info:
   title: Core Accounting MVP API
-  version: 1.67.0
+  version: 1.68.0
   description: 'مواصفات REST API للنواة المحاسبية القابلة للتوسع.
 
 
@@ -5854,6 +5854,177 @@ paths:
         '409': { $ref: '#/components/responses/Conflict' }
         '422': { $ref: '#/components/responses/BusinessRuleViolation' }
       x-permission: hr.contracts.manage
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+      x-idempotency-scope: user + company + operation + key
+  /hr/leave/types:
+    get:
+      tags: [Human Resources]
+      summary: عرض أنواع إجازات الشركة
+      operationId: listHrLeaveTypes
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/Search'
+      - { name: active, in: query, schema: { type: boolean } }
+      responses:
+        '200': { description: أنواع الإجازات المعزولة حسب الشركة, content: { application/json: { schema: { $ref: '#/components/schemas/HrLeaveTypeListResponse' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+      x-permission: hr.leave.view
+      security: [{ SessionCookie: [] }]
+    post:
+      tags: [Human Resources]
+      summary: إنشاء نوع إجازة برمز خادمي LVT
+      operationId: createHrLeaveType
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/CreateHrLeaveTypeRequest' } } }
+      responses:
+        '201': { description: نوع الإجازة المنشأ مع تحذيرات الحد القانوني, content: { application/json: { schema: { $ref: '#/components/schemas/HrLeaveTypeResponse' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+      x-permission: hr.leave.manage
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+      x-idempotency-scope: user + company + operation + key
+  /hr/leave/types/{leaveTypeId}:
+    patch:
+      tags: [Human Resources]
+      summary: تعديل أو تعطيل نوع إجازة
+      operationId: updateHrLeaveType
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - { name: leaveTypeId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/UpdateHrLeaveTypeRequest' } } }
+      responses:
+        '200': { description: نوع الإجازة المحدث, content: { application/json: { schema: { $ref: '#/components/schemas/HrLeaveTypeResponse' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+      x-permission: hr.leave.manage
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+  /hr/leave/settings:
+    get:
+      tags: [Human Resources]
+      summary: عرض إعدادات إجازات الشركة
+      operationId: getHrLeaveSettings
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      responses:
+        '200': { description: شهر بداية سنة الإجازة وأيام نهاية الأسبوع, content: { application/json: { schema: { $ref: '#/components/schemas/HrLeaveSettingsResponse' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+      x-permission: hr.leave.view
+      security: [{ SessionCookie: [] }]
+    patch:
+      tags: [Human Resources]
+      summary: تعديل إعدادات إجازات الشركة
+      operationId: updateHrLeaveSettings
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/UpdateHrLeaveSettingsRequest' } } }
+      responses:
+        '200': { description: الإعدادات المحدثة, content: { application/json: { schema: { $ref: '#/components/schemas/HrLeaveSettingsResponse' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+      x-permission: hr.leave.manage
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+  /hr/leave/balances:
+    get:
+      tags: [Human Resources]
+      summary: عرض أرصدة الإجازات
+      operationId: listHrLeaveBalances
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - { name: employeeId, in: query, schema: { type: string, format: uuid } }
+      - { name: leaveTypeId, in: query, schema: { type: string, format: uuid } }
+      - { name: leaveYear, in: query, schema: { type: integer, minimum: 2000, maximum: 2100 } }
+      responses:
+        '200': { description: الأرصدة المعزولة حسب الشركة, content: { application/json: { schema: { $ref: '#/components/schemas/HrLeaveBalanceListResponse' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+      x-permission: hr.leave.view
+      security: [{ SessionCookie: [] }]
+  /hr/leave/balances/{balanceId}/movements:
+    get:
+      tags: [Human Resources]
+      summary: عرض حركات رصيد إجازة
+      operationId: listHrLeaveBalanceMovements
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - { name: balanceId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: دفتر الحركات غير القابل للتعديل, content: { application/json: { schema: { $ref: '#/components/schemas/HrLeaveMovementListResponse' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+      x-permission: hr.leave.view
+      security: [{ SessionCookie: [] }]
+  /hr/leave/balances/{balanceId}/adjustments:
+    post:
+      tags: [Human Resources]
+      summary: تسوية رصيد إجازة بسبب إلزامي
+      operationId: adjustHrLeaveBalance
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      - { name: balanceId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/AdjustHrLeaveBalanceRequest' } } }
+      responses:
+        '200': { description: الرصيد بعد التسوية وحركتها, content: { application/json: { schema: { $ref: '#/components/schemas/HrLeaveAdjustmentResponse' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+      x-permission: hr.leave.manage
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+      x-idempotency-scope: user + company + operation + key
+  /hr/leave/grants:
+    post:
+      tags: [Human Resources]
+      summary: منح إجازة سنوي أو تناسبي قابل للإعادة بأمان
+      operationId: grantHrLeave
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/GrantHrLeaveRequest' } } }
+      responses:
+        '200': { description: الرصيد وما منح في هذا الأمر, content: { application/json: { schema: { $ref: '#/components/schemas/HrLeaveGrantResponse' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+      x-permission: hr.leave.manage
       security: [{ SessionCookie: [], CsrfToken: [] }]
       x-idempotency-scope: user + company + operation + key
   /employee-expense-claims:
@@ -16175,6 +16346,216 @@ paths:
         '409': { $ref: '#/components/responses/Conflict' }
         '429': { $ref: '#/components/responses/RateLimited' }
         '500': { $ref: '#/components/responses/InternalError' }
+  /budgets:
+    get:
+      tags: [Fiscal]
+      summary: عرض الموازنات
+      description: ADR-074. المستخدم المقيد بفروع يرى موازنات فروعه فقط.
+      operationId: listBudgets
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - name: fiscalYearId
+        in: query
+        schema: { $ref: '#/components/schemas/BudgetBigIntId' }
+      - name: status
+        in: query
+        schema: { $ref: '#/components/schemas/BudgetStatus' }
+      responses:
+        '200':
+          description: قائمة الموازنات
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [data]
+                properties:
+                  data: { type: array, maxItems: 500, items: { $ref: '#/components/schemas/Budget' } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+      x-permission: budgets.view
+      security: [{ SessionCookie: [] }]
+    post:
+      tags: [Fiscal]
+      summary: إنشاء موازنة مسودة
+      description: ADR-074. موازنة تشغيلية لسنة مالية، للشركة كلها أو لفرع واحد. لا أثر محاسبي لها.
+      operationId: createBudget
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/BudgetCreateRequest' } } }
+      responses:
+        '201': { description: أُنشئت الموازنة, content: { application/json: { schema: { $ref: '#/components/schemas/Budget' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+      x-permission: budgets.manage
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+  /budgets/{budgetId}:
+    get:
+      tags: [Fiscal]
+      summary: عرض موازنة بسطورها
+      operationId: getBudget
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/BudgetId'
+      responses:
+        '200': { description: نجاح, content: { application/json: { schema: { $ref: '#/components/schemas/BudgetDetail' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+      x-permission: budgets.view
+      security: [{ SessionCookie: [] }]
+    patch:
+      tags: [Fiscal]
+      summary: تعديل رأس موازنة مسودة
+      operationId: updateBudget
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/BudgetId'
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/BudgetUpdateRequest' } } }
+      responses:
+        '200': { description: نجاح, content: { application/json: { schema: { $ref: '#/components/schemas/Budget' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+      x-permission: budgets.manage
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+    delete:
+      tags: [Fiscal]
+      summary: حذف موازنة مسودة
+      operationId: deleteBudget
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/BudgetId'
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/BudgetVersionRequest' } } }
+      responses:
+        '204': { description: حُذفت الموازنة }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+      x-permission: budgets.manage
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+  /budgets/{budgetId}/lines:
+    put:
+      tags: [Fiscal]
+      summary: استبدال كل سطور موازنة مسودة
+      description: ADR-074. يستبدل السطور كلها دفعة واحدة. السطور الصفرية لا تُحفظ، والحسابات المسموحة حسابات الإيرادات والمصروفات التي تقبل الترحيل.
+      operationId: replaceBudgetLines
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/BudgetId'
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/BudgetLinesReplaceRequest' } } }
+      responses:
+        '200': { description: نجاح, content: { application/json: { schema: { $ref: '#/components/schemas/Budget' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+      x-permission: budgets.manage
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+  /budgets/{budgetId}/approve:
+    post:
+      tags: [Fiscal]
+      summary: اعتماد موازنة
+      operationId: approveBudget
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/BudgetId'
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/BudgetVersionRequest' } } }
+      responses:
+        '200': { description: نجاح, content: { application/json: { schema: { $ref: '#/components/schemas/Budget' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+      x-permission: budgets.approve
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+  /budgets/{budgetId}/reopen:
+    post:
+      tags: [Fiscal]
+      summary: إعادة موازنة معتمدة إلى مسودة بسبب مكتوب
+      operationId: reopenBudget
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/BudgetId'
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/BudgetReopenRequest' } } }
+      responses:
+        '200': { description: نجاح, content: { application/json: { schema: { $ref: '#/components/schemas/Budget' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+      x-permission: budgets.approve
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+  /budgets/{budgetId}/variance:
+    get:
+      tags: [Fiscal]
+      summary: الفعلي مقابل الموازنة
+      description: ADR-074. يجمع القيود المرحّلة من الفترة 1 إلى الفترة المطلوبة لكل حساب إيراد أو مصروف عليه موازنة أو حركة. موازنة الفرع تقارن بحركات ذلك الفرع فقط.
+      operationId: getBudgetVariance
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/BudgetId'
+      - name: throughPeriod
+        in: query
+        description: رقم آخر فترة تدخل في المقارنة؛ الافتراضي آخر فترة في السنة.
+        schema: { type: integer, minimum: 1, maximum: 99 }
+      responses:
+        '200': { description: نجاح, content: { application/json: { schema: { $ref: '#/components/schemas/BudgetVariance' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+      x-permission: budgets.view
+      security: [{ SessionCookie: [] }]
 components:
   securitySchemes:
     SessionCookie:
@@ -16193,6 +16574,12 @@ components:
       bearerFormat: opaque
       description: رمز مستقل وطويل من مدير الأسرار، مخصص حصراً لكاشط القياسات التشغيلية.
   parameters:
+    BudgetId:
+      name: budgetId
+      in: path
+      required: true
+      description: معرف الموازنة
+      schema: { $ref: '#/components/schemas/BudgetBigIntId' }
     CostingCardId:
       name: costingCardId
       in: path
@@ -16375,6 +16762,224 @@ components:
           schema:
             $ref: '#/components/schemas/Problem'
   schemas:
+    BudgetBigIntId:
+      type: string
+      pattern: ^[1-9][0-9]*$
+      example: '1001'
+      description: معرّف BIGINT يُنقل كنص لتجنب فقدان الدقة في JavaScript.
+    BudgetStatus:
+      type: string
+      enum: [DRAFT, APPROVED]
+    BudgetMoney:
+      type: string
+      pattern: ^-?(0|[1-9][0-9]{0,14})\.[0-9]{4}$
+      example: '1250.0000'
+      description: مبلغ DECIMAL(19,4) بالعملة الأساسية كنص.
+    BudgetCreateRequest:
+      type: object
+      additionalProperties: false
+      description: ADR-074. branchId فارغ يعني موازنة الشركة كلها.
+      required: [fiscalYearId, name]
+      properties:
+        fiscalYearId: { $ref: '#/components/schemas/BudgetBigIntId' }
+        branchId:
+          oneOf:
+          - { $ref: '#/components/schemas/BudgetBigIntId' }
+          - { type: 'null' }
+        name: { type: string, x-trim: true, minLength: 1, maxLength: 120 }
+        notes: { type: [string, 'null'], maxLength: 1000 }
+    BudgetUpdateRequest:
+      type: object
+      additionalProperties: false
+      required: [version]
+      properties:
+        version: { type: integer, minimum: 0 }
+        branchId:
+          oneOf:
+          - { $ref: '#/components/schemas/BudgetBigIntId' }
+          - { type: 'null' }
+        name: { type: string, x-trim: true, minLength: 1, maxLength: 120 }
+        notes: { type: [string, 'null'], maxLength: 1000 }
+    BudgetVersionRequest:
+      type: object
+      additionalProperties: false
+      required: [version]
+      properties:
+        version: { type: integer, minimum: 0 }
+    BudgetReopenRequest:
+      type: object
+      additionalProperties: false
+      required: [version, reason]
+      properties:
+        version: { type: integer, minimum: 0 }
+        reason: { type: string, x-trim: true, minLength: 3, maxLength: 500 }
+    BudgetLinesReplaceRequest:
+      type: object
+      additionalProperties: false
+      required: [version, lines]
+      properties:
+        version: { type: integer, minimum: 0 }
+        lines:
+          type: array
+          maxItems: 6000
+          items:
+            type: object
+            additionalProperties: false
+            required: [accountId, fiscalPeriodId, amount]
+            properties:
+              accountId: { $ref: '#/components/schemas/BudgetBigIntId' }
+              fiscalPeriodId: { $ref: '#/components/schemas/BudgetBigIntId' }
+              amount:
+                type: string
+                pattern: ^(0|[1-9][0-9]{0,14})(\.[0-9]{1,4})?$
+                example: '1250.0000'
+                description: المبلغ المتوقع في الاتجاه الطبيعي للحساب، صفر أو موجب.
+    BudgetBranchSummary:
+      type: object
+      additionalProperties: false
+      required: [id, code, nameAr, nameEn]
+      properties:
+        id: { $ref: '#/components/schemas/BudgetBigIntId' }
+        code: { type: string }
+        nameAr: { type: string }
+        nameEn: { type: [string, 'null'] }
+    Budget:
+      type: object
+      additionalProperties: false
+      required: [id, fiscalYearId, fiscalYearName, branchId, branch, name, status, notes, lineCount, version, createdBy, createdAt, approvedBy, approvedAt]
+      properties:
+        id: { $ref: '#/components/schemas/BudgetBigIntId' }
+        fiscalYearId: { $ref: '#/components/schemas/BudgetBigIntId' }
+        fiscalYearName: { type: string }
+        branchId:
+          oneOf:
+          - { $ref: '#/components/schemas/BudgetBigIntId' }
+          - { type: 'null' }
+        branch:
+          oneOf:
+          - { $ref: '#/components/schemas/BudgetBranchSummary' }
+          - { type: 'null' }
+        name: { type: string }
+        status: { $ref: '#/components/schemas/BudgetStatus' }
+        notes: { type: [string, 'null'] }
+        lineCount: { type: integer, minimum: 0 }
+        version: { type: integer, minimum: 0 }
+        createdBy: { $ref: '#/components/schemas/BudgetBigIntId' }
+        createdAt: { type: string, format: date-time }
+        approvedBy:
+          oneOf:
+          - { $ref: '#/components/schemas/BudgetBigIntId' }
+          - { type: 'null' }
+        approvedAt: { type: [string, 'null'], format: date-time }
+    BudgetDetail:
+      type: object
+      additionalProperties: false
+      description: الموازنة مع كل سطورها.
+      required: [id, fiscalYearId, fiscalYearName, branchId, branch, name, status, notes, lineCount, version, createdBy, createdAt, approvedBy, approvedAt, lines]
+      properties:
+        id: { $ref: '#/components/schemas/BudgetBigIntId' }
+        fiscalYearId: { $ref: '#/components/schemas/BudgetBigIntId' }
+        fiscalYearName: { type: string }
+        branchId:
+          oneOf:
+          - { $ref: '#/components/schemas/BudgetBigIntId' }
+          - { type: 'null' }
+        branch:
+          oneOf:
+          - { $ref: '#/components/schemas/BudgetBranchSummary' }
+          - { type: 'null' }
+        name: { type: string }
+        status: { $ref: '#/components/schemas/BudgetStatus' }
+        notes: { type: [string, 'null'] }
+        lineCount: { type: integer, minimum: 0 }
+        version: { type: integer, minimum: 0 }
+        createdBy: { $ref: '#/components/schemas/BudgetBigIntId' }
+        createdAt: { type: string, format: date-time }
+        approvedBy:
+          oneOf:
+          - { $ref: '#/components/schemas/BudgetBigIntId' }
+          - { type: 'null' }
+        approvedAt: { type: [string, 'null'], format: date-time }
+        lines:
+          type: array
+          maxItems: 6000
+          items:
+            type: object
+            additionalProperties: false
+            required: [accountId, accountCode, accountNameAr, accountNameEn, fiscalPeriodId, periodNumber, amount]
+            properties:
+              accountId: { $ref: '#/components/schemas/BudgetBigIntId' }
+              accountCode: { type: string }
+              accountNameAr: { type: string }
+              accountNameEn: { type: [string, 'null'] }
+              fiscalPeriodId: { $ref: '#/components/schemas/BudgetBigIntId' }
+              periodNumber: { type: integer, minimum: 1 }
+              amount: { $ref: '#/components/schemas/BudgetMoney' }
+    BudgetVarianceFigures:
+      type: object
+      required: [budget, actual, variance, variancePercent, favourable]
+      properties:
+        budget: { $ref: '#/components/schemas/BudgetMoney' }
+        actual: { $ref: '#/components/schemas/BudgetMoney' }
+        variance: { $ref: '#/components/schemas/BudgetMoney' }
+        variancePercent:
+          type: [string, 'null']
+          description: الفرق نسبةً إلى الموازنة بمنزلتين، وفارغ إذا كانت الموازنة صفرًا.
+        favourable:
+          type: [boolean, 'null']
+          description: true إذا كان الفرق في صالح الشركة (إيراد أعلى أو مصروف أقل)، وفارغ إذا لم يوجد فرق.
+    BudgetVariance:
+      type: object
+      additionalProperties: false
+      required: [budget, throughPeriod, periods, accounts, totals]
+      properties:
+        budget: { $ref: '#/components/schemas/Budget' }
+        throughPeriod: { type: integer, minimum: 1 }
+        periods:
+          type: array
+          maxItems: 99
+          items:
+            type: object
+            additionalProperties: false
+            required: [fiscalPeriodId, periodNumber, name, startDate, endDate]
+            properties:
+              fiscalPeriodId: { $ref: '#/components/schemas/BudgetBigIntId' }
+              periodNumber: { type: integer, minimum: 1 }
+              name: { type: string }
+              startDate: { type: string, format: date }
+              endDate: { type: string, format: date }
+        accounts:
+          type: array
+          items:
+            allOf:
+            - $ref: '#/components/schemas/BudgetVarianceFigures'
+            - type: object
+              required: [accountId, accountCode, accountNameAr, accountNameEn, accountClass, periods]
+              properties:
+                accountId: { $ref: '#/components/schemas/BudgetBigIntId' }
+                accountCode: { type: string }
+                accountNameAr: { type: string }
+                accountNameEn: { type: [string, 'null'] }
+                accountClass: { type: string, enum: [REVENUE, EXPENSE] }
+                periods:
+                  type: array
+                  maxItems: 99
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [periodNumber, budget, actual]
+                    properties:
+                      periodNumber: { type: integer, minimum: 1 }
+                      budget: { $ref: '#/components/schemas/BudgetMoney' }
+                      actual: { $ref: '#/components/schemas/BudgetMoney' }
+        totals:
+          type: object
+          additionalProperties: false
+          required: [revenue, expense, netIncome]
+          properties:
+            revenue: { $ref: '#/components/schemas/BudgetVarianceFigures' }
+            expense: { $ref: '#/components/schemas/BudgetVarianceFigures' }
+            netIncome: { $ref: '#/components/schemas/BudgetVarianceFigures' }
     PayrollCapabilities: {"type":"object","additionalProperties":false,"required":["canReadPrivate","currencyCode","currencyDecimals"],"properties":{"canReadPrivate":{"type":"boolean"},"currencyCode":{"type":"string"},"currencyDecimals":{"type":"integer","minimum":0,"maximum":8}}}
     PayrollEmployeeOption: {"type":"object","additionalProperties":false,"required":["id","employeeNumber","nameAr"],"properties":{"id":{"type":"string","format":"uuid"},"employeeNumber":{"type":"string"},"nameAr":{"type":"string"}}}
     PayrollEmployeeOptions: {"type":"object","additionalProperties":false,"required":["data"],"properties":{"data":{"type":"array","items":{"$ref":"#/components/schemas/PayrollEmployeeOption"}}}}
@@ -28538,6 +29143,205 @@ components:
         expectedVersion: { type: integer, minimum: 0 }
         to: { $ref: '#/components/schemas/ServiceCategoryStatus' }
         reason: { type: string, x-trim: true, minLength: 10, maxLength: 500 }
+    HrLeaveCountMode:
+      type: string
+      enum: [WORKING_DAYS, CALENDAR_DAYS]
+    HrLeaveMovementType:
+      type: string
+      enum: [GRANT, DEDUCT, REVERSAL, CARRY_OVER, EXPIRY, ADJUSTMENT]
+    HrLeaveGrantKind:
+      type: string
+      enum: [INITIAL, LONG_SERVICE]
+    HrLeaveType:
+      type: object
+      additionalProperties: false
+      required: [id, code, nameAr, nameEn, description, isActive, countMode, annualEntitlementDays, longServiceEntitlementDays, longServiceYears, carryOverCapDays, effectiveCarryOverCapDays, allowNegativeBalance, negativeBalanceLimitDays, allowHalfDay, setsOnLeaveStatus, deductsBalance, statutoryWarnings, version, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        code: { type: string, maxLength: 40, readOnly: true }
+        nameAr: { type: string, maxLength: 160 }
+        nameEn: { type: [string, 'null'], maxLength: 160 }
+        description: { type: [string, 'null'], maxLength: 500 }
+        isActive: { type: boolean }
+        countMode: { $ref: '#/components/schemas/HrLeaveCountMode' }
+        annualEntitlementDays: { type: number, minimum: 0, maximum: 366, multipleOf: 0.5 }
+        longServiceEntitlementDays: { type: number, minimum: 0, maximum: 366, multipleOf: 0.5 }
+        longServiceYears: { type: integer, minimum: 1, maximum: 50 }
+        carryOverCapDays: { type: [number, 'null'], minimum: 0, maximum: 366, multipleOf: 0.5 }
+        effectiveCarryOverCapDays: { type: number, minimum: 0, maximum: 366, multipleOf: 0.5 }
+        allowNegativeBalance: { type: boolean }
+        negativeBalanceLimitDays: { type: number, minimum: 0, maximum: 366, multipleOf: 0.5 }
+        allowHalfDay: { type: boolean }
+        setsOnLeaveStatus: { type: boolean }
+        deductsBalance: { type: boolean }
+        statutoryWarnings: { type: array, items: { type: string, enum: [BELOW_ARTICLE_109_ANNUAL, BELOW_ARTICLE_109_LONG_SERVICE] } }
+        version: { type: integer, minimum: 0 }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    HrLeaveTypeResponse:
+      type: object
+      additionalProperties: false
+      required: [leaveType]
+      properties:
+        leaveType: { $ref: '#/components/schemas/HrLeaveType' }
+    HrLeaveTypeListResponse:
+      type: object
+      additionalProperties: false
+      required: [data]
+      properties:
+        data: { type: array, items: { $ref: '#/components/schemas/HrLeaveType' } }
+    CreateHrLeaveTypeRequest:
+      type: object
+      additionalProperties: false
+      required: [nameAr]
+      properties:
+        nameAr: { type: string, x-trim: true, minLength: 1, maxLength: 160 }
+        nameEn: { type: [string, 'null'], x-trim: true, maxLength: 160 }
+        description: { type: [string, 'null'], x-trim: true, maxLength: 500 }
+        countMode: { $ref: '#/components/schemas/HrLeaveCountMode' }
+        annualEntitlementDays: { type: number, minimum: 0, maximum: 366, multipleOf: 0.5 }
+        longServiceEntitlementDays: { type: number, minimum: 0, maximum: 366, multipleOf: 0.5 }
+        longServiceYears: { type: integer, minimum: 1, maximum: 50 }
+        carryOverCapDays: { type: [number, 'null'], minimum: 0, maximum: 366, multipleOf: 0.5 }
+        allowNegativeBalance: { type: boolean }
+        negativeBalanceLimitDays: { type: number, minimum: 0, maximum: 366, multipleOf: 0.5 }
+        allowHalfDay: { type: boolean }
+        setsOnLeaveStatus: { type: boolean }
+        deductsBalance: { type: boolean }
+    UpdateHrLeaveTypeRequest:
+      type: object
+      additionalProperties: false
+      required: [version]
+      minProperties: 2
+      properties:
+        version: { type: integer, minimum: 0 }
+        nameAr: { type: string, x-trim: true, minLength: 1, maxLength: 160 }
+        nameEn: { type: [string, 'null'], x-trim: true, maxLength: 160 }
+        description: { type: [string, 'null'], x-trim: true, maxLength: 500 }
+        isActive: { type: boolean }
+        reason: { type: string, x-trim: true, minLength: 3, maxLength: 500 }
+        countMode: { $ref: '#/components/schemas/HrLeaveCountMode' }
+        annualEntitlementDays: { type: number, minimum: 0, maximum: 366, multipleOf: 0.5 }
+        longServiceEntitlementDays: { type: number, minimum: 0, maximum: 366, multipleOf: 0.5 }
+        longServiceYears: { type: integer, minimum: 1, maximum: 50 }
+        carryOverCapDays: { type: [number, 'null'], minimum: 0, maximum: 366, multipleOf: 0.5 }
+        allowNegativeBalance: { type: boolean }
+        negativeBalanceLimitDays: { type: number, minimum: 0, maximum: 366, multipleOf: 0.5 }
+        allowHalfDay: { type: boolean }
+        setsOnLeaveStatus: { type: boolean }
+        deductsBalance: { type: boolean }
+    HrLeaveSettings:
+      type: object
+      additionalProperties: false
+      required: [leaveYearStartMonth, weekendDays, timezone]
+      properties:
+        leaveYearStartMonth: { type: integer, minimum: 1, maximum: 12 }
+        weekendDays: { type: array, maxItems: 6, uniqueItems: true, items: { type: integer, minimum: 0, maximum: 6 } }
+        timezone: { type: string, maxLength: 64 }
+    HrLeaveSettingsResponse:
+      type: object
+      additionalProperties: false
+      required: [settings]
+      properties:
+        settings: { $ref: '#/components/schemas/HrLeaveSettings' }
+    UpdateHrLeaveSettingsRequest:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        leaveYearStartMonth: { type: integer, minimum: 1, maximum: 12 }
+        weekendDays: { type: array, maxItems: 6, uniqueItems: true, items: { type: integer, minimum: 0, maximum: 6 } }
+    HrLeaveBalance:
+      type: object
+      additionalProperties: false
+      required: [id, employee, leaveType, leaveYear, periodStart, periodEndExclusive, entitlementDays, currentBalanceDays, version, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        employee: { $ref: '#/components/schemas/EmployeeReference' }
+        leaveType:
+          type: object
+          additionalProperties: false
+          required: [id, code, nameAr, nameEn]
+          properties:
+            id: { type: string, format: uuid }
+            code: { type: string, maxLength: 40 }
+            nameAr: { type: string, maxLength: 160 }
+            nameEn: { type: [string, 'null'], maxLength: 160 }
+        leaveYear: { type: integer, minimum: 2000, maximum: 2100 }
+        periodStart: { type: string, format: date }
+        periodEndExclusive: { type: string, format: date }
+        entitlementDays: { type: number, multipleOf: 0.5 }
+        currentBalanceDays: { type: number, multipleOf: 0.5 }
+        version: { type: integer, minimum: 0 }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    HrLeaveBalanceListResponse:
+      type: object
+      additionalProperties: false
+      required: [data]
+      properties:
+        data: { type: array, items: { $ref: '#/components/schemas/HrLeaveBalance' } }
+    HrLeaveBalanceMovement:
+      type: object
+      additionalProperties: false
+      required: [id, movementType, grantKind, amountDays, effectiveDate, reason, sourceType, sourceId, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        movementType: { $ref: '#/components/schemas/HrLeaveMovementType' }
+        grantKind:
+          oneOf:
+          - { $ref: '#/components/schemas/HrLeaveGrantKind' }
+          - { type: 'null' }
+        amountDays: { type: number, multipleOf: 0.5 }
+        effectiveDate: { type: string, format: date }
+        reason: { type: [string, 'null'], maxLength: 500 }
+        sourceType: { type: [string, 'null'], maxLength: 40 }
+        sourceId: { type: [string, 'null'], format: uuid }
+        createdAt: { type: string, format: date-time }
+    HrLeaveMovementListResponse:
+      type: object
+      additionalProperties: false
+      required: [balance, data]
+      properties:
+        balance: { $ref: '#/components/schemas/HrLeaveBalance' }
+        data: { type: array, items: { $ref: '#/components/schemas/HrLeaveBalanceMovement' } }
+    GrantHrLeaveRequest:
+      type: object
+      additionalProperties: false
+      required: [employeeId, leaveTypeId, leaveYear]
+      properties:
+        employeeId: { type: string, format: uuid }
+        leaveTypeId: { type: string, format: uuid }
+        leaveYear: { type: integer, minimum: 2000, maximum: 2100 }
+    HrLeaveGrantResponse:
+      type: object
+      additionalProperties: false
+      required: [balance, granted, statutoryWarnings]
+      properties:
+        balance: { $ref: '#/components/schemas/HrLeaveBalance' }
+        granted:
+          type: object
+          additionalProperties: false
+          required: [initialAmountDays, longServiceAmountDays]
+          properties:
+            initialAmountDays: { type: [number, 'null'], multipleOf: 0.5 }
+            longServiceAmountDays: { type: [number, 'null'], multipleOf: 0.5 }
+        statutoryWarnings: { type: array, items: { type: string, enum: [BELOW_ARTICLE_109_ANNUAL, BELOW_ARTICLE_109_LONG_SERVICE] } }
+    AdjustHrLeaveBalanceRequest:
+      type: object
+      additionalProperties: false
+      required: [amountDays, reason, version]
+      properties:
+        amountDays: { type: number, minimum: -366, maximum: 366, multipleOf: 0.5 }
+        reason: { type: string, x-trim: true, minLength: 3, maxLength: 500 }
+        version: { type: integer, minimum: 0 }
+    HrLeaveAdjustmentResponse:
+      type: object
+      additionalProperties: false
+      required: [balance, movement]
+      properties:
+        balance: { $ref: '#/components/schemas/HrLeaveBalance' }
+        movement: { $ref: '#/components/schemas/HrLeaveBalanceMovement' }
     CreateHrDepartmentRequest:
       type: object
       additionalProperties: false

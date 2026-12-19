@@ -5,6 +5,7 @@ import { useAuthorization } from "./authorization-context";
 import { localizedReferenceName, useI18n } from "./i18n";
 import { arHumanResources, enHumanResources, hiHumanResources, urHumanResources } from "./i18n/locales/human-resources";
 import { createLatestRequestLane } from "./human-resources/latest-request";
+import { HrLeavePanel } from "./human-resources/HrLeavePanel";
 import type {
   Employee,
   EmploymentContract,
@@ -18,7 +19,7 @@ import { Button, EmptyState, Modal, PageHeader, Pagination, Spinner } from "./ui
 import "./human-resources-experience.css";
 
 type Notice = (message: string, tone?: "success" | "error") => void;
-type Tab = "employees" | "structure";
+type Tab = "employees" | "structure" | "leave";
 
 const today = () => new Date().toISOString().slice(0, 10);
 const employeePermissions = {
@@ -28,6 +29,8 @@ const employeePermissions = {
   manageContracts: { permission: "hr.contracts.manage" },
   viewStructure: { permission: "hr.structure.view" },
   manageStructure: { permission: "hr.structure.manage" },
+  viewLeave: { permission: "hr.leave.view" },
+  manageLeave: { permission: "hr.leave.manage" },
 } as const;
 type HrCopyKey = keyof typeof arHumanResources;
 const hrCopyByLocale: Record<string, Record<HrCopyKey, string>> = {
@@ -68,7 +71,9 @@ export function HumanResourcesPage({ notify }: { notify: Notice }) {
   const canManageContracts = allows(permissionSet, employeePermissions.manageContracts);
   const canViewStructure = allows(permissionSet, employeePermissions.viewStructure);
   const canManageStructure = allows(permissionSet, employeePermissions.manageStructure);
-  const [tab, setTab] = useState<Tab>(() => canViewEmployees ? "employees" : "structure");
+  const canViewLeave = allows(permissionSet, employeePermissions.viewLeave);
+  const canManageLeave = allows(permissionSet, employeePermissions.manageLeave);
+  const [tab, setTab] = useState<Tab>(() => canViewEmployees ? "employees" : canViewStructure ? "structure" : "leave");
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [meta, setMeta] = useState({ page: 1, pageSize: 12, total: 0, totalPages: 0 });
   const [page, setPage] = useState(1);
@@ -103,9 +108,10 @@ export function HumanResourcesPage({ notify }: { notify: Notice }) {
   }, []);
 
   useEffect(() => {
-    if (tab === "employees" && !canViewEmployees && canViewStructure) setTab("structure");
-    if (tab === "structure" && !canViewStructure && canViewEmployees) setTab("employees");
-  }, [canViewEmployees, canViewStructure, tab]);
+    if (tab === "employees" && !canViewEmployees) setTab(canViewStructure ? "structure" : "leave");
+    if (tab === "structure" && !canViewStructure) setTab(canViewEmployees ? "employees" : "leave");
+    if (tab === "leave" && !canViewLeave) setTab(canViewEmployees ? "employees" : "structure");
+  }, [canViewEmployees, canViewLeave, canViewStructure, tab]);
 
   const loadEmployees = useCallback(async () => {
     const request = requestLanes.employees.begin();
@@ -408,6 +414,7 @@ export function HumanResourcesPage({ notify }: { notify: Notice }) {
   const visibleTabs = [
     ...(canViewEmployees ? [{ id: "employees" as const, label: t("hr.tab.employees") }] : []),
     ...(canViewStructure ? [{ id: "structure" as const, label: t("hr.tab.structure") }] : []),
+    ...(canViewLeave ? [{ id: "leave" as const, label: hrCopy["hr.tab.leave"] }] : []),
   ];
 
   function focusTab(next: Tab) {
@@ -531,7 +538,11 @@ export function HumanResourcesPage({ notify }: { notify: Notice }) {
       </>}
     </div>}
 
-    {!canViewEmployees && !canViewStructure && <div className="error-panel" role="alert"><p>{t("hr.loadError")}</p></div>}
+    {tab === "leave" && canViewLeave && <div id="hr-leave-panel" role="tabpanel" aria-labelledby="hr-leave-tab" className="hr-tab-panel">
+      <HrLeavePanel notify={notify} canManage={canManageLeave} canViewEmployees={canViewEmployees} />
+    </div>}
+
+    {!canViewEmployees && !canViewStructure && !canViewLeave && <div className="error-panel" role="alert"><p>{t("hr.loadError")}</p></div>}
 
     {createEmployeeOpen && canManageEmployees && <EmployeeModal title={t("hr.createTitle")} description={t("hr.createDescription")} employees={availableManagers} departments={activeDepartments} positions={activePositions} working={working} onClose={() => setCreateEmployeeOpen(false)} onSubmit={createEmployee} />}
     {editEmployeeOpen && selectedIsCurrent && selected && canManageEmployees && <EmployeeModal key={selected.id} title={t("hr.editEmployee")} description={t("hr.editDescription")} employee={selected} employees={managerOptions} departments={activeDepartments} positions={activePositions} working={working} onClose={() => setEditEmployeeOpen(false)} onSubmit={editEmployee} />}
