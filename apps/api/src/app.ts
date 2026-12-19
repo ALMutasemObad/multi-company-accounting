@@ -63,6 +63,8 @@ import { createFixedAssetRouter } from './fixed-assets/fixed-asset-router.js';
 import type { FixedAssetService } from './fixed-assets/fixed-asset-service.js';
 import { createFixedAssetCountRouter } from './fixed-assets/fixed-asset-count-router.js';
 import type { FixedAssetCountService } from './fixed-assets/fixed-asset-count-service.js';
+import { createFixedAssetImportRouter } from './fixed-assets/fixed-asset-import-router.js';
+import type { FixedAssetImportService } from './fixed-assets/fixed-asset-import-service.js';
 import { createFixedAssetLabelRouter } from './fixed-assets/fixed-asset-label-router.js';
 import type { FixedAssetLabelService } from './fixed-assets/fixed-asset-label-service.js';
 import type { PurchaseOrderService } from './purchases/purchase-order-service.js';
@@ -281,6 +283,7 @@ export type AppServices = {
   fixedAssets?: FixedAssetService;
   fixedAssetCounts?: FixedAssetCountService;
   fixedAssetLabels?: FixedAssetLabelService;
+  fixedAssetImport?: FixedAssetImportService;
   dataImports?: DataImportService;
   pos?: PosService;
   posRecovery?: PosRecoveryService;
@@ -523,6 +526,7 @@ export function createApp(config: AppConfig, services: AppServices = {}) {
   if (services.auth && services.purchaseInvoices) app.use('/api/v1', createPurchaseInvoiceRouter(services.auth, services.purchaseInvoices));
   if (services.auth && services.purchaseOrders) app.use('/api/v1', createPurchaseOrderRouter(services.auth, services.purchaseOrders));
   if (services.auth && services.branches) app.use('/api/v1', createBranchRouter(services.auth, services.branches, services.branchAccess));
+  if (services.auth && services.fixedAssetImport) app.use('/api/v1', createFixedAssetImportRouter(services.auth, services.fixedAssetImport));
   if (services.auth && services.fixedAssets) app.use('/api/v1', createFixedAssetRouter(services.auth, services.fixedAssets));
   if (services.auth && services.fixedAssetCounts) app.use('/api/v1', createFixedAssetCountRouter(services.auth, services.fixedAssetCounts));
   if (services.auth && services.fixedAssetLabels) app.use('/api/v1', createFixedAssetLabelRouter(services.auth, services.fixedAssetLabels));
