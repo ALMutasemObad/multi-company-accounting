@@ -14,12 +14,15 @@ export type MasterDataEntityType =
   | "GENERAL_PROJECT"
   | "HR_DEPARTMENT"
   | "HR_POSITION"
+  | "HR_LEAVE_TYPE"
   | "EMPLOYEE"
   | "CRM_LEAD"
   | "CRM_OPPORTUNITY"
   | "SERVICE_OFFERING"
   | "PURCHASE_ORDER"
   | "PURCHASE_RECEIPT"
+  | "SALES_QUOTATION"
+  | "SALES_ORDER"
   | "BRANCH"
   | "FIXED_ASSET_CATEGORY"
   | "FIXED_ASSET"
@@ -48,12 +51,15 @@ const defaults: Record<
   GENERAL_PROJECT: { prefix: "GPR-", padding: 6 },
   HR_DEPARTMENT: { prefix: "DEP-", padding: 6 },
   HR_POSITION: { prefix: "JOB-", padding: 6 },
+  HR_LEAVE_TYPE: { prefix: "LVT-", padding: 6 },
   EMPLOYEE: { prefix: "EMP-", padding: 6 },
   CRM_LEAD: { prefix: "LED-", padding: 6 },
   CRM_OPPORTUNITY: { prefix: "OPP-", padding: 6 },
   SERVICE_OFFERING: { prefix: "SVC-", padding: 6 },
   PURCHASE_ORDER: { prefix: "PO-", padding: 6 },
   PURCHASE_RECEIPT: { prefix: "GRN-", padding: 6 },
+  SALES_QUOTATION: { prefix: "QT-", padding: 6 },
+  SALES_ORDER: { prefix: "SO-", padding: 6 },
   BRANCH: { prefix: "BR-", padding: 6 },
   FIXED_ASSET_CATEGORY: { prefix: "FAC-", padding: 4 },
   FIXED_ASSET: { prefix: "FA-", padding: 6 },
