@@ -2,7 +2,7 @@ openapi: 3.1.0
 jsonSchemaDialect: https://json-schema.org/draft/2020-12/schema
 info:
   title: Core Accounting MVP API
-  version: 1.60.0
+  version: 1.63.0
   description: 'مواصفات REST API للنواة المحاسبية القابلة للتوسع.
 
 
@@ -16267,6 +16267,216 @@ paths:
         '409': { $ref: '#/components/responses/Conflict' }
         '429': { $ref: '#/components/responses/RateLimited' }
         '500': { $ref: '#/components/responses/InternalError' }
+  /budgets:
+    get:
+      tags: [Fiscal]
+      summary: عرض الموازنات
+      description: ADR-074. المستخدم المقيد بفروع يرى موازنات فروعه فقط.
+      operationId: listBudgets
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - name: fiscalYearId
+        in: query
+        schema: { $ref: '#/components/schemas/BudgetBigIntId' }
+      - name: status
+        in: query
+        schema: { $ref: '#/components/schemas/BudgetStatus' }
+      responses:
+        '200':
+          description: قائمة الموازنات
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [data]
+                properties:
+                  data: { type: array, maxItems: 500, items: { $ref: '#/components/schemas/Budget' } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+      x-permission: budgets.view
+      security: [{ SessionCookie: [] }]
+    post:
+      tags: [Fiscal]
+      summary: إنشاء موازنة مسودة
+      description: ADR-074. موازنة تشغيلية لسنة مالية، للشركة كلها أو لفرع واحد. لا أثر محاسبي لها.
+      operationId: createBudget
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/BudgetCreateRequest' } } }
+      responses:
+        '201': { description: أُنشئت الموازنة, content: { application/json: { schema: { $ref: '#/components/schemas/Budget' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+      x-permission: budgets.manage
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+  /budgets/{budgetId}:
+    get:
+      tags: [Fiscal]
+      summary: عرض موازنة بسطورها
+      operationId: getBudget
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/BudgetId'
+      responses:
+        '200': { description: نجاح, content: { application/json: { schema: { $ref: '#/components/schemas/BudgetDetail' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+      x-permission: budgets.view
+      security: [{ SessionCookie: [] }]
+    patch:
+      tags: [Fiscal]
+      summary: تعديل رأس موازنة مسودة
+      operationId: updateBudget
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/BudgetId'
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/BudgetUpdateRequest' } } }
+      responses:
+        '200': { description: نجاح, content: { application/json: { schema: { $ref: '#/components/schemas/Budget' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+      x-permission: budgets.manage
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+    delete:
+      tags: [Fiscal]
+      summary: حذف موازنة مسودة
+      operationId: deleteBudget
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/BudgetId'
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/BudgetVersionRequest' } } }
+      responses:
+        '204': { description: حُذفت الموازنة }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+      x-permission: budgets.manage
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+  /budgets/{budgetId}/lines:
+    put:
+      tags: [Fiscal]
+      summary: استبدال كل سطور موازنة مسودة
+      description: ADR-074. يستبدل السطور كلها دفعة واحدة. السطور الصفرية لا تُحفظ، والحسابات المسموحة حسابات الإيرادات والمصروفات التي تقبل الترحيل.
+      operationId: replaceBudgetLines
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/BudgetId'
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/BudgetLinesReplaceRequest' } } }
+      responses:
+        '200': { description: نجاح, content: { application/json: { schema: { $ref: '#/components/schemas/Budget' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+      x-permission: budgets.manage
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+  /budgets/{budgetId}/approve:
+    post:
+      tags: [Fiscal]
+      summary: اعتماد موازنة
+      operationId: approveBudget
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/BudgetId'
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/BudgetVersionRequest' } } }
+      responses:
+        '200': { description: نجاح, content: { application/json: { schema: { $ref: '#/components/schemas/Budget' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+      x-permission: budgets.approve
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+  /budgets/{budgetId}/reopen:
+    post:
+      tags: [Fiscal]
+      summary: إعادة موازنة معتمدة إلى مسودة بسبب مكتوب
+      operationId: reopenBudget
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/BudgetId'
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/BudgetReopenRequest' } } }
+      responses:
+        '200': { description: نجاح, content: { application/json: { schema: { $ref: '#/components/schemas/Budget' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+      x-permission: budgets.approve
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+  /budgets/{budgetId}/variance:
+    get:
+      tags: [Fiscal]
+      summary: الفعلي مقابل الموازنة
+      description: ADR-074. يجمع القيود المرحّلة من الفترة 1 إلى الفترة المطلوبة لكل حساب إيراد أو مصروف عليه موازنة أو حركة. موازنة الفرع تقارن بحركات ذلك الفرع فقط.
+      operationId: getBudgetVariance
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/BudgetId'
+      - name: throughPeriod
+        in: query
+        description: رقم آخر فترة تدخل في المقارنة؛ الافتراضي آخر فترة في السنة.
+        schema: { type: integer, minimum: 1, maximum: 99 }
+      responses:
+        '200': { description: نجاح, content: { application/json: { schema: { $ref: '#/components/schemas/BudgetVariance' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+      x-permission: budgets.view
+      security: [{ SessionCookie: [] }]
 components:
   securitySchemes:
     SessionCookie:
@@ -16285,6 +16495,12 @@ components:
       bearerFormat: opaque
       description: رمز مستقل وطويل من مدير الأسرار، مخصص حصراً لكاشط القياسات التشغيلية.
   parameters:
+    BudgetId:
+      name: budgetId
+      in: path
+      required: true
+      description: معرف الموازنة
+      schema: { $ref: '#/components/schemas/BudgetBigIntId' }
     CostingCardId:
       name: costingCardId
       in: path
@@ -16467,6 +16683,224 @@ components:
           schema:
             $ref: '#/components/schemas/Problem'
   schemas:
+    BudgetBigIntId:
+      type: string
+      pattern: ^[1-9][0-9]*$
+      example: '1001'
+      description: معرّف BIGINT يُنقل كنص لتجنب فقدان الدقة في JavaScript.
+    BudgetStatus:
+      type: string
+      enum: [DRAFT, APPROVED]
+    BudgetMoney:
+      type: string
+      pattern: ^-?(0|[1-9][0-9]{0,14})\.[0-9]{4}$
+      example: '1250.0000'
+      description: مبلغ DECIMAL(19,4) بالعملة الأساسية كنص.
+    BudgetCreateRequest:
+      type: object
+      additionalProperties: false
+      description: ADR-074. branchId فارغ يعني موازنة الشركة كلها.
+      required: [fiscalYearId, name]
+      properties:
+        fiscalYearId: { $ref: '#/components/schemas/BudgetBigIntId' }
+        branchId:
+          oneOf:
+          - { $ref: '#/components/schemas/BudgetBigIntId' }
+          - { type: 'null' }
+        name: { type: string, x-trim: true, minLength: 1, maxLength: 120 }
+        notes: { type: [string, 'null'], maxLength: 1000 }
+    BudgetUpdateRequest:
+      type: object
+      additionalProperties: false
+      required: [version]
+      properties:
+        version: { type: integer, minimum: 0 }
+        branchId:
+          oneOf:
+          - { $ref: '#/components/schemas/BudgetBigIntId' }
+          - { type: 'null' }
+        name: { type: string, x-trim: true, minLength: 1, maxLength: 120 }
+        notes: { type: [string, 'null'], maxLength: 1000 }
+    BudgetVersionRequest:
+      type: object
+      additionalProperties: false
+      required: [version]
+      properties:
+        version: { type: integer, minimum: 0 }
+    BudgetReopenRequest:
+      type: object
+      additionalProperties: false
+      required: [version, reason]
+      properties:
+        version: { type: integer, minimum: 0 }
+        reason: { type: string, x-trim: true, minLength: 3, maxLength: 500 }
+    BudgetLinesReplaceRequest:
+      type: object
+      additionalProperties: false
+      required: [version, lines]
+      properties:
+        version: { type: integer, minimum: 0 }
+        lines:
+          type: array
+          maxItems: 6000
+          items:
+            type: object
+            additionalProperties: false
+            required: [accountId, fiscalPeriodId, amount]
+            properties:
+              accountId: { $ref: '#/components/schemas/BudgetBigIntId' }
+              fiscalPeriodId: { $ref: '#/components/schemas/BudgetBigIntId' }
+              amount:
+                type: string
+                pattern: ^(0|[1-9][0-9]{0,14})(\.[0-9]{1,4})?$
+                example: '1250.0000'
+                description: المبلغ المتوقع في الاتجاه الطبيعي للحساب، صفر أو موجب.
+    BudgetBranchSummary:
+      type: object
+      additionalProperties: false
+      required: [id, code, nameAr, nameEn]
+      properties:
+        id: { $ref: '#/components/schemas/BudgetBigIntId' }
+        code: { type: string }
+        nameAr: { type: string }
+        nameEn: { type: [string, 'null'] }
+    Budget:
+      type: object
+      additionalProperties: false
+      required: [id, fiscalYearId, fiscalYearName, branchId, branch, name, status, notes, lineCount, version, createdBy, createdAt, approvedBy, approvedAt]
+      properties:
+        id: { $ref: '#/components/schemas/BudgetBigIntId' }
+        fiscalYearId: { $ref: '#/components/schemas/BudgetBigIntId' }
+        fiscalYearName: { type: string }
+        branchId:
+          oneOf:
+          - { $ref: '#/components/schemas/BudgetBigIntId' }
+          - { type: 'null' }
+        branch:
+          oneOf:
+          - { $ref: '#/components/schemas/BudgetBranchSummary' }
+          - { type: 'null' }
+        name: { type: string }
+        status: { $ref: '#/components/schemas/BudgetStatus' }
+        notes: { type: [string, 'null'] }
+        lineCount: { type: integer, minimum: 0 }
+        version: { type: integer, minimum: 0 }
+        createdBy: { $ref: '#/components/schemas/BudgetBigIntId' }
+        createdAt: { type: string, format: date-time }
+        approvedBy:
+          oneOf:
+          - { $ref: '#/components/schemas/BudgetBigIntId' }
+          - { type: 'null' }
+        approvedAt: { type: [string, 'null'], format: date-time }
+    BudgetDetail:
+      type: object
+      additionalProperties: false
+      description: الموازنة مع كل سطورها.
+      required: [id, fiscalYearId, fiscalYearName, branchId, branch, name, status, notes, lineCount, version, createdBy, createdAt, approvedBy, approvedAt, lines]
+      properties:
+        id: { $ref: '#/components/schemas/BudgetBigIntId' }
+        fiscalYearId: { $ref: '#/components/schemas/BudgetBigIntId' }
+        fiscalYearName: { type: string }
+        branchId:
+          oneOf:
+          - { $ref: '#/components/schemas/BudgetBigIntId' }
+          - { type: 'null' }
+        branch:
+          oneOf:
+          - { $ref: '#/components/schemas/BudgetBranchSummary' }
+          - { type: 'null' }
+        name: { type: string }
+        status: { $ref: '#/components/schemas/BudgetStatus' }
+        notes: { type: [string, 'null'] }
+        lineCount: { type: integer, minimum: 0 }
+        version: { type: integer, minimum: 0 }
+        createdBy: { $ref: '#/components/schemas/BudgetBigIntId' }
+        createdAt: { type: string, format: date-time }
+        approvedBy:
+          oneOf:
+          - { $ref: '#/components/schemas/BudgetBigIntId' }
+          - { type: 'null' }
+        approvedAt: { type: [string, 'null'], format: date-time }
+        lines:
+          type: array
+          maxItems: 6000
+          items:
+            type: object
+            additionalProperties: false
+            required: [accountId, accountCode, accountNameAr, accountNameEn, fiscalPeriodId, periodNumber, amount]
+            properties:
+              accountId: { $ref: '#/components/schemas/BudgetBigIntId' }
+              accountCode: { type: string }
+              accountNameAr: { type: string }
+              accountNameEn: { type: [string, 'null'] }
+              fiscalPeriodId: { $ref: '#/components/schemas/BudgetBigIntId' }
+              periodNumber: { type: integer, minimum: 1 }
+              amount: { $ref: '#/components/schemas/BudgetMoney' }
+    BudgetVarianceFigures:
+      type: object
+      required: [budget, actual, variance, variancePercent, favourable]
+      properties:
+        budget: { $ref: '#/components/schemas/BudgetMoney' }
+        actual: { $ref: '#/components/schemas/BudgetMoney' }
+        variance: { $ref: '#/components/schemas/BudgetMoney' }
+        variancePercent:
+          type: [string, 'null']
+          description: الفرق نسبةً إلى الموازنة بمنزلتين، وفارغ إذا كانت الموازنة صفرًا.
+        favourable:
+          type: [boolean, 'null']
+          description: true إذا كان الفرق في صالح الشركة (إيراد أعلى أو مصروف أقل)، وفارغ إذا لم يوجد فرق.
+    BudgetVariance:
+      type: object
+      additionalProperties: false
+      required: [budget, throughPeriod, periods, accounts, totals]
+      properties:
+        budget: { $ref: '#/components/schemas/Budget' }
+        throughPeriod: { type: integer, minimum: 1 }
+        periods:
+          type: array
+          maxItems: 99
+          items:
+            type: object
+            additionalProperties: false
+            required: [fiscalPeriodId, periodNumber, name, startDate, endDate]
+            properties:
+              fiscalPeriodId: { $ref: '#/components/schemas/BudgetBigIntId' }
+              periodNumber: { type: integer, minimum: 1 }
+              name: { type: string }
+              startDate: { type: string, format: date }
+              endDate: { type: string, format: date }
+        accounts:
+          type: array
+          items:
+            allOf:
+            - $ref: '#/components/schemas/BudgetVarianceFigures'
+            - type: object
+              required: [accountId, accountCode, accountNameAr, accountNameEn, accountClass, periods]
+              properties:
+                accountId: { $ref: '#/components/schemas/BudgetBigIntId' }
+                accountCode: { type: string }
+                accountNameAr: { type: string }
+                accountNameEn: { type: [string, 'null'] }
+                accountClass: { type: string, enum: [REVENUE, EXPENSE] }
+                periods:
+                  type: array
+                  maxItems: 99
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [periodNumber, budget, actual]
+                    properties:
+                      periodNumber: { type: integer, minimum: 1 }
+                      budget: { $ref: '#/components/schemas/BudgetMoney' }
+                      actual: { $ref: '#/components/schemas/BudgetMoney' }
+        totals:
+          type: object
+          additionalProperties: false
+          required: [revenue, expense, netIncome]
+          properties:
+            revenue: { $ref: '#/components/schemas/BudgetVarianceFigures' }
+            expense: { $ref: '#/components/schemas/BudgetVarianceFigures' }
+            netIncome: { $ref: '#/components/schemas/BudgetVarianceFigures' }
     PayrollCapabilities: {"type":"object","additionalProperties":false,"required":["canReadPrivate","currencyCode","currencyDecimals"],"properties":{"canReadPrivate":{"type":"boolean"},"currencyCode":{"type":"string"},"currencyDecimals":{"type":"integer","minimum":0,"maximum":8}}}
     PayrollEmployeeOption: {"type":"object","additionalProperties":false,"required":["id","employeeNumber","nameAr"],"properties":{"id":{"type":"string","format":"uuid"},"employeeNumber":{"type":"string"},"nameAr":{"type":"string"}}}
     PayrollEmployeeOptions: {"type":"object","additionalProperties":false,"required":["data"],"properties":{"data":{"type":"array","items":{"$ref":"#/components/schemas/PayrollEmployeeOption"}}}}
