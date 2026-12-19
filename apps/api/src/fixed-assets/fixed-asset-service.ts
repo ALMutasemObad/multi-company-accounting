@@ -31,7 +31,13 @@ export type FixedAssetErrorReason =
   | "BRANCH_INACTIVE"
   | "BRANCH_ACCESS_DENIED"
   | "ASSET_VOIDED"
-  | "INVALID_ACQUISITION_DATE";
+  | "INVALID_ACQUISITION_DATE"
+  // ADR-038: fixed-asset counts.
+  | "COUNT_NOT_OPEN"
+  | "COUNT_ALREADY_OPEN"
+  | "ASSET_NOT_FOUND"
+  | "SERIAL_REGISTERED"
+  | "LINE_NOT_FOUND";
 
 export class FixedAssetError extends Error {
   constructor(public readonly reason: FixedAssetErrorReason) {
@@ -604,7 +610,7 @@ export class FixedAssetService {
 }
 
 // ADR-035: branch problems surface as fixed-asset business-rule violations.
-async function assetBranch(tx: Prisma.TransactionClient, context: ActorContext, branchId: bigint | null | undefined) {
+export async function assetBranch(tx: Prisma.TransactionClient, context: ActorContext, branchId: bigint | null | undefined) {
   try {
     const resolved = await resolveActiveBranch(tx, context.companyId, branchId);
     await assertBranchAccess(tx, context.companyId, context.userId, resolved);
@@ -615,7 +621,7 @@ async function assetBranch(tx: Prisma.TransactionClient, context: ActorContext, 
   }
 }
 
-async function branchAccess(tx: Prisma.TransactionClient, context: ActorContext, branchId: bigint) {
+export async function branchAccess(tx: Prisma.TransactionClient, context: ActorContext, branchId: bigint) {
   try {
     await assertBranchAccess(tx, context.companyId, context.userId, branchId);
   } catch (error) {
