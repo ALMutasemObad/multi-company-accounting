@@ -2,7 +2,7 @@ openapi: 3.1.0
 jsonSchemaDialect: https://json-schema.org/draft/2020-12/schema
 info:
   title: Core Accounting MVP API
-  version: 1.60.0
+  version: 1.67.0
   description: 'مواصفات REST API للنواة المحاسبية القابلة للتوسع.
 
 
@@ -100,6 +100,8 @@ tags:
   description: السنوات والفترات المالية وتسلسلات المستندات.
 - name: Approvals
   description: طلبات وقرارات الموافقة المشتركة؛ لا يملك المحرك حالات المستندات أو آثارها المالية.
+- name: Notifications
+  description: In-app notifications for the signed-in user (ADR-072).
 - name: Professional Projects
   description: المشاريع والقضايا والاستشارات المهنية وأعضاؤها وسجلات الوقت والعقود والأسعار ومصدر فوترة الوقت المعتمد؛ تبقى حقائق الفاتورة والذمم لدى Sales والقيود لدى Core Accounting.
 - name: Human Resources
@@ -6011,6 +6013,51 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
       x-permission: employee_expenses.view
       security: [{ SessionCookie: [] }]
+  /notifications:
+    get:
+      tags: [Notifications]
+      summary: إشعارات المستخدم الحالي في الشركة المختارة
+      description: ADR-072. يعيد إشعارات المستخدم نفسه فقط، مع عدد غير المقروء. لا يحتاج إذنًا غير جلسة مسجلة وشركة مختارة.
+      operationId: listNotifications
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/Page'
+      - { name: pageSize, in: query, schema: { type: integer, minimum: 1, maximum: 50, default: 20 } }
+      - { name: unreadOnly, in: query, schema: { type: string, enum: ['true', 'false'], default: 'false' } }
+      responses:
+        '200': { description: إشعارات المستخدم, content: { application/json: { schema: { $ref: '#/components/schemas/NotificationListResponse' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+      security: [{ SessionCookie: [] }]
+  /notifications/read-all:
+    post:
+      tags: [Notifications]
+      summary: تعليم كل إشعارات المستخدم مقروءة
+      operationId: markAllNotificationsRead
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      responses:
+        '200': { description: عدد الإشعارات التي عُلّمت, content: { application/json: { schema: { $ref: '#/components/schemas/NotificationReadAllResponse' } } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+  /notifications/{notificationId}/read:
+    post:
+      tags: [Notifications]
+      summary: تعليم إشعار مقروءًا
+      description: تكرار الطلب آمن؛ لا يغيّر إلا إشعارًا غير مقروء يملكه المستخدم.
+      operationId: markNotificationRead
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - { name: notificationId, in: path, required: true, schema: { type: string, pattern: '^[1-9][0-9]{0,19}$' } }
+      responses:
+        '200': { description: الإشعار بعد التعليم, content: { application/json: { schema: { $ref: '#/components/schemas/NotificationResponse' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+      security: [{ SessionCookie: [], CsrfToken: [] }]
   /approval-requests:
     get:
       tags: [Approvals]
@@ -19332,6 +19379,42 @@ components:
       properties:
         approvalRequest:
           $ref: '#/components/schemas/ApprovalRequest'
+    Notification:
+      type: object
+      additionalProperties: false
+      required: [id, kind, subjectType, approvalRequestId, readAt, createdAt]
+      properties:
+        id: { type: string }
+        kind: { type: string, enum: [APPROVAL_REQUESTED, APPROVAL_APPROVED, APPROVAL_REJECTED] }
+        subjectType: { type: string }
+        approvalRequestId: { type: [string, 'null'], format: uuid }
+        readAt: { type: [string, 'null'], format: date-time }
+        createdAt: { type: string, format: date-time }
+    NotificationListResponse:
+      type: object
+      additionalProperties: false
+      required: [data, unreadCount, meta]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/Notification'
+        unreadCount: { type: integer, minimum: 0 }
+        meta:
+          $ref: '#/components/schemas/PaginationMeta'
+    NotificationResponse:
+      type: object
+      additionalProperties: false
+      required: [notification]
+      properties:
+        notification:
+          $ref: '#/components/schemas/Notification'
+    NotificationReadAllResponse:
+      type: object
+      additionalProperties: false
+      required: [updated]
+      properties:
+        updated: { type: integer, minimum: 0 }
     ApprovalRequestListResponse:
       type: object
       additionalProperties: false
