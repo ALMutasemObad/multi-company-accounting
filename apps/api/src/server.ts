@@ -45,6 +45,7 @@ import { PrismaRateLimitStore } from './operations/rate-limit.js';
 import { TaxService } from './tax/tax-service.js';
 import { TreasuryService } from './treasury/treasury-service.js';
 import { CashTransferService } from './treasury/cash-transfer-service.js';
+import { BudgetService } from './budgets/budget-service.js';
 import { ChequeService } from './treasury/cheque-service.js';
 import { CostingCardService } from './costing/costing-card-service.js';
 import { DataImportService } from './imports/data-import-service.js';
@@ -483,6 +484,7 @@ async function startServer() {
     suppliers,
     payments,
     cashTransfers: new CashTransferService(database),
+    budgets: new BudgetService(database),
     cheques: new ChequeService(database),
     costing: new CostingCardService(database),
     reports: new ReportService(database),
