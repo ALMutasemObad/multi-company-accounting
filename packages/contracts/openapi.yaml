@@ -2,7 +2,7 @@ openapi: 3.1.0
 jsonSchemaDialect: https://json-schema.org/draft/2020-12/schema
 info:
   title: Core Accounting MVP API
-  version: 1.70.0
+  version: 1.71.0
   description: 'مواصفات REST API للنواة المحاسبية القابلة للتوسع.
 
 
@@ -12048,6 +12048,52 @@ paths:
         content: { application/json: { schema: { $ref: '#/components/schemas/ReleaseBankReconciliationMatchRequest' } } }
       responses:
         '200': { description: تم فك الربط, content: { application/json: { schema: { $ref: '#/components/schemas/BankReconciliationMatchCommandResult' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+      x-permission: bank_reconciliation.review
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+  /bank-reconciliation/sessions/{sessionId}/groups:
+    post:
+      tags: [Bank Reconciliation]
+      summary: اعتماد مطابقة جماعية يدوية لعدة سطور بنك وعدة حركات دفاتر دون أثر محاسبي
+      description: ADR-077. سطر إلى 50 سطرًا وحركة إلى 50 حركة، وثلاثة أعضاء على الأقل، ومجموع السطور يساوي مجموع الحركات تمامًا بعملة الجلسة.
+      operationId: createBankReconciliationGroup
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      - { name: sessionId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/CreateBankReconciliationGroupRequest' } } }
+      responses:
+        '201': { description: تم الاعتماد, content: { application/json: { schema: { $ref: '#/components/schemas/BankReconciliationGroupCommandResult' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+      x-permission: bank_reconciliation.review
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+  /bank-reconciliation/sessions/{sessionId}/groups/{groupId}/release:
+    post:
+      tags: [Bank Reconciliation]
+      summary: فك مطابقة جماعية مع حفظ الأثر التاريخي
+      operationId: releaseBankReconciliationGroup
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      - { name: sessionId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: groupId, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/ReleaseBankReconciliationGroupRequest' } } }
+      responses:
+        '200': { description: تم فك الربط, content: { application/json: { schema: { $ref: '#/components/schemas/BankReconciliationGroupCommandResult' } } } }
         '400': { $ref: '#/components/responses/ValidationError' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -24344,10 +24390,11 @@ components:
       allOf:
       - $ref: '#/components/schemas/BankReconciliationSession'
       - type: object
-        required: [lines, matches]
+        required: [lines, matches, groups]
         properties:
           lines: { type: array, maxItems: 5000, items: { $ref: '#/components/schemas/BankStatementLine' } }
           matches: { type: array, maxItems: 5000, items: { $ref: '#/components/schemas/BankReconciliationMatch' } }
+          groups: { type: array, maxItems: 5000, items: { $ref: '#/components/schemas/BankReconciliationGroup' } }
     BankReconciliationSessionList:
       type: object
       additionalProperties: false
@@ -24402,6 +24449,51 @@ components:
         sessionVersion: { type: integer, minimum: 1 }
         matchId: { $ref: '#/components/schemas/Id' }
         matchVersion: { type: integer, minimum: 0 }
+        status: { type: string, enum: [APPROVED, RELEASED] }
+    BankReconciliationGroup:
+      type: object
+      additionalProperties: false
+      description: ADR-077. مطابقة جماعية يدوية؛ مجموع مبالغ السطور يساوي مجموع مبالغ الحركات.
+      required: [id, currency, totalAmount, note, status, version, bankStatementLineIds, bookMovements, approvedAt, releasedAt, releaseReason, createdAt]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        currency: { type: string, pattern: '^[A-Z]{3}$' }
+        totalAmount: { type: string, pattern: '^-?(?:0|[1-9][0-9]{0,14})\.[0-9]{4}$' }
+        note: { type: [string, 'null'], maxLength: 500 }
+        status: { type: string, enum: [APPROVED, RELEASED] }
+        version: { type: integer, minimum: 0 }
+        bankStatementLineIds: { type: array, minItems: 1, maxItems: 50, items: { $ref: '#/components/schemas/Id' } }
+        bookMovements: { type: array, minItems: 1, maxItems: 50, items: { $ref: '#/components/schemas/BankReconciliationBookMovement' } }
+        approvedAt: { type: string, format: date-time }
+        releasedAt: { type: [string, 'null'], format: date-time }
+        releaseReason: { type: [string, 'null'], maxLength: 500 }
+        createdAt: { type: string, format: date-time }
+    CreateBankReconciliationGroupRequest:
+      type: object
+      additionalProperties: false
+      required: [sessionVersion, bankStatementLineIds, bookMovementKeys]
+      properties:
+        sessionVersion: { type: integer, minimum: 0 }
+        bankStatementLineIds: { type: array, minItems: 1, maxItems: 50, uniqueItems: true, items: { $ref: '#/components/schemas/Id' } }
+        bookMovementKeys: { type: array, minItems: 1, maxItems: 50, uniqueItems: true, items: { type: string, pattern: '^[a-f0-9]{64}$' } }
+        note: { type: string, x-trim: true, maxLength: 500 }
+    ReleaseBankReconciliationGroupRequest:
+      type: object
+      additionalProperties: false
+      required: [sessionVersion, groupVersion, reason]
+      properties:
+        sessionVersion: { type: integer, minimum: 0 }
+        groupVersion: { type: integer, minimum: 0 }
+        reason: { type: string, x-trim: true, minLength: 3, maxLength: 500 }
+    BankReconciliationGroupCommandResult:
+      type: object
+      additionalProperties: false
+      required: [sessionId, sessionVersion, groupId, groupVersion, status]
+      properties:
+        sessionId: { type: string, format: uuid }
+        sessionVersion: { type: integer, minimum: 1 }
+        groupId: { $ref: '#/components/schemas/Id' }
+        groupVersion: { type: integer, minimum: 0 }
         status: { type: string, enum: [APPROVED, RELEASED] }
     ClassifyBankStatementLineRequest:
       type: object

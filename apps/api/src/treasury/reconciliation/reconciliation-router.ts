@@ -207,6 +207,27 @@ export function createBankReconciliationRouter(
     ));
   });
 
+  router.post("/bank-reconciliation/sessions/:sessionId/groups", async (request, response) => {
+    const context = await stagedAuthorize(request, "bank_reconciliation.review", true, "REVIEW");
+    response.status(201).json(await service.createGroup(
+      context,
+      uuid.parse(request.params.sessionId),
+      bodies.createBankReconciliationGroup.parse(request.body),
+      key(request),
+    ));
+  });
+
+  router.post("/bank-reconciliation/sessions/:sessionId/groups/:groupId/release", async (request, response) => {
+    const context = await stagedAuthorize(request, "bank_reconciliation.review", true, "REVIEW");
+    response.json(await service.releaseGroup(
+      context,
+      uuid.parse(request.params.sessionId),
+      bigintId.parse(request.params.groupId),
+      bodies.releaseBankReconciliationGroup.parse(request.body),
+      key(request),
+    ));
+  });
+
   router.post("/bank-reconciliation/sessions/:sessionId/lines/:lineId/classify", async (request, response) => {
     const context = await stagedAuthorize(request, "bank_reconciliation.review", true, "REVIEW");
     response.json(await service.classifyLine(
