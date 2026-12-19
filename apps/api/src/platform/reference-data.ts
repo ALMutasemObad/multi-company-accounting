@@ -112,6 +112,8 @@ export const permissionDefinitions = [
   ['inventory_counts.manage', 'inventory', 'إنشاء جلسات الجرد ومراجعتها واعتمادها وتسويتها'],
   ['fixed_assets.view', 'fixed_assets', 'عرض سجل الأصول الثابتة وفئاتها'],
   ['fixed_assets.manage', 'fixed_assets', 'إدارة الأصول الثابتة وفئاتها وإلغاء البطاقات المدخلة بالخطأ'],
+  ['fixed_asset_counts.enter', 'fixed_assets', 'تسجيل نتائج جرد الأصول الثابتة بمسح الكود أو الرقم التسلسلي'],
+  ['fixed_asset_counts.manage', 'fixed_assets', 'فتح جرد الأصول الثابتة وإقفاله وإلغاؤه'],
   ['pos.view', 'pos', 'عرض شاشة نقاط البيع والمبيعات النقدية'],
   ['pos.checkout', 'pos', 'تنفيذ بيع نقدي كامل عبر نقاط البيع'],
   ['pos.returns', 'pos', 'تنفيذ مرتجع نقدي لبيع نقاط البيع'],
