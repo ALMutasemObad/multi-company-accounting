@@ -870,6 +870,8 @@ model Company {
   budgetLines                       BudgetLine[]
   notifications                     Notification[]
 
+  customerCollectionFollowUps CustomerCollectionFollowUp[]
+
   @@unique([organizationId, code])
   @@index([organizationId])
   @@map("companies")
@@ -1139,6 +1141,8 @@ model User {
   budgetsApproved                      Budget[]                           @relation("BudgetApprovedBy")
   notificationsReceived                Notification[]                     @relation("NotificationRecipient")
 
+  collectionFollowUpsCreated CustomerCollectionFollowUp[] @relation("CollectionFollowUpCreatedBy")
+  collectionFollowUpsVoided  CustomerCollectionFollowUp[] @relation("CollectionFollowUpVoidedBy")
   fixedAssetCountsOpened    FixedAssetCount[]     @relation("FixedAssetCountOpenedBy")
   fixedAssetCountsCompleted FixedAssetCount[]     @relation("FixedAssetCountCompletedBy")
   fixedAssetCountScans      FixedAssetCountLine[] @relation("FixedAssetCountScannedBy")
@@ -2078,6 +2082,8 @@ model Customer {
   crmOpportunities     CrmOpportunity[]
   recurringSalesInvoiceTemplates RecurringSalesInvoiceTemplate[]
   salesOrders      SalesOrder[]
+
+  collectionFollowUps CustomerCollectionFollowUp[]
 
   @@unique([companyId, code])
   @@unique([id, companyId])
@@ -4073,6 +4079,8 @@ model SalesInvoice {
   professionalBillingRun  ProfessionalBillingRun?
   recurringSalesInvoiceRun RecurringSalesInvoiceRun?
   salesOrderInvoice       SalesOrderInvoice?
+
+  collectionFollowUps CustomerCollectionFollowUp[]
 
   @@unique([id, companyId])
   @@unique([accountingDocumentId, companyId])
@@ -6077,4 +6085,59 @@ model RecurringSalesInvoiceRun {
   @@index([templateId, companyId])
   @@index([createdById])
   @@map("recurring_sales_invoice_runs")
+}
+
+// ADR-078: a collector's record of contacting a customer about overdue balances.
+enum CollectionFollowUpChannel {
+  CALL
+  EMAIL
+  VISIT
+  MESSAGE
+  OTHER
+}
+
+enum CollectionFollowUpOutcome {
+  PROMISED_TO_PAY
+  DISPUTED
+  NO_ANSWER
+  PAYMENT_CLAIMED
+  OTHER
+}
+
+enum CollectionFollowUpStatus {
+  ACTIVE
+  VOIDED
+}
+
+model CustomerCollectionFollowUp {
+  id                  BigInt                    @id @default(autoincrement()) @db.UnsignedBigInt
+  companyId           BigInt                    @map("company_id") @db.UnsignedBigInt
+  customerId          BigInt                    @map("customer_id") @db.UnsignedBigInt
+  salesInvoiceId      BigInt?                   @map("sales_invoice_id") @db.UnsignedBigInt
+  contactedOn         DateTime                  @map("contacted_on") @db.Date
+  channel             CollectionFollowUpChannel
+  outcome             CollectionFollowUpOutcome
+  note                String                    @db.VarChar(1000)
+  promisedPaymentDate DateTime?                 @map("promised_payment_date") @db.Date
+  promisedAmount      Decimal?                  @map("promised_amount") @db.Decimal(19, 4)
+  nextFollowUpOn      DateTime?                 @map("next_follow_up_on") @db.Date
+  status              CollectionFollowUpStatus  @default(ACTIVE)
+  version             Int                       @default(0) @db.UnsignedInt
+  createdById         BigInt                    @map("created_by_id") @db.UnsignedBigInt
+  voidedById          BigInt?                   @map("voided_by_id") @db.UnsignedBigInt
+  voidedAt            DateTime?                 @map("voided_at")
+  voidReason          String?                   @map("void_reason") @db.VarChar(500)
+  createdAt           DateTime                  @default(now()) @map("created_at")
+  updatedAt           DateTime                  @updatedAt @map("updated_at")
+  company             Company                   @relation(fields: [companyId], references: [id])
+  customer            Customer                  @relation(fields: [customerId, companyId], references: [id, companyId])
+  salesInvoice        SalesInvoice?             @relation(fields: [salesInvoiceId, companyId], references: [id, companyId])
+  createdBy           User                      @relation("CollectionFollowUpCreatedBy", fields: [createdById], references: [id])
+  voidedBy            User?                     @relation("CollectionFollowUpVoidedBy", fields: [voidedById], references: [id])
+
+  @@unique([id, companyId])
+  @@index([companyId, customerId, status, contactedOn])
+  @@index([companyId, status, nextFollowUpOn])
+  @@index([salesInvoiceId, companyId])
+  @@map("customer_collection_follow_ups")
 }
