@@ -165,6 +165,8 @@ describe.runIf(enabled)("bank reconciliation persistence, idempotency, isolation
         ],
       },
     });
+    await prisma.bankReconciliationGroupMember.deleteMany({ where: { companyId } });
+    await prisma.bankReconciliationGroup.deleteMany({ where: { companyId } });
     await prisma.bankReconciliationMatch.deleteMany({ where: { companyId } });
     await prisma.bankReconciliationSession.deleteMany({ where: { companyId } });
     await prisma.bankStatementLine.deleteMany({ where: { companyId } });
