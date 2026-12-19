@@ -1,0 +1,97 @@
+import { Prisma } from "@prisma/client";
+import { Router, type ErrorRequestHandler, type Request } from "express";
+import { z, ZodError } from "zod";
+import type { AuthService } from "../auth/auth-service.js";
+import { openApiRequestBodySchemas as bodies } from "../generated/openapi-request-guards.js";
+import { SalesInvoiceError } from "./sales-invoice-ports.js";
+import { SalesOrderError, type SalesOrderService } from "./sales-order-service.js";
+
+const id = z.string().regex(/^[1-9][0-9]*$/).transform(BigInt);
+const query = z.object({
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(25),
+  status: z.enum(["DRAFT", "SENT", "CONFIRMED", "CLOSED", "CANCELLED"]).optional(),
+  customerId: id.optional(),
+  search: z.string().trim().min(1).max(100).optional(),
+});
+
+function sid(request: Request) {
+  return Object.fromEntries((request.headers.cookie ?? "").split(";").map((value) => value.trim().split("=", 2)).filter(([key, value]) => key && value)).sid;
+}
+
+// ADR-075: quotations and sales orders. Drafting an invoice also needs the invoice permission.
+export function createSalesOrderRouter(auth: AuthService, service: SalesOrderService) {
+  const router = Router();
+  const authorize = (request: Request, permission: string, csrf: boolean) => auth.authorize({ sid: sid(request), csrfToken: request.header("X-CSRF-Token") ?? undefined, permission, requireCsrf: csrf });
+  const orderId = (request: Request) => id.parse(request.params.orderId);
+
+  router.get("/sales-orders", async (request, response) => {
+    const context = await authorize(request, "sales_orders.view", false);
+    const parsed = query.parse(request.query);
+    const result = await service.list(context, parsed);
+    response.json({ data: result.data, meta: { page: parsed.page, pageSize: parsed.pageSize, total: result.total, totalPages: Math.ceil(result.total / parsed.pageSize) } });
+  });
+
+  router.post("/sales-orders", async (request, response) => {
+    const context = await authorize(request, "sales_orders.manage", true);
+    response.status(201).json(await service.create(context, bodies.createSalesOrder.parse(request.body)));
+  });
+
+  router.get("/sales-orders/:orderId", async (request, response) => {
+    const context = await authorize(request, "sales_orders.view", false);
+    response.json(await service.get(context, orderId(request)));
+  });
+
+  router.patch("/sales-orders/:orderId", async (request, response) => {
+    const context = await authorize(request, "sales_orders.manage", true);
+    const { version, ...input } = bodies.updateSalesOrder.parse(request.body);
+    response.json(await service.update(context, orderId(request), version, input));
+  });
+
+  router.post("/sales-orders/:orderId/send", async (request, response) => {
+    const context = await authorize(request, "sales_orders.manage", true);
+    response.json(await service.markSent(context, orderId(request), bodies.markSalesQuotationSent.parse(request.body).version));
+  });
+
+  router.post("/sales-orders/:orderId/confirm", async (request, response) => {
+    const context = await authorize(request, "sales_orders.manage", true);
+    response.json(await service.confirm(context, orderId(request), bodies.confirmSalesOrder.parse(request.body).version));
+  });
+
+  router.post("/sales-orders/:orderId/close", async (request, response) => {
+    const context = await authorize(request, "sales_orders.manage", true);
+    response.json(await service.close(context, orderId(request), bodies.closeSalesOrder.parse(request.body).version));
+  });
+
+  router.post("/sales-orders/:orderId/cancel", async (request, response) => {
+    const context = await authorize(request, "sales_orders.manage", true);
+    const body = bodies.cancelSalesOrder.parse(request.body);
+    response.json(await service.cancel(context, orderId(request), body.version, body.reason));
+  });
+
+  router.post("/sales-orders/:orderId/invoices", async (request, response) => {
+    const context = await authorize(request, "sales_invoices.create", true);
+    await authorize(request, "sales_orders.view", true);
+    const key = z.string().min(8).max(200).parse(request.header("Idempotency-Key"));
+    response.status(201).json(await service.createInvoice(context, orderId(request), bodies.createSalesOrderInvoice.parse(request.body), key));
+  });
+
+  const errors: ErrorRequestHandler = (error, _request, response, next) => {
+    if (error instanceof ZodError) {
+      response.status(400).json({ status: 400, code: "VALIDATION_ERROR", errors: error.issues });
+      return;
+    }
+    if (error instanceof SalesOrderError || error instanceof SalesInvoiceError) {
+      const status = error.reason === "NOT_FOUND" ? 404 : ["VERSION_CONFLICT", "IDEMPOTENCY_MISMATCH", "IDEMPOTENCY_IN_PROGRESS"].includes(error.reason) ? 409 : 422;
+      response.status(status).json({ status, code: "BUSINESS_RULE_VIOLATION", reason: error.reason });
+      return;
+    }
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+      response.status(409).json({ status: 409, code: "CONFLICT", reason: "DUPLICATE_VALUE" });
+      return;
+    }
+    next(error);
+  };
+  router.use(errors);
+  return router;
+}
