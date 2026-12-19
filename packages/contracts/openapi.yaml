@@ -8558,6 +8558,64 @@ paths:
       security:
       - SessionCookie: []
         CsrfToken: []
+  /fixed-assets/opening-import/preview:
+    post:
+      tags:
+      - Fixed Assets
+      summary: معاينة استيراد سجل الأصول الافتتاحي من Excel أو CSV دون كتابة
+      description: >-
+        يقرأ الملف ويتحقق من كل صف (الفئة، الفرع وصلاحية المستخدم عليه، الرقم
+        التسلسلي، تاريخ ومبلغ الاقتناء) ويعيد الأخطاء برقم صف الجدول. الصفوف التي
+        استُوردت مفاتيحها سابقًا تُتخطى. لا يكتب أي بطاقة ولا أي قيد.
+      operationId: previewFixedAssetImport
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/FixedAssetImportRequest' }
+      responses:
+        '200':
+          description: ملخص الصفوف مع أخطاء التحقق وإجمالي تكلفة البطاقات الجديدة.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FixedAssetImportPreview' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+      x-permission: fixed_assets.manage
+      security:
+      - SessionCookie: []
+        CsrfToken: []
+  /fixed-assets/opening-import/commit:
+    post:
+      tags:
+      - Fixed Assets
+      summary: اعتماد استيراد سجل الأصول الافتتاحي لنفس الملف المعاين
+      description: >-
+        ينشئ بطاقات الأصول دفعة واحدة إذا طابق الملف المعاينة ولم يظهر خطأ عند
+        إعادة التحقق؛ وإلا لا يكتب شيئًا. لا يكتب أي قيد محاسبي.
+      operationId: commitFixedAssetImport
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/FixedAssetImportCommitRequest' }
+      responses:
+        '200':
+          description: عدد البطاقات المنشأة والمتخطاة وإجمالي تكلفتها.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FixedAssetImportCommitResult' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+      x-permission: fixed_assets.manage
+      security:
+      - SessionCookie: []
+        CsrfToken: []
   /fixed-asset-labels.pdf:
     get:
       tags:
@@ -21885,6 +21943,60 @@ components:
       properties:
         created: { type: integer, minimum: 0 }
         skipped: { type: integer, minimum: 0 }
+    FixedAssetImportRequest:
+      type: object
+      additionalProperties: false
+      required: [contentBase64, sourceFormat]
+      properties:
+        contentBase64: { type: string, minLength: 4, maxLength: 720000 }
+        sourceFormat: { type: string, enum: [CSV, XLSX] }
+    FixedAssetImportCommitRequest:
+      type: object
+      additionalProperties: false
+      required: [contentBase64, sourceFormat, previewHash]
+      properties:
+        contentBase64: { type: string, minLength: 4, maxLength: 720000 }
+        sourceFormat: { type: string, enum: [CSV, XLSX] }
+        previewHash: { type: string, pattern: '^[a-f0-9]{64}$' }
+    FixedAssetImportPreview:
+      type: object
+      additionalProperties: false
+      required: [previewHash, rowCount, createCount, skipCount, createCost, errors, rows]
+      properties:
+        previewHash: { type: string }
+        rowCount: { type: integer, minimum: 0 }
+        createCount: { type: integer, minimum: 0 }
+        skipCount: { type: integer, minimum: 0 }
+        createCost: { $ref: '#/components/schemas/Money' }
+        errors:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [row, column, code]
+            properties:
+              row: { type: integer }
+              column: { type: string }
+              code: { type: string }
+        rows:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [row, sourceKey, nameAr, status]
+            properties:
+              row: { type: integer }
+              sourceKey: { type: string }
+              nameAr: { type: string }
+              status: { type: string, enum: [CREATE, SKIP, ERROR] }
+    FixedAssetImportCommitResult:
+      type: object
+      additionalProperties: false
+      required: [created, skipped, createCost]
+      properties:
+        created: { type: integer, minimum: 0 }
+        skipped: { type: integer, minimum: 0 }
+        createCost: { $ref: '#/components/schemas/Money' }
     InventoryBarcodeSettings:
       type: object
       additionalProperties: false
