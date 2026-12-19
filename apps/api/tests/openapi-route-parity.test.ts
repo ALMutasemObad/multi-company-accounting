@@ -43,6 +43,7 @@ import { createBankReconciliationRouter } from '../src/treasury/reconciliation/r
 import { createPosRouter } from '../src/pos/pos-router.js';
 import { createCashierContextRouter } from '../src/pos/cashier-context-router.js';
 import { createApprovalRouter } from '../src/approvals/approval-router.js';
+import { createNotificationRouter } from '../src/notifications/notification-router.js';
 import { createProfessionalProjectRouter } from '../src/projects/professional-project-router.js';
 import { createGeneralProjectRouter } from '../src/general-projects/general-project-router.js';
 import { createProfessionalProjectPlanningRouter } from '../src/projects/professional-project-planning-router.js';
@@ -88,6 +89,7 @@ const routers = [
   { prefix: '', router: createSecurityEventRouter(stub, stub) },
   { prefix: '', router: createFiscalRouter(stub, stub, stub) },
   { prefix: '', router: createApprovalRouter(stub, stub) },
+  { prefix: '', router: createNotificationRouter(stub, stub) },
   { prefix: '', router: createProfessionalProjectRouter(stub, stub) },
   { prefix: '', router: createGeneralProjectRouter(stub, stub) },
   { prefix: '', router: createProfessionalProjectPlanningRouter(stub, stub) },
