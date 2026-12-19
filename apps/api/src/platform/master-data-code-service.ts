@@ -21,6 +21,8 @@ export type MasterDataEntityType =
   | "SERVICE_OFFERING"
   | "PURCHASE_ORDER"
   | "PURCHASE_RECEIPT"
+  | "SALES_QUOTATION"
+  | "SALES_ORDER"
   | "BRANCH"
   | "FIXED_ASSET_CATEGORY"
   | "FIXED_ASSET"
@@ -56,6 +58,8 @@ const defaults: Record<
   SERVICE_OFFERING: { prefix: "SVC-", padding: 6 },
   PURCHASE_ORDER: { prefix: "PO-", padding: 6 },
   PURCHASE_RECEIPT: { prefix: "GRN-", padding: 6 },
+  SALES_QUOTATION: { prefix: "QT-", padding: 6 },
+  SALES_ORDER: { prefix: "SO-", padding: 6 },
   BRANCH: { prefix: "BR-", padding: 6 },
   FIXED_ASSET_CATEGORY: { prefix: "FAC-", padding: 4 },
   FIXED_ASSET: { prefix: "FA-", padding: 6 },

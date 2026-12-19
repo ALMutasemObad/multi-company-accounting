@@ -705,6 +705,7 @@ model Currency {
   payableItems      PayableItem[]
   companyCurrencies CompanyCurrency[]
   purchaseOrders    PurchaseOrder[]
+  salesOrders       SalesOrder[]
 
   @@unique([scopeKey, code])
   @@index([ownerCompanyId, isActive])
@@ -862,6 +863,7 @@ model Company {
   accountingDefaultMappings         CompanyAccountingDefaultMapping[]
   purchaseOrders                    PurchaseOrder[]
   purchaseReceipts                  PurchaseReceipt[]
+  salesOrders                       SalesOrder[]
   budgets                           Budget[]
   budgetLines                       BudgetLine[]
   notifications                     Notification[]
@@ -1124,6 +1126,9 @@ model User {
   purchaseReceiptsCancelled            PurchaseReceipt[]                  @relation("PurchaseReceiptCancelledBy")
   purchaseOrdersApproved               PurchaseOrder[]                    @relation("PurchaseOrderApprovedBy")
   purchaseOrderInvoicesCreated         PurchaseOrderInvoice[]             @relation("PurchaseOrderInvoiceCreatedBy")
+  salesOrdersCreated                   SalesOrder[]                       @relation("SalesOrderCreatedBy")
+  salesOrdersConfirmed                 SalesOrder[]                       @relation("SalesOrderConfirmedBy")
+  salesOrderInvoicesCreated            SalesOrderInvoice[]                @relation("SalesOrderInvoiceCreatedBy")
   budgetsCreated                       Budget[]                           @relation("BudgetCreatedBy")
   budgetsApproved                      Budget[]                           @relation("BudgetApprovedBy")
   notificationsReceived                Notification[]                     @relation("NotificationRecipient")
@@ -1958,6 +1963,7 @@ model Account {
   fixedAssetCategories     FixedAssetCategory[]              @relation("FixedAssetCategoryAssetAccount")
   fixedAssetAccumulated    FixedAssetCategory[]              @relation("FixedAssetCategoryAccumulatedAccount")
   fixedAssetExpense        FixedAssetCategory[]              @relation("FixedAssetCategoryExpenseAccount")
+  salesOrderLines          SalesOrderLine[]                  @relation("SalesOrderRevenueAccount")
 
   @@unique([companyId, code])
   @@unique([companyId, sourceTemplateCode, sourceTemplateKey])
@@ -2026,6 +2032,7 @@ model CostCenter {
   purchaseInvoiceLines PurchaseInvoiceLine[]
   employeeExpenseLines EmployeeExpenseLine[]
   purchaseOrderLines   PurchaseOrderLine[]
+  salesOrderLines      SalesOrderLine[]
 
   @@unique([companyId, code])
   @@unique([id, companyId])
@@ -2058,6 +2065,7 @@ model Customer {
   generalProjects      GeneralProject[]
   crmLeads             CrmLead[]
   crmOpportunities     CrmOpportunity[]
+  salesOrders      SalesOrder[]
 
   @@unique([companyId, code])
   @@unique([id, companyId])
@@ -3394,6 +3402,7 @@ model Warehouse {
   stockCountSessions         StockCountSession[]
   heldExternalStockPositions ExternalStockPosition[]
   purchaseOrders             PurchaseOrder[]
+  salesOrders                SalesOrder[]
 
   @@unique([companyId, code])
   @@unique([id, companyId])
@@ -3454,6 +3463,7 @@ model InventoryItem {
   sellingProfiles        SalesItemSellingProfile[]
   image                  InventoryItemImage?
   purchaseOrderLines     PurchaseOrderLine[]
+  salesOrderLines        SalesOrderLine[]
 
   @@unique([companyId, code])
   @@unique([id, companyId])
@@ -3978,6 +3988,7 @@ model TaxRate {
   purchaseInvoiceLines  PurchaseInvoiceLine[]
   serviceOutputVariants ServiceOfferingVariant[]  @relation("ServiceVariantOutputTax")
   purchaseOrderLines    PurchaseOrderLine[]
+  salesOrderLines       SalesOrderLine[]
 
   @@unique([companyId, code])
   @@unique([id, companyId])
@@ -4047,6 +4058,7 @@ model SalesInvoice {
   posSale                 PosSale?                @relation("PosSaleInvoice")
   posReturn               PosReturn?              @relation("PosReturnCreditNote")
   professionalBillingRun  ProfessionalBillingRun?
+  salesOrderInvoice       SalesOrderInvoice?
 
   @@unique([id, companyId])
   @@unique([accountingDocumentId, companyId])
@@ -5605,6 +5617,127 @@ model BankReconciliationGroupMember {
   @@index([bankStatementLineId, companyId])
   @@index([companyId, bookMovementKey])
   @@map("bank_reconciliation_group_members")
+}
+
+enum SalesOrderStatus {
+  DRAFT
+  SENT
+  CONFIRMED
+  CLOSED
+  CANCELLED
+}
+
+/// ADR-075: a customer quotation that becomes a sales order on confirmation.
+/// No ledger, receivable or stock effect; invoices are drafted from a confirmed order.
+model SalesOrder {
+  id                   BigInt              @id @default(autoincrement()) @db.UnsignedBigInt
+  companyId            BigInt              @map("company_id") @db.UnsignedBigInt
+  quotationCode        String              @map("quotation_code") @db.VarChar(40)
+  orderCode            String?             @map("order_code") @db.VarChar(40)
+  customerId           BigInt              @map("customer_id") @db.UnsignedBigInt
+  warehouseId          BigInt?             @map("warehouse_id") @db.UnsignedBigInt
+  currencyId           BigInt              @map("currency_id") @db.UnsignedBigInt
+  quotationDate        DateTime            @map("quotation_date") @db.Date
+  validUntil           DateTime?           @map("valid_until") @db.Date
+  status               SalesOrderStatus    @default(DRAFT)
+  customerNameSnapshot String              @map("customer_name_snapshot") @db.VarChar(200)
+  total                Decimal             @db.Decimal(19, 4)
+  notes                String?             @db.VarChar(1000)
+  createdById          BigInt              @map("created_by_id") @db.UnsignedBigInt
+  confirmedById        BigInt?             @map("confirmed_by_id") @db.UnsignedBigInt
+  sentAt               DateTime?           @map("sent_at")
+  confirmedAt          DateTime?           @map("confirmed_at")
+  closedAt             DateTime?           @map("closed_at")
+  cancelledAt          DateTime?           @map("cancelled_at")
+  cancelReason         String?             @map("cancel_reason") @db.VarChar(500)
+  version              Int                 @default(1) @db.UnsignedInt
+  createdAt            DateTime            @default(now()) @map("created_at")
+  updatedAt            DateTime            @updatedAt @map("updated_at")
+  company              Company             @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  customer             Customer            @relation(fields: [customerId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  warehouse            Warehouse?          @relation(fields: [warehouseId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  currency             Currency            @relation(fields: [currencyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  createdBy            User                @relation("SalesOrderCreatedBy", fields: [createdById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  confirmedBy          User?               @relation("SalesOrderConfirmedBy", fields: [confirmedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  lines                SalesOrderLine[]
+  invoices             SalesOrderInvoice[]
+
+  @@unique([companyId, quotationCode])
+  @@unique([companyId, orderCode])
+  @@unique([id, companyId])
+  @@index([companyId, status, quotationDate, id])
+  @@index([customerId, companyId])
+  @@index([warehouseId, companyId])
+  @@index([currencyId])
+  @@index([createdById])
+  @@index([confirmedById])
+  @@map("sales_orders")
+}
+
+model SalesOrderLine {
+  id               BigInt                  @id @default(autoincrement()) @db.UnsignedBigInt
+  companyId        BigInt                  @map("company_id") @db.UnsignedBigInt
+  salesOrderId     BigInt                  @map("sales_order_id") @db.UnsignedBigInt
+  lineNumber       Int                     @map("line_number") @db.UnsignedSmallInt
+  inventoryItemId  BigInt?                 @map("inventory_item_id") @db.UnsignedBigInt
+  description      String                  @db.VarChar(500)
+  quantity         Decimal                 @db.Decimal(19, 6)
+  unitPrice        Decimal                 @map("unit_price") @db.Decimal(19, 4)
+  discountAmount   Decimal                 @map("discount_amount") @db.Decimal(19, 4)
+  netAmount        Decimal                 @map("net_amount") @db.Decimal(19, 4)
+  revenueAccountId BigInt                  @map("revenue_account_id") @db.UnsignedBigInt
+  costCenterId     BigInt?                 @map("cost_center_id") @db.UnsignedBigInt
+  taxRateId        BigInt?                 @map("tax_rate_id") @db.UnsignedBigInt
+  salesOrder       SalesOrder              @relation(fields: [salesOrderId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  inventoryItem    InventoryItem?          @relation(fields: [inventoryItemId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  revenueAccount   Account                 @relation("SalesOrderRevenueAccount", fields: [revenueAccountId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  costCenter       CostCenter?             @relation(fields: [costCenterId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  taxRate          TaxRate?                @relation(fields: [taxRateId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  invoiceLines     SalesOrderInvoiceLine[]
+
+  @@unique([salesOrderId, lineNumber])
+  @@unique([id, companyId])
+  @@index([salesOrderId, companyId])
+  @@index([inventoryItemId, companyId])
+  @@index([revenueAccountId, companyId])
+  @@index([costCenterId, companyId])
+  @@index([taxRateId, companyId])
+  @@map("sales_order_lines")
+}
+
+/// ADR-075: a sales invoice drafted from a confirmed order, with the order quantities it consumed.
+model SalesOrderInvoice {
+  id             BigInt                  @id @default(autoincrement()) @db.UnsignedBigInt
+  companyId      BigInt                  @map("company_id") @db.UnsignedBigInt
+  salesOrderId   BigInt                  @map("sales_order_id") @db.UnsignedBigInt
+  salesInvoiceId BigInt                  @unique @map("sales_invoice_id") @db.UnsignedBigInt
+  createdById    BigInt                  @map("created_by_id") @db.UnsignedBigInt
+  createdAt      DateTime                @default(now()) @map("created_at")
+  salesOrder     SalesOrder              @relation(fields: [salesOrderId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  salesInvoice   SalesInvoice            @relation(fields: [salesInvoiceId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  createdBy      User                    @relation("SalesOrderInvoiceCreatedBy", fields: [createdById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  lines          SalesOrderInvoiceLine[]
+
+  @@unique([id, companyId])
+  @@unique([salesInvoiceId, companyId])
+  @@index([salesOrderId, companyId])
+  @@index([createdById])
+  @@map("sales_order_invoices")
+}
+
+model SalesOrderInvoiceLine {
+  id                  BigInt            @id @default(autoincrement()) @db.UnsignedBigInt
+  companyId           BigInt            @map("company_id") @db.UnsignedBigInt
+  salesOrderInvoiceId BigInt            @map("sales_order_invoice_id") @db.UnsignedBigInt
+  salesOrderLineId    BigInt            @map("sales_order_line_id") @db.UnsignedBigInt
+  quantity            Decimal           @db.Decimal(19, 6)
+  salesOrderInvoice   SalesOrderInvoice @relation(fields: [salesOrderInvoiceId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  salesOrderLine      SalesOrderLine    @relation(fields: [salesOrderLineId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([salesOrderInvoiceId, salesOrderLineId])
+  @@index([salesOrderInvoiceId, companyId])
+  @@index([salesOrderLineId, companyId])
+  @@map("sales_order_invoice_lines")
 }
 
 // ADR-074: annual operating budgets. No accounting effect; amounts are the
