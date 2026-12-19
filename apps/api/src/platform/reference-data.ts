@@ -63,6 +63,8 @@ export const permissionDefinitions = [
   ['hr.structure.manage', 'human_resources', 'إنشاء وتعديل وتعطيل الأقسام والمناصب'],
   ['hr.contracts.view', 'human_resources', 'عرض عقود العمل غير المالية'],
   ['hr.contracts.manage', 'human_resources', 'إنشاء عقود العمل وإنهاؤها'],
+  ['hr.leave.view', 'human_resources', 'عرض أنواع الإجازات وأرصدتها وحركاتها'],
+  ['hr.leave.manage', 'human_resources', 'إدارة أنواع الإجازات ومنحها وتسوية أرصدتها'],
   ['employee_expenses.view', 'employee_expenses', 'عرض مطالبات المصروفات الشخصية'],
   ['employee_expenses.submit', 'employee_expenses', 'إنشاء مطالبات المصروفات الشخصية وتعديلها وإرسالها'],
   ['employee_expenses.review', 'employee_expenses', 'عرض مطالبات المصروفات على مستوى الشركة'],
