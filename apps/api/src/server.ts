@@ -47,6 +47,7 @@ import { PrismaRateLimitStore } from './operations/rate-limit.js';
 import { TaxService } from './tax/tax-service.js';
 import { TreasuryService } from './treasury/treasury-service.js';
 import { CashTransferService } from './treasury/cash-transfer-service.js';
+import { BudgetService } from './budgets/budget-service.js';
 import { ChequeService } from './treasury/cheque-service.js';
 import { CostingCardService } from './costing/costing-card-service.js';
 import { DataImportService } from './imports/data-import-service.js';
@@ -79,6 +80,7 @@ import { PrismaPosSaleQueryAdapter } from './pos/adapters/prisma-pos-sale-query-
 import { PrismaPosShiftTreasuryAdapter } from "./pos/adapters/prisma-pos-shift-treasury-adapter.js";
 import { PosShiftService } from "./pos/shift-service.js";
 import { PurchaseOrderService } from "./purchases/purchase-order-service.js";
+import { SalesOrderService } from "./sales/sales-order-service.js";
 import { BranchService } from "./branches/branch-service.js";
 import { BranchAccessService } from "./branches/branch-access-service.js";
 import { ApprovalService } from './approvals/approval-service.js';
@@ -98,6 +100,7 @@ import { ProfessionalProjectAccessService } from './projects/professional-projec
 import { ProfessionalCustomerAdapter } from './sales/professional-customer-adapter.js';
 import { ProfessionalPeopleAdapter } from './users/professional-people-adapter.js';
 import { HrService } from './hr/hr-service.js';
+import { HrLeaveService } from './hr/hr-leave-service.js';
 import { ServiceCatalogService } from './service-catalog/service-catalog-service.js';
 import { ServiceCatalogRevenueAccountAdapter } from './accounts/service-catalog-revenue-account-adapter.js';
 import { ServiceCatalogOutputTaxAdapter } from './tax/service-catalog-output-tax-adapter.js';
@@ -320,6 +323,7 @@ const {
 const posSaleQueries = new PrismaPosSaleQueryAdapter(database);
 const pos = new PosService(database, salesInvoices, receipts, posSaleQueries, { credits: salesInvoices, refunds: receipts, detail: posSaleQueries });
 const purchaseOrders = new PurchaseOrderService(database, purchaseInvoices);
+const salesOrders = new SalesOrderService(database, salesInvoices);
 const branches = new BranchService(database);
 const branchAccess = new BranchAccessService(database);
 const posShifts = new PosShiftService(database, new PrismaPosShiftTreasuryAdapter());
@@ -377,6 +381,7 @@ const approvals = new ApprovalService(database, {
 }, outboxAppender);
 const notifications = new NotificationService(database);
 const hr = new HrService(database, new HrIdentityAdapter(database));
+const hrLeave = new HrLeaveService(database);
 const serviceCatalog = new ServiceCatalogService(database,
   new ServiceCatalogRevenueAccountAdapter(database), new ServiceCatalogOutputTaxAdapter(database));
 const users = new UserService(database);
@@ -464,6 +469,7 @@ async function startServer() {
     professionalProjectAccess,
     professionalBilling,
     hr,
+    hrLeave,
     serviceCatalog,
     ...(payroll ? { payroll } : {}),
     employeeExpenses,
@@ -485,6 +491,7 @@ async function startServer() {
     suppliers,
     payments,
     cashTransfers: new CashTransferService(database),
+    budgets: new BudgetService(database),
     cheques: new ChequeService(database),
     costing: new CostingCardService(database),
     reports: new ReportService(database),
@@ -500,6 +507,7 @@ async function startServer() {
     posRecovery,
     posShifts,
     purchaseOrders,
+    salesOrders,
     branches,
     branchAccess,
     fixedAssets: new FixedAssetService(database, accountReferenceLocks, accountQueries),

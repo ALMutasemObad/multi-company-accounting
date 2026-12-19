@@ -689,7 +689,7 @@ export class SalesInvoiceService implements ProfessionalBillingSalesPort, SalesI
     tx: Prisma.TransactionClient,
     context: ActorContext,
     input: SalesInvoiceInput,
-    source: "DATA_IMPORT" | "POS" | "PROFESSIONAL_BILLING" | "RECURRING",
+    source: "DATA_IMPORT" | "POS" | "PROFESSIONAL_BILLING" | "SALES_ORDER" | "RECURRING",
     deferCreditLimit = false,
   ) {
     const period = await tx.fiscalPeriod.findFirst({ where: { id: input.fiscalPeriodId, companyId: context.companyId } });
@@ -707,8 +707,8 @@ export class SalesInvoiceService implements ProfessionalBillingSalesPort, SalesI
     return invoice;
   }
 
-  async createImportedDraft(tx: Prisma.TransactionClient, context: ActorContext, input: SalesInvoiceInput) {
-    return this.createDraftInTransaction(tx, context, input, "DATA_IMPORT");
+  async createImportedDraft(tx: Prisma.TransactionClient, context: ActorContext, input: SalesInvoiceInput, source: "DATA_IMPORT" | "SALES_ORDER" = "DATA_IMPORT") {
+    return this.createDraftInTransaction(tx, context, input, source);
   }
 
   /** ADR-079: checks a recurring template's lines the way a draft would be checked, and writes nothing. */
