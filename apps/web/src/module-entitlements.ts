@@ -22,6 +22,7 @@ const permissionEntitlementPrefixes = [
   ['customers.', 'SALES'],
   ['crm.', 'SALES'],
   ['sales_invoices.', 'SALES'],
+  ['sales_orders.', 'SALES'],
   ['sales_catalog.', 'SALES'],
   ['services.', 'SERVICE_CATALOG'],
   ['suppliers.', 'PURCHASES'],
