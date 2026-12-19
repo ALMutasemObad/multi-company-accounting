@@ -851,6 +851,7 @@ model Company {
   accountingDefaultMappings         CompanyAccountingDefaultMapping[]
   purchaseOrders                    PurchaseOrder[]
   purchaseReceipts                  PurchaseReceipt[]
+  recurringJournalTemplates RecurringJournalTemplate[]
   salesOrders                       SalesOrder[]
   budgets                           Budget[]
   budgetLines                       BudgetLine[]
@@ -1112,6 +1113,8 @@ model User {
   purchaseReceiptsCancelled            PurchaseReceipt[]                  @relation("PurchaseReceiptCancelledBy")
   purchaseOrdersApproved               PurchaseOrder[]                    @relation("PurchaseOrderApprovedBy")
   purchaseOrderInvoicesCreated         PurchaseOrderInvoice[]             @relation("PurchaseOrderInvoiceCreatedBy")
+  recurringJournalTemplatesCreated RecurringJournalTemplate[] @relation("RecurringJournalTemplateCreatedBy")
+  recurringJournalRunsCreated RecurringJournalRun[] @relation("RecurringJournalRunCreatedBy")
   salesOrdersCreated                   SalesOrder[]                       @relation("SalesOrderCreatedBy")
   salesOrdersConfirmed                 SalesOrder[]                       @relation("SalesOrderConfirmedBy")
   salesOrderInvoicesCreated            SalesOrderInvoice[]                @relation("SalesOrderInvoiceCreatedBy")
@@ -1801,6 +1804,7 @@ model AccountingDocument {
   financialCloseRun      FinancialCloseRun?
   payrollRunAccrual      PayrollRun?              @relation("PayrollRunAccrual")
   employeeExpenseAccrual EmployeeExpenseClaim?    @relation("EmployeeExpenseClaimAccrual")
+  recurringJournalRun RecurringJournalRun?
 
   @@unique([companyId, documentType, documentNumber])
   @@unique([id, companyId])
@@ -1947,6 +1951,7 @@ model Account {
   fixedAssetCategories     FixedAssetCategory[]              @relation("FixedAssetCategoryAssetAccount")
   fixedAssetAccumulated    FixedAssetCategory[]              @relation("FixedAssetCategoryAccumulatedAccount")
   fixedAssetExpense        FixedAssetCategory[]              @relation("FixedAssetCategoryExpenseAccount")
+  recurringJournalLines RecurringJournalTemplateLine[]
   salesOrderLines          SalesOrderLine[]                  @relation("SalesOrderRevenueAccount")
 
   @@unique([companyId, code])
@@ -2016,6 +2021,7 @@ model CostCenter {
   purchaseInvoiceLines PurchaseInvoiceLine[]
   employeeExpenseLines EmployeeExpenseLine[]
   purchaseOrderLines   PurchaseOrderLine[]
+  recurringJournalLines RecurringJournalTemplateLine[]
   salesOrderLines      SalesOrderLine[]
 
   @@unique([companyId, code])
@@ -5538,6 +5544,88 @@ model CashTransfer {
   @@index([toCashBankAccountId, companyId])
   @@index([currencyId])
   @@map("cash_transfers")
+}
+
+enum RecurringJournalFrequency {
+  MONTHLY
+  QUARTERLY
+  YEARLY
+}
+
+enum RecurringJournalStatus {
+  ACTIVE
+  PAUSED
+  ENDED
+}
+
+/// ADR-076: a template that drafts a manual journal on each due date. Generation is
+/// a user command; the drafts are posted, cancelled or edited like any manual journal.
+model RecurringJournalTemplate {
+  id          BigInt                         @id @default(autoincrement()) @db.UnsignedBigInt
+  companyId   BigInt                         @map("company_id") @db.UnsignedBigInt
+  name        String                         @db.VarChar(200)
+  description String                         @db.VarChar(500)
+  frequency   RecurringJournalFrequency
+  startDate   DateTime                       @map("start_date") @db.Date
+  endDate     DateTime?                      @map("end_date") @db.Date
+  nextRunDate DateTime?                      @map("next_run_date") @db.Date
+  runCount    Int                            @default(0) @map("run_count") @db.UnsignedInt
+  status      RecurringJournalStatus         @default(ACTIVE)
+  createdById BigInt                         @map("created_by_id") @db.UnsignedBigInt
+  version     Int                            @default(1) @db.UnsignedInt
+  createdAt   DateTime                       @default(now()) @map("created_at")
+  updatedAt   DateTime                       @updatedAt @map("updated_at")
+  company     Company                        @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  createdBy   User                           @relation("RecurringJournalTemplateCreatedBy", fields: [createdById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  lines       RecurringJournalTemplateLine[]
+  runs        RecurringJournalRun[]
+
+  @@unique([companyId, name])
+  @@unique([id, companyId])
+  @@index([companyId, status, nextRunDate, id])
+  @@index([createdById])
+  @@map("recurring_journal_templates")
+}
+
+model RecurringJournalTemplateLine {
+  id           BigInt                   @id @default(autoincrement()) @db.UnsignedBigInt
+  companyId    BigInt                   @map("company_id") @db.UnsignedBigInt
+  templateId   BigInt                   @map("template_id") @db.UnsignedBigInt
+  lineNumber   Int                      @map("line_number") @db.UnsignedSmallInt
+  accountId    BigInt                   @map("account_id") @db.UnsignedBigInt
+  costCenterId BigInt?                  @map("cost_center_id") @db.UnsignedBigInt
+  description  String?                  @db.VarChar(500)
+  debitAmount  Decimal                  @map("debit_amount") @db.Decimal(19, 4)
+  creditAmount Decimal                  @map("credit_amount") @db.Decimal(19, 4)
+  template     RecurringJournalTemplate @relation(fields: [templateId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  account      Account                  @relation(fields: [accountId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  costCenter   CostCenter?              @relation(fields: [costCenterId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([templateId, lineNumber])
+  @@index([templateId, companyId])
+  @@index([accountId, companyId])
+  @@index([costCenterId, companyId])
+  @@map("recurring_journal_template_lines")
+}
+
+/// ADR-076: one generated draft per template and due date.
+model RecurringJournalRun {
+  id                   BigInt                   @id @default(autoincrement()) @db.UnsignedBigInt
+  companyId            BigInt                   @map("company_id") @db.UnsignedBigInt
+  templateId           BigInt                   @map("template_id") @db.UnsignedBigInt
+  runDate              DateTime                 @map("run_date") @db.Date
+  accountingDocumentId BigInt                   @unique @map("accounting_document_id") @db.UnsignedBigInt
+  createdById          BigInt                   @map("created_by_id") @db.UnsignedBigInt
+  createdAt            DateTime                 @default(now()) @map("created_at")
+  template             RecurringJournalTemplate @relation(fields: [templateId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  accountingDocument   AccountingDocument       @relation(fields: [accountingDocumentId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  createdBy            User                     @relation("RecurringJournalRunCreatedBy", fields: [createdById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([templateId, runDate])
+  @@unique([accountingDocumentId, companyId])
+  @@index([templateId, companyId])
+  @@index([createdById])
+  @@map("recurring_journal_runs")
 }
 
 enum SalesOrderStatus {

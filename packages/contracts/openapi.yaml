@@ -2,7 +2,7 @@ openapi: 3.1.0
 jsonSchemaDialect: https://json-schema.org/draft/2020-12/schema
 info:
   title: Core Accounting MVP API
-  version: 1.65.0
+  version: 1.68.0
   description: 'مواصفات REST API للنواة المحاسبية القابلة للتوسع.
 
 
@@ -124,6 +124,8 @@ tags:
   description: المستودعات والكتالوج والحركات الكمية والقيمية؛ يملك Inventory التقييم ولا يكتب Ledger مباشرة، بينما تنشئ الفواتير قيود المخزون والتكلفة عبر PostingEngine.
 - name: Manual Journals
   description: القيود اليومية اليدوية ودورة الترحيل والعكس.
+- name: Recurring Journals
+  description: قوالب القيود المتكررة التي تولد مسودات قيود يدوية عند استحقاقها بطلب المستخدم (ADR-076).
 - name: Receipts
   description: سندات القبض والتخصيصات والطباعة.
 - name: Payments
@@ -12431,6 +12433,420 @@ paths:
       x-permission: manual_journals.print
       security:
       - SessionCookie: []
+  /recurring-journals:
+    get:
+      tags:
+      - Recurring Journals
+      summary: عرض قوالب القيود المتكررة
+      operationId: listRecurringJournals
+      responses:
+        '200':
+          description: قائمة النتائج
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/RecurringJournal'
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/BusinessRuleViolation'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PageSize'
+      - name: status
+        in: query
+        schema:
+          $ref: '#/components/schemas/RecurringJournalStatus'
+      - name: dueOnly
+        in: query
+        description: القوالب النشطة التي حل موعدها في تقويم الشركة فقط.
+        schema:
+          type: string
+          enum:
+          - 'true'
+          - 'false'
+      x-permission: recurring_journals.view
+      security:
+      - SessionCookie: []
+    post:
+      tags:
+      - Recurring Journals
+      summary: إنشاء قالب قيد متكرر
+      operationId: createRecurringJournal
+      description: القالب لا يكتب شيئًا في الدفاتر؛ يولد مسودات قيود يدوية عند الاستحقاق فقط.
+      responses:
+        '201':
+          description: نجاح
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecurringJournal'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/BusinessRuleViolation'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/ConcurrencyRetryExhausted'
+        '504':
+          $ref: '#/components/responses/RequestDeadlineExceeded'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RecurringJournalCreateRequest'
+      x-permission: recurring_journals.manage
+      security:
+      - SessionCookie: []
+        CsrfToken: []
+  /recurring-journals/{templateId}:
+    get:
+      tags:
+      - Recurring Journals
+      summary: عرض قالب قيد متكرر وآخر مسوداته
+      operationId: getRecurringJournal
+      responses:
+        '200':
+          description: نجاح
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecurringJournal'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/BusinessRuleViolation'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - name: templateId
+        in: path
+        required: true
+        description: معرف قالب القيد المتكرر
+        schema:
+          type: string
+          pattern: ^[1-9][0-9]*$
+          example: '1001'
+          description: معرّف BIGINT يُنقل كنص لتجنب فقدان الدقة في JavaScript.
+      x-permission: recurring_journals.view
+      security:
+      - SessionCookie: []
+    put:
+      tags:
+      - Recurring Journals
+      summary: تعديل قالب قيد متكرر
+      operationId: updateRecurringJournal
+      description: لا يتغير التكرار ولا تاريخ البدء بعد أول توليد.
+      responses:
+        '200':
+          description: نجاح
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecurringJournal'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/BusinessRuleViolation'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/ConcurrencyRetryExhausted'
+        '504':
+          $ref: '#/components/responses/RequestDeadlineExceeded'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - name: templateId
+        in: path
+        required: true
+        description: معرف قالب القيد المتكرر
+        schema:
+          type: string
+          pattern: ^[1-9][0-9]*$
+          example: '1001'
+          description: معرّف BIGINT يُنقل كنص لتجنب فقدان الدقة في JavaScript.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RecurringJournalUpdateRequest'
+      x-permission: recurring_journals.manage
+      security:
+      - SessionCookie: []
+        CsrfToken: []
+  /recurring-journals/{templateId}/pause:
+    post:
+      tags:
+      - Recurring Journals
+      summary: إيقاف قالب قيد متكرر مؤقتًا
+      operationId: pauseRecurringJournal
+      responses:
+        '200':
+          description: نجاح
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecurringJournal'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/BusinessRuleViolation'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/ConcurrencyRetryExhausted'
+        '504':
+          $ref: '#/components/responses/RequestDeadlineExceeded'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - name: templateId
+        in: path
+        required: true
+        description: معرف قالب القيد المتكرر
+        schema:
+          type: string
+          pattern: ^[1-9][0-9]*$
+          example: '1001'
+          description: معرّف BIGINT يُنقل كنص لتجنب فقدان الدقة في JavaScript.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RecurringJournalStatusRequest'
+      x-permission: recurring_journals.manage
+      security:
+      - SessionCookie: []
+        CsrfToken: []
+  /recurring-journals/{templateId}/resume:
+    post:
+      tags:
+      - Recurring Journals
+      summary: استئناف قالب قيد متكرر
+      operationId: resumeRecurringJournal
+      responses:
+        '200':
+          description: نجاح
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecurringJournal'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/BusinessRuleViolation'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/ConcurrencyRetryExhausted'
+        '504':
+          $ref: '#/components/responses/RequestDeadlineExceeded'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - name: templateId
+        in: path
+        required: true
+        description: معرف قالب القيد المتكرر
+        schema:
+          type: string
+          pattern: ^[1-9][0-9]*$
+          example: '1001'
+          description: معرّف BIGINT يُنقل كنص لتجنب فقدان الدقة في JavaScript.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RecurringJournalStatusRequest'
+      x-permission: recurring_journals.manage
+      security:
+      - SessionCookie: []
+        CsrfToken: []
+  /recurring-journals/{templateId}/end:
+    post:
+      tags:
+      - Recurring Journals
+      summary: إنهاء قالب قيد متكرر نهائيًا
+      operationId: endRecurringJournal
+      responses:
+        '200':
+          description: نجاح
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecurringJournal'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/BusinessRuleViolation'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/ConcurrencyRetryExhausted'
+        '504':
+          $ref: '#/components/responses/RequestDeadlineExceeded'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - name: templateId
+        in: path
+        required: true
+        description: معرف قالب القيد المتكرر
+        schema:
+          type: string
+          pattern: ^[1-9][0-9]*$
+          example: '1001'
+          description: معرّف BIGINT يُنقل كنص لتجنب فقدان الدقة في JavaScript.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RecurringJournalStatusRequest'
+      x-permission: recurring_journals.manage
+      security:
+      - SessionCookie: []
+        CsrfToken: []
+  /recurring-journals/{templateId}/generate:
+    post:
+      tags:
+      - Recurring Journals
+      summary: توليد مسودة القيد المستحق التالي
+      operationId: generateRecurringJournal
+      description: ينشئ مسودة قيد يدوي واحدة لتاريخ الاستحقاق التالي متى حل في تقويم الشركة، ويتطلب أيضًا manual_journals.create. الترحيل يتم من شاشة القيود اليدوية.
+      responses:
+        '201':
+          description: نجاح
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecurringJournalGenerateResult'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/BusinessRuleViolation'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/ConcurrencyRetryExhausted'
+        '504':
+          $ref: '#/components/responses/RequestDeadlineExceeded'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - name: templateId
+        in: path
+        required: true
+        description: معرف قالب القيد المتكرر
+        schema:
+          type: string
+          pattern: ^[1-9][0-9]*$
+          example: '1001'
+          description: معرّف BIGINT يُنقل كنص لتجنب فقدان الدقة في JavaScript.
+      - $ref: '#/components/parameters/IdempotencyKey'
+      x-permission: recurring_journals.manage
+      security:
+      - SessionCookie: []
+        CsrfToken: []
+      x-idempotency-scope: user + company + operation + key
+      x-idempotency-retention: 24h (configurable)
   /pos/context/identity:
     get:
       tags: [Point of Sale]
@@ -25721,6 +26137,249 @@ components:
           minItems: 1
           items:
             $ref: '#/components/schemas/JournalEntryInput'
+    RecurringJournalFrequency:
+      type: string
+      enum:
+      - MONTHLY
+      - QUARTERLY
+      - YEARLY
+    RecurringJournalStatus:
+      type: string
+      enum:
+      - ACTIVE
+      - PAUSED
+      - ENDED
+    RecurringJournalLineInput:
+      type: object
+      additionalProperties: false
+      required:
+      - accountId
+      - debitAmount
+      - creditAmount
+      properties:
+        accountId:
+          type: string
+          pattern: ^[1-9][0-9]*$
+          example: '1001'
+          description: معرّف BIGINT يُنقل كنص لتجنب فقدان الدقة في JavaScript.
+        costCenterId:
+          type:
+          - string
+          - 'null'
+          pattern: ^[1-9][0-9]*$
+          example: '1001'
+        description:
+          type:
+          - string
+          - 'null'
+          maxLength: 500
+        debitAmount:
+          $ref: '#/components/schemas/Money'
+        creditAmount:
+          $ref: '#/components/schemas/Money'
+    RecurringJournalCreateRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - name
+      - description
+      - frequency
+      - startDate
+      - lines
+      properties:
+        name:
+          type: string
+          x-trim: true
+          minLength: 1
+          maxLength: 200
+        description:
+          type: string
+          x-trim: true
+          minLength: 1
+          maxLength: 500
+        frequency:
+          $ref: '#/components/schemas/RecurringJournalFrequency'
+        startDate:
+          type: string
+          format: date
+          example: '2026-07-31'
+        endDate:
+          type:
+          - string
+          - 'null'
+          format: date
+          example: '2027-06-30'
+        lines:
+          type: array
+          minItems: 2
+          maxItems: 200
+          items:
+            $ref: '#/components/schemas/RecurringJournalLineInput'
+    RecurringJournalUpdateRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - name
+      - description
+      - frequency
+      - startDate
+      - lines
+      - version
+      properties:
+        name:
+          type: string
+          x-trim: true
+          minLength: 1
+          maxLength: 200
+        description:
+          type: string
+          x-trim: true
+          minLength: 1
+          maxLength: 500
+        frequency:
+          $ref: '#/components/schemas/RecurringJournalFrequency'
+        startDate:
+          type: string
+          format: date
+          example: '2026-07-31'
+        endDate:
+          type:
+          - string
+          - 'null'
+          format: date
+          example: '2027-06-30'
+        lines:
+          type: array
+          minItems: 2
+          maxItems: 200
+          items:
+            $ref: '#/components/schemas/RecurringJournalLineInput'
+        version:
+          type: integer
+          minimum: 1
+          example: 1
+    RecurringJournalStatusRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - version
+      properties:
+        version:
+          type: integer
+          minimum: 1
+          example: 1
+    RecurringJournal:
+      type: object
+      required:
+      - id
+      - name
+      - description
+      - frequency
+      - startDate
+      - endDate
+      - nextRunDate
+      - due
+      - runCount
+      - status
+      - version
+      - total
+      - lines
+      - runs
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+        frequency:
+          $ref: '#/components/schemas/RecurringJournalFrequency'
+        startDate:
+          type: string
+          format: date
+        endDate:
+          type:
+          - string
+          - 'null'
+          format: date
+        nextRunDate:
+          type:
+          - string
+          - 'null'
+          format: date
+        due:
+          type: boolean
+          description: نشط وحل موعده في تقويم الشركة.
+        runCount:
+          type: integer
+          minimum: 0
+        status:
+          $ref: '#/components/schemas/RecurringJournalStatus'
+        version:
+          type: integer
+        total:
+          $ref: '#/components/schemas/Money'
+        lines:
+          type: array
+          items:
+            type: object
+            required:
+            - lineNumber
+            - accountId
+            - costCenterId
+            - description
+            - debitAmount
+            - creditAmount
+            properties:
+              lineNumber:
+                type: integer
+              accountId:
+                type: string
+              costCenterId:
+                type:
+                - string
+                - 'null'
+              description:
+                type:
+                - string
+                - 'null'
+              debitAmount:
+                $ref: '#/components/schemas/Money'
+              creditAmount:
+                $ref: '#/components/schemas/Money'
+        runs:
+          type: array
+          description: آخر 24 مسودة ولدها القالب.
+          items:
+            type: object
+            required:
+            - runDate
+            - manualJournalId
+            - documentNumber
+            - status
+            properties:
+              runDate:
+                type: string
+                format: date
+              manualJournalId:
+                type: string
+              documentNumber:
+                type: string
+              status:
+                $ref: '#/components/schemas/AccountingDocumentStatus'
+    RecurringJournalGenerateResult:
+      type: object
+      required:
+      - manualJournalId
+      - documentNumber
+      - template
+      properties:
+        manualJournalId:
+          type: string
+        documentNumber:
+          type: string
+        template:
+          $ref: '#/components/schemas/RecurringJournal'
     ManualJournalUpdateRequest:
       type: object
       additionalProperties: false
