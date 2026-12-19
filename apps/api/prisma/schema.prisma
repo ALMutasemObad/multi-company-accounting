@@ -5280,6 +5280,7 @@ model FixedAsset {
   acquisitionCost Decimal               @map("acquisition_cost") @db.Decimal(19, 4)
   location        String?               @db.VarChar(200)
   custodianName   String?               @map("custodian_name") @db.VarChar(160)
+  importSourceKey String?               @map("import_source_key") @db.VarChar(120)
   status          FixedAssetStatus      @default(IN_USE)
   voidReason      String?               @map("void_reason") @db.VarChar(500)
   version         Int                   @default(0) @db.UnsignedInt
@@ -5293,6 +5294,7 @@ model FixedAsset {
   @@unique([companyId, code])
   @@unique([id, companyId])
   @@unique([companyId, serialNumber])
+  @@unique([companyId, importSourceKey])
   @@index([companyId, branchId, status])
   @@index([branchId, companyId])
   @@index([categoryId, companyId])
