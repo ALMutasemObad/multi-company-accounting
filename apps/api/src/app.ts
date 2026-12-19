@@ -59,6 +59,12 @@ import { createPurchaseOrderRouter } from './purchases/purchase-order-router.js'
 import { createBranchRouter } from './branches/branch-router.js';
 import type { BranchService } from './branches/branch-service.js';
 import type { BranchAccessService } from './branches/branch-access-service.js';
+import { createFixedAssetRouter } from './fixed-assets/fixed-asset-router.js';
+import type { FixedAssetService } from './fixed-assets/fixed-asset-service.js';
+import { createFixedAssetCountRouter } from './fixed-assets/fixed-asset-count-router.js';
+import type { FixedAssetCountService } from './fixed-assets/fixed-asset-count-service.js';
+import { createFixedAssetLabelRouter } from './fixed-assets/fixed-asset-label-router.js';
+import type { FixedAssetLabelService } from './fixed-assets/fixed-asset-label-service.js';
 import type { PurchaseOrderService } from './purchases/purchase-order-service.js';
 import type { SecurityEventService } from './security/security-event-service.js';
 import { createSecurityEventRouter } from './security/security-event-router.js';
@@ -91,6 +97,10 @@ import type { TreasuryService } from './treasury/treasury-service.js';
 import { createTreasuryRouter } from './treasury/treasury-router.js';
 import type { CashTransferService } from './treasury/cash-transfer-service.js';
 import { createCashTransferRouter } from './treasury/cash-transfer-router.js';
+import type { ChequeService } from './treasury/cheque-service.js';
+import { createChequeRouter } from './treasury/cheque-router.js';
+import type { CostingCardService } from './costing/costing-card-service.js';
+import { createCostingRouter } from './costing/costing-router.js';
 import {
   createOpenApiResponseValidator,
   OpenApiResponseContractError,
@@ -123,6 +133,8 @@ import { createCashierContextRouter } from './pos/cashier-context-router.js';
 import type { CashierContextService } from './pos/cashier-context-service.js';
 import type { ApprovalService } from './approvals/approval-service.js';
 import { createApprovalRouter } from './approvals/approval-router.js';
+import type { NotificationService } from './notifications/notification-service.js';
+import { createNotificationRouter } from './notifications/notification-router.js';
 import type { ProfessionalProjectService } from './projects/professional-project-service.js';
 import { createProfessionalProjectRouter } from './projects/professional-project-router.js';
 import type { GeneralProjectService } from './general-projects/general-project-service.js';
@@ -226,6 +238,7 @@ export type AppServices = {
   fiscal?: FiscalService;
   financialClose?: FinancialCloseService;
   approvals?: ApprovalService;
+  notifications?: NotificationService;
   professionalProjects?: ProfessionalProjectService;
   generalProjects?: GeneralProjectService;
   crm?: CrmService;
@@ -252,6 +265,8 @@ export type AppServices = {
   suppliers?: SupplierService;
   payments?: PaymentService;
   cashTransfers?: CashTransferService;
+  cheques?: ChequeService;
+  costing?: CostingCardService;
   accountingDefaultMappings?: AccountingDefaultMappingService;
   reports?: ReportService;
   cashFlow?: CashFlowService;
@@ -263,6 +278,9 @@ export type AppServices = {
   purchaseOrders?: PurchaseOrderService;
   branches?: BranchService;
   branchAccess?: BranchAccessService;
+  fixedAssets?: FixedAssetService;
+  fixedAssetCounts?: FixedAssetCountService;
+  fixedAssetLabels?: FixedAssetLabelService;
   dataImports?: DataImportService;
   pos?: PosService;
   posRecovery?: PosRecoveryService;
@@ -458,6 +476,7 @@ export function createApp(config: AppConfig, services: AppServices = {}) {
   if (services.auth && services.security) app.use('/api/v1', createSecurityEventRouter(services.auth, services.security));
   if (services.auth && services.fiscal) app.use('/api/v1', createFiscalRouter(services.auth, services.fiscal, services.financialClose));
   if (services.auth && services.approvals) app.use('/api/v1', createApprovalRouter(services.auth, services.approvals));
+  if (services.auth && services.notifications) app.use('/api/v1', createNotificationRouter(services.auth, services.notifications));
   if (services.auth && services.professionalProjects) app.use('/api/v1', createProfessionalProjectRouter(services.auth, services.professionalProjects));
   if (services.auth && services.generalProjects) app.use('/api/v1', createGeneralProjectRouter(services.auth, services.generalProjects));
   if (services.auth && services.crm) app.use('/api/v1', createCrmRouter(services.auth, services.crm));
@@ -497,11 +516,16 @@ export function createApp(config: AppConfig, services: AppServices = {}) {
   if (services.auth && services.suppliers) app.use('/api/v1', createSupplierRouter(services.auth, services.suppliers));
   if (services.auth && services.payments) app.use('/api/v1', createPaymentRouter(services.auth, services.payments));
   if (services.auth && services.cashTransfers) app.use('/api/v1', createCashTransferRouter(services.auth, services.cashTransfers));
+  if (services.auth && services.cheques) app.use('/api/v1', createChequeRouter(services.auth, services.cheques));
+  if (services.auth && services.costing) app.use('/api/v1', createCostingRouter(services.auth, services.costing));
   if (services.auth && services.taxes) app.use('/api/v1', createTaxRouter(services.auth, services.taxes));
   if (services.auth && services.salesInvoices) app.use('/api/v1', createSalesInvoiceRouter(services.auth, services.salesInvoices));
   if (services.auth && services.purchaseInvoices) app.use('/api/v1', createPurchaseInvoiceRouter(services.auth, services.purchaseInvoices));
   if (services.auth && services.purchaseOrders) app.use('/api/v1', createPurchaseOrderRouter(services.auth, services.purchaseOrders));
   if (services.auth && services.branches) app.use('/api/v1', createBranchRouter(services.auth, services.branches, services.branchAccess));
+  if (services.auth && services.fixedAssets) app.use('/api/v1', createFixedAssetRouter(services.auth, services.fixedAssets));
+  if (services.auth && services.fixedAssetCounts) app.use('/api/v1', createFixedAssetCountRouter(services.auth, services.fixedAssetCounts));
+  if (services.auth && services.fixedAssetLabels) app.use('/api/v1', createFixedAssetLabelRouter(services.auth, services.fixedAssetLabels));
   if (services.auth && services.reports) app.use('/api/v1', createReportRouter(services.auth, services.reports, services.cashFlow, services.taxSummary, services.costCenterActivity, services.inventoryMovements?.inventoryCount));
   if (services.auth && services.dataImports) app.use('/api/v1', createDataImportRouter(services.auth, services.dataImports));
   if (services.auth && services.pos) app.use('/api/v1', createPosRouter(services.auth, services.pos, services.posRecovery, services.posShifts));

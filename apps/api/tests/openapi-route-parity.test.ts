@@ -8,12 +8,17 @@ import { createFiscalRouter } from '../src/fiscal/fiscal-router.js';
 import { createManualJournalRouter } from '../src/journals/manual-journal-router.js';
 import { createPaymentRouter } from '../src/payments/payment-router.js';
 import { createCashTransferRouter } from '../src/treasury/cash-transfer-router.js';
+import { createChequeRouter } from '../src/treasury/cheque-router.js';
+import { createCostingRouter } from '../src/costing/costing-router.js';
 import { createPrintRouter } from '../src/printing/print-router.js';
 import { createRetailReceiptRouter } from '../src/printing/retail-receipt-router.js';
 import { createBarcodeLabelRouter } from '../src/printing/barcode-label-router.js';
 import { createPurchaseInvoiceRouter } from '../src/purchases/purchase-invoice-router.js';
 import { createPurchaseOrderRouter } from '../src/purchases/purchase-order-router.js';
 import { createBranchRouter } from '../src/branches/branch-router.js';
+import { createFixedAssetRouter } from '../src/fixed-assets/fixed-asset-router.js';
+import { createFixedAssetCountRouter } from '../src/fixed-assets/fixed-asset-count-router.js';
+import { createFixedAssetLabelRouter } from '../src/fixed-assets/fixed-asset-label-router.js';
 import { createReceiptRouter } from '../src/receipts/receipt-router.js';
 import { createCustomerRouter } from '../src/sales/customer-router.js';
 import { createCrmRouter } from '../src/crm/crm-router.js';
@@ -40,6 +45,7 @@ import { createBankReconciliationRouter } from '../src/treasury/reconciliation/r
 import { createPosRouter } from '../src/pos/pos-router.js';
 import { createCashierContextRouter } from '../src/pos/cashier-context-router.js';
 import { createApprovalRouter } from '../src/approvals/approval-router.js';
+import { createNotificationRouter } from '../src/notifications/notification-router.js';
 import { createProfessionalProjectRouter } from '../src/projects/professional-project-router.js';
 import { createGeneralProjectRouter } from '../src/general-projects/general-project-router.js';
 import { createProfessionalProjectPlanningRouter } from '../src/projects/professional-project-planning-router.js';
@@ -85,6 +91,7 @@ const routers = [
   { prefix: '', router: createSecurityEventRouter(stub, stub) },
   { prefix: '', router: createFiscalRouter(stub, stub, stub) },
   { prefix: '', router: createApprovalRouter(stub, stub) },
+  { prefix: '', router: createNotificationRouter(stub, stub) },
   { prefix: '', router: createProfessionalProjectRouter(stub, stub) },
   { prefix: '', router: createGeneralProjectRouter(stub, stub) },
   { prefix: '', router: createProfessionalProjectPlanningRouter(stub, stub) },
@@ -112,12 +119,17 @@ const routers = [
   { prefix: '', router: createSupplierRouter(stub, stub) },
   { prefix: '', router: createPaymentRouter(stub, stub) },
   { prefix: '', router: createCashTransferRouter(stub, stub) },
+  { prefix: '', router: createChequeRouter(stub, stub) },
+  { prefix: '', router: createCostingRouter(stub, stub) },
   { prefix: '', router: createTaxRouter(stub, stub) },
   { prefix: '', router: createSalesInvoiceRouter(stub, stub) },
   { prefix: '', router: createSellingProfileRouter(stub, stub) },
   { prefix: '', router: createPurchaseInvoiceRouter(stub, stub) },
   { prefix: '', router: createPurchaseOrderRouter(stub, stub) },
   { prefix: '', router: createBranchRouter(stub, stub, stub) },
+  { prefix: '', router: createFixedAssetRouter(stub, stub) },
+  { prefix: '', router: createFixedAssetCountRouter(stub, stub) },
+  { prefix: '', router: createFixedAssetLabelRouter(stub, stub) },
   { prefix: '', router: createReportRouter(stub, stub, stub, stub, stub, stub) },
   { prefix: '', router: createDataImportRouter(stub, stub) },
   { prefix: '', router: createPosRouter(stub, stub, undefined, stub) },
