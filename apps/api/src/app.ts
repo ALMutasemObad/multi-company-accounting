@@ -26,6 +26,8 @@ import { createAccountingDefaultMappingRouter } from './core-accounting/default-
 import type { AccountingDefaultMappingService } from './core-accounting/default-mappings/accounting-default-mapping-service.js';
 import type { ManualJournalService } from './journals/manual-journal-service.js';
 import { createManualJournalRouter } from './journals/manual-journal-router.js';
+import type { RecurringJournalService } from './journals/recurring-journal-service.js';
+import { createRecurringJournalRouter } from './journals/recurring-journal-router.js';
 import type { CustomerService } from './sales/customer-service.js';
 import { createCustomerRouter } from './sales/customer-router.js';
 import type { ReceiptService } from './receipts/receipt-service.js';
@@ -249,6 +251,7 @@ export type AppServices = {
   employeeExpenses?: EmployeeExpenseService;
   accounts?: AccountService;
   journals?: ManualJournalService;
+  recurringJournals?: RecurringJournalService;
   customers?: CustomerService;
   treasury?: TreasuryService;
   bankReconciliation?: BankReconciliationService;
@@ -487,6 +490,7 @@ export function createApp(config: AppConfig, services: AppServices = {}) {
   if (services.auth && services.accountingDefaultMappings) app.use('/api/v1', createAccountingDefaultMappingRouter(services.auth, services.accountingDefaultMappings));
   if (services.auth && services.accounts) app.use('/api/v1', createAccountRouter(services.auth, services.accounts));
   if (services.auth && services.journals) app.use('/api/v1', createManualJournalRouter(services.auth, services.journals));
+  if (services.auth && services.recurringJournals) app.use('/api/v1', createRecurringJournalRouter(services.auth, services.recurringJournals));
   if (services.auth && services.customers) app.use('/api/v1', createCustomerRouter(services.auth, services.customers));
   if (services.auth && services.treasury) app.use('/api/v1', createTreasuryRouter(services.auth, services.treasury));
   if (services.auth && services.bankReconciliation) app.use('/api/v1', createBankReconciliationRouter(

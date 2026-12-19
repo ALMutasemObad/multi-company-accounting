@@ -12,6 +12,7 @@ import { UserService } from './users/user-service.js';
 import { FiscalService } from './fiscal/fiscal-service.js';
 import { AccountService } from './accounts/account-service.js';
 import { ManualJournalService } from './journals/manual-journal-service.js';
+import { RecurringJournalService } from './journals/recurring-journal-service.js';
 import { CustomerService } from './sales/customer-service.js';
 import { SupplierService } from './suppliers/supplier-service.js';
 import { ReportService } from './reports/report-service.js';
@@ -184,6 +185,7 @@ const productImages = new ProductImageService(
 );
 const accountQueries = new PrismaAccountingAccountQueryAdapter();
 const accountReferenceLocks = new PrismaAccountReferenceLockAdapter();
+const manualJournals = new ManualJournalService(database, accountReferenceLocks);
 const accountUsageGuard = new AccountUsageGuard([
   new CoreAccountUsageQueryAdapter(),
   new SalesAccountUsageQueryAdapter(),
@@ -464,7 +466,8 @@ async function startServer() {
     employeeExpenses,
     accountingDefaultMappings,
     accounts: new AccountService(database, accountUsageGuard),
-    journals: new ManualJournalService(database, accountReferenceLocks),
+    journals: manualJournals,
+    recurringJournals: new RecurringJournalService(database, manualJournals),
     customers,
     treasury,
     ...(bankReconciliation ? { bankReconciliation } : {}),

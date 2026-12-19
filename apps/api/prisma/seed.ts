@@ -145,6 +145,8 @@ try {
     ['manual_journals.post', 'manual_journals', 'ترحيل القيود اليدوية'],
     ['manual_journals.cancel', 'manual_journals', 'إلغاء القيود اليدوية'],
     ['manual_journals.reverse', 'manual_journals', 'عكس القيود اليدوية'],
+    ['recurring_journals.view', 'recurring_journals', 'عرض قوالب القيود المتكررة'],
+    ['recurring_journals.manage', 'recurring_journals', 'إنشاء قوالب القيود المتكررة وتعديلها وإيقافها وتوليد مسوداتها'],
     ['customers.view', 'customers', 'عرض العملاء'],
     ['customers.manage', 'customers', 'إدارة العملاء'],
     ['crm.view', 'crm', 'عرض العملاء المحتملين والفرص والأنشطة'],
