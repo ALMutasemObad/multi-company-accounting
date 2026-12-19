@@ -2,7 +2,7 @@ openapi: 3.1.0
 jsonSchemaDialect: https://json-schema.org/draft/2020-12/schema
 info:
   title: Core Accounting MVP API
-  version: 1.68.0
+  version: 1.73.0
   description: 'مواصفات REST API للنواة المحاسبية القابلة للتوسع.
 
 
@@ -126,6 +126,8 @@ tags:
   description: القيود اليومية اليدوية ودورة الترحيل والعكس.
 - name: Recurring Journals
   description: قوالب القيود المتكررة التي تولد مسودات قيود يدوية عند استحقاقها بطلب المستخدم (ADR-076).
+- name: Recurring Sales Invoices
+  description: قوالب فواتير المبيعات المتكررة التي تولد مسودات فواتير عند استحقاقها بطلب المستخدم (ADR-079).
 - name: Receipts
   description: سندات القبض والتخصيصات والطباعة.
 - name: Payments
@@ -7366,6 +7368,85 @@ paths:
       security:
       - SessionCookie: []
         CsrfToken: []
+  /collections/overview:
+    get:
+      tags: [Sales]
+      summary: لوحة التحصيل للعملاء المتأخرين عن الاستحقاق مع آخر متابعة ووعد بالدفع
+      description: ADR-078. تقرأ الأرصدة المتأخرة من حساب أعمار ديون العملاء نفسه، ولا ترحل شيئًا.
+      operationId: getCollectionsOverview
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - { name: asOf, in: query, required: true, schema: { type: string, format: date } }
+      responses:
+        '200': { description: نجاح, content: { application/json: { schema: { $ref: '#/components/schemas/CollectionsOverview' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+      x-permission: collections.view
+      security: [{ SessionCookie: [] }]
+  /customers/{customerId}/collection-follow-ups:
+    get:
+      tags: [Sales]
+      summary: سجل متابعات التحصيل لعميل
+      operationId: listCustomerCollectionFollowUps
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - { name: customerId, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PageSize'
+      - { name: includeVoided, in: query, schema: { type: boolean } }
+      responses:
+        '200': { description: نجاح, content: { application/json: { schema: { type: object, additionalProperties: false, required: [data, meta], properties: { data: { type: array, items: { $ref: '#/components/schemas/CollectionFollowUp' } }, meta: { $ref: '#/components/schemas/PaginationMeta' } } } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+      x-permission: collections.view
+      security: [{ SessionCookie: [] }]
+    post:
+      tags: [Sales]
+      summary: تسجيل متابعة تحصيل مع عميل، مع وعد بالدفع عند الحاجة
+      description: ADR-078. لا يرسل شيئًا للعميل ولا يغير الذمم. الوعد بالدفع مطلوب مع النتيجة PROMISED_TO_PAY فقط.
+      operationId: recordCustomerCollectionFollowUp
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      - { name: customerId, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/RecordCollectionFollowUpRequest' } } }
+      responses:
+        '201': { description: تم التسجيل, content: { application/json: { schema: { $ref: '#/components/schemas/CollectionFollowUp' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+      x-permission: collections.manage
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+  /collection-follow-ups/{followUpId}/void:
+    post:
+      tags: [Sales]
+      summary: إلغاء متابعة تحصيل مسجلة بالخطأ مع حفظ السبب
+      operationId: voidCollectionFollowUp
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      - { name: followUpId, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/VoidCollectionFollowUpRequest' } } }
+      responses:
+        '200': { description: تم الإلغاء, content: { application/json: { schema: { $ref: '#/components/schemas/CollectionFollowUp' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+      x-permission: collections.manage
+      security: [{ SessionCookie: [], CsrfToken: [] }]
   /customers/{customerId}/deactivate:
     post:
       tags:
@@ -11977,6 +12058,52 @@ paths:
         '422': { $ref: '#/components/responses/BusinessRuleViolation' }
       x-permission: bank_reconciliation.review
       security: [{ SessionCookie: [], CsrfToken: [] }]
+  /bank-reconciliation/sessions/{sessionId}/groups:
+    post:
+      tags: [Bank Reconciliation]
+      summary: اعتماد مطابقة جماعية يدوية لعدة سطور بنك وعدة حركات دفاتر دون أثر محاسبي
+      description: ADR-077. سطر إلى 50 سطرًا وحركة إلى 50 حركة، وثلاثة أعضاء على الأقل، ومجموع السطور يساوي مجموع الحركات تمامًا بعملة الجلسة.
+      operationId: createBankReconciliationGroup
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      - { name: sessionId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/CreateBankReconciliationGroupRequest' } } }
+      responses:
+        '201': { description: تم الاعتماد, content: { application/json: { schema: { $ref: '#/components/schemas/BankReconciliationGroupCommandResult' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+      x-permission: bank_reconciliation.review
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+  /bank-reconciliation/sessions/{sessionId}/groups/{groupId}/release:
+    post:
+      tags: [Bank Reconciliation]
+      summary: فك مطابقة جماعية مع حفظ الأثر التاريخي
+      operationId: releaseBankReconciliationGroup
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      - { name: sessionId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: groupId, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/ReleaseBankReconciliationGroupRequest' } } }
+      responses:
+        '200': { description: تم فك الربط, content: { application/json: { schema: { $ref: '#/components/schemas/BankReconciliationGroupCommandResult' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+      x-permission: bank_reconciliation.review
+      security: [{ SessionCookie: [], CsrfToken: [] }]
   /bank-reconciliation/sessions/{sessionId}/lines/{lineId}/classify:
     post:
       tags: [Bank Reconciliation]
@@ -12842,6 +12969,425 @@ paths:
           description: معرّف BIGINT يُنقل كنص لتجنب فقدان الدقة في JavaScript.
       - $ref: '#/components/parameters/IdempotencyKey'
       x-permission: recurring_journals.manage
+      security:
+      - SessionCookie: []
+        CsrfToken: []
+      x-idempotency-scope: user + company + operation + key
+      x-idempotency-retention: 24h (configurable)
+  /recurring-sales-invoices:
+    get:
+      tags:
+      - Recurring Sales Invoices
+      summary: عرض قوالب فواتير المبيعات المتكررة
+      operationId: listRecurringSalesInvoices
+      responses:
+        '200':
+          description: قائمة النتائج
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/RecurringSalesInvoice'
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/BusinessRuleViolation'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PageSize'
+      - name: status
+        in: query
+        schema:
+          $ref: '#/components/schemas/RecurringSalesInvoiceStatus'
+      - name: dueOnly
+        in: query
+        description: القوالب النشطة التي حل موعدها في تقويم الشركة فقط.
+        schema:
+          type: string
+          enum:
+          - 'true'
+          - 'false'
+      - name: customerId
+        in: query
+        schema:
+          type: string
+          pattern: ^[1-9][0-9]*$
+      x-permission: recurring_sales_invoices.view
+      security:
+      - SessionCookie: []
+    post:
+      tags:
+      - Recurring Sales Invoices
+      summary: إنشاء قالب فاتورة مبيعات متكررة
+      operationId: createRecurringSalesInvoice
+      description: القالب لا يكتب شيئًا في الدفاتر ولا في الذمم؛ يولد مسودات فواتير مبيعات عند الاستحقاق فقط.
+      responses:
+        '201':
+          description: نجاح
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecurringSalesInvoice'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/BusinessRuleViolation'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/ConcurrencyRetryExhausted'
+        '504':
+          $ref: '#/components/responses/RequestDeadlineExceeded'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RecurringSalesInvoiceCreateRequest'
+      x-permission: recurring_sales_invoices.manage
+      security:
+      - SessionCookie: []
+        CsrfToken: []
+  /recurring-sales-invoices/{templateId}:
+    get:
+      tags:
+      - Recurring Sales Invoices
+      summary: عرض قالب فاتورة متكررة وآخر مسوداته
+      operationId: getRecurringSalesInvoice
+      responses:
+        '200':
+          description: نجاح
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecurringSalesInvoice'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/BusinessRuleViolation'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - name: templateId
+        in: path
+        required: true
+        description: معرف قالب الفاتورة المتكررة
+        schema:
+          type: string
+          pattern: ^[1-9][0-9]*$
+          example: '1001'
+          description: معرّف BIGINT يُنقل كنص لتجنب فقدان الدقة في JavaScript.
+      x-permission: recurring_sales_invoices.view
+      security:
+      - SessionCookie: []
+    put:
+      tags:
+      - Recurring Sales Invoices
+      summary: تعديل قالب فاتورة متكررة
+      operationId: updateRecurringSalesInvoice
+      description: لا يتغير التكرار ولا تاريخ البدء بعد أول توليد.
+      responses:
+        '200':
+          description: نجاح
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecurringSalesInvoice'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/BusinessRuleViolation'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/ConcurrencyRetryExhausted'
+        '504':
+          $ref: '#/components/responses/RequestDeadlineExceeded'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - name: templateId
+        in: path
+        required: true
+        description: معرف قالب الفاتورة المتكررة
+        schema:
+          type: string
+          pattern: ^[1-9][0-9]*$
+          example: '1001'
+          description: معرّف BIGINT يُنقل كنص لتجنب فقدان الدقة في JavaScript.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RecurringSalesInvoiceUpdateRequest'
+      x-permission: recurring_sales_invoices.manage
+      security:
+      - SessionCookie: []
+        CsrfToken: []
+  /recurring-sales-invoices/{templateId}/pause:
+    post:
+      tags:
+      - Recurring Sales Invoices
+      summary: إيقاف قالب فاتورة متكررة مؤقتًا
+      operationId: pauseRecurringSalesInvoice
+      responses:
+        '200':
+          description: نجاح
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecurringSalesInvoice'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/BusinessRuleViolation'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/ConcurrencyRetryExhausted'
+        '504':
+          $ref: '#/components/responses/RequestDeadlineExceeded'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - name: templateId
+        in: path
+        required: true
+        description: معرف قالب الفاتورة المتكررة
+        schema:
+          type: string
+          pattern: ^[1-9][0-9]*$
+          example: '1001'
+          description: معرّف BIGINT يُنقل كنص لتجنب فقدان الدقة في JavaScript.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RecurringSalesInvoiceStatusRequest'
+      x-permission: recurring_sales_invoices.manage
+      security:
+      - SessionCookie: []
+        CsrfToken: []
+  /recurring-sales-invoices/{templateId}/resume:
+    post:
+      tags:
+      - Recurring Sales Invoices
+      summary: استئناف قالب فاتورة متكررة
+      operationId: resumeRecurringSalesInvoice
+      responses:
+        '200':
+          description: نجاح
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecurringSalesInvoice'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/BusinessRuleViolation'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/ConcurrencyRetryExhausted'
+        '504':
+          $ref: '#/components/responses/RequestDeadlineExceeded'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - name: templateId
+        in: path
+        required: true
+        description: معرف قالب الفاتورة المتكررة
+        schema:
+          type: string
+          pattern: ^[1-9][0-9]*$
+          example: '1001'
+          description: معرّف BIGINT يُنقل كنص لتجنب فقدان الدقة في JavaScript.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RecurringSalesInvoiceStatusRequest'
+      x-permission: recurring_sales_invoices.manage
+      security:
+      - SessionCookie: []
+        CsrfToken: []
+  /recurring-sales-invoices/{templateId}/end:
+    post:
+      tags:
+      - Recurring Sales Invoices
+      summary: إنهاء قالب فاتورة متكررة نهائيًا
+      operationId: endRecurringSalesInvoice
+      responses:
+        '200':
+          description: نجاح
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecurringSalesInvoice'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/BusinessRuleViolation'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/ConcurrencyRetryExhausted'
+        '504':
+          $ref: '#/components/responses/RequestDeadlineExceeded'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - name: templateId
+        in: path
+        required: true
+        description: معرف قالب الفاتورة المتكررة
+        schema:
+          type: string
+          pattern: ^[1-9][0-9]*$
+          example: '1001'
+          description: معرّف BIGINT يُنقل كنص لتجنب فقدان الدقة في JavaScript.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RecurringSalesInvoiceStatusRequest'
+      x-permission: recurring_sales_invoices.manage
+      security:
+      - SessionCookie: []
+        CsrfToken: []
+  /recurring-sales-invoices/{templateId}/generate:
+    post:
+      tags:
+      - Recurring Sales Invoices
+      summary: توليد مسودة الفاتورة المستحقة التالية
+      operationId: generateRecurringSalesInvoice
+      description: ينشئ مسودة فاتورة مبيعات واحدة بالعملة الأساسية لتاريخ الاستحقاق التالي متى حل في تقويم الشركة، ويتطلب أيضًا sales_invoices.create. الترحيل يتم من شاشة فواتير المبيعات.
+      responses:
+        '201':
+          description: نجاح
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecurringSalesInvoiceGenerateResult'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/BusinessRuleViolation'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/ConcurrencyRetryExhausted'
+        '504':
+          $ref: '#/components/responses/RequestDeadlineExceeded'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - name: templateId
+        in: path
+        required: true
+        description: معرف قالب الفاتورة المتكررة
+        schema:
+          type: string
+          pattern: ^[1-9][0-9]*$
+          example: '1001'
+          description: معرّف BIGINT يُنقل كنص لتجنب فقدان الدقة في JavaScript.
+      - $ref: '#/components/parameters/IdempotencyKey'
+      x-permission: recurring_sales_invoices.manage
       security:
       - SessionCookie: []
         CsrfToken: []
@@ -24265,10 +24811,11 @@ components:
       allOf:
       - $ref: '#/components/schemas/BankReconciliationSession'
       - type: object
-        required: [lines, matches]
+        required: [lines, matches, groups]
         properties:
           lines: { type: array, maxItems: 5000, items: { $ref: '#/components/schemas/BankStatementLine' } }
           matches: { type: array, maxItems: 5000, items: { $ref: '#/components/schemas/BankReconciliationMatch' } }
+          groups: { type: array, maxItems: 5000, items: { $ref: '#/components/schemas/BankReconciliationGroup' } }
     BankReconciliationSessionList:
       type: object
       additionalProperties: false
@@ -24323,6 +24870,51 @@ components:
         sessionVersion: { type: integer, minimum: 1 }
         matchId: { $ref: '#/components/schemas/Id' }
         matchVersion: { type: integer, minimum: 0 }
+        status: { type: string, enum: [APPROVED, RELEASED] }
+    BankReconciliationGroup:
+      type: object
+      additionalProperties: false
+      description: ADR-077. مطابقة جماعية يدوية؛ مجموع مبالغ السطور يساوي مجموع مبالغ الحركات.
+      required: [id, currency, totalAmount, note, status, version, bankStatementLineIds, bookMovements, approvedAt, releasedAt, releaseReason, createdAt]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        currency: { type: string, pattern: '^[A-Z]{3}$' }
+        totalAmount: { type: string, pattern: '^-?(?:0|[1-9][0-9]{0,14})\.[0-9]{4}$' }
+        note: { type: [string, 'null'], maxLength: 500 }
+        status: { type: string, enum: [APPROVED, RELEASED] }
+        version: { type: integer, minimum: 0 }
+        bankStatementLineIds: { type: array, minItems: 1, maxItems: 50, items: { $ref: '#/components/schemas/Id' } }
+        bookMovements: { type: array, minItems: 1, maxItems: 50, items: { $ref: '#/components/schemas/BankReconciliationBookMovement' } }
+        approvedAt: { type: string, format: date-time }
+        releasedAt: { type: [string, 'null'], format: date-time }
+        releaseReason: { type: [string, 'null'], maxLength: 500 }
+        createdAt: { type: string, format: date-time }
+    CreateBankReconciliationGroupRequest:
+      type: object
+      additionalProperties: false
+      required: [sessionVersion, bankStatementLineIds, bookMovementKeys]
+      properties:
+        sessionVersion: { type: integer, minimum: 0 }
+        bankStatementLineIds: { type: array, minItems: 1, maxItems: 50, uniqueItems: true, items: { $ref: '#/components/schemas/Id' } }
+        bookMovementKeys: { type: array, minItems: 1, maxItems: 50, uniqueItems: true, items: { type: string, pattern: '^[a-f0-9]{64}$' } }
+        note: { type: string, x-trim: true, maxLength: 500 }
+    ReleaseBankReconciliationGroupRequest:
+      type: object
+      additionalProperties: false
+      required: [sessionVersion, groupVersion, reason]
+      properties:
+        sessionVersion: { type: integer, minimum: 0 }
+        groupVersion: { type: integer, minimum: 0 }
+        reason: { type: string, x-trim: true, minLength: 3, maxLength: 500 }
+    BankReconciliationGroupCommandResult:
+      type: object
+      additionalProperties: false
+      required: [sessionId, sessionVersion, groupId, groupVersion, status]
+      properties:
+        sessionId: { type: string, format: uuid }
+        sessionVersion: { type: integer, minimum: 1 }
+        groupId: { $ref: '#/components/schemas/Id' }
+        groupVersion: { type: integer, minimum: 0 }
         status: { type: string, enum: [APPROVED, RELEASED] }
     ClassifyBankStatementLineRequest:
       type: object
@@ -26380,6 +26972,323 @@ components:
           type: string
         template:
           $ref: '#/components/schemas/RecurringJournal'
+    RecurringSalesInvoiceStatus:
+      type: string
+      enum:
+      - ACTIVE
+      - PAUSED
+      - ENDED
+    RecurringSalesInvoiceLineInput:
+      type: object
+      additionalProperties: false
+      required:
+      - description
+      - quantity
+      - unitPrice
+      - revenueAccountId
+      properties:
+        description:
+          type: string
+          x-trim: true
+          minLength: 1
+          maxLength: 500
+        quantity:
+          type: string
+          pattern: ^(0|[1-9][0-9]{0,14})\.[0-9]{1,4}$
+          example: '1.0000'
+        unitPrice:
+          $ref: '#/components/schemas/Money'
+        discountAmount:
+          $ref: '#/components/schemas/Money'
+        revenueAccountId:
+          type: string
+          pattern: ^[1-9][0-9]*$
+          example: '1001'
+          description: معرّف BIGINT يُنقل كنص لتجنب فقدان الدقة في JavaScript.
+        costCenterId:
+          type:
+          - string
+          - 'null'
+          pattern: ^[1-9][0-9]*$
+          example: '1001'
+        taxRateId:
+          type:
+          - string
+          - 'null'
+          pattern: ^[1-9][0-9]*$
+          example: '1001'
+    RecurringSalesInvoiceCreateRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - name
+      - customerId
+      - description
+      - dueDays
+      - frequency
+      - startDate
+      - lines
+      properties:
+        name:
+          type: string
+          x-trim: true
+          minLength: 1
+          maxLength: 200
+        customerId:
+          type: string
+          pattern: ^[1-9][0-9]*$
+          example: '1001'
+          description: معرّف BIGINT يُنقل كنص لتجنب فقدان الدقة في JavaScript.
+        description:
+          type: string
+          x-trim: true
+          minLength: 1
+          maxLength: 500
+        notes:
+          type:
+          - string
+          - 'null'
+          x-trim: true
+          maxLength: 1000
+        dueDays:
+          type: integer
+          minimum: 0
+          maximum: 365
+          description: أيام الاستحقاق بعد تاريخ الفاتورة.
+        frequency:
+          $ref: '#/components/schemas/RecurringJournalFrequency'
+        startDate:
+          type: string
+          format: date
+          example: '2026-07-01'
+        endDate:
+          type:
+          - string
+          - 'null'
+          format: date
+          example: '2027-06-30'
+        lines:
+          type: array
+          minItems: 1
+          maxItems: 200
+          items:
+            $ref: '#/components/schemas/RecurringSalesInvoiceLineInput'
+    RecurringSalesInvoiceUpdateRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - name
+      - customerId
+      - description
+      - dueDays
+      - frequency
+      - startDate
+      - lines
+      - version
+      properties:
+        name:
+          type: string
+          x-trim: true
+          minLength: 1
+          maxLength: 200
+        customerId:
+          type: string
+          pattern: ^[1-9][0-9]*$
+          example: '1001'
+          description: معرّف BIGINT يُنقل كنص لتجنب فقدان الدقة في JavaScript.
+        description:
+          type: string
+          x-trim: true
+          minLength: 1
+          maxLength: 500
+        notes:
+          type:
+          - string
+          - 'null'
+          x-trim: true
+          maxLength: 1000
+        dueDays:
+          type: integer
+          minimum: 0
+          maximum: 365
+          description: أيام الاستحقاق بعد تاريخ الفاتورة.
+        frequency:
+          $ref: '#/components/schemas/RecurringJournalFrequency'
+        startDate:
+          type: string
+          format: date
+          example: '2026-07-01'
+        endDate:
+          type:
+          - string
+          - 'null'
+          format: date
+          example: '2027-06-30'
+        lines:
+          type: array
+          minItems: 1
+          maxItems: 200
+          items:
+            $ref: '#/components/schemas/RecurringSalesInvoiceLineInput'
+        version:
+          type: integer
+          minimum: 0
+          example: 0
+    RecurringSalesInvoiceStatusRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - version
+      properties:
+        version:
+          type: integer
+          minimum: 0
+          example: 0
+    RecurringSalesInvoice:
+      type: object
+      required:
+      - id
+      - name
+      - customer
+      - description
+      - notes
+      - dueDays
+      - frequency
+      - startDate
+      - endDate
+      - nextRunDate
+      - due
+      - runCount
+      - status
+      - version
+      - subtotal
+      - lines
+      - runs
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        customer:
+          type: object
+          required:
+          - id
+          - code
+          - nameAr
+          properties:
+            id:
+              type: string
+            code:
+              type: string
+            nameAr:
+              type: string
+        description:
+          type: string
+        notes:
+          type:
+          - string
+          - 'null'
+        dueDays:
+          type: integer
+          minimum: 0
+        frequency:
+          $ref: '#/components/schemas/RecurringJournalFrequency'
+        startDate:
+          type: string
+          format: date
+        endDate:
+          type:
+          - string
+          - 'null'
+          format: date
+        nextRunDate:
+          type:
+          - string
+          - 'null'
+          format: date
+        due:
+          type: boolean
+          description: نشط وحل موعده في تقويم الشركة.
+        runCount:
+          type: integer
+          minimum: 0
+        status:
+          $ref: '#/components/schemas/RecurringSalesInvoiceStatus'
+        version:
+          type: integer
+        subtotal:
+          $ref: '#/components/schemas/Money'
+          description: مجموع السطور بعد الخصم وقبل الضريبة.
+        lines:
+          type: array
+          items:
+            type: object
+            required:
+            - lineNumber
+            - description
+            - quantity
+            - unitPrice
+            - discountAmount
+            - revenueAccountId
+            - costCenterId
+            - taxRateId
+            properties:
+              lineNumber:
+                type: integer
+              description:
+                type: string
+              quantity:
+                type: string
+              unitPrice:
+                $ref: '#/components/schemas/Money'
+              discountAmount:
+                $ref: '#/components/schemas/Money'
+              revenueAccountId:
+                type: string
+              costCenterId:
+                type:
+                - string
+                - 'null'
+              taxRateId:
+                type:
+                - string
+                - 'null'
+        runs:
+          type: array
+          description: آخر 24 مسودة ولدها القالب.
+          items:
+            type: object
+            required:
+            - runDate
+            - salesInvoiceId
+            - documentNumber
+            - status
+            - total
+            properties:
+              runDate:
+                type: string
+                format: date
+              salesInvoiceId:
+                type: string
+              documentNumber:
+                type: string
+              status:
+                $ref: '#/components/schemas/AccountingDocumentStatus'
+              total:
+                $ref: '#/components/schemas/Money'
+    RecurringSalesInvoiceGenerateResult:
+      type: object
+      required:
+      - salesInvoiceId
+      - documentNumber
+      - template
+      properties:
+        salesInvoiceId:
+          type: string
+        documentNumber:
+          type: string
+        template:
+          $ref: '#/components/schemas/RecurringSalesInvoice'
     ManualJournalUpdateRequest:
       type: object
       additionalProperties: false
@@ -27487,6 +28396,110 @@ components:
           x-trim: true
           minLength: 3
           maxLength: 500
+    CollectionFollowUpChannel: { type: string, enum: [CALL, EMAIL, VISIT, MESSAGE, OTHER] }
+    CollectionFollowUpOutcome: { type: string, enum: [PROMISED_TO_PAY, DISPUTED, NO_ANSWER, PAYMENT_CLAIMED, OTHER] }
+    CollectionUserReference:
+      type: object
+      additionalProperties: false
+      required: [id, displayName]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        displayName: { type: string }
+    CollectionFollowUp:
+      type: object
+      additionalProperties: false
+      required: [id, customerId, salesInvoiceId, salesInvoiceNumber, contactedOn, channel, outcome, note, promisedPaymentDate, promisedAmount, nextFollowUpOn, status, version, createdBy, createdAt, voidedBy, voidedAt, voidReason]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        customerId: { $ref: '#/components/schemas/Id' }
+        salesInvoiceId: { anyOf: [{ $ref: '#/components/schemas/Id' }, { type: 'null' }] }
+        salesInvoiceNumber: { type: [string, 'null'] }
+        contactedOn: { type: string, format: date }
+        channel: { $ref: '#/components/schemas/CollectionFollowUpChannel' }
+        outcome: { $ref: '#/components/schemas/CollectionFollowUpOutcome' }
+        note: { type: string }
+        promisedPaymentDate: { type: [string, 'null'], format: date }
+        promisedAmount: { type: [string, 'null'], pattern: '^\d+\.\d{4}$' }
+        nextFollowUpOn: { type: [string, 'null'], format: date }
+        status: { type: string, enum: [ACTIVE, VOIDED] }
+        version: { type: integer, minimum: 0 }
+        createdBy: { $ref: '#/components/schemas/CollectionUserReference' }
+        createdAt: { type: string, format: date-time }
+        voidedBy: { anyOf: [{ $ref: '#/components/schemas/CollectionUserReference' }, { type: 'null' }] }
+        voidedAt: { type: [string, 'null'], format: date-time }
+        voidReason: { type: [string, 'null'] }
+    RecordCollectionFollowUpRequest:
+      type: object
+      additionalProperties: false
+      required: [contactedOn, channel, outcome, note]
+      properties:
+        salesInvoiceId: { $ref: '#/components/schemas/Id' }
+        contactedOn: { type: string, format: date }
+        channel: { $ref: '#/components/schemas/CollectionFollowUpChannel' }
+        outcome: { $ref: '#/components/schemas/CollectionFollowUpOutcome' }
+        note: { type: string, x-trim: true, minLength: 3, maxLength: 1000 }
+        promisedPaymentDate: { type: string, format: date }
+        promisedAmount: { type: string, pattern: '^\d{1,15}(\.\d{1,4})?$' }
+        nextFollowUpOn: { type: string, format: date }
+    VoidCollectionFollowUpRequest:
+      type: object
+      additionalProperties: false
+      required: [version, reason]
+      properties:
+        version: { type: integer, minimum: 0 }
+        reason: { type: string, x-trim: true, minLength: 3, maxLength: 500 }
+    CollectionsOverview:
+      type: object
+      additionalProperties: false
+      required: [asOf, currency, totals, data]
+      properties:
+        asOf: { type: string, format: date }
+        currency: { type: string }
+        totals:
+          type: object
+          additionalProperties: false
+          required: [customers, pastDue, followUpsDue, missedPromises]
+          properties:
+            customers: { type: integer, minimum: 0 }
+            pastDue: { type: string }
+            followUpsDue: { type: integer, minimum: 0 }
+            missedPromises: { type: integer, minimum: 0 }
+        data:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [customerId, customerCode, customerName, totalOutstanding, pastDue, overdueInvoices, oldestDaysOverdue, lastFollowUp, nextFollowUpOn, followUpDue, promise]
+            properties:
+              customerId: { $ref: '#/components/schemas/Id' }
+              customerCode: { type: string }
+              customerName: { type: string }
+              totalOutstanding: { type: string }
+              pastDue: { type: string }
+              overdueInvoices: { type: integer, minimum: 0 }
+              oldestDaysOverdue: { type: integer, minimum: 0 }
+              lastFollowUp:
+                anyOf:
+                - type: object
+                  additionalProperties: false
+                  required: [contactedOn, channel, outcome]
+                  properties:
+                    contactedOn: { type: string, format: date }
+                    channel: { $ref: '#/components/schemas/CollectionFollowUpChannel' }
+                    outcome: { $ref: '#/components/schemas/CollectionFollowUpOutcome' }
+                - { type: 'null' }
+              nextFollowUpOn: { type: [string, 'null'], format: date }
+              followUpDue: { type: boolean }
+              promise:
+                anyOf:
+                - type: object
+                  additionalProperties: false
+                  required: [date, amount, status]
+                  properties:
+                    date: { type: string, format: date }
+                    amount: { type: string }
+                    status: { type: string, enum: [PENDING, MISSED] }
+                - { type: 'null' }
     Cheque:
       type: object
       required:

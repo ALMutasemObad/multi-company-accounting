@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canWriteBankReconciliation, isZeroDecimal, reconciliationCsv, reconciliationLineState } from "./bank-reconciliation";
+import { activeGroupForLine, canWriteBankReconciliation, groupDraftTotals, groupedBookMovementKeys, isZeroDecimal, reconciliationCsv, reconciliationLineState, sumDecimals, unresolvedLineCount } from "./bank-reconciliation";
 
 describe("bank reconciliation UI helpers", () => {
   it("maps every write operation to its independent server capability", () => {
@@ -31,5 +31,26 @@ describe("bank reconciliation UI helpers", () => {
     expect(csv.startsWith("\uFEFF")).toBe(true);
     expect(csv).toContain("\"'=HYPERLINK(1)\"");
     expect(csv).toContain("\"-25.0000\"");
+  });
+
+  it("treats lines held by an approved group as grouped and resolved (ADR-077)", () => {
+    const group = { id: "7", status: "APPROVED", bankStatementLineIds: ["1"], bookMovements: [{ key: "a" }, { key: "b" }] } as never;
+    const released = { id: "8", status: "RELEASED", bankStatementLineIds: ["2"], bookMovements: [{ key: "c" }] } as never;
+    expect(activeGroupForLine([group, released], "1")).toBe(group);
+    expect(activeGroupForLine([group, released], "2")).toBeNull();
+    expect(reconciliationLineState({ classification: null } as never, null, group)).toBe("GROUPED");
+    expect(reconciliationLineState({ classification: null } as never, { status: "APPROVED" } as never, group)).toBe("APPROVED");
+    expect([...groupedBookMovementKeys([group, released])]).toEqual(["a", "b"]);
+    const session = { lines: [{ id: "1", classification: null }, { id: "2", classification: null }], matches: [], groups: [group, released] } as never;
+    expect(unresolvedLineCount(session)).toBe(1);
+  });
+
+  it("sums group amounts exactly and enforces the size rule", () => {
+    expect(sumDecimals(["0.1000", "0.2000"])).toBe("0.3000");
+    expect(sumDecimals(["-40.0000", "-60.0000"])).toBe("-100.0000");
+    expect(groupDraftTotals(["300.0000"], ["100.0000", "200.0000"])).toEqual({ lines: "300.0000", movements: "300.0000", difference: "0.0000", sizeOk: true, balanced: true });
+    expect(groupDraftTotals(["300.0000"], ["100.0000", "199.9999"]).difference).toBe("0.0001");
+    expect(groupDraftTotals(["100.0000"], ["100.0000"]).sizeOk).toBe(false);
+    expect(groupDraftTotals([], ["1.0000", "-1.0000"]).sizeOk).toBe(false);
   });
 });

@@ -13,6 +13,7 @@ import { FiscalService } from './fiscal/fiscal-service.js';
 import { AccountService } from './accounts/account-service.js';
 import { ManualJournalService } from './journals/manual-journal-service.js';
 import { RecurringJournalService } from './journals/recurring-journal-service.js';
+import { RecurringSalesInvoiceService } from './sales/recurring-sales-invoice-service.js';
 import { CustomerService } from './sales/customer-service.js';
 import { SupplierService } from './suppliers/supplier-service.js';
 import { ReportService } from './reports/report-service.js';
@@ -48,6 +49,7 @@ import { TreasuryService } from './treasury/treasury-service.js';
 import { CashTransferService } from './treasury/cash-transfer-service.js';
 import { BudgetService } from './budgets/budget-service.js';
 import { ChequeService } from './treasury/cheque-service.js';
+import { CollectionFollowUpService } from './sales/collection-follow-up-service.js';
 import { CostingCardService } from './costing/costing-card-service.js';
 import { DataImportService } from './imports/data-import-service.js';
 import { InventoryService } from './inventory/inventory-service.js';
@@ -492,6 +494,7 @@ async function startServer() {
     cashTransfers: new CashTransferService(database),
     budgets: new BudgetService(database),
     cheques: new ChequeService(database),
+    collections: new CollectionFollowUpService(database, (context, input) => salesInvoices.receivablesAging(context, input)),
     costing: new CostingCardService(database),
     reports: new ReportService(database),
     cashFlow: new CashFlowService(database, new PrismaCashFlowLedgerQueryAdapter(), accountReferenceLocks, new TreasuryCashFlowAccountAdapter()),
@@ -499,6 +502,7 @@ async function startServer() {
     costCenterActivity: new CostCenterActivityService(database, new PrismaCostCenterActivityLedgerQueryAdapter()),
     taxes,
     salesInvoices,
+    recurringSalesInvoices: new RecurringSalesInvoiceService(database, salesInvoices),
     purchaseInvoices,
     dataImports,
     pos,

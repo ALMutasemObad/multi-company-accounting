@@ -11,6 +11,7 @@ import { createPaymentRouter } from '../src/payments/payment-router.js';
 import { createCashTransferRouter } from '../src/treasury/cash-transfer-router.js';
 import { createBudgetRouter } from '../src/budgets/budget-router.js';
 import { createChequeRouter } from '../src/treasury/cheque-router.js';
+import { createCollectionFollowUpRouter } from '../src/sales/collection-follow-up-router.js';
 import { createCostingRouter } from '../src/costing/costing-router.js';
 import { createPrintRouter } from '../src/printing/print-router.js';
 import { createRetailReceiptRouter } from '../src/printing/retail-receipt-router.js';
@@ -28,6 +29,7 @@ import { createCustomerRouter } from '../src/sales/customer-router.js';
 import { createCrmRouter } from '../src/crm/crm-router.js';
 import { createReportRouter } from '../src/reports/report-router.js';
 import { createSalesInvoiceRouter } from '../src/sales/sales-invoice-router.js';
+import { createRecurringSalesInvoiceRouter } from '../src/sales/recurring-sales-invoice-router.js';
 import { createSellingProfileRouter } from '../src/sales/selling-profile-router.js';
 import { createSecurityEventRouter } from '../src/security/security-event-router.js';
 import { createSupplierRouter } from '../src/suppliers/supplier-router.js';
@@ -126,9 +128,11 @@ const routers = [
   { prefix: '', router: createCashTransferRouter(stub, stub) },
   { prefix: '', router: createBudgetRouter(stub, stub) },
   { prefix: '', router: createChequeRouter(stub, stub) },
+  { prefix: '', router: createCollectionFollowUpRouter(stub, stub) },
   { prefix: '', router: createCostingRouter(stub, stub) },
   { prefix: '', router: createTaxRouter(stub, stub) },
   { prefix: '', router: createSalesInvoiceRouter(stub, stub) },
+  { prefix: '', router: createRecurringSalesInvoiceRouter(stub, stub) },
   { prefix: '', router: createSellingProfileRouter(stub, stub) },
   { prefix: '', router: createPurchaseInvoiceRouter(stub, stub) },
   { prefix: '', router: createPurchaseOrderRouter(stub, stub) },
