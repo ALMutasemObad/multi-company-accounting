@@ -185,6 +185,8 @@ try {
     ['inventory_counts.manage', 'inventory', 'إنشاء جلسات الجرد ومراجعتها واعتمادها وتسويتها'],
     ['fixed_assets.view', 'fixed_assets', 'عرض سجل الأصول الثابتة وفئاتها'],
     ['fixed_assets.manage', 'fixed_assets', 'إدارة الأصول الثابتة وفئاتها وإلغاء البطاقات المدخلة بالخطأ'],
+    ['fixed_asset_counts.enter', 'fixed_assets', 'تسجيل نتائج جرد الأصول الثابتة بمسح الكود أو الرقم التسلسلي'],
+    ['fixed_asset_counts.manage', 'fixed_assets', 'فتح جرد الأصول الثابتة وإقفاله وإلغاؤه'],
     ['receipts.view', 'receipts', 'عرض سندات القبض'],
     ['receipts.create', 'receipts', 'إنشاء سندات القبض'],
     ['receipts.update', 'receipts', 'تعديل سندات القبض'],

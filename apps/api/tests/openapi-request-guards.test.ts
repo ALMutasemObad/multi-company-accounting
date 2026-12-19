@@ -53,7 +53,7 @@ describe('generated OpenAPI request guards', () => {
   });
 
   it('exposes the guarded operation inventory', () => {
-    expect(openApiContractCoverage).toEqual({ operations: 542, requestBodies: 284, responseBodies: 3618 });
+    expect(openApiContractCoverage).toEqual({ operations: 550, requestBodies: 289, responseBodies: 3673 });
     expect(openApiOperationRoutes).toMatchObject({
       'GET /service-catalog/selection-options': 'listServiceSelectionOptions',
       'GET /service-catalog/reference-options/revenue-accounts': 'listServiceRevenueAccountOptions',
@@ -62,6 +62,8 @@ describe('generated OpenAPI request guards', () => {
       'GET /fixed-assets': 'listFixedAssets',
       'POST /fixed-assets/{assetId}/void': 'voidFixedAsset',
       'PATCH /fixed-asset-categories/{categoryId}': 'updateFixedAssetCategory',
+      'POST /fixed-asset-counts/{countId}/scans': 'scanFixedAssetCount',
+      'POST /fixed-asset-counts/{countId}/lines/{lineId}/reset': 'resetFixedAssetCountLine',
       'GET /general-projects/{generalProjectId}/phases': 'listGeneralProjectPhases',
       'POST /general-projects/{generalProjectId}/phases': 'createGeneralProjectPhase',
       'PATCH /general-projects/{generalProjectId}/phases/{phaseId}': 'updateGeneralProjectPhase',
@@ -120,7 +122,7 @@ describe('generated OpenAPI request guards', () => {
       'GET /auth/mfa': 'getMfaStatus',
       'POST /auth/mfa/totp/disable': 'disableTotp',
     });
-    expect(guardedOpenApiOperations).toHaveLength(284);
+    expect(guardedOpenApiOperations).toHaveLength(289);
     expect(guardedOpenApiOperations).toEqual(expect.arrayContaining([
       'updateInventoryBarcodeSettings', 'previewInventoryCatalogImport', 'commitInventoryCatalogImport',
     ]));
