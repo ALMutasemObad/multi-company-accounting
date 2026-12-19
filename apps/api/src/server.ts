@@ -46,6 +46,7 @@ import { TaxService } from './tax/tax-service.js';
 import { TreasuryService } from './treasury/treasury-service.js';
 import { CashTransferService } from './treasury/cash-transfer-service.js';
 import { ChequeService } from './treasury/cheque-service.js';
+import { CollectionFollowUpService } from './sales/collection-follow-up-service.js';
 import { CostingCardService } from './costing/costing-card-service.js';
 import { DataImportService } from './imports/data-import-service.js';
 import { InventoryService } from './inventory/inventory-service.js';
@@ -479,6 +480,7 @@ async function startServer() {
     payments,
     cashTransfers: new CashTransferService(database),
     cheques: new ChequeService(database),
+    collections: new CollectionFollowUpService(database, (context, input) => salesInvoices.receivablesAging(context, input)),
     costing: new CostingCardService(database),
     reports: new ReportService(database),
     cashFlow: new CashFlowService(database, new PrismaCashFlowLedgerQueryAdapter(), accountReferenceLocks, new TreasuryCashFlowAccountAdapter()),

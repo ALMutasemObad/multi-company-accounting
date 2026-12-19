@@ -1768,3 +1768,16 @@ h1, h2, h3, .brand strong { font-family: "Cairo", "Noto Sans Devanagari", Tahoma
 .costing-page .metric-grid { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
 .costing-lines input, .costing-lines select { width: 100%; min-width: 90px; }
 .costing-page .inline-notice.neutral { color: var(--ink, inherit); }
+
+/* ADR-078: collection follow-ups */
+.collections-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin: 12px 0; }
+.collections-summary > div { border: 1px solid var(--border, #e2e8f0); border-radius: 10px; padding: 10px 12px; }
+.collections-summary dt { font-size: 0.8rem; color: var(--muted, #64748b); }
+.collections-summary dd { margin: 4px 0 0; font-size: 1.15rem; font-weight: 700; }
+.collections-table tr.collections-due td:first-child { box-shadow: inset 3px 0 0 var(--warning, #d97706); }
+[dir="rtl"] .collections-table tr.collections-due td:first-child { box-shadow: inset -3px 0 0 var(--warning, #d97706); }
+.collections-history { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.collections-history li { border: 1px solid var(--border, #e2e8f0); border-radius: 10px; padding: 10px 12px; display: grid; gap: 4px; }
+.collections-history li p { margin: 0; white-space: pre-wrap; }
+.collections-history li.voided { opacity: 0.6; }
+.collections-history li.voided p { text-decoration: line-through; }

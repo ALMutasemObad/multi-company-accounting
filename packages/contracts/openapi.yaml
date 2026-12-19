@@ -2,7 +2,7 @@ openapi: 3.1.0
 jsonSchemaDialect: https://json-schema.org/draft/2020-12/schema
 info:
   title: Core Accounting MVP API
-  version: 1.60.0
+  version: 1.67.0
   description: 'مواصفات REST API للنواة المحاسبية القابلة للتوسع.
 
 
@@ -7193,6 +7193,85 @@ paths:
       security:
       - SessionCookie: []
         CsrfToken: []
+  /collections/overview:
+    get:
+      tags: [Sales]
+      summary: لوحة التحصيل للعملاء المتأخرين عن الاستحقاق مع آخر متابعة ووعد بالدفع
+      description: ADR-078. تقرأ الأرصدة المتأخرة من حساب أعمار ديون العملاء نفسه، ولا ترحل شيئًا.
+      operationId: getCollectionsOverview
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - { name: asOf, in: query, required: true, schema: { type: string, format: date } }
+      responses:
+        '200': { description: نجاح, content: { application/json: { schema: { $ref: '#/components/schemas/CollectionsOverview' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+      x-permission: collections.view
+      security: [{ SessionCookie: [] }]
+  /customers/{customerId}/collection-follow-ups:
+    get:
+      tags: [Sales]
+      summary: سجل متابعات التحصيل لعميل
+      operationId: listCustomerCollectionFollowUps
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - { name: customerId, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PageSize'
+      - { name: includeVoided, in: query, schema: { type: boolean } }
+      responses:
+        '200': { description: نجاح, content: { application/json: { schema: { type: object, additionalProperties: false, required: [data, meta], properties: { data: { type: array, items: { $ref: '#/components/schemas/CollectionFollowUp' } }, meta: { $ref: '#/components/schemas/PaginationMeta' } } } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+      x-permission: collections.view
+      security: [{ SessionCookie: [] }]
+    post:
+      tags: [Sales]
+      summary: تسجيل متابعة تحصيل مع عميل، مع وعد بالدفع عند الحاجة
+      description: ADR-078. لا يرسل شيئًا للعميل ولا يغير الذمم. الوعد بالدفع مطلوب مع النتيجة PROMISED_TO_PAY فقط.
+      operationId: recordCustomerCollectionFollowUp
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      - { name: customerId, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/RecordCollectionFollowUpRequest' } } }
+      responses:
+        '201': { description: تم التسجيل, content: { application/json: { schema: { $ref: '#/components/schemas/CollectionFollowUp' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+      x-permission: collections.manage
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+  /collection-follow-ups/{followUpId}/void:
+    post:
+      tags: [Sales]
+      summary: إلغاء متابعة تحصيل مسجلة بالخطأ مع حفظ السبب
+      operationId: voidCollectionFollowUp
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      - { name: followUpId, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/VoidCollectionFollowUpRequest' } } }
+      responses:
+        '200': { description: تم الإلغاء, content: { application/json: { schema: { $ref: '#/components/schemas/CollectionFollowUp' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+      x-permission: collections.manage
+      security: [{ SessionCookie: [], CsrfToken: [] }]
   /customers/{customerId}/deactivate:
     post:
       tags:
@@ -25077,6 +25156,110 @@ components:
           x-trim: true
           minLength: 3
           maxLength: 500
+    CollectionFollowUpChannel: { type: string, enum: [CALL, EMAIL, VISIT, MESSAGE, OTHER] }
+    CollectionFollowUpOutcome: { type: string, enum: [PROMISED_TO_PAY, DISPUTED, NO_ANSWER, PAYMENT_CLAIMED, OTHER] }
+    CollectionUserReference:
+      type: object
+      additionalProperties: false
+      required: [id, displayName]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        displayName: { type: string }
+    CollectionFollowUp:
+      type: object
+      additionalProperties: false
+      required: [id, customerId, salesInvoiceId, salesInvoiceNumber, contactedOn, channel, outcome, note, promisedPaymentDate, promisedAmount, nextFollowUpOn, status, version, createdBy, createdAt, voidedBy, voidedAt, voidReason]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        customerId: { $ref: '#/components/schemas/Id' }
+        salesInvoiceId: { anyOf: [{ $ref: '#/components/schemas/Id' }, { type: 'null' }] }
+        salesInvoiceNumber: { type: [string, 'null'] }
+        contactedOn: { type: string, format: date }
+        channel: { $ref: '#/components/schemas/CollectionFollowUpChannel' }
+        outcome: { $ref: '#/components/schemas/CollectionFollowUpOutcome' }
+        note: { type: string }
+        promisedPaymentDate: { type: [string, 'null'], format: date }
+        promisedAmount: { type: [string, 'null'], pattern: '^\d+\.\d{4}$' }
+        nextFollowUpOn: { type: [string, 'null'], format: date }
+        status: { type: string, enum: [ACTIVE, VOIDED] }
+        version: { type: integer, minimum: 0 }
+        createdBy: { $ref: '#/components/schemas/CollectionUserReference' }
+        createdAt: { type: string, format: date-time }
+        voidedBy: { anyOf: [{ $ref: '#/components/schemas/CollectionUserReference' }, { type: 'null' }] }
+        voidedAt: { type: [string, 'null'], format: date-time }
+        voidReason: { type: [string, 'null'] }
+    RecordCollectionFollowUpRequest:
+      type: object
+      additionalProperties: false
+      required: [contactedOn, channel, outcome, note]
+      properties:
+        salesInvoiceId: { $ref: '#/components/schemas/Id' }
+        contactedOn: { type: string, format: date }
+        channel: { $ref: '#/components/schemas/CollectionFollowUpChannel' }
+        outcome: { $ref: '#/components/schemas/CollectionFollowUpOutcome' }
+        note: { type: string, x-trim: true, minLength: 3, maxLength: 1000 }
+        promisedPaymentDate: { type: string, format: date }
+        promisedAmount: { type: string, pattern: '^\d{1,15}(\.\d{1,4})?$' }
+        nextFollowUpOn: { type: string, format: date }
+    VoidCollectionFollowUpRequest:
+      type: object
+      additionalProperties: false
+      required: [version, reason]
+      properties:
+        version: { type: integer, minimum: 0 }
+        reason: { type: string, x-trim: true, minLength: 3, maxLength: 500 }
+    CollectionsOverview:
+      type: object
+      additionalProperties: false
+      required: [asOf, currency, totals, data]
+      properties:
+        asOf: { type: string, format: date }
+        currency: { type: string }
+        totals:
+          type: object
+          additionalProperties: false
+          required: [customers, pastDue, followUpsDue, missedPromises]
+          properties:
+            customers: { type: integer, minimum: 0 }
+            pastDue: { type: string }
+            followUpsDue: { type: integer, minimum: 0 }
+            missedPromises: { type: integer, minimum: 0 }
+        data:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [customerId, customerCode, customerName, totalOutstanding, pastDue, overdueInvoices, oldestDaysOverdue, lastFollowUp, nextFollowUpOn, followUpDue, promise]
+            properties:
+              customerId: { $ref: '#/components/schemas/Id' }
+              customerCode: { type: string }
+              customerName: { type: string }
+              totalOutstanding: { type: string }
+              pastDue: { type: string }
+              overdueInvoices: { type: integer, minimum: 0 }
+              oldestDaysOverdue: { type: integer, minimum: 0 }
+              lastFollowUp:
+                anyOf:
+                - type: object
+                  additionalProperties: false
+                  required: [contactedOn, channel, outcome]
+                  properties:
+                    contactedOn: { type: string, format: date }
+                    channel: { $ref: '#/components/schemas/CollectionFollowUpChannel' }
+                    outcome: { $ref: '#/components/schemas/CollectionFollowUpOutcome' }
+                - { type: 'null' }
+              nextFollowUpOn: { type: [string, 'null'], format: date }
+              followUpDue: { type: boolean }
+              promise:
+                anyOf:
+                - type: object
+                  additionalProperties: false
+                  required: [date, amount, status]
+                  properties:
+                    date: { type: string, format: date }
+                    amount: { type: string }
+                    status: { type: string, enum: [PENDING, MISSED] }
+                - { type: 'null' }
     Cheque:
       type: object
       required:
