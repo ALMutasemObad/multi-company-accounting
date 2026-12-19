@@ -8297,6 +8297,346 @@ paths:
       security:
       - SessionCookie: []
         CsrfToken: []
+  /fixed-asset-counts:
+    get:
+      tags:
+      - Fixed Assets
+      summary: عرض حملات جرد الأصول ضمن فروع المستخدم
+      operationId: listFixedAssetCounts
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PageSize'
+      - name: status
+        in: query
+        schema:
+          $ref: '#/components/schemas/FixedAssetCountStatus'
+      - name: branchId
+        in: query
+        schema:
+          type: string
+          pattern: ^[1-9][0-9]*$
+      responses:
+        '200':
+          description: قائمة حملات الجرد
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/FixedAssetCount'
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      x-permission: fixed_assets.view
+      security:
+      - SessionCookie: []
+    post:
+      tags:
+      - Fixed Assets
+      summary: فتح جرد أصول لفرع
+      description: يلتقط البطاقات غير الملغاة في الفرع، مع تصفية اختيارية بالفئة أو الموقع. لا يُفتح جرد ثانٍ للفرع نفسه قبل إقفال الأول. لا أثر محاسبي.
+      operationId: openFixedAssetCount
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FixedAssetCountOpenRequest'
+      responses:
+        '201':
+          description: تم فتح الجرد ولقطة البطاقات المتوقعة
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FixedAssetCountDetail'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/BusinessRuleViolation'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      x-permission: fixed_asset_counts.manage
+      security:
+      - SessionCookie: []
+        CsrfToken: []
+  /fixed-asset-counts/{countId}:
+    get:
+      tags:
+      - Fixed Assets
+      summary: عرض جرد أصول وسطوره
+      operationId: getFixedAssetCount
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - name: countId
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[1-9][0-9]*$
+      responses:
+        '200':
+          description: الجرد مع سطوره
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FixedAssetCountDetail'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      x-permission: fixed_assets.view
+      security:
+      - SessionCookie: []
+  /fixed-asset-counts/{countId}/scans:
+    post:
+      tags:
+      - Fixed Assets
+      summary: تسجيل أصل بمسح كوده أو رقمه التسلسلي
+      description: المسح المتكرر للأصل نفسه يستبدل النتيجة السابقة. الأصل من خارج نطاق الجرد يُضاف كسطر موجود في غير مكانه.
+      operationId: scanFixedAssetCount
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - name: countId
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[1-9][0-9]*$
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FixedAssetCountScanRequest'
+      responses:
+        '200':
+          description: سطر الأصل بعد التسجيل
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FixedAssetCountLine'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/BusinessRuleViolation'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      x-permission: fixed_asset_counts.enter
+      security:
+      - SessionCookie: []
+        CsrfToken: []
+  /fixed-asset-counts/{countId}/unregistered:
+    post:
+      tags:
+      - Fixed Assets
+      summary: تسجيل أصل موجود بلا بطاقة
+      operationId: recordUnregisteredFixedAsset
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - name: countId
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[1-9][0-9]*$
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FixedAssetCountUnregisteredRequest'
+      responses:
+        '201':
+          description: تم تسجيل الموجود بلا بطاقة
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FixedAssetCountLine'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/BusinessRuleViolation'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      x-permission: fixed_asset_counts.enter
+      security:
+      - SessionCookie: []
+        CsrfToken: []
+  /fixed-asset-counts/{countId}/lines/{lineId}/reset:
+    post:
+      tags:
+      - Fixed Assets
+      summary: التراجع عن تسجيل خاطئ في الجرد
+      description: الأصل المتوقع يعود إلى قيد الانتظار؛ السطر من خارج النطاق أو بلا بطاقة يُحذف ويرجع 204.
+      operationId: resetFixedAssetCountLine
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - name: countId
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[1-9][0-9]*$
+      - name: lineId
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[1-9][0-9]*$
+      responses:
+        '200':
+          description: عاد الأصل المتوقع إلى قيد الانتظار
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FixedAssetCountLine'
+        '204':
+          description: حُذف السطر
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/BusinessRuleViolation'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      x-permission: fixed_asset_counts.enter
+      security:
+      - SessionCookie: []
+        CsrfToken: []
+  /fixed-asset-counts/{countId}/complete:
+    post:
+      tags:
+      - Fixed Assets
+      summary: إقفال جرد الأصول
+      description: ما لم يُسجل يصبح مفقودًا دون تغيير حالة الأصل. مع applyMoves تنتقل الأصول الموجودة في غير مكانها إلى فرع الجرد وإلى الموقع والعهدة المسجلين، بتعديل مدقق لكل بطاقة. لا أثر محاسبي.
+      operationId: completeFixedAssetCount
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - name: countId
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[1-9][0-9]*$
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FixedAssetCountCompleteRequest'
+      responses:
+        '200':
+          description: الجرد المقفل
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FixedAssetCountCompletion'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/BusinessRuleViolation'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      x-permission: fixed_asset_counts.manage
+      security:
+      - SessionCookie: []
+        CsrfToken: []
+  /fixed-asset-counts/{countId}/cancel:
+    post:
+      tags:
+      - Fixed Assets
+      summary: إلغاء جرد أصول مفتوح
+      operationId: cancelFixedAssetCount
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - name: countId
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[1-9][0-9]*$
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FixedAssetCountCancelRequest'
+      responses:
+        '200':
+          description: الجرد الملغى
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FixedAssetCountDetail'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/BusinessRuleViolation'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      x-permission: fixed_asset_counts.manage
+      security:
+      - SessionCookie: []
+        CsrfToken: []
   /branches:
     get:
       tags:
@@ -20541,6 +20881,372 @@ components:
         status:
           $ref: '#/components/schemas/FixedAssetActiveStatus'
     FixedAssetVoidRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - version
+      - reason
+      properties:
+        version:
+          type: integer
+          minimum: 0
+        reason:
+          type: string
+          x-trim: true
+          minLength: 3
+          maxLength: 500
+    FixedAssetCountStatus:
+      type: string
+      enum: [OPEN, COMPLETED, CANCELLED]
+    FixedAssetCountResult:
+      type: string
+      enum: [PENDING, FOUND, FOUND_ELSEWHERE, MISSING, UNREGISTERED]
+    FixedAssetCountSummary:
+      type: object
+      required:
+      - expected
+      - pending
+      - found
+      - foundElsewhere
+      - missing
+      - unregistered
+      - outOfScope
+      properties:
+        expected:
+          type: integer
+          minimum: 0
+        pending:
+          type: integer
+          minimum: 0
+        found:
+          type: integer
+          minimum: 0
+        foundElsewhere:
+          type: integer
+          minimum: 0
+        missing:
+          type: integer
+          minimum: 0
+        unregistered:
+          type: integer
+          minimum: 0
+        outOfScope:
+          type: integer
+          minimum: 0
+    FixedAssetCount:
+      type: object
+      required:
+      - id
+      - code
+      - branch
+      - category
+      - locationFilter
+      - notes
+      - status
+      - applyMoves
+      - cancelReason
+      - openedAt
+      - completedAt
+      - version
+      - summary
+      properties:
+        id:
+          type: string
+          pattern: ^[1-9][0-9]*$
+        code:
+          type: string
+          readOnly: true
+          pattern: ^FAK-[0-9]+$
+          maxLength: 40
+        branch:
+          $ref: '#/components/schemas/FixedAssetReference'
+        category:
+          oneOf:
+          - $ref: '#/components/schemas/FixedAssetReference'
+          - type: 'null'
+        locationFilter:
+          type: [string, 'null']
+        notes:
+          type: [string, 'null']
+        status:
+          $ref: '#/components/schemas/FixedAssetCountStatus'
+        applyMoves:
+          type: boolean
+        cancelReason:
+          type: [string, 'null']
+        openedAt:
+          type: string
+          format: date-time
+        completedAt:
+          type: [string, 'null']
+          format: date-time
+        version:
+          type: integer
+          minimum: 0
+        summary:
+          $ref: '#/components/schemas/FixedAssetCountSummary'
+    FixedAssetCountDetail:
+      type: object
+      required:
+      - id
+      - code
+      - branch
+      - category
+      - locationFilter
+      - notes
+      - status
+      - applyMoves
+      - cancelReason
+      - openedAt
+      - completedAt
+      - version
+      - summary
+      - lines
+      properties:
+        id:
+          type: string
+          pattern: ^[1-9][0-9]*$
+        code:
+          type: string
+          readOnly: true
+          pattern: ^FAK-[0-9]+$
+          maxLength: 40
+        branch:
+          $ref: '#/components/schemas/FixedAssetReference'
+        category:
+          oneOf:
+          - $ref: '#/components/schemas/FixedAssetReference'
+          - type: 'null'
+        locationFilter:
+          type: [string, 'null']
+        notes:
+          type: [string, 'null']
+        status:
+          $ref: '#/components/schemas/FixedAssetCountStatus'
+        applyMoves:
+          type: boolean
+        cancelReason:
+          type: [string, 'null']
+        openedAt:
+          type: string
+          format: date-time
+        completedAt:
+          type: [string, 'null']
+          format: date-time
+        version:
+          type: integer
+          minimum: 0
+        summary:
+          $ref: '#/components/schemas/FixedAssetCountSummary'
+        lines:
+          type: array
+          items:
+            $ref: '#/components/schemas/FixedAssetCountLine'
+    FixedAssetCountCompletion:
+      type: object
+      required:
+      - id
+      - code
+      - branch
+      - category
+      - locationFilter
+      - notes
+      - status
+      - applyMoves
+      - cancelReason
+      - openedAt
+      - completedAt
+      - version
+      - summary
+      - lines
+      - moved
+      - skipped
+      properties:
+        id:
+          type: string
+          pattern: ^[1-9][0-9]*$
+        code:
+          type: string
+          readOnly: true
+          pattern: ^FAK-[0-9]+$
+          maxLength: 40
+        branch:
+          $ref: '#/components/schemas/FixedAssetReference'
+        category:
+          oneOf:
+          - $ref: '#/components/schemas/FixedAssetReference'
+          - type: 'null'
+        locationFilter:
+          type: [string, 'null']
+        notes:
+          type: [string, 'null']
+        status:
+          $ref: '#/components/schemas/FixedAssetCountStatus'
+        applyMoves:
+          type: boolean
+        cancelReason:
+          type: [string, 'null']
+        openedAt:
+          type: string
+          format: date-time
+        completedAt:
+          type: [string, 'null']
+          format: date-time
+        version:
+          type: integer
+          minimum: 0
+        summary:
+          $ref: '#/components/schemas/FixedAssetCountSummary'
+        lines:
+          type: array
+          items:
+            $ref: '#/components/schemas/FixedAssetCountLine'
+        moved:
+          type: array
+          items:
+            type: string
+        skipped:
+          type: array
+          items:
+            type: string
+    FixedAssetCountAsset:
+      type: object
+      required:
+      - id
+      - code
+      - nameAr
+      - nameEn
+      - serialNumber
+      - status
+      properties:
+        id:
+          type: string
+          pattern: ^[1-9][0-9]*$
+        code:
+          type: string
+        nameAr:
+          type: string
+        nameEn:
+          type: [string, 'null']
+        serialNumber:
+          type: [string, 'null']
+        status:
+          $ref: '#/components/schemas/FixedAssetStatus'
+    FixedAssetCountLine:
+      type: object
+      required:
+      - id
+      - asset
+      - inScope
+      - expectedLocation
+      - expectedCustodian
+      - result
+      - observedLocation
+      - observedCustodian
+      - unregisteredDescription
+      - unregisteredSerial
+      - note
+      - scannedAt
+      properties:
+        id:
+          type: string
+          pattern: ^[1-9][0-9]*$
+        asset:
+          oneOf:
+          - $ref: '#/components/schemas/FixedAssetCountAsset'
+          - type: 'null'
+        inScope:
+          type: boolean
+        expectedLocation:
+          type: [string, 'null']
+        expectedCustodian:
+          type: [string, 'null']
+        result:
+          $ref: '#/components/schemas/FixedAssetCountResult'
+        observedLocation:
+          type: [string, 'null']
+        observedCustodian:
+          type: [string, 'null']
+        unregisteredDescription:
+          type: [string, 'null']
+        unregisteredSerial:
+          type: [string, 'null']
+        note:
+          type: [string, 'null']
+        scannedAt:
+          type: [string, 'null']
+          format: date-time
+    FixedAssetCountOpenRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        branchId:
+          type: [string, 'null']
+          pattern: ^[1-9][0-9]*$
+        categoryId:
+          type: [string, 'null']
+          pattern: ^[1-9][0-9]*$
+        location:
+          type: [string, 'null']
+          maxLength: 200
+        notes:
+          type: [string, 'null']
+          maxLength: 500
+    FixedAssetCountScanRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - code
+      properties:
+        code:
+          type: string
+          x-trim: true
+          minLength: 1
+          maxLength: 120
+          description: كود الأصل أو رقمه التسلسلي كما قُرئ من الملصق.
+        observedLocation:
+          type: [string, 'null']
+          maxLength: 200
+        observedCustodian:
+          type: [string, 'null']
+          maxLength: 160
+        note:
+          type: [string, 'null']
+          maxLength: 500
+    FixedAssetCountUnregisteredRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - description
+      properties:
+        description:
+          type: string
+          x-trim: true
+          minLength: 1
+          maxLength: 300
+        serialNumber:
+          type: [string, 'null']
+          maxLength: 120
+        observedLocation:
+          type: [string, 'null']
+          maxLength: 200
+        note:
+          type: [string, 'null']
+          maxLength: 500
+    FixedAssetCountCompleteRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - version
+      - applyMoves
+      properties:
+        version:
+          type: integer
+          minimum: 0
+        applyMoves:
+          type: boolean
+          description: نقل الأصول الموجودة في غير مكانها إلى فرع الجرد وموقعه المسجل.
+    FixedAssetCountCancelRequest:
       type: object
       additionalProperties: false
       required:
