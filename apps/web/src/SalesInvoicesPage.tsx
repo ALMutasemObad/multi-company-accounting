@@ -23,6 +23,7 @@ import {
   canUseInventoryBarcodeScanner,
 } from "./barcode";
 import { endpointPermissionPolicies } from "./endpoint-permissions";
+import { CollectionsPanel, collectionPermissionPolicies } from "./CollectionsPanel";
 import { availableDocumentTabs, documentPanelId, documentTabId, nextDocumentTab, resolveDocumentTab, type DocumentTab } from "./document-tabs";
 import { exchangeRateForDocumentDate,
   missingDatedRateMessage } from "./currency-rates";
@@ -88,7 +89,7 @@ export function SalesInvoicesPage({ notify }: { notify: Notice }) {
   const [selected, setSelected] = useState<SalesInvoice | null>(null);
   const [form, setForm] = useState<{ type: InvoiceType; invoice: SalesInvoice | null } | null>(null);
   const [references, setReferences] = useState<References>(emptyReferences);
-  const availableSections = availableDocumentTabs(allows(permissionSet, endpointPermissionPolicies.receivablesAging));
+  const availableSections = availableDocumentTabs(allows(permissionSet, endpointPermissionPolicies.receivablesAging), allows(permissionSet, collectionPermissionPolicies.view));
   const activeSection = resolveDocumentTab(section, availableSections);
 
   const load = useCallback(async () => {
@@ -159,7 +160,7 @@ export function SalesInvoicesPage({ notify }: { notify: Notice }) {
   return <section className="workspace-page sales-workspace">
     <PageHeader kicker={t("pages.sales-invoices.012")} title={t("pages.sales-invoices.013")} description={t("pages.sales-invoices.014")} actions={activeSection === "invoices" && <Can policy={permissions.create}><div className="page-actions"><Button variant="secondary" icon="reverse" onClick={() => setForm({ type: "SALES_CREDIT_NOTE", invoice: null })}>{t("pages.sales-invoices.015")}</Button><Button icon="plus" onClick={() => setForm({ type: "SALES_INVOICE", invoice: null })}>{t("pages.purchase-invoices.016")}</Button></div></Can>} />
     <div className="section-tabs sales-tabs" role="tablist" aria-label={t("pages.sales-invoices.013")}>
-      {availableSections.map((item) => <button key={item} type="button" id={documentTabId("sales", item)} role="tab" aria-selected={activeSection === item} aria-controls={documentPanelId("sales")} tabIndex={activeSection === item ? 0 : -1} className={activeSection === item ? "active" : ""} onClick={() => selectSection(item)} onKeyDown={(event) => moveSection(event, item)}>{t(item === "invoices" ? "pages.purchase-invoices.017" : item === "aging" ? "pages.purchase-invoices.018" : "pages.purchase-invoices.019")}</button>)}
+      {availableSections.map((item) => <button key={item} type="button" id={documentTabId("sales", item)} role="tab" aria-selected={activeSection === item} aria-controls={documentPanelId("sales")} tabIndex={activeSection === item ? 0 : -1} className={activeSection === item ? "active" : ""} onClick={() => selectSection(item)} onKeyDown={(event) => moveSection(event, item)}>{t(item === "invoices" ? "pages.purchase-invoices.017" : item === "aging" ? "pages.purchase-invoices.018" : item === "collections" ? "collections.tab" : "pages.purchase-invoices.019")}</button>)}
     </div>
     <div id={documentPanelId("sales")} role="tabpanel" aria-labelledby={documentTabId("sales", activeSection)}>
     {activeSection === "invoices" && <>
@@ -168,6 +169,7 @@ export function SalesInvoicesPage({ notify }: { notify: Notice }) {
     </>}
     {activeSection === "invoices" && permissionSet.has("sales_orders.view") && <SalesOrdersPanel periods={references.periods} currencies={references.currencies} today={companyCalendarDate(selectedCompany?.timezone)} notify={notify} onInvoiceCreated={() => void load()} />}
     {activeSection === "aging" && <AgingReport />}
+    {activeSection === "collections" && <CollectionsPanel notify={notify} />}
     {activeSection === "taxes" && <TaxRatesPanel notify={notify} />}
     </div>
     {form && allows(permissionSet, form.invoice ? permissions.update : permissions.create) && <InvoiceForm type={form.type} invoice={form.invoice} references={references} onClose={() => setForm(null)} onSaved={async (invoice) => { setForm(null); setSelected(invoice); notify(form.invoice ? t("pages.purchase-invoices.047") : form.type === "SALES_INVOICE" ? t("pages.purchase-invoices.048") : t("pages.sales-invoices.049")); await Promise.all([load(), loadReferences()]); }} />}

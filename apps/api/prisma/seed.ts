@@ -242,6 +242,8 @@ try {
     ['cheques.view', 'cheques', 'عرض سجل الشيكات الآجلة'],
     ['cheques.manage', 'cheques', 'تسجيل الشيكات وإيداعها وتسجيل ارتدادها'],
     ['cheques.post', 'cheques', 'تحصيل الشيكات بقيد تحويل إلى البنك'],
+    ['collections.view', 'collections', 'عرض لوحة التحصيل وسجل متابعات العملاء'],
+    ['collections.manage', 'collections', 'تسجيل متابعات التحصيل وإلغاؤها'],
     ['purchase_invoices.create', 'purchase_invoices', 'إنشاء فواتير المشتريات والإشعارات المدينة'],
     ['purchase_invoices.update', 'purchase_invoices', 'تعديل فواتير المشتريات والإشعارات المدينة'],
     ['purchase_invoices.post', 'purchase_invoices', 'ترحيل فواتير المشتريات والإشعارات المدينة'],
