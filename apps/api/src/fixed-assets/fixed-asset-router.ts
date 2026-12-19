@@ -113,28 +113,30 @@ export function createFixedAssetRouter(auth: AuthService, service: FixedAssetSer
     ));
   });
 
-  const errors: ErrorRequestHandler = (error, _request, response, next) => {
-    if (error instanceof ZodError) {
-      response.status(400).json({ status: 400, code: "VALIDATION_ERROR", errors: error.issues });
-      return;
-    }
-    if (error instanceof FixedAssetError) {
-      const status = error.reason === "NOT_FOUND"
-        ? 404
-        : error.reason === "BRANCH_ACCESS_DENIED"
-          ? 403
-          : ["CODE_EXISTS", "VERSION_CONFLICT", "DUPLICATE_SERIAL"].includes(error.reason)
-            ? 409
-            : 422;
-      response.status(status).json({
-        status,
-        code: status === 403 ? "FORBIDDEN" : status === 404 ? "NOT_FOUND" : "BUSINESS_RULE_VIOLATION",
-        reason: error.reason,
-      });
-      return;
-    }
-    next(error);
-  };
-  router.use(errors);
+  router.use(fixedAssetErrors);
   return router;
 }
+
+// Shared by the register (ADR-037) and count (ADR-038) routes.
+export const fixedAssetErrors: ErrorRequestHandler = (error, _request, response, next) => {
+  if (error instanceof ZodError) {
+    response.status(400).json({ status: 400, code: "VALIDATION_ERROR", errors: error.issues });
+    return;
+  }
+  if (error instanceof FixedAssetError) {
+    const status = error.reason === "NOT_FOUND" || error.reason === "LINE_NOT_FOUND"
+      ? 404
+      : error.reason === "BRANCH_ACCESS_DENIED"
+        ? 403
+        : ["CODE_EXISTS", "VERSION_CONFLICT", "DUPLICATE_SERIAL", "COUNT_ALREADY_OPEN"].includes(error.reason)
+          ? 409
+          : 422;
+    response.status(status).json({
+      status,
+      code: status === 403 ? "FORBIDDEN" : status === 404 ? "NOT_FOUND" : "BUSINESS_RULE_VIOLATION",
+      reason: error.reason,
+    });
+    return;
+  }
+  next(error);
+};
