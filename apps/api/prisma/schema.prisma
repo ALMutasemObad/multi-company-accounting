@@ -723,6 +723,8 @@ model Company {
   branches                          Branch[]
   fixedAssetCategories              FixedAssetCategory[]
   fixedAssets                       FixedAsset[]
+  fixedAssetCounts                  FixedAssetCount[]
+  fixedAssetCountLines              FixedAssetCountLine[]
   warehouses                        Warehouse[]
   unitsOfMeasure                    UnitOfMeasure[]
   inventoryItems                    InventoryItem[]
@@ -1083,6 +1085,10 @@ model User {
   salesOrdersConfirmed                 SalesOrder[]                       @relation("SalesOrderConfirmedBy")
   salesOrderInvoicesCreated            SalesOrderInvoice[]                @relation("SalesOrderInvoiceCreatedBy")
   notificationsReceived                Notification[]                     @relation("NotificationRecipient")
+
+  fixedAssetCountsOpened    FixedAssetCount[]     @relation("FixedAssetCountOpenedBy")
+  fixedAssetCountsCompleted FixedAssetCount[]     @relation("FixedAssetCountCompletedBy")
+  fixedAssetCountScans      FixedAssetCountLine[] @relation("FixedAssetCountScannedBy")
 
   @@map("users")
 }
@@ -3189,6 +3195,7 @@ model Branch {
   accountingDocuments AccountingDocument[]
   journalLines        JournalLine[]
   fixedAssets         FixedAsset[]
+  fixedAssetCounts    FixedAssetCount[]
 
   @@unique([companyId, code])
   @@unique([id, companyId])
@@ -5226,24 +5233,25 @@ enum FixedAssetStatus {
 }
 
 model FixedAssetCategory {
-  id                               BigInt       @id @default(autoincrement()) @db.UnsignedBigInt
-  companyId                        BigInt       @map("company_id") @db.UnsignedBigInt
-  code                             String       @db.VarChar(40)
-  nameAr                           String       @map("name_ar") @db.VarChar(160)
-  nameEn                           String?      @map("name_en") @db.VarChar(160)
-  assetAccountId                   BigInt       @map("asset_account_id") @db.UnsignedBigInt
-  accumulatedDepreciationAccountId BigInt?      @map("accumulated_depreciation_account_id") @db.UnsignedBigInt
-  depreciationExpenseAccountId     BigInt?      @map("depreciation_expense_account_id") @db.UnsignedBigInt
-  usefulLifeMonths                 Int?         @map("useful_life_months") @db.UnsignedSmallInt
-  isActive                         Boolean      @default(true) @map("is_active")
-  version                          Int          @default(0) @db.UnsignedInt
-  createdAt                        DateTime     @default(now()) @map("created_at")
-  updatedAt                        DateTime     @updatedAt @map("updated_at")
-  company                          Company      @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  assetAccount                     Account      @relation("FixedAssetCategoryAssetAccount", fields: [assetAccountId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
-  accumulatedDepreciationAccount   Account?     @relation("FixedAssetCategoryAccumulatedAccount", fields: [accumulatedDepreciationAccountId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
-  depreciationExpenseAccount       Account?     @relation("FixedAssetCategoryExpenseAccount", fields: [depreciationExpenseAccountId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  id                               BigInt            @id @default(autoincrement()) @db.UnsignedBigInt
+  companyId                        BigInt            @map("company_id") @db.UnsignedBigInt
+  code                             String            @db.VarChar(40)
+  nameAr                           String            @map("name_ar") @db.VarChar(160)
+  nameEn                           String?           @map("name_en") @db.VarChar(160)
+  assetAccountId                   BigInt            @map("asset_account_id") @db.UnsignedBigInt
+  accumulatedDepreciationAccountId BigInt?           @map("accumulated_depreciation_account_id") @db.UnsignedBigInt
+  depreciationExpenseAccountId     BigInt?           @map("depreciation_expense_account_id") @db.UnsignedBigInt
+  usefulLifeMonths                 Int?              @map("useful_life_months") @db.UnsignedSmallInt
+  isActive                         Boolean           @default(true) @map("is_active")
+  version                          Int               @default(0) @db.UnsignedInt
+  createdAt                        DateTime          @default(now()) @map("created_at")
+  updatedAt                        DateTime          @updatedAt @map("updated_at")
+  company                          Company           @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  assetAccount                     Account           @relation("FixedAssetCategoryAssetAccount", fields: [assetAccountId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  accumulatedDepreciationAccount   Account?          @relation("FixedAssetCategoryAccumulatedAccount", fields: [accumulatedDepreciationAccountId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  depreciationExpenseAccount       Account?          @relation("FixedAssetCategoryExpenseAccount", fields: [depreciationExpenseAccountId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
   assets                           FixedAsset[]
+  counts                           FixedAssetCount[]
 
   @@unique([companyId, code])
   @@unique([id, companyId])
@@ -5255,27 +5263,28 @@ model FixedAssetCategory {
 }
 
 model FixedAsset {
-  id              BigInt             @id @default(autoincrement()) @db.UnsignedBigInt
-  companyId       BigInt             @map("company_id") @db.UnsignedBigInt
-  branchId        BigInt             @map("branch_id") @db.UnsignedBigInt
-  categoryId      BigInt             @map("category_id") @db.UnsignedBigInt
-  code            String             @db.VarChar(40)
-  nameAr          String             @map("name_ar") @db.VarChar(200)
-  nameEn          String?            @map("name_en") @db.VarChar(200)
-  description     String?            @db.VarChar(500)
-  serialNumber    String?            @map("serial_number") @db.VarChar(120)
-  acquisitionDate DateTime           @map("acquisition_date") @db.Date
-  acquisitionCost Decimal            @map("acquisition_cost") @db.Decimal(19, 4)
-  location        String?            @db.VarChar(200)
-  custodianName   String?            @map("custodian_name") @db.VarChar(160)
-  status          FixedAssetStatus   @default(IN_USE)
-  voidReason      String?            @map("void_reason") @db.VarChar(500)
-  version         Int                @default(0) @db.UnsignedInt
-  createdAt       DateTime           @default(now()) @map("created_at")
-  updatedAt       DateTime           @updatedAt @map("updated_at")
-  company         Company            @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  branch          Branch             @relation(fields: [branchId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
-  category        FixedAssetCategory @relation(fields: [categoryId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  id              BigInt                @id @default(autoincrement()) @db.UnsignedBigInt
+  companyId       BigInt                @map("company_id") @db.UnsignedBigInt
+  branchId        BigInt                @map("branch_id") @db.UnsignedBigInt
+  categoryId      BigInt                @map("category_id") @db.UnsignedBigInt
+  code            String                @db.VarChar(40)
+  nameAr          String                @map("name_ar") @db.VarChar(200)
+  nameEn          String?               @map("name_en") @db.VarChar(200)
+  description     String?               @db.VarChar(500)
+  serialNumber    String?               @map("serial_number") @db.VarChar(120)
+  acquisitionDate DateTime              @map("acquisition_date") @db.Date
+  acquisitionCost Decimal               @map("acquisition_cost") @db.Decimal(19, 4)
+  location        String?               @db.VarChar(200)
+  custodianName   String?               @map("custodian_name") @db.VarChar(160)
+  status          FixedAssetStatus      @default(IN_USE)
+  voidReason      String?               @map("void_reason") @db.VarChar(500)
+  version         Int                   @default(0) @db.UnsignedInt
+  createdAt       DateTime              @default(now()) @map("created_at")
+  updatedAt       DateTime              @updatedAt @map("updated_at")
+  company         Company               @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  branch          Branch                @relation(fields: [branchId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  category        FixedAssetCategory    @relation(fields: [categoryId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  countLines      FixedAssetCountLine[]
 
   @@unique([companyId, code])
   @@unique([id, companyId])
@@ -5285,6 +5294,88 @@ model FixedAsset {
   @@index([categoryId, companyId])
   @@index([companyId, nameAr])
   @@map("fixed_assets")
+}
+
+enum FixedAssetCountStatus {
+  OPEN
+  COMPLETED
+  CANCELLED
+}
+
+enum FixedAssetCountResult {
+  PENDING
+  FOUND
+  FOUND_ELSEWHERE
+  MISSING
+  UNREGISTERED
+}
+
+/// ADR-038: a field count of fixed-asset cards in one branch.
+model FixedAssetCount {
+  id             BigInt                @id @default(autoincrement()) @db.UnsignedBigInt
+  companyId      BigInt                @map("company_id") @db.UnsignedBigInt
+  branchId       BigInt                @map("branch_id") @db.UnsignedBigInt
+  categoryId     BigInt?               @map("category_id") @db.UnsignedBigInt
+  code           String                @db.VarChar(40)
+  locationFilter String?               @map("location_filter") @db.VarChar(200)
+  notes          String?               @db.VarChar(500)
+  status         FixedAssetCountStatus @default(OPEN)
+  applyMoves     Boolean               @default(false) @map("apply_moves")
+  cancelReason   String?               @map("cancel_reason") @db.VarChar(500)
+  openedById     BigInt                @map("opened_by_id") @db.UnsignedBigInt
+  completedById  BigInt?               @map("completed_by_id") @db.UnsignedBigInt
+  completedAt    DateTime?             @map("completed_at")
+  version        Int                   @default(0) @db.UnsignedInt
+  createdAt      DateTime              @default(now()) @map("created_at")
+  updatedAt      DateTime              @updatedAt @map("updated_at")
+  company        Company               @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  branch         Branch                @relation(fields: [branchId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  category       FixedAssetCategory?   @relation(fields: [categoryId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  openedBy       User                  @relation("FixedAssetCountOpenedBy", fields: [openedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  completedBy    User?                 @relation("FixedAssetCountCompletedBy", fields: [completedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  lines          FixedAssetCountLine[]
+
+  @@unique([companyId, code])
+  @@unique([id, companyId])
+  @@index([companyId, status, createdAt])
+  @@index([branchId, companyId])
+  @@index([categoryId, companyId])
+  @@index([openedById])
+  @@index([completedById])
+  @@map("fixed_asset_counts")
+}
+
+/// ADR-038: one expected card, or one find, inside a fixed-asset count.
+model FixedAssetCountLine {
+  id                      BigInt                @id @default(autoincrement()) @db.UnsignedBigInt
+  companyId               BigInt                @map("company_id") @db.UnsignedBigInt
+  countId                 BigInt                @map("count_id") @db.UnsignedBigInt
+  assetId                 BigInt?               @map("asset_id") @db.UnsignedBigInt
+  inScope                 Boolean               @default(true) @map("in_scope")
+  expectedBranchId        BigInt?               @map("expected_branch_id") @db.UnsignedBigInt
+  expectedLocation        String?               @map("expected_location") @db.VarChar(200)
+  expectedCustodian       String?               @map("expected_custodian") @db.VarChar(160)
+  result                  FixedAssetCountResult @default(PENDING)
+  observedLocation        String?               @map("observed_location") @db.VarChar(200)
+  observedCustodian       String?               @map("observed_custodian") @db.VarChar(160)
+  unregisteredDescription String?               @map("unregistered_description") @db.VarChar(300)
+  unregisteredSerial      String?               @map("unregistered_serial") @db.VarChar(120)
+  note                    String?               @db.VarChar(500)
+  scannedById             BigInt?               @map("scanned_by_id") @db.UnsignedBigInt
+  scannedAt               DateTime?             @map("scanned_at")
+  createdAt               DateTime              @default(now()) @map("created_at")
+  updatedAt               DateTime              @updatedAt @map("updated_at")
+  company                 Company               @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  count                   FixedAssetCount       @relation(fields: [countId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  asset                   FixedAsset?           @relation(fields: [assetId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  scannedBy               User?                 @relation("FixedAssetCountScannedBy", fields: [scannedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([countId, assetId])
+  @@index([companyId, countId, result])
+  @@index([countId, companyId])
+  @@index([assetId, companyId])
+  @@index([scannedById])
+  @@map("fixed_asset_count_lines")
 }
 
 // ADR-070: an internal transfer of money between two of the company's own
