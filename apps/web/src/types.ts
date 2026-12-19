@@ -415,7 +415,7 @@ export type FinancialCloseRun = {
 
 export type ApprovalRequest = {
   id: string;
-  subjectType: "FINANCIAL_CLOSE_RUN" | "PROFESSIONAL_TIMESHEET" | "EMPLOYEE_EXPENSE_CLAIM" | "PAYROLL_RUN";
+  subjectType: "FINANCIAL_CLOSE_RUN" | "PROFESSIONAL_TIMESHEET" | "EMPLOYEE_EXPENSE_CLAIM" | "PAYROLL_RUN" | "STOCK_COUNT_SESSION";
   subjectId: string;
   subjectVersion: number;
   subjectSnapshotHashSha256: string;
@@ -448,6 +448,8 @@ export type CashBankAccount = {
   isActive: boolean;
   version: number;
   branchId?: string | null;
+  /** ADR-071: the account holds post-dated cheques until they clear. */
+  holdsCheques?: boolean;
 };
 
 export type BankReconciliationRolloutStage = "OFF" | "SHADOW" | "REVIEW" | "CLOSE";
@@ -609,6 +611,80 @@ export type Branch = {
 };
 
 export type BranchSummary = Pick<Branch, "id" | "code" | "nameAr" | "nameEn" | "isHeadOffice">;
+
+// ADR-037: the light fixed-asset register.
+export type FixedAssetStatus = "IN_USE" | "IN_STORAGE" | "UNDER_MAINTENANCE" | "VOIDED";
+export type FixedAssetReference = { id: string; code: string; nameAr: string; nameEn: string | null };
+
+export type FixedAssetCategory = {
+  id: string;
+  code: string;
+  nameAr: string;
+  nameEn: string | null;
+  assetAccount: FixedAssetReference;
+  accumulatedDepreciationAccount: FixedAssetReference | null;
+  depreciationExpenseAccount: FixedAssetReference | null;
+  usefulLifeMonths: number | null;
+  isActive: boolean;
+  version: number;
+};
+
+export type FixedAsset = {
+  id: string;
+  code: string;
+  branch: FixedAssetReference;
+  category: FixedAssetReference;
+  nameAr: string;
+  nameEn: string | null;
+  description: string | null;
+  serialNumber: string | null;
+  acquisitionDate: string;
+  acquisitionCost: string;
+  location: string | null;
+  custodianName: string | null;
+  status: FixedAssetStatus;
+  voidReason: string | null;
+  version: number;
+};
+
+// ADR-038: field counts of fixed-asset cards.
+export type FixedAssetCountStatus = "OPEN" | "COMPLETED" | "CANCELLED";
+export type FixedAssetCountResult = "PENDING" | "FOUND" | "FOUND_ELSEWHERE" | "MISSING" | "UNREGISTERED";
+export type FixedAssetCountSummary = Record<"expected" | "pending" | "found" | "foundElsewhere" | "missing" | "unregistered" | "outOfScope", number>;
+
+export type FixedAssetCount = {
+  id: string;
+  code: string;
+  branch: FixedAssetReference;
+  category: FixedAssetReference | null;
+  locationFilter: string | null;
+  notes: string | null;
+  status: FixedAssetCountStatus;
+  applyMoves: boolean;
+  cancelReason: string | null;
+  openedAt: string;
+  completedAt: string | null;
+  version: number;
+  summary: FixedAssetCountSummary;
+};
+
+export type FixedAssetCountLine = {
+  id: string;
+  asset: (FixedAssetReference & { serialNumber: string | null; status: FixedAssetStatus }) | null;
+  inScope: boolean;
+  expectedLocation: string | null;
+  expectedCustodian: string | null;
+  result: FixedAssetCountResult;
+  observedLocation: string | null;
+  observedCustodian: string | null;
+  unregisteredDescription: string | null;
+  unregisteredSerial: string | null;
+  note: string | null;
+  scannedAt: string | null;
+};
+
+export type FixedAssetCountDetail = FixedAssetCount & { lines: FixedAssetCountLine[] };
+export type FixedAssetCountCompletion = FixedAssetCountDetail & { moved: string[]; skipped: string[] };
 
 export type BranchContext = {
   allBranches: boolean;

@@ -13,6 +13,7 @@ import { createDatabase } from '../src/database.js';
 import { InventoryAccountUsageQueryAdapter } from '../src/inventory/inventory-account-usage-query-adapter.js';
 import { PurchasesAccountUsageQueryAdapter } from '../src/purchases/purchases-account-usage-query-adapter.js';
 import { ReportingAccountUsageQueryAdapter } from '../src/reports/reporting-account-usage-adapter.js';
+import { FixedAssetAccountUsageQueryAdapter } from '../src/fixed-assets/fixed-asset-account-usage-query-adapter.js';
 import { SalesAccountUsageQueryAdapter } from '../src/sales/sales-account-usage-query-adapter.js';
 import { TaxAccountUsageQueryAdapter } from '../src/tax/tax-account-usage-query-adapter.js';
 import { TreasuryAccountUsageQueryAdapter } from '../src/treasury/treasury-account-usage-query-adapter.js';
@@ -42,6 +43,7 @@ describe.runIf(enabled)('accounts and cost centers with MariaDB', () => {
       new TreasuryAccountUsageQueryAdapter(),
       new InventoryAccountUsageQueryAdapter(),
       new ReportingAccountUsageQueryAdapter(),
+      new FixedAssetAccountUsageQueryAdapter(),
     ]).activate());
     const auth = new AuthService(new PrismaAuthStore(prisma!), { verify }, testAuthOptions(prisma!));
     app = createApp({ NODE_ENV: 'test', PORT: 3000, WEB_ORIGIN: 'http://localhost:5173', SESSION_COOKIE_SECURE: false, PRE_AUTH_TTL_MINUTES: 10, SESSION_TTL_HOURS: 12, DATABASE_URL: databaseUrl }, { auth, accounts: service });

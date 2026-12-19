@@ -5,7 +5,9 @@ import { timingSafeEqual } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { ZodError } from 'zod';
 import type { AppConfig } from './config.js';
-import { AuthError, type AuthService } from './auth/auth-service.js';
+import { AuthError, authErrorStatus, type AuthService } from './auth/auth-service.js';
+import { createMfaRouter } from './auth/mfa-router.js';
+import type { MfaService } from './auth/mfa-service.js';
 import { createAuthRouter } from './auth/auth-router.js';
 import type { SocialAuthService } from './social-auth/social-auth-service.js';
 import { createSocialAuthRouter } from './social-auth/social-auth-router.js';
@@ -57,6 +59,14 @@ import { createPurchaseOrderRouter } from './purchases/purchase-order-router.js'
 import { createBranchRouter } from './branches/branch-router.js';
 import type { BranchService } from './branches/branch-service.js';
 import type { BranchAccessService } from './branches/branch-access-service.js';
+import { createFixedAssetRouter } from './fixed-assets/fixed-asset-router.js';
+import type { FixedAssetService } from './fixed-assets/fixed-asset-service.js';
+import { createFixedAssetCountRouter } from './fixed-assets/fixed-asset-count-router.js';
+import type { FixedAssetCountService } from './fixed-assets/fixed-asset-count-service.js';
+import { createFixedAssetImportRouter } from './fixed-assets/fixed-asset-import-router.js';
+import type { FixedAssetImportService } from './fixed-assets/fixed-asset-import-service.js';
+import { createFixedAssetLabelRouter } from './fixed-assets/fixed-asset-label-router.js';
+import type { FixedAssetLabelService } from './fixed-assets/fixed-asset-label-service.js';
 import type { PurchaseOrderService } from './purchases/purchase-order-service.js';
 import type { SecurityEventService } from './security/security-event-service.js';
 import { createSecurityEventRouter } from './security/security-event-router.js';
@@ -87,6 +97,12 @@ import type { TaxService } from './tax/tax-service.js';
 import { createTaxRouter } from './tax/tax-router.js';
 import type { TreasuryService } from './treasury/treasury-service.js';
 import { createTreasuryRouter } from './treasury/treasury-router.js';
+import type { CashTransferService } from './treasury/cash-transfer-service.js';
+import { createCashTransferRouter } from './treasury/cash-transfer-router.js';
+import type { ChequeService } from './treasury/cheque-service.js';
+import { createChequeRouter } from './treasury/cheque-router.js';
+import type { CostingCardService } from './costing/costing-card-service.js';
+import { createCostingRouter } from './costing/costing-router.js';
 import {
   createOpenApiResponseValidator,
   OpenApiResponseContractError,
@@ -119,6 +135,8 @@ import { createCashierContextRouter } from './pos/cashier-context-router.js';
 import type { CashierContextService } from './pos/cashier-context-service.js';
 import type { ApprovalService } from './approvals/approval-service.js';
 import { createApprovalRouter } from './approvals/approval-router.js';
+import type { NotificationService } from './notifications/notification-service.js';
+import { createNotificationRouter } from './notifications/notification-router.js';
 import type { ProfessionalProjectService } from './projects/professional-project-service.js';
 import { createProfessionalProjectRouter } from './projects/professional-project-router.js';
 import type { GeneralProjectService } from './general-projects/general-project-service.js';
@@ -200,6 +218,7 @@ export type AppServices = {
   metrics?: OperationalMetrics;
   sensitiveRateLimits?: RateLimitStore;
   auth?: AuthService;
+  mfa?: MfaService;
   socialAuth?: SocialAuthService;
   registration?: RegistrationService;
   passwordReset?: PasswordResetService;
@@ -222,6 +241,7 @@ export type AppServices = {
   fiscal?: FiscalService;
   financialClose?: FinancialCloseService;
   approvals?: ApprovalService;
+  notifications?: NotificationService;
   professionalProjects?: ProfessionalProjectService;
   generalProjects?: GeneralProjectService;
   crm?: CrmService;
@@ -248,6 +268,9 @@ export type AppServices = {
   receipts?: ReceiptService;
   suppliers?: SupplierService;
   payments?: PaymentService;
+  cashTransfers?: CashTransferService;
+  cheques?: ChequeService;
+  costing?: CostingCardService;
   accountingDefaultMappings?: AccountingDefaultMappingService;
   reports?: ReportService;
   cashFlow?: CashFlowService;
@@ -259,6 +282,10 @@ export type AppServices = {
   purchaseOrders?: PurchaseOrderService;
   branches?: BranchService;
   branchAccess?: BranchAccessService;
+  fixedAssets?: FixedAssetService;
+  fixedAssetCounts?: FixedAssetCountService;
+  fixedAssetLabels?: FixedAssetLabelService;
+  fixedAssetImport?: FixedAssetImportService;
   dataImports?: DataImportService;
   pos?: PosService;
   posRecovery?: PosRecoveryService;
@@ -408,6 +435,8 @@ export function createApp(config: AppConfig, services: AppServices = {}) {
     ),
   );
   app.post('/api/v1/auth/login', ...sensitivePair('login', config.AUTH_RATE_LIMIT_MAX ?? 20));
+  app.post('/api/v1/auth/login/mfa', ...sensitivePair('login-mfa', config.AUTH_RATE_LIMIT_MAX ?? 20));
+  app.post('/api/v1/auth/mfa/{*path}', ...sensitivePair('mfa-settings', config.AUTH_RATE_LIMIT_MAX ?? 20));
   app.post('/api/v1/auth/social/:provider/start', ...sensitivePair('social-auth-start', config.AUTH_RATE_LIMIT_MAX ?? 20));
   app.get('/api/v1/auth/social/google/callback', sensitiveLimiter('social-auth-google-callback', (config.AUTH_RATE_LIMIT_MAX ?? 20) * networkMultiplier));
   app.post('/api/v1/auth/social/apple/callback', sensitiveLimiter('social-auth-apple-callback', (config.AUTH_RATE_LIMIT_MAX ?? 20) * networkMultiplier));
@@ -424,6 +453,7 @@ export function createApp(config: AppConfig, services: AppServices = {}) {
   app.post('/api/v1/auth/password/forgot', ...passwordResetLimiters);
   app.post('/api/v1/auth/password/reset', ...passwordResetLimiters);
   if (services.auth) app.use('/api/v1/auth', createAuthRouter(services.auth, config.SESSION_COOKIE_SECURE));
+  if (services.auth && services.mfa) app.use('/api/v1/auth/mfa', createMfaRouter(services.auth, services.mfa));
   if (services.socialAuth) app.use('/api/v1/auth/social', createSocialAuthRouter(services.socialAuth, config.SESSION_COOKIE_SECURE));
   if (services.auth && services.registration) app.use('/api/v1/auth/register', createRegistrationRouter(services.auth, services.registration));
   if (services.auth && services.passwordReset) app.use('/api/v1/auth/password', createPasswordResetRouter(services.auth, services.passwordReset));
@@ -451,6 +481,7 @@ export function createApp(config: AppConfig, services: AppServices = {}) {
   if (services.auth && services.security) app.use('/api/v1', createSecurityEventRouter(services.auth, services.security));
   if (services.auth && services.fiscal) app.use('/api/v1', createFiscalRouter(services.auth, services.fiscal, services.financialClose));
   if (services.auth && services.approvals) app.use('/api/v1', createApprovalRouter(services.auth, services.approvals));
+  if (services.auth && services.notifications) app.use('/api/v1', createNotificationRouter(services.auth, services.notifications));
   if (services.auth && services.professionalProjects) app.use('/api/v1', createProfessionalProjectRouter(services.auth, services.professionalProjects));
   if (services.auth && services.generalProjects) app.use('/api/v1', createGeneralProjectRouter(services.auth, services.generalProjects));
   if (services.auth && services.crm) app.use('/api/v1', createCrmRouter(services.auth, services.crm));
@@ -489,11 +520,18 @@ export function createApp(config: AppConfig, services: AppServices = {}) {
   if (services.auth && services.receipts) app.use('/api/v1', createReceiptRouter(services.auth, services.receipts));
   if (services.auth && services.suppliers) app.use('/api/v1', createSupplierRouter(services.auth, services.suppliers));
   if (services.auth && services.payments) app.use('/api/v1', createPaymentRouter(services.auth, services.payments));
+  if (services.auth && services.cashTransfers) app.use('/api/v1', createCashTransferRouter(services.auth, services.cashTransfers));
+  if (services.auth && services.cheques) app.use('/api/v1', createChequeRouter(services.auth, services.cheques));
+  if (services.auth && services.costing) app.use('/api/v1', createCostingRouter(services.auth, services.costing));
   if (services.auth && services.taxes) app.use('/api/v1', createTaxRouter(services.auth, services.taxes));
   if (services.auth && services.salesInvoices) app.use('/api/v1', createSalesInvoiceRouter(services.auth, services.salesInvoices));
   if (services.auth && services.purchaseInvoices) app.use('/api/v1', createPurchaseInvoiceRouter(services.auth, services.purchaseInvoices));
   if (services.auth && services.purchaseOrders) app.use('/api/v1', createPurchaseOrderRouter(services.auth, services.purchaseOrders));
   if (services.auth && services.branches) app.use('/api/v1', createBranchRouter(services.auth, services.branches, services.branchAccess));
+  if (services.auth && services.fixedAssetImport) app.use('/api/v1', createFixedAssetImportRouter(services.auth, services.fixedAssetImport));
+  if (services.auth && services.fixedAssets) app.use('/api/v1', createFixedAssetRouter(services.auth, services.fixedAssets));
+  if (services.auth && services.fixedAssetCounts) app.use('/api/v1', createFixedAssetCountRouter(services.auth, services.fixedAssetCounts));
+  if (services.auth && services.fixedAssetLabels) app.use('/api/v1', createFixedAssetLabelRouter(services.auth, services.fixedAssetLabels));
   if (services.auth && services.reports) app.use('/api/v1', createReportRouter(services.auth, services.reports, services.cashFlow, services.taxSummary, services.costCenterActivity, services.inventoryMovements?.inventoryCount));
   if (services.auth && services.dataImports) app.use('/api/v1', createDataImportRouter(services.auth, services.dataImports));
   if (services.auth && services.pos) app.use('/api/v1', createPosRouter(services.auth, services.pos, services.posRecovery, services.posShifts));
@@ -551,7 +589,7 @@ export function createApp(config: AppConfig, services: AppServices = {}) {
       return;
     }
     if (error instanceof AuthError) {
-      const status = error.reason === 'UNAUTHENTICATED' || error.reason === 'ACCOUNT_LOCKED' || error.reason === 'INVALID_CREDENTIALS' ? 401 : 403;
+      const status = authErrorStatus(error.reason);
       response.status(status).json({ type: 'about:blank', title: 'Authentication failed', status, code: error.reason });
       return;
     }
