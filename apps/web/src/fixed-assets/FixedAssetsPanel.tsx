@@ -7,8 +7,9 @@ import { fixedAssetsCopy } from "../i18n/locales/fixed-assets";
 import { fixedAssetCountsCopy } from "../i18n/locales/fixed-asset-counts";
 import { FixedAssetCountsSection } from "./FixedAssetCountsSection";
 import { FixedAssetImportModal } from "./FixedAssetImportModal";
+import { FixedAssetDepreciationSection, useDepreciationCopy } from "./FixedAssetDepreciationSection";
 import { fixedAssetImportCopy } from "../i18n/locales/fixed-asset-import";
-import type { Account, FixedAsset, FixedAssetCategory, FixedAssetReference, FixedAssetStatus, ListResponse } from "../types";
+import type { Account, FixedAsset, FixedAssetCategory, FixedAssetDepreciationSummary, FixedAssetReference, FixedAssetStatus, ListResponse } from "../types";
 import { Button, EmptyState, Modal, Pagination, Spinner } from "../ui";
 
 type Notice = (message: string, tone?: "success" | "error") => void;
@@ -46,12 +47,29 @@ export function fixedAssetLabelPath(filters: { search?: string; branchId?: strin
   return `/fixed-asset-labels.pdf${text ? `?${text}` : ""}`;
 }
 
+/**
+ * A typed amount in the API's money form, four decimals: "800.5" becomes
+ * "800.5000". Text that is not a plain amount is sent as typed for the server
+ * to refuse.
+ */
+export function moneyText(value: string) {
+  const text = value.trim();
+  const match = /^([0-9]+)(?:\.([0-9]{0,4}))?$/u.exec(text);
+  if (!match) return text;
+  const whole = match[1]!.replace(/^0+(?=[0-9])/u, "");
+  return `${whole}.${(match[2] ?? "").padEnd(4, "0")}`;
+}
+
 /** The asset card values a form sends; empty optional text becomes null. */
 export function fixedAssetPayload(values: {
   categoryId: string; branchId: string; nameAr: string; nameEn: string; description: string; serialNumber: string;
   acquisitionDate: string; acquisitionCost: string; location: string; custodianName: string;
+  depreciationStartDate?: string; usefulLifeMonths?: string; residualValue?: string; openingAccumulatedDepreciation?: string;
 }) {
   const optional = (value: string) => value.trim() || null;
+  // ADR-046: empty depreciation figures fall back to the acquisition date, the
+  // category's life and zero.
+  const life = values.usefulLifeMonths?.trim();
   return {
     categoryId: values.categoryId,
     ...(values.branchId ? { branchId: values.branchId } : {}),
@@ -60,9 +78,15 @@ export function fixedAssetPayload(values: {
     description: optional(values.description),
     serialNumber: optional(values.serialNumber),
     acquisitionDate: values.acquisitionDate,
-    acquisitionCost: values.acquisitionCost.trim(),
+    acquisitionCost: moneyText(values.acquisitionCost),
     location: optional(values.location),
     custodianName: optional(values.custodianName),
+    ...(values.depreciationStartDate === undefined ? {} : { depreciationStartDate: optional(values.depreciationStartDate) }),
+    ...(life === undefined ? {} : { usefulLifeMonths: life ? Number(life) : null }),
+    ...(values.residualValue === undefined ? {} : { residualValue: moneyText(values.residualValue || "0") }),
+    ...(values.openingAccumulatedDepreciation === undefined
+      ? {}
+      : { openingAccumulatedDepreciation: moneyText(values.openingAccumulatedDepreciation || "0") }),
   };
 }
 
@@ -72,7 +96,8 @@ export function FixedAssetsPanel({ notify }: { notify: Notice }) {
   const copy = useFixedAssetsCopy();
   const { permissionSet } = useAuthorization();
   const { canView, canManage, canPrint } = fixedAssetAccess(permissionSet);
-  const [view, setView] = useState<"assets" | "categories" | "counts">("assets");
+  const [view, setView] = useState<"assets" | "categories" | "counts" | "depreciation">("assets");
+  const depreciationCopy = useDepreciationCopy();
   const { locale } = useI18n();
   const countsTab = localizedCopyFor(fixedAssetCountsCopy, locale, "ar").view;
   const [categories, setCategories] = useState<FixedAssetCategory[]>([]);
@@ -94,11 +119,14 @@ export function FixedAssetsPanel({ notify }: { notify: Notice }) {
       <Button variant={view === "assets" ? "primary" : "secondary"} onClick={() => setView("assets")}>{copy.assetsView}</Button>
       <Button variant={view === "categories" ? "primary" : "secondary"} onClick={() => setView("categories")}>{copy.categoriesView}</Button>
       <Button variant={view === "counts" ? "primary" : "secondary"} onClick={() => setView("counts")}>{countsTab}</Button>
+      <Button variant={view === "depreciation" ? "primary" : "secondary"} onClick={() => setView("depreciation")}>{depreciationCopy.view}</Button>
     </div>
     {view === "assets"
       ? <AssetsSection copy={copy} canManage={canManage} canPrint={canPrint} categories={categories} notify={notify} />
       : view === "counts"
         ? <FixedAssetCountsSection permissionSet={permissionSet} categories={categories} notify={notify} />
+        : view === "depreciation"
+          ? <FixedAssetDepreciationSection permissionSet={permissionSet} notify={notify} />
         : <CategoriesSection copy={copy} canManage={canManage} categories={categories} notify={notify} onChanged={() => setCategoriesKey((key) => key + 1)} />}
   </>;
 }
@@ -119,6 +147,7 @@ function AssetsSection({ copy, canManage, canPrint, categories, notify }: { copy
   const [importing, setImporting] = useState(false);
   const { locale } = useI18n();
   const importCopy = localizedCopyFor(fixedAssetImportCopy, locale, "ar");
+  const depreciationCopy = useDepreciationCopy();
 
   useEffect(() => {
     let active = true;
@@ -146,7 +175,8 @@ function AssetsSection({ copy, canManage, canPrint, categories, notify }: { copy
       notify(copy.assetVoided);
       reload();
     } catch (cause) {
-      notify(cause instanceof Error ? cause.message : copy.saveError, "error");
+      notify(cause instanceof ApiError && cause.reason === "DEPRECIATION_POSTED" ? depreciationCopy.DEPRECIATION_POSTED
+        : cause instanceof Error ? cause.message : copy.saveError, "error");
     }
   }
 
@@ -213,7 +243,19 @@ function AssetForm({ copy, asset, categories, branches, onClose, onSaved }: {
     branchId: asset?.branch.id ?? "",
     nameAr: asset?.nameAr ?? "", nameEn: asset?.nameEn ?? "", description: asset?.description ?? "", serialNumber: asset?.serialNumber ?? "",
     acquisitionDate: asset?.acquisitionDate ?? "", acquisitionCost: asset?.acquisitionCost ?? "", location: asset?.location ?? "", custodianName: asset?.custodianName ?? "",
+    depreciationStartDate: asset?.depreciationStartDate ?? "", usefulLifeMonths: asset?.usefulLifeMonths?.toString() ?? "",
+    residualValue: asset?.residualValue ?? "", openingAccumulatedDepreciation: asset?.openingAccumulatedDepreciation ?? "",
   });
+  const depreciationCopy = useDepreciationCopy();
+  const [summary, setSummary] = useState<FixedAssetDepreciationSummary | null>(null);
+  useEffect(() => {
+    if (!asset) return;
+    let active = true;
+    api<FixedAssetDepreciationSummary>(`/fixed-assets/${asset.id}/depreciation`)
+      .then((value) => { if (active) setSummary(value); })
+      .catch(() => { if (active) setSummary(null); });
+    return () => { active = false; };
+  }, [asset]);
   const [status, setStatus] = useState<Exclude<FixedAssetStatus, "VOIDED">>(asset && asset.status !== "VOIDED" ? asset.status : "IN_USE");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -231,7 +273,8 @@ function AssetForm({ copy, asset, categories, branches, onClose, onSaved }: {
       });
       onSaved();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : copy.saveError);
+      setError(cause instanceof ApiError && cause.reason === "INVALID_DEPRECIATION_VALUES" ? depreciationCopy.INVALID_DEPRECIATION_VALUES
+        : cause instanceof Error ? cause.message : copy.saveError);
     } finally {
       setSaving(false);
     }
@@ -254,6 +297,14 @@ function AssetForm({ copy, asset, categories, branches, onClose, onSaved }: {
         <label><span>{copy.custodian}</span><input value={values.custodianName} onChange={set("custodianName")} maxLength={160} /></label>
         <label className="full"><span>{copy.descriptionField}</span><textarea value={values.description} onChange={set("description")} maxLength={500} rows={2} /></label>
       </div>
+      <fieldset className="form-grid">
+        <legend>{depreciationCopy.sectionTitle}</legend>
+        <label><span>{depreciationCopy.depreciationStartDate}</span><input type="date" dir="ltr" value={values.depreciationStartDate} onChange={set("depreciationStartDate")} placeholder={depreciationCopy.depreciationStartHint} /><small>{depreciationCopy.depreciationStartHint}</small></label>
+        <label><span>{depreciationCopy.usefulLifeOverride}</span><input dir="ltr" inputMode="numeric" pattern="[1-9][0-9]{0,3}" value={values.usefulLifeMonths} onChange={set("usefulLifeMonths")} /><small>{depreciationCopy.usefulLifeHint}</small></label>
+        <label><span>{depreciationCopy.residualValue}</span><input dir="ltr" inputMode="decimal" pattern="[0-9]+(\.[0-9]{1,4})?" value={values.residualValue} onChange={set("residualValue")} /></label>
+        <label><span>{depreciationCopy.openingAccumulated}</span><input dir="ltr" inputMode="decimal" pattern="[0-9]+(\.[0-9]{1,4})?" value={values.openingAccumulatedDepreciation} onChange={set("openingAccumulatedDepreciation")} /><small>{depreciationCopy.openingAccumulatedHint}</small></label>
+        {summary && <p className="full">{depreciationCopy.accumulatedDepreciation}: <span dir="ltr">{summary.accumulatedDepreciation}</span> · {depreciationCopy.netBookValue}: <span dir="ltr">{summary.netBookValue}</span></p>}
+      </fieldset>
       <div className="form-actions"><Button type="button" variant="ghost" onClick={onClose}>{copy.cancel}</Button><Button type="submit" disabled={saving}>{saving ? copy.saving : copy.save}</Button></div>
     </form>
   </Modal>;
