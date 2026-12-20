@@ -76,13 +76,26 @@ export function createSalesOrderRouter(auth: AuthService, service: SalesOrderSer
     response.status(201).json(await service.createInvoice(context, orderId(request), bodies.createSalesOrderInvoice.parse(request.body), key));
   });
 
+  // ADR-080: delivery notes against a confirmed order.
+  router.post("/sales-orders/:orderId/deliveries", async (request, response) => {
+    const context = await authorize(request, "sales_orders.deliver", true);
+    const key = z.string().min(8).max(200).parse(request.header("Idempotency-Key"));
+    response.status(201).json(await service.createDelivery(context, orderId(request), bodies.createSalesDelivery.parse(request.body), key));
+  });
+
+  router.post("/sales-orders/:orderId/deliveries/:deliveryId/cancel", async (request, response) => {
+    const context = await authorize(request, "sales_orders.deliver", true);
+    const body = bodies.cancelSalesDelivery.parse(request.body);
+    response.json(await service.cancelDelivery(context, orderId(request), id.parse(request.params.deliveryId), body.version, body.reason));
+  });
+
   const errors: ErrorRequestHandler = (error, _request, response, next) => {
     if (error instanceof ZodError) {
       response.status(400).json({ status: 400, code: "VALIDATION_ERROR", errors: error.issues });
       return;
     }
     if (error instanceof SalesOrderError || error instanceof SalesInvoiceError) {
-      const status = error.reason === "NOT_FOUND" ? 404 : ["VERSION_CONFLICT", "IDEMPOTENCY_MISMATCH", "IDEMPOTENCY_IN_PROGRESS"].includes(error.reason) ? 409 : 422;
+      const status = ["NOT_FOUND", "DELIVERY_NOT_FOUND"].includes(error.reason) ? 404 : ["VERSION_CONFLICT", "IDEMPOTENCY_MISMATCH", "IDEMPOTENCY_IN_PROGRESS"].includes(error.reason) ? 409 : 422;
       response.status(status).json({ status, code: "BUSINESS_RULE_VIOLATION", reason: error.reason });
       return;
     }

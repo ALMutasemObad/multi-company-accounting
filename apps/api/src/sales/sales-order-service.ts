@@ -11,6 +11,10 @@ import type { SalesInvoiceImportPort } from "./sales-invoice-ports.js";
  * or a stock movement. Sales invoices are drafted from a confirmed order through
  * the Sales invoice port, and the order remembers which quantities each draft
  * consumed. Posting, tax, receivable and stock issue stay on the invoice path.
+ *
+ * ADR-080: delivery notes record what was handed to the customer against a
+ * confirmed order. They write nothing to the ledger or to stock, and they do
+ * not limit invoicing: a company may bill before or after it delivers.
  */
 export type SalesOrderErrorReason =
   | "NOT_FOUND"
@@ -28,6 +32,8 @@ export type SalesOrderErrorReason =
   | "INVALID_DATE"
   | "QUOTATION_EXPIRED"
   | "INVOICE_EXCEEDS_ORDER"
+  | "DELIVERY_EXCEEDS_ORDER"
+  | "DELIVERY_NOT_FOUND"
   | "IDEMPOTENCY_MISMATCH"
   | "IDEMPOTENCY_IN_PROGRESS";
 
@@ -66,6 +72,13 @@ export type SalesOrderInvoiceInput = {
   lines: Array<{ lineNumber: number; quantity: string }>;
 };
 
+export type SalesDeliveryInput = {
+  deliveryDate: string;
+  receivedBy?: string | null | undefined;
+  notes?: string | null | undefined;
+  lines: Array<{ lineNumber: number; quantity: string }>;
+};
+
 type Status = "DRAFT" | "SENT" | "CONFIRMED" | "CLOSED" | "CANCELLED";
 
 const decimal = (value: Prisma.Decimal.Value) => new Prisma.Decimal(value);
@@ -94,6 +107,7 @@ const include = {
       salesInvoice: { select: { id: true, total: true, accountingDocument: { select: { documentNumber: true, status: true } } } },
     },
   },
+  deliveries: { orderBy: { id: "asc" as const }, include: { lines: true } },
 } satisfies Prisma.SalesOrderInclude;
 
 type OrderRecord = Prisma.SalesOrderGetPayload<{ include: typeof include }>;
@@ -288,6 +302,79 @@ export class SalesOrderService {
     );
   }
 
+  /** Records goods handed to the customer against a confirmed order (ADR-080). No stock or ledger effect. */
+  createDelivery(context: ActorContext, id: bigint, input: SalesDeliveryInput, idempotencyKey: string) {
+    const deadlineAt = Date.now() + 15_000;
+    return this.commands.execute(
+      {
+        context,
+        operation: "CREATE_SALES_DELIVERY",
+        key: idempotencyKey,
+        fingerprint: JSON.stringify({ id: id.toString(), ...input, receivedBy: input.receivedBy ?? null, notes: input.notes ?? null }),
+        errors: {
+          mismatch: () => new SalesOrderError("IDEMPOTENCY_MISMATCH"),
+          inProgress: () => new SalesOrderError("IDEMPOTENCY_IN_PROGRESS"),
+        },
+        responseStatus: 201,
+        transaction: { deadlineAt, maxWaitMs: 2_000, timeoutMs: 12_000 },
+      },
+      async (tx) => {
+        // Lock order: idempotency record, then this order, then the code sequence.
+        const current = await this.lock(tx, context.companyId, id);
+        if (current.status !== "CONFIRMED") throw new SalesOrderError("INVALID_STATE");
+        const order = await this.load(tx, context.companyId, id);
+        if (!isoDay.test(input.deliveryDate) || asDate(input.deliveryDate) < order.quotationDate) throw new SalesOrderError("INVALID_DATE");
+        if (input.lines.length === 0 || new Set(input.lines.map((line) => line.lineNumber)).size !== input.lines.length) {
+          throw new SalesOrderError("INVALID_LINE");
+        }
+        const delivered = SalesOrderService.deliveredByLine(order);
+        const chosen = input.lines.map((requested) => {
+          const line = order.lines.find((candidate) => candidate.lineNumber === requested.lineNumber);
+          const quantity = decimal(requested.quantity);
+          if (!line || quantity.lte(0)) throw new SalesOrderError("INVALID_LINE");
+          if ((delivered.get(line.id) ?? decimal(0)).add(quantity).gt(line.quantity)) throw new SalesOrderError("DELIVERY_EXCEEDS_ORDER");
+          return { line, quantity };
+        });
+        const code = await reserveMasterDataCode(tx, context.companyId, "SALES_DELIVERY");
+        const delivery = await tx.salesDelivery.create({
+          data: {
+            companyId: context.companyId,
+            salesOrderId: id,
+            code,
+            deliveryDate: asDate(input.deliveryDate),
+            receivedBy: input.receivedBy?.trim() || null,
+            notes: input.notes?.trim() || null,
+            createdById: context.userId,
+          },
+        });
+        await tx.salesDeliveryLine.createMany({
+          data: chosen.map(({ line, quantity }) => ({ companyId: context.companyId, salesDeliveryId: delivery.id, salesOrderLineId: line.id, quantity })),
+        });
+        await this.audit(tx, context, "SALES_ORDER_DELIVERED", id, { salesDeliveryId: delivery.id.toString(), code });
+        return { salesDeliveryId: delivery.id.toString(), order: SalesOrderService.json(await this.load(tx, context.companyId, id)) };
+      },
+    );
+  }
+
+  /** Cancels a delivery note recorded by mistake. The order must still be open. */
+  cancelDelivery(context: ActorContext, id: bigint, deliveryId: bigint, version: number, reason: string) {
+    return this.prisma.$transaction(async (tx) => {
+      const current = await this.lock(tx, context.companyId, id);
+      if (current.status !== "CONFIRMED") throw new SalesOrderError("INVALID_STATE");
+      const order = await this.load(tx, context.companyId, id);
+      const delivery = order.deliveries.find((candidate) => candidate.id === deliveryId);
+      if (!delivery) throw new SalesOrderError("DELIVERY_NOT_FOUND");
+      if (delivery.status !== "DELIVERED") throw new SalesOrderError("INVALID_STATE");
+      if (delivery.version !== version) throw new SalesOrderError("VERSION_CONFLICT");
+      await tx.salesDelivery.update({
+        where: { id_companyId: { id: deliveryId, companyId: context.companyId } },
+        data: { status: "CANCELLED", cancelledAt: this.clock(), cancelledById: context.userId, cancelReason: reason.trim(), version: { increment: 1 } },
+      });
+      await this.audit(tx, context, "SALES_DELIVERY_CANCELLED", id, { salesDeliveryId: deliveryId.toString() });
+      return SalesOrderService.json(await this.load(tx, context.companyId, id));
+    });
+  }
+
   private load(tx: Prisma.TransactionClient, companyId: bigint, id: bigint) {
     return tx.salesOrder.findUniqueOrThrow({ where: { id_companyId: { id, companyId } }, include });
   }
@@ -413,8 +500,20 @@ export class SalesOrderService {
     return used;
   }
 
+  /** Quantities on delivery notes that are not cancelled. */
+  static deliveredByLine(order: OrderRecord) {
+    const delivered = new Map<bigint, Prisma.Decimal>();
+    for (const delivery of order.deliveries) {
+      if (delivery.status !== "DELIVERED") continue;
+      for (const line of delivery.lines) delivered.set(line.salesOrderLineId, (delivered.get(line.salesOrderLineId) ?? decimal(0)).add(line.quantity));
+    }
+    return delivered;
+  }
+
   static json(order: OrderRecord) {
     const used = SalesOrderService.invoicedByLine(order);
+    const delivered = SalesOrderService.deliveredByLine(order);
+    const numbers = new Map(order.lines.map((line) => [line.id, line.lineNumber]));
     return {
       id: order.id.toString(),
       quotationCode: order.quotationCode,
@@ -446,6 +545,7 @@ export class SalesOrderService {
         costCenterId: line.costCenterId?.toString() ?? null,
         taxRateId: line.taxRateId?.toString() ?? null,
         invoicedQuantity: (used.get(line.id) ?? decimal(0)).toFixed(6),
+        deliveredQuantity: (delivered.get(line.id) ?? decimal(0)).toFixed(6),
       })),
       invoices: order.invoices.map((invoice) => ({
         salesInvoiceId: invoice.salesInvoice.id.toString(),
@@ -453,6 +553,19 @@ export class SalesOrderService {
         status: invoice.salesInvoice.accountingDocument.status,
         total: invoice.salesInvoice.total.toFixed(4),
         createdAt: invoice.createdAt.toISOString(),
+      })),
+      deliveries: order.deliveries.map((delivery) => ({
+        id: delivery.id.toString(),
+        code: delivery.code,
+        status: delivery.status,
+        deliveryDate: day(delivery.deliveryDate)!,
+        receivedBy: delivery.receivedBy,
+        notes: delivery.notes,
+        cancelledAt: delivery.cancelledAt?.toISOString() ?? null,
+        cancelReason: delivery.cancelReason,
+        version: delivery.version,
+        createdAt: delivery.createdAt.toISOString(),
+        lines: delivery.lines.map((line) => ({ lineNumber: numbers.get(line.salesOrderLineId)!, quantity: line.quantity.toFixed(6) })),
       })),
     };
   }
