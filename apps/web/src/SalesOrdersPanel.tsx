@@ -4,6 +4,7 @@ import { useAuthorization } from "./authorization-context";
 import { formatMoney, statusLabel } from "./domain";
 import { localizedReferenceName, translate as t, type TranslationKey } from "./i18n";
 import { ReferenceCombobox } from "./ReferenceCombobox";
+import { SalesDeliveryNotePrint } from "./SalesDeliveryNotePrint";
 import type { Account, Currency, Customer, FiscalPeriod, InventoryItem, ListResponse, Warehouse } from "./types";
 import { Button, Modal, Spinner } from "./ui";
 
@@ -248,8 +249,10 @@ function DeliveriesSection({ order, today, canDeliver, onDelivered, notifyError 
   const [notes, setNotes] = useState("");
   const [quantities, setQuantities] = useState<Record<number, string>>(() => Object.fromEntries(order.lines.map((line) => [line.lineNumber, pending(line)])));
   const [busy, setBusy] = useState(false);
+  const [printing, setPrinting] = useState<SalesDelivery | null>(null);
   const attempt = useRef<{ body: string; key: string } | null>(null);
   const canRecord = canDeliver && order.status === "CONFIRMED" && order.lines.some((line) => undeliveredQuantity(line) !== "0.000000");
+  const stopPrinting = useCallback(() => setPrinting(null), []);
   const numbers = new Map(order.lines.map((line) => [line.lineNumber, line.description]));
 
   async function record(event: FormEvent) {
@@ -291,8 +294,10 @@ function DeliveriesSection({ order, today, canDeliver, onDelivered, notifyError 
       {delivery.receivedBy && <> · {t("salesDeliveries.receivedBy")}: {delivery.receivedBy}</>}
       <small> — {delivery.lines.map((line) => `${numbers.get(line.lineNumber) ?? line.lineNumber}: ${line.quantity}`).join(" · ")}</small>
       {delivery.cancelReason && <small> · {delivery.cancelReason}</small>}
+      {delivery.status !== "CANCELLED" && <> <Button variant="ghost" onClick={() => setPrinting(delivery)}>{t("salesDeliveries.print.action")}</Button></>}
       {canDeliver && order.status === "CONFIRMED" && delivery.status === "DELIVERED" && <> <Button variant="ghost" onClick={() => void cancel(delivery)}>{t("salesDeliveries.cancel")}</Button></>}
     </li>)}</ul>}
+    {printing && <SalesDeliveryNotePrint order={order} delivery={printing} onDone={stopPrinting} />}
     {canRecord && <form className="form-grid" onSubmit={(event) => void record(event)}>
       <h4 className="full">{t("salesDeliveries.record")}</h4>
       <label><span>{t("salesDeliveries.date")}</span><input type="date" value={deliveryDate} min={order.quotationDate} onChange={(event) => setDeliveryDate(event.target.value)} required /></label>
