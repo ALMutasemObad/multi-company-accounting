@@ -773,6 +773,7 @@ model Company {
   inventoryMovements                InventoryMovement[]
   inventoryMovementLines            InventoryMovementLine[]
   inventoryBalances                 InventoryBalance[]
+  inventoryReorderLevels            InventoryReorderLevel[]
   inventoryValuationInitializations InventoryValuationInitialization[]
   stockCountSessions                StockCountSession[]
   stockCountCommitteeMembers        StockCountCommitteeMember[]
@@ -3439,6 +3440,7 @@ model Warehouse {
   movementLinesFrom          InventoryMovementLine[] @relation("InventoryMovementFromWarehouse")
   movementLinesTo            InventoryMovementLine[] @relation("InventoryMovementToWarehouse")
   inventoryBalances          InventoryBalance[]
+  reorderLevels              InventoryReorderLevel[]
   stockCountSessions         StockCountSession[]
   heldExternalStockPositions ExternalStockPosition[]
   purchaseOrders             PurchaseOrder[]
@@ -3497,6 +3499,7 @@ model InventoryItem {
   purchaseInvoiceLines   PurchaseInvoiceLine[]
   movementLines          InventoryMovementLine[]
   inventoryBalances      InventoryBalance[]
+  reorderLevels          InventoryReorderLevel[]
   stockCountLines        StockCountLine[]
   externalStockPositions ExternalStockPosition[]
   barcodes               InventoryItemBarcode[]
@@ -3681,6 +3684,29 @@ model InventoryBalance {
   @@unique([id, companyId])
   @@index([companyId, inventoryItemId, warehouseId])
   @@map("inventory_balances")
+}
+
+// ADR-062: minimum and optional reorder quantity per item per warehouse.
+// Planning data only: no purchase order, notification, movement, or journal
+// is created from it; the below-minimum report only lists what to reorder.
+model InventoryReorderLevel {
+  id              BigInt        @id @default(autoincrement()) @db.UnsignedBigInt
+  companyId       BigInt        @map("company_id") @db.UnsignedBigInt
+  warehouseId     BigInt        @map("warehouse_id") @db.UnsignedBigInt
+  inventoryItemId BigInt        @map("inventory_item_id") @db.UnsignedBigInt
+  minimumQuantity Decimal       @map("minimum_quantity") @db.Decimal(19, 6)
+  reorderQuantity Decimal?      @map("reorder_quantity") @db.Decimal(19, 6)
+  version         Int           @default(0) @db.UnsignedInt
+  createdAt       DateTime      @default(now()) @map("created_at")
+  updatedAt       DateTime      @updatedAt @map("updated_at")
+  company         Company       @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  warehouse       Warehouse     @relation(fields: [warehouseId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  inventoryItem   InventoryItem @relation(fields: [inventoryItemId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([companyId, warehouseId, inventoryItemId])
+  @@unique([id, companyId])
+  @@index([companyId, inventoryItemId, warehouseId])
+  @@map("inventory_reorder_levels")
 }
 
 model InventoryValuationInitialization {

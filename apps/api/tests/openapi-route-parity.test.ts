@@ -49,6 +49,7 @@ import { createInventoryCatalogImportRouter } from '../src/inventory/inventory-c
 import { createInventoryBarcodeRouter } from '../src/inventory/inventory-barcode-router.js';
 import { createInventoryMovementRouter } from '../src/inventory/inventory-movement-router.js';
 import { createInventoryAgingReportRouter } from '../src/inventory/inventory-aging-report/inventory-aging-report-router.js';
+import { createInventoryReorderLevelRouter } from '../src/inventory/reorder-levels/reorder-level-router.js';
 import { createProductImageRouter } from '../src/inventory/product-image-router.js';
 import { createBankReconciliationRouter } from '../src/treasury/reconciliation/reconciliation-router.js';
 import { createPosRouter } from '../src/pos/pos-router.js';
@@ -126,6 +127,7 @@ const routers = [
   { prefix: '', router: createInventoryBarcodeRouter(stub, stub) },
   { prefix: '', router: createInventoryMovementRouter(stub, stub) },
   { prefix: '', router: createInventoryAgingReportRouter(stub, stub) },
+  { prefix: '', router: createInventoryReorderLevelRouter(stub, stub) },
   { prefix: '', router: createProductImageRouter(stub, stub, 1024) },
   { prefix: '', router: createReceiptRouter(stub, stub) },
   { prefix: '', router: createSupplierRouter(stub, stub) },
