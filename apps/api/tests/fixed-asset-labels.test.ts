@@ -94,7 +94,7 @@ describe("FixedAssetLabelService", () => {
       companyId: 7n,
       branchId: { in: [2n] },
       status: "IN_USE",
-      AND: [{ status: { not: "VOIDED" } }, { id: { in: [1n, 2n] } }],
+      AND: [{ status: { notIn: ["VOIDED", "DISPOSED"] } }, { id: { in: [1n, 2n] } }],
     });
     expect(query.take).toBe(MAX_FIXED_ASSET_LABELS + 1);
     expect(pages(result.buffer)).toBe(2);

@@ -1289,6 +1289,7 @@ export const localeDictionary = {
   "approvals.subject.PROFESSIONAL_TIMESHEET": "اعتماد جدول زمني أسبوعي",
   "approvals.subject.EMPLOYEE_EXPENSE_CLAIM": "مطالبة مصروف موظف",
   "approvals.subject.STOCK_COUNT_SESSION": "فروقات جرد المخزون",
+  "approvals.subject.FIXED_ASSET_DISPOSAL": "استبعاد أو بيع أصل ثابت",
   "approvals.requestedBy": "مقدم الطلب",
   "approvals.requestedAt": "وقت الطلب",
   "approvals.statusLabel": "الحالة",

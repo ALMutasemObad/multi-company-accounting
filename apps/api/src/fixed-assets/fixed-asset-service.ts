@@ -43,6 +43,13 @@ export type FixedAssetErrorReason =
   | "PERIOD_CLOSED"
   | "IDEMPOTENCY_MISMATCH"
   | "IDEMPOTENCY_IN_PROGRESS"
+  // ADR-047: disposal and sale.
+  | "ASSET_DISPOSED"
+  | "INVALID_DISPOSAL"
+  | "DISPOSAL_ACTIVE"
+  | "DISPOSAL_NOT_APPROVED"
+  | "DISPOSAL_CHANGED"
+  | "DISPOSAL_IN_DEPRECIATION_DRAFT"
   // ADR-038: fixed-asset counts.
   | "COUNT_NOT_OPEN"
   | "COUNT_ALREADY_OPEN"
@@ -113,7 +120,7 @@ export type FixedAssetUpdate = {
   status?: ActiveFixedAssetStatus | undefined;
 } & FixedAssetDepreciationFields;
 
-export type ActiveFixedAssetStatus = Exclude<FixedAssetStatus, "VOIDED">;
+export type ActiveFixedAssetStatus = Exclude<FixedAssetStatus, "VOIDED" | "DISPOSED">;
 
 type AccountRole = "ASSET" | "ACCUMULATED_DEPRECIATION" | "DEPRECIATION_EXPENSE";
 
@@ -431,7 +438,7 @@ export class FixedAssetService {
           });
 
           const changed = await tx.fixedAsset.updateMany({
-            where: { id, companyId: context.companyId, version: input.version, status: { not: "VOIDED" } },
+            where: { id, companyId: context.companyId, version: input.version, status: { notIn: ["VOIDED", "DISPOSED"] } },
             data: {
               branchId,
               categoryId,
@@ -485,7 +492,7 @@ export class FixedAssetService {
         });
         if (live > 0) throw new FixedAssetError("DEPRECIATION_POSTED");
         const changed = await tx.fixedAsset.updateMany({
-          where: { id, companyId: context.companyId, version: input.version, status: { not: "VOIDED" } },
+          where: { id, companyId: context.companyId, version: input.version, status: { notIn: ["VOIDED", "DISPOSED"] } },
           data: { status: "VOIDED", voidReason: input.reason.trim(), version: { increment: 1 } },
         });
         if (changed.count !== 1) throw new FixedAssetError("VERSION_CONFLICT");
@@ -563,6 +570,8 @@ export class FixedAssetService {
     if (!current) throw new FixedAssetError("NOT_FOUND");
     await branchAccess(tx, context, current.branchId);
     if (current.status === "VOIDED") throw new FixedAssetError("ASSET_VOIDED");
+    // ADR-047: a disposed asset's card no longer changes; reversing the disposal reopens it.
+    if (current.status === "DISPOSED") throw new FixedAssetError("ASSET_DISPOSED");
     if (current.version !== version) throw new FixedAssetError("VERSION_CONFLICT");
     return current;
   }

@@ -18,7 +18,7 @@ const assetQuery = z.object({
   ...paging,
   branchId: id.optional(),
   categoryId: id.optional(),
-  status: z.enum(["IN_USE", "IN_STORAGE", "UNDER_MAINTENANCE", "VOIDED"]).optional(),
+  status: z.enum(["IN_USE", "IN_STORAGE", "UNDER_MAINTENANCE", "VOIDED", "DISPOSED"]).optional(),
 });
 
 function sid(request: Request) {
@@ -137,6 +137,8 @@ export const fixedAssetErrors: ErrorRequestHandler = (error, _request, response,
             "DEPRECIATION_MONTH_ACTIVE",
             "IDEMPOTENCY_MISMATCH",
             "IDEMPOTENCY_IN_PROGRESS",
+            // ADR-047
+            "DISPOSAL_ACTIVE",
           ].includes(error.reason)
           ? 409
           : 422;

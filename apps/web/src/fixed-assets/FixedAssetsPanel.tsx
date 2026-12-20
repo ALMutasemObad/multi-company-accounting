@@ -8,6 +8,10 @@ import { fixedAssetCountsCopy } from "../i18n/locales/fixed-asset-counts";
 import { FixedAssetCountsSection } from "./FixedAssetCountsSection";
 import { FixedAssetImportModal } from "./FixedAssetImportModal";
 import { FixedAssetDepreciationSection, useDepreciationCopy } from "./FixedAssetDepreciationSection";
+import { FixedAssetDisposalForm, FixedAssetDisposalSection, fixedAssetDisposalAccess, useDisposalCopy } from "./FixedAssetDisposalSection";
+import { moneyText } from "./money";
+
+export { moneyText };
 import { fixedAssetImportCopy } from "../i18n/locales/fixed-asset-import";
 import type { Account, FixedAsset, FixedAssetCategory, FixedAssetDepreciationSummary, FixedAssetReference, FixedAssetStatus, ListResponse } from "../types";
 import { Button, EmptyState, Modal, Pagination, Spinner } from "../ui";
@@ -47,19 +51,6 @@ export function fixedAssetLabelPath(filters: { search?: string; branchId?: strin
   return `/fixed-asset-labels.pdf${text ? `?${text}` : ""}`;
 }
 
-/**
- * A typed amount in the API's money form, four decimals: "800.5" becomes
- * "800.5000". Text that is not a plain amount is sent as typed for the server
- * to refuse.
- */
-export function moneyText(value: string) {
-  const text = value.trim();
-  const match = /^([0-9]+)(?:\.([0-9]{0,4}))?$/u.exec(text);
-  if (!match) return text;
-  const whole = match[1]!.replace(/^0+(?=[0-9])/u, "");
-  return `${whole}.${(match[2] ?? "").padEnd(4, "0")}`;
-}
-
 /** The asset card values a form sends; empty optional text becomes null. */
 export function fixedAssetPayload(values: {
   categoryId: string; branchId: string; nameAr: string; nameEn: string; description: string; serialNumber: string;
@@ -96,8 +87,9 @@ export function FixedAssetsPanel({ notify }: { notify: Notice }) {
   const copy = useFixedAssetsCopy();
   const { permissionSet } = useAuthorization();
   const { canView, canManage, canPrint } = fixedAssetAccess(permissionSet);
-  const [view, setView] = useState<"assets" | "categories" | "counts" | "depreciation">("assets");
+  const [view, setView] = useState<"assets" | "categories" | "counts" | "depreciation" | "disposals">("assets");
   const depreciationCopy = useDepreciationCopy();
+  const disposalCopy = useDisposalCopy();
   const { locale } = useI18n();
   const countsTab = localizedCopyFor(fixedAssetCountsCopy, locale, "ar").view;
   const [categories, setCategories] = useState<FixedAssetCategory[]>([]);
@@ -120,18 +112,21 @@ export function FixedAssetsPanel({ notify }: { notify: Notice }) {
       <Button variant={view === "categories" ? "primary" : "secondary"} onClick={() => setView("categories")}>{copy.categoriesView}</Button>
       <Button variant={view === "counts" ? "primary" : "secondary"} onClick={() => setView("counts")}>{countsTab}</Button>
       <Button variant={view === "depreciation" ? "primary" : "secondary"} onClick={() => setView("depreciation")}>{depreciationCopy.view}</Button>
+      <Button variant={view === "disposals" ? "primary" : "secondary"} onClick={() => setView("disposals")}>{disposalCopy.view}</Button>
     </div>
     {view === "assets"
-      ? <AssetsSection copy={copy} canManage={canManage} canPrint={canPrint} categories={categories} notify={notify} />
+      ? <AssetsSection copy={copy} canManage={canManage} canPrint={canPrint} canDispose={fixedAssetDisposalAccess(permissionSet).canDispose} categories={categories} notify={notify} />
       : view === "counts"
         ? <FixedAssetCountsSection permissionSet={permissionSet} categories={categories} notify={notify} />
         : view === "depreciation"
           ? <FixedAssetDepreciationSection permissionSet={permissionSet} notify={notify} />
+          : view === "disposals"
+            ? <FixedAssetDisposalSection permissionSet={permissionSet} notify={notify} />
         : <CategoriesSection copy={copy} canManage={canManage} categories={categories} notify={notify} onChanged={() => setCategoriesKey((key) => key + 1)} />}
   </>;
 }
 
-function AssetsSection({ copy, canManage, canPrint, categories, notify }: { copy: Copy; canManage: boolean; canPrint: boolean; categories: FixedAssetCategory[]; notify: Notice }) {
+function AssetsSection({ copy, canManage, canPrint, canDispose, categories, notify }: { copy: Copy; canManage: boolean; canPrint: boolean; canDispose: boolean; categories: FixedAssetCategory[]; notify: Notice }) {
   const branches = useActiveBranches();
   const [rows, setRows] = useState<FixedAsset[]>([]);
   const [meta, setMeta] = useState<PageMeta>(emptyMeta);
@@ -145,9 +140,11 @@ function AssetsSection({ copy, canManage, canPrint, categories, notify }: { copy
   const [form, setForm] = useState<FixedAsset | "new" | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
   const [importing, setImporting] = useState(false);
+  const [disposing, setDisposing] = useState<FixedAsset | null>(null);
   const { locale } = useI18n();
   const importCopy = localizedCopyFor(fixedAssetImportCopy, locale, "ar");
   const depreciationCopy = useDepreciationCopy();
+  const disposalCopy = useDisposalCopy();
 
   useEffect(() => {
     let active = true;
@@ -201,7 +198,7 @@ function AssetsSection({ copy, canManage, canPrint, categories, notify }: { copy
       <input aria-label={copy.search} placeholder={copy.search} value={search} onChange={(event) => filter(() => setSearch(event.target.value))} />
       {branches.length > 1 && <select aria-label={copy.branch} value={branchId} onChange={(event) => filter(() => setBranchId(event.target.value))}><option value="">{copy.allBranches}</option>{branches.map((branch) => <option key={branch.id} value={branch.id}>{branchLabel(branch)}</option>)}</select>}
       <select aria-label={copy.category} value={categoryId} onChange={(event) => filter(() => setCategoryId(event.target.value))}><option value="">{copy.allCategories}</option>{categories.map((category) => <option key={category.id} value={category.id}>{referenceLabel(category, copy)}</option>)}</select>
-      <select aria-label={copy.status} value={status} onChange={(event) => filter(() => setStatus(event.target.value))}><option value="">{copy.allStatuses}</option>{[...activeStatuses, "VOIDED" as const].map((value) => <option key={value} value={value}>{copy[value]}</option>)}</select>
+      <select aria-label={copy.status} value={status} onChange={(event) => filter(() => setStatus(event.target.value))}><option value="">{copy.allStatuses}</option>{[...activeStatuses, "VOIDED" as const, "DISPOSED" as const].map((value) => <option key={value} value={value}>{copy[value]}</option>)}</select>
       {canManage && <Button icon="plus" onClick={() => setForm("new")} disabled={!categories.some((category) => category.isActive)}>{copy.createAsset}</Button>}
       {canManage && <Button variant="secondary" icon="arrowUp" title={importCopy.openHint} onClick={() => setImporting(true)} disabled={!categories.some((category) => category.isActive)}>{importCopy.open}</Button>}
       {canPrint && <Button variant="secondary" icon="print" title={copy.printLabelsHint} onClick={() => void printLabels()} disabled={printing || !meta.total || status === "VOIDED"}>{copy.printLabels}</Button>}
@@ -218,10 +215,11 @@ function AssetsSection({ copy, canManage, canPrint, categories, notify }: { copy
           <td>{asset.location || "—"}</td>
           <td>{asset.custodianName || "—"}</td>
           <td dir="ltr">{money(asset.acquisitionCost)}</td>
-          <td><span className={`status-chip ${asset.status === "VOIDED" ? "inactive" : "active"}`}>{copy[asset.status]}</span>{asset.voidReason && <small>{asset.voidReason}</small>}</td>
-          <td>{(canManage || canPrint) && asset.status !== "VOIDED" && <div className="inline-actions">
+          <td><span className={`status-chip ${asset.status === "VOIDED" || asset.status === "DISPOSED" ? "inactive" : "active"}`}>{copy[asset.status]}</span>{asset.voidReason && <small>{asset.voidReason}</small>}</td>
+          <td>{(canManage || canPrint || canDispose) && asset.status !== "VOIDED" && asset.status !== "DISPOSED" && <div className="inline-actions">
             {canManage && <Button variant="ghost" icon="edit" onClick={() => setForm(asset)}>{copy.edit}</Button>}
             {canPrint && <Button variant="ghost" icon="print" disabled={printing} onClick={() => void printLabels([asset.id])}>{copy.printLabel}</Button>}
+            {canDispose && <Button variant="ghost" icon="trash" onClick={() => setDisposing(asset)}>{disposalCopy.dispose}</Button>}
             {canManage && <Button variant="ghost" icon="ban" onClick={() => void voidCard(asset)}>{copy.void}</Button>}
           </div>}</td>
         </tr>)}</tbody>
@@ -230,6 +228,8 @@ function AssetsSection({ copy, canManage, canPrint, categories, notify }: { copy
     <Pagination {...meta} page={page} onChange={(next) => { setPage(next); setLoading(true); }} />
     {form && canManage && <AssetForm copy={copy} asset={form === "new" ? null : form} categories={categories} branches={branches}
       onClose={() => setForm(null)} onSaved={() => { const created = form === "new"; setForm(null); notify(created ? copy.assetCreated : copy.assetUpdated); reload(); }} />}
+    {disposing && canDispose && <FixedAssetDisposalForm asset={disposing} onClose={() => setDisposing(null)}
+      onSaved={(message) => { setDisposing(null); notify(message); reload(); }} />}
     {importing && canManage && <FixedAssetImportModal categories={categories} onClose={() => setImporting(false)}
       onImported={(message) => { setImporting(false); notify(message); reload(); }} />}
   </>;

@@ -1289,6 +1289,7 @@ export const localeDictionary = {
   "approvals.subject.PROFESSIONAL_TIMESHEET": "Weekly timesheet approval",
   "approvals.subject.EMPLOYEE_EXPENSE_CLAIM": "Employee expense claim",
   "approvals.subject.STOCK_COUNT_SESSION": "Stock count variances",
+  "approvals.subject.FIXED_ASSET_DISPOSAL": "Fixed-asset disposal or sale",
   "approvals.requestedBy": "Requested by",
   "approvals.requestedAt": "Requested at",
   "approvals.statusLabel": "Status",

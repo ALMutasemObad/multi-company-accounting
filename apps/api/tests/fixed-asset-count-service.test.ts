@@ -145,7 +145,7 @@ describe("fixed-asset counts (ADR-038)", () => {
     const opened = await service.open(context, { location: "  ", notes: " الدور الأول " });
 
     expect(tx.fixedAsset.findMany).toHaveBeenCalledWith(expect.objectContaining({
-      where: { companyId: 7n, branchId: 1n, status: { not: "VOIDED" } },
+      where: { companyId: 7n, branchId: 1n, status: { notIn: ["VOIDED", "DISPOSED"] } },
     }));
     expect(tx.fixedAssetCount.create).toHaveBeenCalledWith(expect.objectContaining({
       data: expect.objectContaining({ code: expect.stringMatching(/^FAK-\d{6}$/), branchId: 1n, locationFilter: null, notes: "الدور الأول", openedById: 3n }),

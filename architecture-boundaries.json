@@ -273,7 +273,8 @@
       "kind": "adapter-to-port",
       "fromPaths": [
         "apps/api/src/fixed-assets/fixed-asset-account-usage-query-adapter.ts",
-        "apps/api/src/fixed-assets/fixed-asset-service.ts"
+        "apps/api/src/fixed-assets/fixed-asset-service.ts",
+        "apps/api/src/fixed-assets/fixed-asset-disposal-service.ts"
       ],
       "toPaths": [
         "apps/api/src/accounts/account-usage-query-port.ts",
