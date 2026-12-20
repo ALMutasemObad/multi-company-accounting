@@ -11,8 +11,8 @@ import {
 } from "../generate-openapi-guards.mjs";
 
 test("generated OpenAPI guards are committed and current", () => {
-  assert.equal(guardedOperationIds.length, 328);
-  assert.equal(responseOperationIds.length, 610);
+  assert.equal(guardedOperationIds.length, 329);
+  assert.equal(responseOperationIds.length, 612);
   assert.ok(responseOperationIds.includes('lookupInventoryCountItem'));
   assert.ok(responseOperationIds.includes('exportInventoryCountEntriesXlsx'));
   for (const operation of ['previewInventoryCatalogImport', 'commitInventoryCatalogImport']) {
@@ -121,7 +121,7 @@ test("guard generation reflects request constraints from the contract", () => {
 
 test("guard generation covers request transforms and response schemas", () => {
   const generated = buildGeneratedSource();
-  assert.match(generated, /openApiContractCoverage = \{ operations: 610, requestBodies: 328, responseBodies: 4086 \}/u);
+  assert.match(generated, /openApiContractCoverage = \{ operations: 612, requestBodies: 329, responseBodies: 4100 \}/u);
   assert.match(generated, /"receivableItemId": z\.string\(\).*\.transform\(\(value\) => BigInt\(value\)\)/u);
   assert.match(generated, /export const openApiResponseBodySchemas = \{/u);
 });

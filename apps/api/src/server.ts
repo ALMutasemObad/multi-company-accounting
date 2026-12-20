@@ -135,6 +135,7 @@ import { FixedAssetAccountUsageQueryAdapter } from './fixed-assets/fixed-asset-a
 import { FixedAssetService } from './fixed-assets/fixed-asset-service.js';
 import { FixedAssetCountService } from './fixed-assets/fixed-asset-count-service.js';
 import { FixedAssetDepreciationService } from './fixed-assets/fixed-asset-depreciation-service.js';
+import { FixedAssetAcquisitionService } from './fixed-assets/fixed-asset-acquisition-service.js';
 import { FixedAssetDisposalService } from './fixed-assets/fixed-asset-disposal-service.js';
 import { FixedAssetDisposalApprovalAdapter } from './fixed-assets/fixed-asset-disposal-approval-adapter.js';
 import { createFixedAssetImportService } from './composition/create-fixed-asset-import-service.js';
@@ -518,6 +519,7 @@ async function startServer() {
     branches,
     branchAccess,
     fixedAssets: new FixedAssetService(database, accountReferenceLocks, accountQueries),
+    fixedAssetAcquisitions: new FixedAssetAcquisitionService(database),
     fixedAssetCounts: new FixedAssetCountService(database),
     fixedAssetLabels: createFixedAssetLabelService(database),
     fixedAssetImport: createFixedAssetImportService(database),

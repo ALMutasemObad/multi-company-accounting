@@ -4450,6 +4450,7 @@ model PurchaseInvoiceLine {
   debitAccount              Account         @relation("PurchaseDebitAccount", fields: [debitAccountId, companyId], references: [id, companyId])
   costCenter                CostCenter?     @relation(fields: [costCenterId, companyId], references: [id, companyId])
   taxRate                   TaxRate?        @relation(fields: [taxRateId, companyId], references: [id, companyId])
+  fixedAssets               FixedAsset[]
 
   @@unique([purchaseInvoiceId, lineNumber])
   @@index([companyId, debitAccountId])
@@ -5464,6 +5465,11 @@ model FixedAsset {
   location        String?               @db.VarChar(200)
   custodianName   String?               @map("custodian_name") @db.VarChar(160)
   importSourceKey String?               @map("import_source_key") @db.VarChar(120)
+  // ADR-048: the posted purchase invoice line the card was created from.
+  purchaseInvoiceLineId       BigInt? @map("purchase_invoice_line_id") @db.UnsignedBigInt
+  activePurchaseInvoiceLineId BigInt? @map("active_purchase_invoice_line_id") @db.UnsignedBigInt
+  acquisitionUnitNumber       Int?    @map("acquisition_unit_number") @db.UnsignedSmallInt
+  acquisitionUnitCount        Int?    @map("acquisition_unit_count") @db.UnsignedSmallInt
   status          FixedAssetStatus      @default(IN_USE)
   voidReason      String?               @map("void_reason") @db.VarChar(500)
   version         Int                   @default(0) @db.UnsignedInt
@@ -5475,8 +5481,11 @@ model FixedAsset {
   countLines      FixedAssetCountLine[]
   depreciationLines FixedAssetDepreciationLine[]
   disposals         FixedAssetDisposal[]
+  purchaseInvoiceLine PurchaseInvoiceLine? @relation(fields: [purchaseInvoiceLineId], references: [id], onDelete: Restrict, onUpdate: Restrict)
 
   @@unique([companyId, code])
+  @@unique([companyId, activePurchaseInvoiceLineId, acquisitionUnitNumber], map: "fixed_assets_active_purchase_line_unit_key")
+  @@index([purchaseInvoiceLineId])
   @@unique([id, companyId])
   @@unique([companyId, serialNumber])
   @@unique([companyId, importSourceKey])
