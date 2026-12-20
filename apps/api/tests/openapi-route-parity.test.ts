@@ -55,6 +55,7 @@ import { createCashierContextRouter } from '../src/pos/cashier-context-router.js
 import { createApprovalRouter } from '../src/approvals/approval-router.js';
 import { createNotificationRouter } from '../src/notifications/notification-router.js';
 import { createProfessionalProjectRouter } from '../src/projects/professional-project-router.js';
+import { createProfessionalConflictCheckRouter } from '../src/projects/professional-conflict-check-router.js';
 import { createGeneralProjectRouter } from '../src/general-projects/general-project-router.js';
 import { createProfessionalProjectPlanningRouter } from '../src/projects/professional-project-planning-router.js';
 import { createProfessionalBillingRouter } from '../src/projects/professional-billing-router.js';
@@ -101,6 +102,7 @@ const routers = [
   { prefix: '', router: createApprovalRouter(stub, stub) },
   { prefix: '', router: createNotificationRouter(stub, stub) },
   { prefix: '', router: createProfessionalProjectRouter(stub, stub) },
+  { prefix: '', router: createProfessionalConflictCheckRouter(stub, stub) },
   { prefix: '', router: createGeneralProjectRouter(stub, stub) },
   { prefix: '', router: createProfessionalProjectPlanningRouter(stub, stub) },
   { prefix: '', router: createProfessionalBillingRouter(stub, stub) },

@@ -153,6 +153,8 @@ import type { NotificationService } from './notifications/notification-service.j
 import { createNotificationRouter } from './notifications/notification-router.js';
 import type { ProfessionalProjectService } from './projects/professional-project-service.js';
 import { createProfessionalProjectRouter } from './projects/professional-project-router.js';
+import type { ProfessionalConflictCheckService } from './projects/professional-conflict-check-service.js';
+import { createProfessionalConflictCheckRouter } from './projects/professional-conflict-check-router.js';
 import type { GeneralProjectService } from './general-projects/general-project-service.js';
 import { createGeneralProjectRouter } from './general-projects/general-project-router.js';
 import type { CrmService } from './crm/crm-service.js';
@@ -257,6 +259,7 @@ export type AppServices = {
   approvals?: ApprovalService;
   notifications?: NotificationService;
   professionalProjects?: ProfessionalProjectService;
+  professionalConflictChecks?: ProfessionalConflictCheckService;
   generalProjects?: GeneralProjectService;
   crm?: CrmService;
   professionalProjectPlanning?: ProfessionalProjectPlanningService;
@@ -504,6 +507,7 @@ export function createApp(config: AppConfig, services: AppServices = {}) {
   if (services.auth && services.approvals) app.use('/api/v1', createApprovalRouter(services.auth, services.approvals));
   if (services.auth && services.notifications) app.use('/api/v1', createNotificationRouter(services.auth, services.notifications));
   if (services.auth && services.professionalProjects) app.use('/api/v1', createProfessionalProjectRouter(services.auth, services.professionalProjects));
+  if (services.auth && services.professionalConflictChecks) app.use('/api/v1', createProfessionalConflictCheckRouter(services.auth, services.professionalConflictChecks));
   if (services.auth && services.generalProjects) app.use('/api/v1', createGeneralProjectRouter(services.auth, services.generalProjects));
   if (services.auth && services.crm) app.use('/api/v1', createCrmRouter(services.auth, services.crm));
   if (services.auth && services.professionalProjectPlanning) app.use('/api/v1', createProfessionalProjectPlanningRouter(services.auth, services.professionalProjectPlanning));
