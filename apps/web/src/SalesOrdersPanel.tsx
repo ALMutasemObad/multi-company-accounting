@@ -21,8 +21,20 @@ export type SalesOrder = {
   notes: string | null;
   cancelReason: string | null;
   version: number;
-  lines: Array<{ lineNumber: number; inventoryItemId: string | null; description: string; quantity: string; unitPrice: string; discountAmount: string; netAmount: string; invoicedQuantity: string }>;
+  lines: Array<{ lineNumber: number; inventoryItemId: string | null; description: string; quantity: string; unitPrice: string; discountAmount: string; netAmount: string; invoicedQuantity: string; deliveredQuantity: string }>;
   invoices: Array<{ salesInvoiceId: string; documentNumber: string; status: string; total: string }>;
+  deliveries: SalesDelivery[];
+};
+export type SalesDelivery = {
+  id: string;
+  code: string;
+  status: "DELIVERED" | "CANCELLED";
+  deliveryDate: string;
+  receivedBy: string | null;
+  notes: string | null;
+  cancelReason: string | null;
+  version: number;
+  lines: Array<{ lineNumber: number; quantity: string }>;
 };
 
 type DraftLine = { inventoryItemId: string; inventoryItemLabel: string; description: string; quantity: string; unitPrice: string; discountAmount: string; revenueAccountId: string; revenueAccountLabel: string };
@@ -37,6 +49,10 @@ const scale6 = (value: string) => {
 export function openSalesQuantity(line: { quantity: string; invoicedQuantity: string }) {
   const open = scale6(line.quantity) - scale6(line.invoicedQuantity);
   return open > 0n ? `${open / 1_000_000n}.${(open % 1_000_000n).toString().padStart(6, "0")}` : "0.000000";
+}
+/** What is still to be handed to the customer on an order line (ADR-080). */
+export function undeliveredQuantity(line: { quantity: string; deliveredQuantity: string }) {
+  return openSalesQuantity({ quantity: line.quantity, invoicedQuantity: line.deliveredQuantity });
 }
 /** The quotation code until it is confirmed, then the order code beside it. */
 export function salesOrderLabel(order: Pick<SalesOrder, "quotationCode" | "orderCode">) {
@@ -57,6 +73,7 @@ export function SalesOrdersPanel({ periods, currencies, today, notify, onInvoice
   const { permissionSet } = useAuthorization();
   const canManage = permissionSet.has("sales_orders.manage");
   const canInvoice = permissionSet.has("sales_invoices.create");
+  const canDeliver = permissionSet.has("sales_orders.deliver");
   const [expanded, setExpanded] = useState(false);
   const [orders, setOrders] = useState<SalesOrder[] | null>(null);
   const [failed, setFailed] = useState(false);
@@ -98,8 +115,9 @@ export function SalesOrdersPanel({ periods, currencies, today, notify, onInvoice
           <td><Button variant="secondary" onClick={() => setSelected(order)}>{t("salesOrders.open")}</Button></td></tr>)}</tbody>
       </table></div>}
     {creating && <OrderForm currencies={currencies} today={today} onClose={() => setCreating(false)} onSaved={(order) => { setCreating(false); setSelected(order); refresh(); notify(t("salesOrders.saved")); }} />}
-    {selected && <OrderDetails order={selected} periods={periods} today={today} canManage={canManage} canInvoice={canInvoice} onClose={() => setSelected(null)} onCommand={(action) => void command(selected, action)}
-      onInvoiced={(order) => { setSelected(order); refresh(); onInvoiceCreated(); notify(t("salesOrders.invoiced")); }} notifyError={(message) => notify(message, "error")} />}
+    {selected && <OrderDetails order={selected} periods={periods} today={today} canManage={canManage} canInvoice={canInvoice} canDeliver={canDeliver} onClose={() => setSelected(null)} onCommand={(action) => void command(selected, action)}
+      onInvoiced={(order) => { setSelected(order); refresh(); onInvoiceCreated(); notify(t("salesOrders.invoiced")); }}
+      onDelivered={(order, message) => { setSelected(order); refresh(); notify(message); }} notifyError={(message) => notify(message, "error")} />}
   </details>;
 }
 
@@ -155,11 +173,12 @@ function OrderForm({ currencies, today, onClose, onSaved }: { currencies: Curren
 }
 
 type DetailsProps = {
-  order: SalesOrder; periods: FiscalPeriod[]; today: string; canManage: boolean; canInvoice: boolean;
-  onClose: () => void; onCommand: (action: "send" | "confirm" | "close" | "cancel") => void; onInvoiced: (order: SalesOrder) => void; notifyError: (message: string) => void;
+  order: SalesOrder; periods: FiscalPeriod[]; today: string; canManage: boolean; canInvoice: boolean; canDeliver: boolean;
+  onClose: () => void; onCommand: (action: "send" | "confirm" | "close" | "cancel") => void; onInvoiced: (order: SalesOrder) => void;
+  onDelivered: (order: SalesOrder, message: string) => void; notifyError: (message: string) => void;
 };
 
-function OrderDetails({ order, periods, today, canManage, canInvoice, onClose, onCommand, onInvoiced, notifyError }: DetailsProps) {
+function OrderDetails({ order, periods, today, canManage, canInvoice, canDeliver, onClose, onCommand, onInvoiced, onDelivered, notifyError }: DetailsProps) {
   const open = periods.filter((period) => period.status !== "CLOSED");
   const [periodId, setPeriodId] = useState(open[0]?.id ?? "");
   const [documentDate, setDocumentDate] = useState(today || todayIso());
@@ -194,13 +213,14 @@ function OrderDetails({ order, periods, today, canManage, canInvoice, onClose, o
     {order.notes && <p>{order.notes}</p>}
     {order.cancelReason && <p role="status">{order.cancelReason}</p>}
     <div className="data-table-wrap flat" role="region" tabIndex={0} aria-label={t("common.scrollableTable")}><table className="data-table">
-      <thead><tr><th>#</th><th>{t("salesOrders.lineDescription")}</th><th>{t("salesOrders.quantity")}</th><th>{t("salesOrders.invoicedQuantity")}</th><th>{t("salesOrders.unitPrice")}</th><th>{t("salesOrders.total")}</th>{canDraft && <th>{t("salesOrders.invoiceQuantity")}</th>}</tr></thead>
-      <tbody>{order.lines.map((line) => <tr key={line.lineNumber}><td>{line.lineNumber}</td><td>{line.description}</td><td><bdi>{line.quantity}</bdi></td><td><bdi>{line.invoicedQuantity}</bdi></td><td><bdi>{formatMoney(line.unitPrice)}</bdi></td><td><bdi>{formatMoney(line.netAmount)}</bdi></td>
+      <thead><tr><th>#</th><th>{t("salesOrders.lineDescription")}</th><th>{t("salesOrders.quantity")}</th><th>{t("salesOrders.invoicedQuantity")}</th><th>{t("salesDeliveries.deliveredQuantity")}</th><th>{t("salesOrders.unitPrice")}</th><th>{t("salesOrders.total")}</th>{canDraft && <th>{t("salesOrders.invoiceQuantity")}</th>}</tr></thead>
+      <tbody>{order.lines.map((line) => <tr key={line.lineNumber}><td>{line.lineNumber}</td><td>{line.description}</td><td><bdi>{line.quantity}</bdi></td><td><bdi>{line.invoicedQuantity}</bdi></td><td><bdi>{line.deliveredQuantity}</bdi></td><td><bdi>{formatMoney(line.unitPrice)}</bdi></td><td><bdi>{formatMoney(line.netAmount)}</bdi></td>
         {canDraft && <td><input dir="ltr" inputMode="decimal" aria-label={`${t("salesOrders.invoiceQuantity")} — ${line.description}`} placeholder={openSalesQuantity(line)} disabled={openSalesQuantity(line) === "0.000000"}
           value={quantities[line.lineNumber] ?? ""} onChange={(event) => setQuantities((current) => ({ ...current, [line.lineNumber]: event.target.value }))} /></td>}</tr>)}</tbody>
     </table></div>
     <p><strong>{t("salesOrders.total")}: <bdi>{formatMoney(order.total)} {order.currency.code}</bdi></strong></p>
     {order.invoices.length > 0 && <section aria-labelledby="so-invoices"><h3 id="so-invoices">{t("salesOrders.invoices")}</h3><ul>{order.invoices.map((invoice) => <li key={invoice.salesInvoiceId}><bdi>{invoice.documentNumber}</bdi> · {statusLabel(invoice.status as Parameters<typeof statusLabel>[0])} · <bdi>{formatMoney(invoice.total)}</bdi></li>)}</ul></section>}
+    <DeliveriesSection order={order} today={today} canDeliver={canDeliver} onDelivered={onDelivered} notifyError={notifyError} />
     {canDraft && <form className="form-grid" onSubmit={(event) => void draftInvoice(event)}>
       <h3 className="full">{t("salesOrders.draftInvoice")}</h3>
       <label><span>{t("salesOrders.period")}</span><select value={periodId} onChange={(event) => setPeriodId(event.target.value)} required>{open.map((period) => <option key={period.id} value={period.id}>{period.name}</option>)}</select></label>
@@ -216,4 +236,72 @@ function OrderDetails({ order, periods, today, canManage, canInvoice, onClose, o
       {(order.status === "DRAFT" || order.status === "SENT" || order.status === "CONFIRMED") && <Button variant="ghost" onClick={() => onCommand("cancel")}>{t("salesOrders.cancel")}</Button>}
     </div>}
   </Modal>;
+}
+
+type DeliveriesProps = { order: SalesOrder; today: string; canDeliver: boolean; onDelivered: (order: SalesOrder, message: string) => void; notifyError: (message: string) => void };
+
+// ADR-080: a delivery note records what was handed to the customer. It moves no stock and does not limit invoicing.
+function DeliveriesSection({ order, today, canDeliver, onDelivered, notifyError }: DeliveriesProps) {
+  const pending = (line: SalesOrder["lines"][number]) => undeliveredQuantity(line) === "0.000000" ? "" : undeliveredQuantity(line);
+  const [deliveryDate, setDeliveryDate] = useState(today || todayIso());
+  const [receivedBy, setReceivedBy] = useState("");
+  const [notes, setNotes] = useState("");
+  const [quantities, setQuantities] = useState<Record<number, string>>(() => Object.fromEntries(order.lines.map((line) => [line.lineNumber, pending(line)])));
+  const [busy, setBusy] = useState(false);
+  const attempt = useRef<{ body: string; key: string } | null>(null);
+  const canRecord = canDeliver && order.status === "CONFIRMED" && order.lines.some((line) => undeliveredQuantity(line) !== "0.000000");
+  const numbers = new Map(order.lines.map((line) => [line.lineNumber, line.description]));
+
+  async function record(event: FormEvent) {
+    event.preventDefault();
+    const lines = order.lines.flatMap((line) => {
+      const quantity = quantities[line.lineNumber]?.trim();
+      return quantity && Number(quantity) > 0 ? [{ lineNumber: line.lineNumber, quantity }] : [];
+    });
+    if (lines.length === 0) { notifyError(t("salesDeliveries.noQuantity")); return; }
+    const body = JSON.stringify({ deliveryDate, receivedBy: receivedBy.trim() || null, notes: notes.trim() || null, lines });
+    // A retry of the same request keeps its key; any change makes a new attempt.
+    if (attempt.current?.body !== body) attempt.current = { body, key: idempotencyKey("sales-delivery", crypto.randomUUID()) };
+    setBusy(true);
+    try {
+      const result = await api<{ salesDeliveryId: string; order: SalesOrder }>(`/sales-orders/${order.id}/deliveries`, { method: "POST", body, idempotencyKey: attempt.current.key });
+      attempt.current = null;
+      setQuantities(Object.fromEntries(result.order.lines.map((line) => [line.lineNumber, pending(line)])));
+      setReceivedBy(""); setNotes("");
+      onDelivered(result.order, t("salesDeliveries.recorded"));
+    } catch (cause) { notifyError(reasonMessage(cause)); } finally { setBusy(false); }
+  }
+
+  async function cancel(delivery: SalesDelivery) {
+    const reason = window.prompt(t("salesDeliveries.cancelReason"));
+    if (!reason || reason.trim().length < 3) return;
+    try {
+      const updated = await api<SalesOrder>(`/sales-orders/${order.id}/deliveries/${delivery.id}/cancel`, { method: "POST", body: JSON.stringify({ version: delivery.version, reason: reason.trim() }) });
+      setQuantities(Object.fromEntries(updated.lines.map((line) => [line.lineNumber, pending(line)])));
+      onDelivered(updated, t("salesDeliveries.cancelled"));
+    } catch (cause) { notifyError(reasonMessage(cause)); }
+  }
+
+  if (order.deliveries.length === 0 && !canRecord) return null;
+  return <section aria-labelledby="so-deliveries">
+    <h3 id="so-deliveries">{t("salesDeliveries.title")}</h3>
+    <p className="inline-notice neutral">{t("salesDeliveries.hint")}</p>
+    {order.deliveries.length > 0 && <ul>{order.deliveries.map((delivery) => <li key={delivery.id}>
+      <bdi>{delivery.code}</bdi> · <bdi>{delivery.deliveryDate}</bdi> · {t(`salesDeliveries.status.${delivery.status}` as TranslationKey)}
+      {delivery.receivedBy && <> · {t("salesDeliveries.receivedBy")}: {delivery.receivedBy}</>}
+      <small> — {delivery.lines.map((line) => `${numbers.get(line.lineNumber) ?? line.lineNumber}: ${line.quantity}`).join(" · ")}</small>
+      {delivery.cancelReason && <small> · {delivery.cancelReason}</small>}
+      {canDeliver && order.status === "CONFIRMED" && delivery.status === "DELIVERED" && <> <Button variant="ghost" onClick={() => void cancel(delivery)}>{t("salesDeliveries.cancel")}</Button></>}
+    </li>)}</ul>}
+    {canRecord && <form className="form-grid" onSubmit={(event) => void record(event)}>
+      <h4 className="full">{t("salesDeliveries.record")}</h4>
+      <label><span>{t("salesDeliveries.date")}</span><input type="date" value={deliveryDate} min={order.quotationDate} onChange={(event) => setDeliveryDate(event.target.value)} required /></label>
+      <label><span>{t("salesDeliveries.receivedBy")}</span><input maxLength={200} value={receivedBy} onChange={(event) => setReceivedBy(event.target.value)} /></label>
+      <label className="full"><span>{t("salesOrders.notes")}</span><input maxLength={1000} value={notes} onChange={(event) => setNotes(event.target.value)} /></label>
+      {order.lines.map((line) => <label key={line.lineNumber}><span>{t("salesDeliveries.quantity")} — {line.description}</span>
+        <input dir="ltr" inputMode="decimal" placeholder={undeliveredQuantity(line)} disabled={undeliveredQuantity(line) === "0.000000"}
+          value={quantities[line.lineNumber] ?? ""} onChange={(event) => setQuantities((current) => ({ ...current, [line.lineNumber]: event.target.value }))} /></label>)}
+      <div className="form-actions full"><Button type="submit" disabled={busy}>{busy ? t("common.saving") : t("salesDeliveries.record")}</Button></div>
+    </form>}
+  </section>;
 }

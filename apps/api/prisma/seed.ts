@@ -229,6 +229,7 @@ try {
     ['recurring_sales_invoices.manage', 'recurring_sales_invoices', 'إنشاء قوالب فواتير المبيعات المتكررة وتعديلها وإيقافها وتوليد مسوداتها'],
     ['sales_orders.view', 'sales_orders', 'عرض عروض الأسعار وأوامر البيع'],
     ['sales_orders.manage', 'sales_orders', 'إنشاء عروض الأسعار وإرسالها وتأكيدها أوامر بيع وإلغاؤها وإقفالها'],
+    ['sales_orders.deliver', 'sales_orders', 'تسجيل إذن تسليم البضاعة لأوامر البيع وإلغاؤه'],
     ['tax_rates.manage', 'sales_invoices', 'إدارة نسب ضريبة المبيعات'],
     ['reports.receivables.view', 'reports', 'عرض أرصدة العملاء وأعمار الديون'],
     ['purchase_invoices.view', 'purchase_invoices', 'عرض فواتير المشتريات والإشعارات المدينة'],
