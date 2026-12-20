@@ -11314,6 +11314,149 @@ paths:
         '500': { $ref: '#/components/responses/InternalError' }
       x-permission: inventory_movements.view
       security: [{ SessionCookie: [] }]
+  /inventory-reorder-levels:
+    get:
+      tags: [Inventory]
+      summary: عرض حدود إعادة الطلب للأصناف في المستودعات
+      description: ADR-062. حد أدنى وكمية إعادة طلب اختيارية لكل صنف في كل مستودع، ضمن نطاق فروع المستخدم.
+      operationId: listInventoryReorderLevels
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PageSize'
+      - $ref: '#/components/parameters/Search'
+      - name: warehouseId
+        in: query
+        schema: { type: string, pattern: '^[1-9][0-9]*$' }
+      - name: inventoryItemId
+        in: query
+        schema: { type: string, pattern: '^[1-9][0-9]*$' }
+      responses:
+        '200':
+          description: قائمة حدود إعادة الطلب
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [data, meta]
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/InventoryReorderLevel' } }
+                  meta: { $ref: '#/components/schemas/PaginationMeta' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/InternalError' }
+      x-permission: inventory_catalog.view
+      security: [{ SessionCookie: [] }]
+  /inventory-reorder-levels/{warehouseId}/{inventoryItemId}:
+    put:
+      tags: [Inventory]
+      summary: ضبط حد إعادة طلب صنف في مستودع
+      description: ADR-062. ينشئ الحد أو يحدّثه للزوج نفسه. الكميات غير سالبة، وكمية إعادة الطلب اختيارية.
+      operationId: setInventoryReorderLevel
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - name: warehouseId
+        in: path
+        required: true
+        schema: { type: string, pattern: '^[1-9][0-9]*$' }
+      - name: inventoryItemId
+        in: path
+        required: true
+        schema: { type: string, pattern: '^[1-9][0-9]*$' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/InventoryReorderLevelSetRequest' }
+      responses:
+        '200':
+          description: حد إعادة الطلب بعد الضبط
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/InventoryReorderLevel' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+        '500': { $ref: '#/components/responses/InternalError' }
+      x-permission: inventory_catalog.manage
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+    delete:
+      tags: [Inventory]
+      summary: مسح حد إعادة طلب صنف في مستودع
+      description: ADR-062. يمسح الحد؛ مسح حد غير موجود يعيد 404.
+      operationId: clearInventoryReorderLevel
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - name: warehouseId
+        in: path
+        required: true
+        schema: { type: string, pattern: '^[1-9][0-9]*$' }
+      - name: inventoryItemId
+        in: path
+        required: true
+        schema: { type: string, pattern: '^[1-9][0-9]*$' }
+      responses:
+        '204':
+          description: تم مسح الحد
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+        '500': { $ref: '#/components/responses/InternalError' }
+      x-permission: inventory_catalog.manage
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+  /inventory-reorder-report:
+    get:
+      tags: [Inventory]
+      summary: تقرير الأصناف عند حدها الأدنى أو دونه
+      description: ADR-062. الكمية المتاحة من أرصدة المخزون الحالية، وغياب الرصيد يعني صفرًا. الكمية المقترحة هي كمية إعادة الطلب إن ضُبطت وإلا النقص عن الحد. لا ينشئ أوامر شراء ولا إشعارات ولا قيودًا.
+      operationId: getInventoryReorderReport
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/Search'
+      - name: warehouseId
+        in: query
+        schema: { type: string, pattern: '^[1-9][0-9]*$' }
+      responses:
+        '200':
+          description: تقرير ما عند الحد الأدنى أو دونه
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/InventoryReorderReport' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/InternalError' }
+      x-permission: inventory_catalog.view
+      security: [{ SessionCookie: [] }]
+  /inventory-reorder-report.xlsx:
+    get:
+      tags: [Inventory]
+      summary: تنزيل تقرير ما دون الحد الأدنى بصيغة Excel
+      operationId: exportInventoryReorderReportXlsx
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/Search'
+      - name: warehouseId
+        in: query
+        schema: { type: string, pattern: '^[1-9][0-9]*$' }
+      responses:
+        '200':
+          description: ملف Excel لتقرير ما دون الحد الأدنى
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema: { type: string, format: binary }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/InternalError' }
+      x-permission: inventory_catalog.view
+      security: [{ SessionCookie: [] }]
   /inventory-count-open-lines:
     get:
       tags: [Inventory]
@@ -25246,6 +25389,56 @@ components:
       properties:
         balanceCount: { type: integer, minimum: 0 }
         valuedInventoryValueBase: { type: string, pattern: '^[0-9]{1,15}\.[0-9]{4}$' }
+    InventoryReorderLevelSetRequest:
+      type: object
+      additionalProperties: false
+      required: [minimumQuantity]
+      properties:
+        minimumQuantity: { type: string, x-trim: true, pattern: '^(?:0|[1-9][0-9]{0,12})(?:\.[0-9]{1,6})?$' }
+        reorderQuantity: { type: [string, 'null'], x-trim: true, pattern: '^(?:0|[1-9][0-9]{0,12})(?:\.[0-9]{1,6})?$' }
+    InventoryReorderLevel:
+      type: object
+      additionalProperties: false
+      required: [id, warehouse, inventoryItem, minimumQuantity, reorderQuantity, version, createdAt, updatedAt]
+      properties:
+        id: { type: string, pattern: '^[1-9][0-9]*$' }
+        warehouse: { $ref: '#/components/schemas/InventoryWarehouseReference' }
+        inventoryItem: { $ref: '#/components/schemas/InventoryItemReference' }
+        minimumQuantity: { type: string, pattern: '^[0-9]{1,13}\.[0-9]{6}$' }
+        reorderQuantity: { type: [string, 'null'], pattern: '^[0-9]{1,13}\.[0-9]{6}$' }
+        version: { type: integer, minimum: 0 }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    InventoryReorderReportRow:
+      type: object
+      additionalProperties: false
+      required: [warehouse, inventoryItem, onHand, minimumQuantity, reorderQuantity, shortageQuantity, suggestedQuantity]
+      properties:
+        warehouse: { $ref: '#/components/schemas/InventoryWarehouseReference' }
+        inventoryItem: { $ref: '#/components/schemas/InventoryItemReference' }
+        onHand: { type: string, pattern: '^-?[0-9]{1,13}\.[0-9]{6}$' }
+        minimumQuantity: { type: string, pattern: '^[0-9]{1,13}\.[0-9]{6}$' }
+        reorderQuantity: { type: [string, 'null'], pattern: '^[0-9]{1,13}\.[0-9]{6}$' }
+        shortageQuantity: { type: string, pattern: '^[0-9]{1,13}\.[0-9]{6}$' }
+        suggestedQuantity: { type: string, pattern: '^[0-9]{1,13}\.[0-9]{6}$' }
+    InventoryReorderReport:
+      type: object
+      additionalProperties: false
+      required: [generatedAt, basis, rows, totals]
+      properties:
+        generatedAt: { type: string, format: date-time }
+        basis: { type: string, const: CURRENT_BALANCE }
+        rows:
+          type: array
+          maxItems: 5000
+          items: { $ref: '#/components/schemas/InventoryReorderReportRow' }
+        totals:
+          type: object
+          additionalProperties: false
+          required: [rowCount, warehouseCount]
+          properties:
+            rowCount: { type: integer, minimum: 0, maximum: 5000 }
+            warehouseCount: { type: integer, minimum: 0, maximum: 5000 }
     InventoryCountStatus:
       type: string
       enum: [DRAFT, SUBMITTED, APPROVED, SETTLED]
