@@ -863,6 +863,7 @@ model Company {
   accountingDefaultMappings         CompanyAccountingDefaultMapping[]
   purchaseOrders                    PurchaseOrder[]
   purchaseReceipts                  PurchaseReceipt[]
+  professionalConflictChecks        ProfessionalConflictCheck[]
   salesDeliveries                   SalesDelivery[]
   recurringJournalTemplates RecurringJournalTemplate[]
   recurringSalesInvoiceTemplates RecurringSalesInvoiceTemplate[]
@@ -1129,6 +1130,8 @@ model User {
   purchaseOrdersCreated                PurchaseOrder[]                    @relation("PurchaseOrderCreatedBy")
   purchaseReceiptsCreated              PurchaseReceipt[]                  @relation("PurchaseReceiptCreatedBy")
   purchaseReceiptsCancelled            PurchaseReceipt[]                  @relation("PurchaseReceiptCancelledBy")
+  professionalConflictChecksCreated   ProfessionalConflictCheck[]        @relation("ProfessionalConflictCheckCreatedBy")
+  professionalConflictChecksDecided   ProfessionalConflictCheck[]        @relation("ProfessionalConflictCheckDecidedBy")
   salesDeliveriesCreated               SalesDelivery[]                    @relation("SalesDeliveryCreatedBy")
   salesDeliveriesCancelled             SalesDelivery[]                    @relation("SalesDeliveryCancelledBy")
   purchaseOrdersApproved               PurchaseOrder[]                    @relation("PurchaseOrderApprovedBy")
@@ -2087,6 +2090,8 @@ model Customer {
   salesOrders      SalesOrder[]
 
   collectionFollowUps CustomerCollectionFollowUp[]
+  conflictChecks   ProfessionalConflictCheck[]
+  conflictMatches  ProfessionalConflictMatch[]
 
   @@unique([companyId, code])
   @@unique([id, companyId])
@@ -2575,6 +2580,7 @@ model ProfessionalProject {
   taskDependencies  ProfessionalTaskDependency[]
   serviceContracts  ProfessionalServiceContract[]
   billingRuns       ProfessionalBillingRun[]
+  conflictCheck     ProfessionalConflictCheck?
 
   @@unique([companyId, code])
   @@unique([id, companyId])
@@ -5898,6 +5904,107 @@ model SalesDeliveryLine {
   @@index([salesDeliveryId, companyId])
   @@index([salesOrderLineId, companyId])
   @@map("sales_delivery_lines")
+}
+
+/// ADR-081 (F2): conflict-of-interest check before a legal matter is opened.
+/// The search produces candidate matches only; an authorized person decides.
+enum ProfessionalConflictCheckStatus {
+  PENDING
+  CLEARED
+  DECLINED
+}
+
+enum ProfessionalConflictPartyRole {
+  CLIENT
+  ADVERSE
+  RELATED
+}
+
+enum ProfessionalConflictMatchSource {
+  PARTY
+  CUSTOMER
+}
+
+enum ProfessionalConflictMatchKind {
+  EXACT
+  CONTAINS
+}
+
+model ProfessionalConflictCheck {
+  id             BigInt                            @id @default(autoincrement()) @db.UnsignedBigInt
+  companyId      BigInt                            @map("company_id") @db.UnsignedBigInt
+  code           String                            @db.VarChar(40)
+  subject        String                            @db.VarChar(200)
+  customerId     BigInt?                           @map("customer_id") @db.UnsignedBigInt
+  status         ProfessionalConflictCheckStatus   @default(PENDING)
+  searchedAt     DateTime                          @map("searched_at")
+  matchesCapped  Boolean                           @default(false) @map("matches_capped")
+  decisionReason String?                           @map("decision_reason") @db.VarChar(1000)
+  decidedById    BigInt?                           @map("decided_by_id") @db.UnsignedBigInt
+  decidedAt      DateTime?                         @map("decided_at")
+  projectId      BigInt?                           @map("project_id") @db.UnsignedBigInt
+  createdById    BigInt                            @map("created_by_id") @db.UnsignedBigInt
+  createdAt      DateTime                          @default(now()) @map("created_at")
+  version        Int                               @default(1) @db.UnsignedInt
+  company        Company                           @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  customer       Customer?                         @relation(fields: [customerId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  project        ProfessionalProject?              @relation(fields: [projectId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  createdBy      User                              @relation("ProfessionalConflictCheckCreatedBy", fields: [createdById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  decidedBy      User?                             @relation("ProfessionalConflictCheckDecidedBy", fields: [decidedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  parties        ProfessionalConflictParty[]
+  matches        ProfessionalConflictMatch[]
+
+  @@unique([companyId, code])
+  @@unique([id, companyId])
+  @@index([companyId, status, createdAt])
+  @@index([customerId, companyId])
+  @@unique([projectId, companyId])
+  @@index([createdById])
+  @@index([decidedById])
+  @@map("professional_conflict_checks")
+}
+
+/// One name per row; aliases of the same party share its partyNumber.
+model ProfessionalConflictParty {
+  id               BigInt                        @id @default(autoincrement()) @db.UnsignedBigInt
+  companyId        BigInt                        @map("company_id") @db.UnsignedBigInt
+  conflictCheckId  BigInt                        @map("conflict_check_id") @db.UnsignedBigInt
+  partyNumber      Int                           @map("party_number") @db.UnsignedSmallInt
+  role             ProfessionalConflictPartyRole
+  name             String                        @db.VarChar(200)
+  normalizedName   String                        @map("normalized_name") @db.VarChar(200)
+  isAlias          Boolean                       @default(false) @map("is_alias")
+  conflictCheck    ProfessionalConflictCheck     @relation(fields: [conflictCheckId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  matches          ProfessionalConflictMatch[]   @relation("ProfessionalConflictMatchSearched")
+  matchedBy        ProfessionalConflictMatch[]   @relation("ProfessionalConflictMatchSourceParty")
+
+  @@unique([id, companyId])
+  @@index([conflictCheckId, companyId])
+  @@index([companyId, normalizedName])
+  @@map("professional_conflict_parties")
+}
+
+/// A candidate found by the search, kept as it was when the search ran.
+model ProfessionalConflictMatch {
+  id               BigInt                          @id @default(autoincrement()) @db.UnsignedBigInt
+  companyId        BigInt                          @map("company_id") @db.UnsignedBigInt
+  conflictCheckId  BigInt                          @map("conflict_check_id") @db.UnsignedBigInt
+  partyId          BigInt                          @map("party_id") @db.UnsignedBigInt
+  source           ProfessionalConflictMatchSource
+  kind             ProfessionalConflictMatchKind
+  sourcePartyId    BigInt?                         @map("source_party_id") @db.UnsignedBigInt
+  sourceCustomerId BigInt?                         @map("source_customer_id") @db.UnsignedBigInt
+  matchedName      String                          @map("matched_name") @db.VarChar(200)
+  conflictCheck    ProfessionalConflictCheck       @relation(fields: [conflictCheckId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  party            ProfessionalConflictParty       @relation("ProfessionalConflictMatchSearched", fields: [partyId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  sourceParty      ProfessionalConflictParty?      @relation("ProfessionalConflictMatchSourceParty", fields: [sourcePartyId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  sourceCustomer   Customer?                       @relation(fields: [sourceCustomerId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([conflictCheckId, companyId])
+  @@index([partyId, companyId])
+  @@index([sourcePartyId, companyId])
+  @@index([sourceCustomerId, companyId])
+  @@map("professional_conflict_matches")
 }
 
 // ADR-074: annual operating budgets. No accounting effect; amounts are the

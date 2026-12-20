@@ -2,7 +2,7 @@ openapi: 3.1.0
 jsonSchemaDialect: https://json-schema.org/draft/2020-12/schema
 info:
   title: Core Accounting MVP API
-  version: 1.74.0
+  version: 1.75.0
   description: 'مواصفات REST API للنواة المحاسبية القابلة للتوسع.
 
 
@@ -4518,6 +4518,114 @@ paths:
       x-permission: professional_projects.manage
       security: [{ SessionCookie: [], CsrfToken: [] }]
       x-idempotency-scope: user + company + operation + key
+  /professional-conflict-checks:
+    get:
+      tags: [Professional Projects]
+      summary: عرض فحوص تعارض المصالح
+      description: ADR-081 (F2). available=true lists cleared checks that are still fresh and not yet used to open a legal matter.
+      operationId: listProfessionalConflictChecks
+      parameters:
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PageSize'
+      - { name: status, in: query, schema: { $ref: '#/components/schemas/ProfessionalConflictCheckStatus' } }
+      - { name: customerId, in: query, schema: { type: string, pattern: '^[1-9][0-9]*$' } }
+      - { name: search, in: query, schema: { type: string, minLength: 1, maxLength: 200 } }
+      - { name: available, in: query, schema: { type: string, enum: ['true', 'false'] } }
+      responses:
+        '200':
+          description: نجاح
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/ProfessionalConflictCheck' } }
+                  meta: { $ref: '#/components/schemas/PaginationMeta' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+      x-permission: professional_conflict_checks.view
+      security: [{ SessionCookie: [] }]
+    post:
+      tags: [Professional Projects]
+      summary: إنشاء فحص تعارض مصالح بأطرافه وتشغيل البحث
+      description: ADR-081 (F2). The search lists candidate matches against earlier checks' parties and the company's customers; it never decides.
+      operationId: createProfessionalConflictCheck
+      parameters:
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/ProfessionalConflictCheckRequest' } } } }
+      responses:
+        '201': { description: أُنشئ الفحص, content: { application/json: { schema: { $ref: '#/components/schemas/ProfessionalConflictCheck' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+      x-permission: professional_conflict_checks.manage
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+  /professional-conflict-checks/{conflictCheckId}:
+    get:
+      tags: [Professional Projects]
+      summary: عرض فحص تعارض مصالح بأطرافه ونتائجه
+      operationId: getProfessionalConflictCheck
+      parameters:
+      - { name: conflictCheckId, in: path, required: true, schema: { type: string, pattern: '^[1-9][0-9]*$' } }
+      responses:
+        '200': { description: نجاح, content: { application/json: { schema: { $ref: '#/components/schemas/ProfessionalConflictCheck' } } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+      x-permission: professional_conflict_checks.view
+      security: [{ SessionCookie: [] }]
+  /professional-conflict-checks/{conflictCheckId}/search:
+    post:
+      tags: [Professional Projects]
+      summary: إعادة البحث لفحص لم يُتخذ فيه قرار
+      operationId: searchProfessionalConflictCheck
+      parameters:
+      - { name: conflictCheckId, in: path, required: true, schema: { type: string, pattern: '^[1-9][0-9]*$' } }
+      requestBody: { required: true, content: { application/json: { schema: { type: object, additionalProperties: false, required: [version], properties: { version: { type: integer, minimum: 1 } } } } } }
+      responses:
+        '200': { description: نجاح, content: { application/json: { schema: { $ref: '#/components/schemas/ProfessionalConflictCheck' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+      x-permission: professional_conflict_checks.manage
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+  /professional-conflict-checks/{conflictCheckId}/decide:
+    post:
+      tags: [Professional Projects]
+      summary: قرار بشري مسبب بالسماح بفتح القضية أو رفضها
+      operationId: decideProfessionalConflictCheck
+      parameters:
+      - { name: conflictCheckId, in: path, required: true, schema: { type: string, pattern: '^[1-9][0-9]*$' } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [version, decision, reason]
+              properties:
+                version: { type: integer, minimum: 1 }
+                decision: { type: string, enum: [CLEARED, DECLINED] }
+                reason: { type: string, x-trim: true, minLength: 10, maxLength: 1000 }
+      responses:
+        '200': { description: نجاح, content: { application/json: { schema: { $ref: '#/components/schemas/ProfessionalConflictCheck' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+      x-permission: professional_conflict_checks.decide
+      security: [{ SessionCookie: [], CsrfToken: [] }]
   /professional-projects/{professionalProjectId}:
     get:
       tags: [Professional Projects]
@@ -29965,6 +30073,89 @@ components:
         startDate: { type: string, format: date }
         targetEndDate: { type: [string, 'null'], format: date }
         description: { type: [string, 'null'], x-trim: true, maxLength: 1000 }
+        conflictCheckId:
+          type: [string, 'null']
+          pattern: '^[1-9][0-9]*$'
+          description: ADR-081. A cleared, fresh and unused conflict check for this client; legal matters only.
+    ProfessionalConflictCheckStatus: { type: string, enum: [PENDING, CLEARED, DECLINED] }
+    ProfessionalConflictPartyRole: { type: string, enum: [CLIENT, ADVERSE, RELATED] }
+    ProfessionalConflictCheckRequest:
+      type: object
+      additionalProperties: false
+      required: [subject, parties]
+      properties:
+        subject: { type: string, x-trim: true, minLength: 3, maxLength: 200 }
+        customerId: { type: [string, 'null'], pattern: '^[1-9][0-9]*$' }
+        parties:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items:
+            type: object
+            additionalProperties: false
+            required: [role, name]
+            properties:
+              role: { $ref: '#/components/schemas/ProfessionalConflictPartyRole' }
+              name: { type: string, x-trim: true, minLength: 2, maxLength: 200 }
+              aliases: { type: array, maxItems: 10, items: { type: string, x-trim: true, minLength: 2, maxLength: 200 } }
+    ProfessionalConflictCheck:
+      type: object
+      required: [id, code, subject, status, customer, searchedAt, matchesCapped, decisionReason, decidedById, decidedAt, validUntil, project, createdById, createdAt, version, parties, matches]
+      properties:
+        id: { type: string }
+        code: { type: string }
+        subject: { type: string }
+        status: { $ref: '#/components/schemas/ProfessionalConflictCheckStatus' }
+        customer:
+          type: [object, 'null']
+          required: [id, code, nameAr]
+          properties: { id: { type: string }, code: { type: string }, nameAr: { type: string } }
+        searchedAt: { type: string, format: date-time }
+        matchesCapped: { type: boolean }
+        decisionReason: { type: [string, 'null'] }
+        decidedById: { type: [string, 'null'] }
+        decidedAt: { type: [string, 'null'], format: date-time }
+        validUntil: { type: [string, 'null'], format: date-time }
+        project:
+          type: [object, 'null']
+          required: [id, code]
+          properties: { id: { type: string, format: uuid }, code: { type: string } }
+        createdById: { type: string }
+        createdAt: { type: string, format: date-time }
+        version: { type: integer, minimum: 1 }
+        parties:
+          type: array
+          items:
+            type: object
+            required: [partyNumber, role, name, isAlias]
+            properties:
+              partyNumber: { type: integer, minimum: 1 }
+              role: { $ref: '#/components/schemas/ProfessionalConflictPartyRole' }
+              name: { type: string }
+              isAlias: { type: boolean }
+        matches:
+          type: array
+          items:
+            type: object
+            required: [partyNumber, source, kind, matchedName, sourceRole, sourceConflictCheck, sourceCustomer]
+            properties:
+              partyNumber: { type: integer, minimum: 1 }
+              source: { type: string, enum: [PARTY, CUSTOMER] }
+              kind: { type: string, enum: [EXACT, CONTAINS] }
+              matchedName: { type: string }
+              sourceRole: { oneOf: [{ $ref: '#/components/schemas/ProfessionalConflictPartyRole' }, { type: 'null' }] }
+              sourceConflictCheck:
+                type: [object, 'null']
+                required: [id, code, subject, status]
+                properties:
+                  id: { type: string }
+                  code: { type: string }
+                  subject: { type: string }
+                  status: { $ref: '#/components/schemas/ProfessionalConflictCheckStatus' }
+              sourceCustomer:
+                type: [object, 'null']
+                required: [id, code]
+                properties: { id: { type: string }, code: { type: string } }
     UpdateProfessionalProjectRequest:
       type: object
       additionalProperties: false

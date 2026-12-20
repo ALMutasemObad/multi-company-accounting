@@ -3,6 +3,8 @@ import { api, ApiError, idempotencyKey } from "./api";
 import { formatMoney, toMoney, toRate } from "./domain";
 import { localizedReferenceName, useI18n } from "./i18n";
 import { ReferenceCombobox } from "./ReferenceCombobox";
+import { useAuthorization } from "./authorization-context";
+import { type ConflictCheck, ConflictChecksPanel } from "./ConflictChecksPanel";
 import type {
   Account,
   CostCenter,
@@ -47,6 +49,9 @@ const currentWeekStart = () => {
 
 export function ProfessionalProjectsPage({ notify }: { notify: Notice }) {
   const { t } = useI18n();
+  const { permissionSet } = useAuthorization();
+  const canSeeConflictChecks = permissionSet.has("professional_conflict_checks.view");
+  const [clearedChecks, setClearedChecks] = useState<ConflictCheck[]>([]);
   const [projects, setProjects] = useState<ProfessionalProject[]>([]);
   const [projectMeta, setProjectMeta] = useState({ page: 1, pageSize: 10, total: 0, totalPages: 0 });
   const [projectPage, setProjectPage] = useState(1);
@@ -640,6 +645,8 @@ export function ProfessionalProjectsPage({ notify }: { notify: Notice }) {
           startDate: String(data.get("startDate") ?? ""),
           targetEndDate: String(data.get("targetEndDate") ?? "") || null,
           description: String(data.get("description") ?? "").trim() || null,
+          // ADR-081: a cleared conflict check opens a legal matter only.
+          conflictCheckId: data.get("kind") === "LEGAL_MATTER" ? String(data.get("conflictCheckId") ?? "") || null : null,
         }),
       });
       setCreateOpen(false);
@@ -915,6 +922,7 @@ export function ProfessionalProjectsPage({ notify }: { notify: Notice }) {
         {(["ACTIVE", "ON_HOLD", "COMPLETED", "CANCELLED"] as const).map((value) => <option key={value} value={value}>{t(`professional.status.${value}`)}</option>)}
       </select></label>
     </div>
+    {canSeeConflictChecks && <ConflictChecksPanel customers={customers} notify={notify} onChanged={noop} />}
     {error ? <div className="error-panel" role="alert"><p>{error}</p><Button variant="secondary" onClick={() => void loadProjects()}>{t("common.retry")}</Button></div>
       : loading ? <Spinner label={t("professional.loading")} />
       : projects.length === 0 ? <EmptyState title={t("professional.emptyTitle")} description={t("professional.emptyDescription")} action={<Button icon="plus" onClick={() => setCreateOpen(true)}>{t("professional.newProject")}</Button>} />
@@ -1151,6 +1159,7 @@ export function ProfessionalProjectsPage({ notify }: { notify: Notice }) {
       </form>
     </Modal>}
 
+    {createOpen && canSeeConflictChecks && <ClearedChecksLoader onLoaded={setClearedChecks} />}
     {createOpen && <Modal title={t("professional.createTitle")} description={t("professional.createDescription")} onClose={() => setCreateOpen(false)} wide>
       <form className="modal-form form-grid" onSubmit={createProject}>
         <label><span>{t("professional.customer")}</span><select name="customerId" required><option value="" />{customers.map((customer) => <option key={customer.id} value={customer.id}>{customer.code} — {localizedReferenceName(customer)}</option>)}</select></label>
@@ -1160,9 +1169,27 @@ export function ProfessionalProjectsPage({ notify }: { notify: Notice }) {
         <label><span>{t("professional.billingModel")}</span><select name="billingModel" defaultValue="TIME_AND_MATERIALS">{(["TIME_AND_MATERIALS", "FIXED_FEE", "NON_BILLABLE"] as const).map((model) => <option key={model} value={model}>{t(`professional.billing.${model}`)}</option>)}</select></label>
         <label><span>{t("professional.startDate")}</span><input name="startDate" type="date" defaultValue={today()} required /></label>
         <label><span>{t("professional.targetEndDate")}</span><input name="targetEndDate" type="date" /></label>
+        {canSeeConflictChecks && <label className="full-span"><span>{t("conflictChecks.forMatter")}</span><select name="conflictCheckId" defaultValue="">
+          <option value="">{t("conflictChecks.noCheck")}</option>
+          {clearedChecks.map((check) => <option key={check.id} value={check.id}>{check.code} — {check.subject}{check.customer ? ` (${check.customer.code})` : ""}</option>)}
+        </select><small>{t("conflictChecks.forMatterHint")}</small></label>}
         <label className="full-span"><span>{t("professional.projectDescription")}</span><textarea name="description" rows={3} maxLength={1000} /></label>
         <div className="modal-actions full-span"><Button type="button" variant="secondary" onClick={() => setCreateOpen(false)}>{t("common.cancel")}</Button><Button type="submit" disabled={working}>{working ? t("common.saving") : t("professional.create")}</Button></div>
       </form>
     </Modal>}
   </section>;
+}
+
+const noop = () => undefined;
+
+/** ADR-081: loads the cleared, fresh and unused conflict checks when the new-matter form opens. */
+function ClearedChecksLoader({ onLoaded }: { onLoaded: (checks: ConflictCheck[]) => void }) {
+  useEffect(() => {
+    let active = true;
+    api<ListResponse<ConflictCheck>>("/professional-conflict-checks?page=1&pageSize=100&available=true")
+      .then((page) => { if (active) onLoaded(page.data); })
+      .catch(() => { if (active) onLoaded([]); });
+    return () => { active = false; };
+  }, [onLoaded]);
+  return null;
 }
