@@ -8369,6 +8369,95 @@ paths:
       security:
       - SessionCookie: []
         CsrfToken: []
+  /fixed-assets/purchase-lines:
+    get:
+      tags:
+      - Fixed Assets
+      summary: سطور فواتير مشتريات مرحّلة يمكن إنشاء أصول منها
+      description: سطور فواتير مشتريات مرحّلة بلا صنف مخزني، مدينة على حساب أصل لفئة نشطة (ADR-048). open=true (الافتراضي) يعرض السطور التي ليس لها بطاقة حية.
+      operationId: listFixedAssetPurchaseLines
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PageSize'
+      - $ref: '#/components/parameters/Search'
+      - name: open
+        in: query
+        required: false
+        schema:
+          type: string
+          enum: ['true', 'false']
+      responses:
+        '200':
+          description: السطور
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/FixedAssetPurchaseLine'
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      x-permission: fixed_assets.manage
+      security:
+      - SessionCookie: []
+  /fixed-assets/from-purchase-line:
+    post:
+      tags:
+      - Fixed Assets
+      summary: إنشاء بطاقات أصول من سطر فاتورة مشتريات مرحّلة
+      description: التكلفة هي صافي السطر بعملة الشركة، والتاريخ تاريخ الفاتورة، والفرع فرعها. لا يُكتب أي قيد لأن الفاتورة رحّلت حساب الأصل (ADR-048).
+      operationId: createFixedAssetsFromPurchaseLine
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FixedAssetFromPurchaseLineRequest'
+      responses:
+        '201':
+          description: البطاقات المنشأة
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/FixedAsset'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/BusinessRuleViolation'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      x-permission: fixed_assets.manage
+      security:
+      - SessionCookie: []
   /fixed-assets:
     get:
       tags:
@@ -15215,6 +15304,8 @@ paths:
       requestBody: { required: true, content: { application/json: { schema: { type: object, additionalProperties: false, required: [version, reversalDate, reason], properties: { version: { type: integer, minimum: 0 }, reversalDate: { type: string, format: date }, reason: { type: string, x-trim: true, minLength: 3, maxLength: 500 } } } } } }
       responses:
         '200': { description: تم العكس, content: { application/json: { schema: { $ref: '#/components/schemas/DocumentCommandResult' } } } }
+        '409':
+          $ref: '#/components/responses/Conflict'
         '422': { $ref: '#/components/responses/BusinessRuleViolation' }
         '503': { $ref: '#/components/responses/ConcurrencyRetryExhausted' }
         '504': { $ref: '#/components/responses/RequestDeadlineExceeded' }
@@ -23268,6 +23359,7 @@ components:
       - custodianName
       - status
       - voidReason
+      - acquisitionSource
       - version
       properties:
         id:
@@ -23318,9 +23410,140 @@ components:
           $ref: '#/components/schemas/FixedAssetStatus'
         voidReason:
           type: [string, 'null']
+        acquisitionSource:
+          description: فاتورة المشتريات وسطرها اللذان أُنشئت منهما البطاقة (ADR-048)، أو فارغ.
+          oneOf:
+          - type: 'null'
+          - $ref: '#/components/schemas/FixedAssetAcquisitionSource'
         version:
           type: integer
           minimum: 0
+    FixedAssetAcquisitionSource:
+      type: object
+      additionalProperties: false
+      required: [purchaseInvoiceId, documentNumber, purchaseInvoiceLineId, lineNumber, unitNumber, unitCount]
+      properties:
+        purchaseInvoiceId:
+          type: string
+          pattern: ^[1-9][0-9]*$
+        documentNumber:
+          type: string
+        purchaseInvoiceLineId:
+          type: string
+          pattern: ^[1-9][0-9]*$
+        lineNumber:
+          type: integer
+          minimum: 1
+        unitNumber:
+          type: integer
+          minimum: 1
+        unitCount:
+          type: integer
+          minimum: 1
+          maximum: 200
+    FixedAssetPurchaseLine:
+      type: object
+      additionalProperties: false
+      required: [id, purchaseInvoiceId, documentNumber, documentDate, supplierName, lineNumber, description, quantity, baseCost, account, categories, liveCards]
+      properties:
+        id:
+          type: string
+          pattern: ^[1-9][0-9]*$
+        purchaseInvoiceId:
+          type: string
+          pattern: ^[1-9][0-9]*$
+        documentNumber:
+          type: string
+        documentDate:
+          type: string
+          format: date
+        supplierName:
+          type: string
+        lineNumber:
+          type: integer
+          minimum: 1
+        description:
+          type: string
+        quantity:
+          type: string
+          pattern: '^[0-9]{1,13}\.[0-9]{6}$'
+        baseCost:
+          $ref: '#/components/schemas/Money'
+        account:
+          $ref: '#/components/schemas/FixedAssetReference'
+        categories:
+          type: array
+          description: الفئات النشطة التي حساب أصلها هو حساب السطر.
+          items:
+            $ref: '#/components/schemas/FixedAssetReference'
+        liveCards:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, code, unitNumber, unitCount]
+            properties:
+              id:
+                type: string
+                pattern: ^[1-9][0-9]*$
+              code:
+                type: string
+              unitNumber:
+                type: integer
+                minimum: 1
+              unitCount:
+                type: integer
+                minimum: 1
+    FixedAssetFromPurchaseLineRequest:
+      type: object
+      additionalProperties: false
+      required: [purchaseInvoiceLineId, categoryId, split]
+      properties:
+        purchaseInvoiceLineId:
+          type: string
+          pattern: ^[1-9][0-9]*$
+        categoryId:
+          type: string
+          pattern: ^[1-9][0-9]*$
+        split:
+          type: string
+          enum: [ONE_CARD, PER_UNIT]
+          description: بطاقة واحدة للسطر، أو بطاقة لكل وحدة صحيحة (من 2 إلى 200).
+        nameAr:
+          type: [string, 'null']
+          x-trim: true
+          maxLength: 200
+          description: الفارغ يعني وصف السطر.
+        nameEn:
+          type: [string, 'null']
+          maxLength: 200
+        serialNumbers:
+          type: array
+          maxItems: 200
+          description: أرقام تسلسلية بالترتيب للوحدات التي ستُنشأ.
+          items:
+            type: string
+            minLength: 1
+            maxLength: 120
+        depreciationStartDate:
+          type: [string, 'null']
+          format: date
+        usefulLifeMonths:
+          type: [integer, 'null']
+          minimum: 1
+          maximum: 1200
+        residualValue:
+          $ref: '#/components/schemas/Money'
+        openingAccumulatedDepreciation:
+          $ref: '#/components/schemas/Money'
+        location:
+          type: [string, 'null']
+          maxLength: 200
+        custodianName:
+          type: [string, 'null']
+          maxLength: 160
+        status:
+          $ref: '#/components/schemas/FixedAssetActiveStatus'
     FixedAssetCreateRequest:
       type: object
       additionalProperties: false
