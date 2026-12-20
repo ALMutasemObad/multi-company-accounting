@@ -12,11 +12,12 @@ export type CostingFormKind =
   | "SEMI_VARIABLE"
   | "STEP"
   | "PERCENT_OF_DIRECT"
-  | "PERCENT_OF_LAYER";
+  | "PERCENT_OF_LAYER"
+  | "POOL_ALLOCATION";
 
 export const costingKinds: readonly CostingFormKind[] = [
   "COMPONENT", "LABOR", "MACHINE", "DIRECT_EXPENSE", "FIXED_PER_OUTPUT", "BATCH_FIXED",
-  "SEMI_VARIABLE", "STEP", "PERCENT_OF_DIRECT", "PERCENT_OF_LAYER",
+  "SEMI_VARIABLE", "STEP", "PERCENT_OF_DIRECT", "PERCENT_OF_LAYER", "POOL_ALLOCATION",
 ];
 export const costingLayers: readonly CostingLayer[] = ["DIRECT", "PRODUCTION", "FULL", "COMMERCIAL"];
 
@@ -33,6 +34,10 @@ export type CostingFormLine = {
   baseLayer: CostingLayer;
   stepCapacity: string;
   variableRate: string;
+  poolAmount: string;
+  totalDriverQuantity: string;
+  driverQuantityPerOutput: string;
+  denominatorKind: "PLANNED" | "NORMAL" | "ACTUAL";
 };
 
 export type CostingForm = {
@@ -47,7 +52,7 @@ export type CostingForm = {
   userPrice: string;
 };
 
-type RequestLine = Record<string, string | null>;
+type RequestLine = Record<string, string | null | Record<string, string>>;
 export type CostingRequest = {
   calculationVersion: "costing-v1";
   objectKind: "PRODUCT" | "SERVICE";
@@ -68,7 +73,7 @@ export function newLine(kind: CostingFormKind = "COMPONENT"): CostingFormLine {
     key: `line-${Date.now().toString(36)}-${lineCounter}`,
     label: "",
     kind,
-    layer: kind.startsWith("PERCENT_") ? "FULL" : "DIRECT",
+    layer: kind.startsWith("PERCENT_") ? "FULL" : kind === "POOL_ALLOCATION" ? "PRODUCTION" : "DIRECT",
     quantity: "1",
     unitCost: "",
     scrapPercent: "",
@@ -77,6 +82,10 @@ export function newLine(kind: CostingFormKind = "COMPONENT"): CostingFormLine {
     baseLayer: "DIRECT",
     stepCapacity: "",
     variableRate: "",
+    poolAmount: "",
+    totalDriverQuantity: "",
+    driverQuantityPerOutput: "",
+    denominatorKind: "NORMAL",
   };
 }
 
@@ -116,9 +125,9 @@ export function rateToPercent(rate: string | undefined): string {
 }
 
 const behaviorFor = (kind: CostingFormKind) =>
-  kind === "BATCH_FIXED" ? "FIXED" : kind === "STEP" ? "STEP" : kind === "SEMI_VARIABLE" ? "SEMI_VARIABLE" : "VARIABLE";
+  kind === "BATCH_FIXED" || kind === "POOL_ALLOCATION" ? "FIXED" : kind === "STEP" ? "STEP" : kind === "SEMI_VARIABLE" ? "SEMI_VARIABLE" : "VARIABLE";
 const functionFor = (kind: CostingFormKind, layer: CostingLayer) =>
-  kind === "COMPONENT" ? "MATERIAL" : kind === "LABOR" ? "LABOR" : kind === "MACHINE" ? "MACHINE" : layer === "COMMERCIAL" ? "SELLING" : layer === "DIRECT" ? "OTHER" : "OPERATIONS";
+  kind === "COMPONENT" ? "MATERIAL" : kind === "LABOR" ? "LABOR" : kind === "MACHINE" ? "MACHINE" : kind === "POOL_ALLOCATION" && layer === "DIRECT" ? "OPERATIONS" : layer === "COMMERCIAL" ? "SELLING" : layer === "DIRECT" ? "OTHER" : "OPERATIONS";
 const usesQuantity = (kind: CostingFormKind) => ["COMPONENT", "LABOR", "MACHINE", "DIRECT_EXPENSE"].includes(kind);
 
 /** Which inputs a row shows for its kind. */
@@ -132,6 +141,7 @@ export function lineFields(kind: CostingFormKind) {
     baseLayer: kind === "PERCENT_OF_LAYER",
     stepCapacity: kind === "STEP",
     variableRate: kind === "SEMI_VARIABLE",
+    pool: kind === "POOL_ALLOCATION",
   };
 }
 
@@ -145,9 +155,9 @@ export function formToRequest(form: CostingForm, fallbackLabel: (kind: CostingFo
       clientLineId: `L${index + 1}`,
       label: line.label.trim() || fallbackLabel(line.kind),
       kind: line.kind,
-      traceability: line.layer === "DIRECT" ? "DIRECT" : "INDIRECT",
+      traceability: line.layer === "DIRECT" && line.kind !== "POOL_ALLOCATION" ? "DIRECT" : "INDIRECT",
       behavior: behaviorFor(line.kind),
-      layer: line.kind === "PERCENT_OF_DIRECT" && line.layer === "DIRECT" ? "FULL" : line.layer,
+      layer: line.kind === "PERCENT_OF_DIRECT" && line.layer === "DIRECT" ? "FULL" : line.kind === "POOL_ALLOCATION" && line.layer === "DIRECT" ? "PRODUCTION" : line.layer,
       function: functionFor(line.kind, line.layer),
     };
     const need = (value: string) => (DECIMAL.test(value.trim()) ? value.trim() : null);
@@ -190,6 +200,13 @@ export function formToRequest(form: CostingForm, fallbackLabel: (kind: CostingFo
         base.baseLayer = line.baseLayer;
       }
     }
+    if (fields.pool) {
+      const poolAmount = need(line.poolAmount);
+      const totalDriverQuantity = need(line.totalDriverQuantity);
+      const driverQuantityPerOutput = need(line.driverQuantityPerOutput);
+      if (poolAmount === null || totalDriverQuantity === null || driverQuantityPerOutput === null) return null;
+      base.pool = { poolAmount, totalDriverQuantity, driverQuantityPerOutput, denominatorKind: line.denominatorKind };
+    }
     lines.push(base);
   }
   const request: CostingRequest = {
@@ -221,7 +238,7 @@ export function formToRequest(form: CostingForm, fallbackLabel: (kind: CostingFo
 
 /** Rebuilds the form from a saved card's request, for the kinds the screen edits. */
 export function requestToForm(request: CostingRequest): CostingForm {
-  const text = (value: string | null | undefined) => value ?? "";
+  const text = (value: unknown) => (typeof value === "string" ? value : "");
   return {
     objectKind: request.objectKind,
     currencyCode: request.currencyCode,
@@ -237,12 +254,16 @@ export function requestToForm(request: CostingRequest): CostingForm {
           layer: (line.layer as CostingLayer) ?? "DIRECT",
           quantity: text(line.quantityPerOutput),
           unitCost: text(line.unitCost),
-          scrapPercent: rateToPercent(line.scrapRate ?? undefined),
+          scrapPercent: rateToPercent((line.scrapRate as string | null) ?? undefined),
           amount: text(line.amountPerOutput ?? line.batchAmount ?? line.fixedAmountForPeriod ?? line.stepAmount),
-          percent: rateToPercent((line.percentageOfDirectRate ?? line.percentageOfLayerRate) ?? undefined),
+          percent: rateToPercent(((line.percentageOfDirectRate ?? line.percentageOfLayerRate) as string | null) ?? undefined),
           baseLayer: (line.baseLayer as CostingLayer) ?? "DIRECT",
           stepCapacity: text(line.stepCapacityQuantity),
           variableRate: text(line.variableRatePerOutput),
+          poolAmount: text((line.pool as Record<string, string> | undefined)?.poolAmount),
+          totalDriverQuantity: text((line.pool as Record<string, string> | undefined)?.totalDriverQuantity),
+          driverQuantityPerOutput: text((line.pool as Record<string, string> | undefined)?.driverQuantityPerOutput),
+          denominatorKind: ((line.pool as Record<string, string> | undefined)?.denominatorKind as CostingFormLine["denominatorKind"]) ?? "NORMAL",
         };
       }),
     pricingMethod: (request.pricing?.method as CostingForm["pricingMethod"]) ?? "",
