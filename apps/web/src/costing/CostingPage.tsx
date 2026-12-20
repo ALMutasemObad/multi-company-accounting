@@ -19,6 +19,7 @@ import {
   type CostingFormLine,
   type CostingRequest,
 } from "./costing-form";
+import { ScenarioComparePanel } from "./ScenarioComparePanel";
 
 // ADR-061: the costing calculator. A preview saves nothing; a saved cost card
 // keeps the request and its result is recomputed whenever it is opened.
@@ -230,6 +231,7 @@ function CostingCalculator({ copy, form, setForm, editing, setEditing, notify, c
     </div>
     {error && <div className="form-error" role="alert">{error}</div>}
     {result && <CostingResultView copy={copy} result={result} currency={form.currencyCode} />}
+    <ScenarioComparePanel copy={copy} form={form} />
   </div>;
 }
 
