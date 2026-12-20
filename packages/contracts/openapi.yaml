@@ -2,7 +2,7 @@ openapi: 3.1.0
 jsonSchemaDialect: https://json-schema.org/draft/2020-12/schema
 info:
   title: Core Accounting MVP API
-  version: 1.73.0
+  version: 1.74.0
   description: 'مواصفات REST API للنواة المحاسبية القابلة للتوسع.
 
 
@@ -14972,6 +14972,52 @@ paths:
         '504': { $ref: '#/components/responses/RequestDeadlineExceeded' }
       x-permission: sales_invoices.create
       security: [{ SessionCookie: [], CsrfToken: [] }]
+  /sales-orders/{orderId}/deliveries:
+    post:
+      tags: [Sales Invoices]
+      summary: تسجيل إذن تسليم بضاعة لأمر بيع مؤكد
+      description: ADR-080. Operational record only; moves no stock, posts nothing and does not limit invoicing.
+      operationId: createSalesDelivery
+      parameters:
+      - { name: orderId, in: path, required: true, schema: { type: string, pattern: '^[1-9][0-9]*$' } }
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/SalesDeliveryRequest' } } } }
+      responses:
+        '201':
+          description: سُجّل إذن التسليم
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [salesDeliveryId, order]
+                properties:
+                  salesDeliveryId: { type: string }
+                  order: { $ref: '#/components/schemas/SalesOrder' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+        '503': { $ref: '#/components/responses/ConcurrencyRetryExhausted' }
+        '504': { $ref: '#/components/responses/RequestDeadlineExceeded' }
+      x-permission: sales_orders.deliver
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+  /sales-orders/{orderId}/deliveries/{deliveryId}/cancel:
+    post:
+      tags: [Sales Invoices]
+      summary: إلغاء إذن تسليم سُجّل خطأً لأمر بيع مؤكد
+      operationId: cancelSalesDelivery
+      parameters:
+      - { name: orderId, in: path, required: true, schema: { type: string, pattern: '^[1-9][0-9]*$' } }
+      - { name: deliveryId, in: path, required: true, schema: { type: string, pattern: '^[1-9][0-9]*$' } }
+      requestBody: { required: true, content: { application/json: { schema: { type: object, additionalProperties: false, required: [version, reason], properties: { version: { type: integer, minimum: 1 }, reason: { type: string, x-trim: true, minLength: 3, maxLength: 500 } } } } } }
+      responses:
+        '200': { description: نجاح, content: { application/json: { schema: { $ref: '#/components/schemas/SalesOrder' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+      x-permission: sales_orders.deliver
+      security: [{ SessionCookie: [], CsrfToken: [] }]
   /purchase-invoices:
     get:
       tags: [Purchase Invoices]
@@ -26787,9 +26833,28 @@ components:
             properties:
               lineNumber: { type: integer, minimum: 1, maximum: 65535 }
               quantity: { type: string, pattern: '^(0|[1-9][0-9]{0,12})(\.[0-9]{1,6})?$' }
+    SalesDeliveryRequest:
+      type: object
+      additionalProperties: false
+      required: [deliveryDate, lines]
+      properties:
+        deliveryDate: { type: string, format: date }
+        receivedBy: { type: [string, 'null'], x-trim: true, maxLength: 200 }
+        notes: { type: [string, 'null'], x-trim: true, maxLength: 1000 }
+        lines:
+          type: array
+          minItems: 1
+          maxItems: 200
+          items:
+            type: object
+            additionalProperties: false
+            required: [lineNumber, quantity]
+            properties:
+              lineNumber: { type: integer, minimum: 1, maximum: 65535 }
+              quantity: { type: string, pattern: '^(0|[1-9][0-9]{0,12})(\.[0-9]{1,6})?$' }
     SalesOrder:
       type: object
-      required: [id, quotationCode, orderCode, status, customerId, customerName, warehouse, currency, quotationDate, validUntil, total, notes, sentAt, confirmedAt, closedAt, cancelledAt, cancelReason, version, lines, invoices]
+      required: [id, quotationCode, orderCode, status, customerId, customerName, warehouse, currency, quotationDate, validUntil, total, notes, sentAt, confirmedAt, closedAt, cancelledAt, cancelReason, version, lines, invoices, deliveries]
       properties:
         id: { type: string }
         quotationCode: { type: string }
@@ -26819,7 +26884,7 @@ components:
           type: array
           items:
             type: object
-            required: [lineNumber, inventoryItemId, description, quantity, unitPrice, discountAmount, netAmount, revenueAccountId, costCenterId, taxRateId, invoicedQuantity]
+            required: [lineNumber, inventoryItemId, description, quantity, unitPrice, discountAmount, netAmount, revenueAccountId, costCenterId, taxRateId, invoicedQuantity, deliveredQuantity]
             properties:
               lineNumber: { type: integer }
               inventoryItemId: { type: [string, 'null'] }
@@ -26832,6 +26897,7 @@ components:
               costCenterId: { type: [string, 'null'] }
               taxRateId: { type: [string, 'null'] }
               invoicedQuantity: { type: string }
+              deliveredQuantity: { type: string }
         invoices:
           type: array
           items:
@@ -26843,6 +26909,30 @@ components:
               status: { $ref: '#/components/schemas/AccountingDocumentStatus' }
               total: { type: string }
               createdAt: { type: string, format: date-time }
+        deliveries:
+          type: array
+          items:
+            type: object
+            required: [id, code, status, deliveryDate, receivedBy, notes, cancelledAt, cancelReason, version, createdAt, lines]
+            properties:
+              id: { type: string }
+              code: { type: string }
+              status: { type: string, enum: [DELIVERED, CANCELLED] }
+              deliveryDate: { type: string, format: date }
+              receivedBy: { type: [string, 'null'] }
+              notes: { type: [string, 'null'] }
+              cancelledAt: { type: [string, 'null'], format: date-time }
+              cancelReason: { type: [string, 'null'] }
+              version: { type: integer, minimum: 1 }
+              createdAt: { type: string, format: date-time }
+              lines:
+                type: array
+                items:
+                  type: object
+                  required: [lineNumber, quantity]
+                  properties:
+                    lineNumber: { type: integer }
+                    quantity: { type: string }
     PosShiftOpenRequest:
       type: object
       additionalProperties: false

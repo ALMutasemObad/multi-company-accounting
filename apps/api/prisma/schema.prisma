@@ -869,6 +869,7 @@ model Company {
   accountingDefaultMappings         CompanyAccountingDefaultMapping[]
   purchaseOrders                    PurchaseOrder[]
   purchaseReceipts                  PurchaseReceipt[]
+  salesDeliveries                   SalesDelivery[]
   recurringJournalTemplates RecurringJournalTemplate[]
   recurringSalesInvoiceTemplates RecurringSalesInvoiceTemplate[]
   salesOrders                       SalesOrder[]
@@ -1134,6 +1135,8 @@ model User {
   purchaseOrdersCreated                PurchaseOrder[]                    @relation("PurchaseOrderCreatedBy")
   purchaseReceiptsCreated              PurchaseReceipt[]                  @relation("PurchaseReceiptCreatedBy")
   purchaseReceiptsCancelled            PurchaseReceipt[]                  @relation("PurchaseReceiptCancelledBy")
+  salesDeliveriesCreated               SalesDelivery[]                    @relation("SalesDeliveryCreatedBy")
+  salesDeliveriesCancelled             SalesDelivery[]                    @relation("SalesDeliveryCancelledBy")
   purchaseOrdersApproved               PurchaseOrder[]                    @relation("PurchaseOrderApprovedBy")
   purchaseOrderInvoicesCreated         PurchaseOrderInvoice[]             @relation("PurchaseOrderInvoiceCreatedBy")
   recurringJournalTemplatesCreated RecurringJournalTemplate[] @relation("RecurringJournalTemplateCreatedBy")
@@ -5785,6 +5788,7 @@ model SalesOrder {
   confirmedBy          User?               @relation("SalesOrderConfirmedBy", fields: [confirmedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
   lines                SalesOrderLine[]
   invoices             SalesOrderInvoice[]
+  deliveries           SalesDelivery[]
 
   @@unique([companyId, quotationCode])
   @@unique([companyId, orderCode])
@@ -5818,6 +5822,7 @@ model SalesOrderLine {
   costCenter       CostCenter?             @relation(fields: [costCenterId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
   taxRate          TaxRate?                @relation(fields: [taxRateId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
   invoiceLines     SalesOrderInvoiceLine[]
+  deliveryLines    SalesDeliveryLine[]
 
   @@unique([salesOrderId, lineNumber])
   @@unique([id, companyId])
@@ -5862,6 +5867,57 @@ model SalesOrderInvoiceLine {
   @@index([salesOrderInvoiceId, companyId])
   @@index([salesOrderLineId, companyId])
   @@map("sales_order_invoice_lines")
+}
+
+/// ADR-080: a delivery note records goods handed to the customer against a
+/// confirmed sales order. It writes no journal, receivable or stock movement.
+enum SalesDeliveryStatus {
+  DELIVERED
+  CANCELLED
+}
+
+model SalesDelivery {
+  id            BigInt              @id @default(autoincrement()) @db.UnsignedBigInt
+  companyId     BigInt              @map("company_id") @db.UnsignedBigInt
+  salesOrderId  BigInt              @map("sales_order_id") @db.UnsignedBigInt
+  code          String              @db.VarChar(40)
+  deliveryDate  DateTime            @map("delivery_date") @db.Date
+  receivedBy    String?             @map("received_by") @db.VarChar(200)
+  notes         String?             @db.VarChar(1000)
+  status        SalesDeliveryStatus @default(DELIVERED)
+  createdById   BigInt              @map("created_by_id") @db.UnsignedBigInt
+  createdAt     DateTime            @default(now()) @map("created_at")
+  cancelledById BigInt?             @map("cancelled_by_id") @db.UnsignedBigInt
+  cancelledAt   DateTime?           @map("cancelled_at")
+  cancelReason  String?             @map("cancel_reason") @db.VarChar(500)
+  version       Int                 @default(1) @db.UnsignedInt
+  company       Company             @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  salesOrder    SalesOrder          @relation(fields: [salesOrderId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  createdBy     User                @relation("SalesDeliveryCreatedBy", fields: [createdById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  cancelledBy   User?               @relation("SalesDeliveryCancelledBy", fields: [cancelledById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  lines         SalesDeliveryLine[]
+
+  @@unique([companyId, code])
+  @@unique([id, companyId])
+  @@index([salesOrderId, companyId])
+  @@index([createdById])
+  @@index([cancelledById])
+  @@map("sales_deliveries")
+}
+
+model SalesDeliveryLine {
+  id               BigInt         @id @default(autoincrement()) @db.UnsignedBigInt
+  companyId        BigInt         @map("company_id") @db.UnsignedBigInt
+  salesDeliveryId  BigInt         @map("sales_delivery_id") @db.UnsignedBigInt
+  salesOrderLineId BigInt         @map("sales_order_line_id") @db.UnsignedBigInt
+  quantity         Decimal        @db.Decimal(19, 6)
+  delivery         SalesDelivery  @relation(fields: [salesDeliveryId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  orderLine        SalesOrderLine @relation(fields: [salesOrderLineId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([salesDeliveryId, salesOrderLineId])
+  @@index([salesDeliveryId, companyId])
+  @@index([salesOrderLineId, companyId])
+  @@map("sales_delivery_lines")
 }
 
 // ADR-074: annual operating budgets. No accounting effect; amounts are the

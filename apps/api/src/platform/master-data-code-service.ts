@@ -23,6 +23,7 @@ export type MasterDataEntityType =
   | "PURCHASE_RECEIPT"
   | "SALES_QUOTATION"
   | "SALES_ORDER"
+  | "SALES_DELIVERY"
   | "BRANCH"
   | "FIXED_ASSET_CATEGORY"
   | "FIXED_ASSET"
@@ -60,6 +61,7 @@ const defaults: Record<
   PURCHASE_RECEIPT: { prefix: "GRN-", padding: 6 },
   SALES_QUOTATION: { prefix: "QT-", padding: 6 },
   SALES_ORDER: { prefix: "SO-", padding: 6 },
+  SALES_DELIVERY: { prefix: "DN-", padding: 6 },
   BRANCH: { prefix: "BR-", padding: 6 },
   FIXED_ASSET_CATEGORY: { prefix: "FAC-", padding: 4 },
   FIXED_ASSET: { prefix: "FA-", padding: 6 },
