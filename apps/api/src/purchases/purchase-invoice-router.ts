@@ -82,7 +82,7 @@ export function createPurchaseInvoiceRouter(auth: AuthService, service: Purchase
       return;
     }
     if (error instanceof PurchaseInvoiceError) {
-      const status = error.reason === "NOT_FOUND" ? 404 : ["VERSION_CONFLICT", "IDEMPOTENCY_MISMATCH", "IDEMPOTENCY_IN_PROGRESS", "ALREADY_REVERSED"].includes(error.reason) ? 409 : 422;
+      const status = error.reason === "NOT_FOUND" ? 404 : ["VERSION_CONFLICT", "IDEMPOTENCY_MISMATCH", "IDEMPOTENCY_IN_PROGRESS", "ALREADY_REVERSED", "FIXED_ASSET_LINKED"].includes(error.reason) ? 409 : 422;
       response.status(status).json({ status, code: "BUSINESS_RULE_VIOLATION", reason: error.reason });
       return;
     }

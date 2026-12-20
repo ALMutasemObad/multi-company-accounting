@@ -665,7 +665,34 @@ export type FixedAsset = {
   custodianName: string | null;
   status: FixedAssetStatus;
   voidReason: string | null;
+  // ADR-048: the posted purchase invoice line the card was made from.
+  acquisitionSource: FixedAssetAcquisitionSource | null;
   version: number;
+};
+
+export type FixedAssetAcquisitionSource = {
+  purchaseInvoiceId: string;
+  documentNumber: string;
+  purchaseInvoiceLineId: string;
+  lineNumber: number;
+  unitNumber: number;
+  unitCount: number;
+};
+
+// ADR-048: a posted purchase invoice line that can become asset cards.
+export type FixedAssetPurchaseLine = {
+  id: string;
+  purchaseInvoiceId: string;
+  documentNumber: string;
+  documentDate: string;
+  supplierName: string;
+  lineNumber: number;
+  description: string;
+  quantity: string;
+  baseCost: string;
+  account: FixedAssetReference;
+  categories: FixedAssetReference[];
+  liveCards: Array<{ id: string; code: string; unitNumber: number; unitCount: number }>;
 };
 
 // ADR-047: disposal and sale of a fixed asset.

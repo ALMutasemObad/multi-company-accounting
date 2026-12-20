@@ -290,7 +290,7 @@ describe("fixed-asset cards (ADR-037)", () => {
 
     expect(tx.fixedAsset.updateMany).toHaveBeenCalledWith({
       where: { id: 90n, companyId: 7n, version: 2, status: { notIn: ["VOIDED", "DISPOSED"] } },
-      data: { status: "VOIDED", voidReason: "إدخال مكرر", version: { increment: 1 } },
+      data: { status: "VOIDED", voidReason: "إدخال مكرر", activePurchaseInvoiceLineId: null, version: { increment: 1 } },
     });
     expect(FixedAssetService.json(voided as never)).toMatchObject({ status: "VOIDED", voidReason: "إدخال مكرر" });
     expect(audit).toHaveBeenCalledWith({ data: expect.objectContaining({ action: "FIXED_ASSET_VOIDED" }) });

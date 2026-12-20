@@ -29,6 +29,7 @@ export type PurchaseInvoiceErrorReason =
   | "DEBIT_EXCEEDS_INVOICE"
   | "HAS_SETTLEMENTS"
   | "ALREADY_REVERSED"
+  | "FIXED_ASSET_LINKED"
   | "IDEMPOTENCY_MISMATCH"
   | "IDEMPOTENCY_IN_PROGRESS";
 
@@ -86,3 +87,12 @@ export interface PurchaseInvoiceImportPort {
     source?: "DATA_IMPORT" | "PURCHASE_ORDER",
   ): Promise<PurchaseInvoiceImportReference>;
 }
+
+/**
+ * ADR-048: asked before a purchase invoice is reversed. A live fixed-asset
+ * card made from one of its lines must be voided first, because the card's
+ * cost came from the posting the reversal takes back.
+ */
+export type PurchaseInvoiceFixedAssetLinkPort = {
+  liveCardsForInvoice(tx: Prisma.TransactionClient, companyId: bigint, purchaseInvoiceId: bigint): Promise<number>;
+};
