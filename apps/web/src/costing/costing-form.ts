@@ -42,6 +42,8 @@ export type CostingForm = {
   outputUnitLabel: string;
   lines: CostingFormLine[];
   pricingMethod: "" | "GROSS_MARGIN_ON_PRICE" | "MARKUP_ON_COST";
+  /** "" = automatic: the engine prices on the highest layer present. */
+  pricingBasis: "" | CostingLayer;
   pricingPercent: string;
   taxPercent: string;
   userPrice: string;
@@ -88,6 +90,7 @@ export function emptyForm(unitLabel: string, currencyCode = "SAR"): CostingForm 
     outputUnitLabel: unitLabel,
     lines: [newLine()],
     pricingMethod: "GROSS_MARGIN_ON_PRICE",
+    pricingBasis: "",
     pricingPercent: "25",
     taxPercent: "15",
     userPrice: "",
@@ -204,6 +207,7 @@ export function formToRequest(form: CostingForm, fallbackLabel: (kind: CostingFo
     const rate = percentToRate(form.pricingPercent);
     if (rate === null) return null;
     const pricing: Record<string, string> = { method: form.pricingMethod, rate };
+    if (form.pricingBasis) pricing.basisLayer = form.pricingBasis;
     if (form.taxPercent.trim()) {
       const tax = percentToRate(form.taxPercent);
       if (tax === null) return null;
@@ -217,6 +221,17 @@ export function formToRequest(form: CostingForm, fallbackLabel: (kind: CostingFo
     request.breakEven = {};
   }
   return request;
+}
+
+/**
+ * True when an explicit pricing basis sits below the highest layer present in
+ * the lines, so those higher items stay out of the suggested price. The
+ * automatic basis ("") never excludes anything.
+ */
+export function pricingBasisExcludesHigherLayer(form: CostingForm): boolean {
+  if (!form.pricingBasis) return false;
+  const basisRank = costingLayers.indexOf(form.pricingBasis);
+  return form.lines.some((line) => costingLayers.indexOf(line.layer) > basisRank);
 }
 
 /** Rebuilds the form from a saved card's request, for the kinds the screen edits. */
@@ -246,6 +261,9 @@ export function requestToForm(request: CostingRequest): CostingForm {
         };
       }),
     pricingMethod: (request.pricing?.method as CostingForm["pricingMethod"]) ?? "",
+    pricingBasis: costingLayers.includes(request.pricing?.basisLayer as CostingLayer)
+      ? (request.pricing!.basisLayer as CostingLayer)
+      : "",
     pricingPercent: rateToPercent(request.pricing?.rate),
     taxPercent: rateToPercent(request.pricing?.taxRate),
     userPrice: request.pricing?.userPriceExTaxPerOutput ?? "",

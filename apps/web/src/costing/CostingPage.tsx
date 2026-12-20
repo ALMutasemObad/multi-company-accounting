@@ -13,6 +13,7 @@ import {
   formToRequest,
   lineFields,
   newLine,
+  pricingBasisExcludesHigherLayer,
   requestToForm,
   type CostingForm,
   type CostingFormLine,
@@ -36,6 +37,8 @@ type CostingResult = {
   lines: CalculatedLine[];
   layers: { directPerOutput: string; variablePerOutput: string; productionOrDeliveryPerOutput: string; fullPerOutput: string; commercialPerOutput: string | null };
   pricing: null | {
+    basisLayer: string;
+    basisCostPerOutput: string;
     priceExTaxPerOutput: string;
     priceIncTaxPerOutput: string;
     actualGrossMarginRate: string | null;
@@ -207,11 +210,16 @@ function CostingCalculator({ copy, form, setForm, editing, setEditing, notify, c
         <option value="GROSS_MARGIN_ON_PRICE">{copy.GROSS_MARGIN_ON_PRICE}</option><option value="MARKUP_ON_COST">{copy.MARKUP_ON_COST}</option><option value="">{copy.noPricing}</option>
       </select></label>
       {form.pricingMethod && <>
+        <label><span>{copy.pricingBasis}</span><select value={form.pricingBasis} onChange={(event) => setForm((current) => ({ ...current, pricingBasis: event.target.value as CostingForm["pricingBasis"] }))}>
+          <option value="">{copy.pricingBasisAuto}</option>
+          {costingLayers.map((layer) => <option key={layer} value={layer}>{copy[layer]}</option>)}
+        </select></label>
         <label><span>{copy.pricingRate}</span><input dir="ltr" inputMode="decimal" value={form.pricingPercent} onChange={(event) => setForm((current) => ({ ...current, pricingPercent: event.target.value }))} /></label>
         <label><span>{copy.taxPercent}</span><input dir="ltr" inputMode="decimal" value={form.taxPercent} onChange={(event) => setForm((current) => ({ ...current, taxPercent: event.target.value }))} /></label>
         <label><span>{copy.userPrice}</span><input dir="ltr" inputMode="decimal" value={form.userPrice} onChange={(event) => setForm((current) => ({ ...current, userPrice: event.target.value }))} /></label>
       </>}
     </div>
+    {form.pricingMethod && pricingBasisExcludesHigherLayer(form) && <div className="inline-notice warning" role="status">{copy.pricingBasisExcludes}</div>}
 
     <div className="toolbar">
       <Button icon="check" disabled={busy !== ""} onClick={() => void calculate()}>{busy === "calculate" ? copy.calculating : copy.calculate}</Button>
@@ -233,8 +241,8 @@ function CostingResultView({ copy, result, currency }: { copy: Copy; result: Cos
     <div className="metric-grid">
       <div className="metric-card"><span>{copy.directCost}</span><strong dir="ltr">{money(result.layers.directPerOutput)}</strong></div>
       <div className="metric-card"><span>{copy.productionCost}</span><strong dir="ltr">{money(result.layers.productionOrDeliveryPerOutput)}</strong></div>
-      <div className="metric-card"><span>{copy.fullCost}</span><strong dir="ltr">{money(result.layers.fullPerOutput)}</strong><small>{copy.variableCost}: {money(result.layers.variablePerOutput)}</small></div>
-      <div className="metric-card"><span>{copy.suggestedPrice}</span><strong dir="ltr">{money(result.pricing?.priceExTaxPerOutput)}</strong><small>{copy.priceIncTax}: {money(result.pricing?.priceIncTaxPerOutput)}</small></div>
+      <div className="metric-card"><span>{copy.fullCost}</span><strong dir="ltr">{money(result.layers.fullPerOutput)}</strong><small>{copy.variableCost}: {money(result.layers.variablePerOutput)}</small>{result.layers.commercialPerOutput && <small>{copy.commercialCost}: {money(result.layers.commercialPerOutput)}</small>}</div>
+      <div className="metric-card"><span>{copy.suggestedPrice}</span><strong dir="ltr">{money(result.pricing?.priceExTaxPerOutput)}</strong><small>{copy.priceIncTax}: {money(result.pricing?.priceIncTaxPerOutput)}</small>{result.pricing && <small>{copy.pricingBasis}: {(copy as Record<string, string>)[result.pricing.basisLayer] ?? result.pricing.basisLayer} ({money(result.pricing.basisCostPerOutput)})</small>}</div>
       <div className="metric-card"><span>{copy.actualMargin}</span><strong dir="ltr">{percentText(result.pricing?.actualGrossMarginRate)}</strong>{result.pricing?.userPriceExTaxPerOutput && <small>{copy.userMargin}: {percentText(result.pricing.userPriceActualGrossMarginRate)}</small>}</div>
       <div className="metric-card"><span>{copy.breakEven}</span><strong>{breakEven}</strong></div>
     </div>

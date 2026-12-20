@@ -32342,7 +32342,7 @@ components:
       additionalProperties: false
       required: [method, rate]
       properties:
-        basisLayer: { type: string, enum: [DIRECT, PRODUCTION, FULL, COMMERCIAL], default: FULL }
+        basisLayer: { type: string, enum: [DIRECT, PRODUCTION, FULL, COMMERCIAL], description: 'طبقة التكلفة التي يُبنى عليها السعر؛ إن غابت سعّر المحرك على أعلى طبقة موجودة: COMMERCIAL عند وجود عناصر تجارية وإلا FULL. الأساس الأدنى الصريح اختيار مقصود ويُحترم.' }
         method: { type: string, enum: [MARKUP_ON_COST, GROSS_MARGIN_ON_PRICE] }
         rate: { $ref: '#/components/schemas/CostingDecimalText' }
         feeRate: { $ref: '#/components/schemas/CostingNonNegativeDecimalText' }

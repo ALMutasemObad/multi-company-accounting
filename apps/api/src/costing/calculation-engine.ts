@@ -541,9 +541,14 @@ function duplicateSourceWarnings(
 function calculatePricing(
   pricing: PricingInput,
   layers: Record<string, DecimalValue>,
+  hasCommercial: boolean,
   warnings: CostingWarning[],
 ): { result: PricingResult; netReceived: DecimalValue } {
-  const basisLayer = pricing.basisLayer ?? "FULL";
+  // ADR-061: with no explicit basis, price on the highest layer present, so
+  // commercial items (selling, administration, financing) the user entered
+  // are never silently left out of the suggested price. An explicit lower
+  // basis stays available as a deliberate choice and is reported as-is.
+  const basisLayer = pricing.basisLayer ?? (hasCommercial ? "COMMERCIAL" : "FULL");
   const basisCost = layers[basisLayer] ?? zero();
   const pricingRate = parseDecimal(pricing.rate, "pricing.rate", {
     required: true,
@@ -950,6 +955,7 @@ function calculateInternal(
     ? calculatePricing(
         input.pricing,
         { DIRECT: direct, PRODUCTION: production, FULL: full, COMMERCIAL: commercial },
+        hasCommercial,
         state.warnings,
       )
     : null;
