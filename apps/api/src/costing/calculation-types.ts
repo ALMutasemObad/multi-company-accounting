@@ -103,6 +103,11 @@ export type CostingLineInput = {
 };
 
 export type PricingInput = {
+  /**
+   * Cost layer the price is built on. When omitted, the engine prices on the
+   * highest layer present: COMMERCIAL when any commercial line exists, else
+   * FULL. An explicit lower layer is a deliberate choice and is honored.
+   */
   basisLayer?: "DIRECT" | "PRODUCTION" | "FULL" | "COMMERCIAL";
   method: "MARKUP_ON_COST" | "GROSS_MARGIN_ON_PRICE";
   rate: DecimalString;
