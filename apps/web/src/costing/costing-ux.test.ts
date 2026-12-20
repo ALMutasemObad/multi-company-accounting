@@ -63,4 +63,16 @@ describe("costing calculator UX helpers", () => {
     expect(csv).toContain('"التكلفة الكاملة","","","48.5000",""');
     expect(csv).toContain('"64.6667"');
   });
+
+  it("estimates a cost pool line from its driver rate", () => {
+    const form = emptyForm("unit");
+    form.outputQuantity = "100";
+    form.lines = [
+      { ...newLine("COMPONENT"), quantity: "1", unitCost: "10" },
+      { ...newLine("POOL_ALLOCATION"), poolAmount: "6000", totalDriverQuantity: "1000", driverQuantityPerOutput: "2" },
+    ];
+    const subtotals = layerSubtotals(form);
+    expect(subtotals.PRODUCTION).toBe("12");
+    expect(subtotals.cumulative.PRODUCTION).toBe("22");
+  });
 });

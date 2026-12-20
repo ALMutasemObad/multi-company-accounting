@@ -79,6 +79,14 @@ export function layerSubtotals(form: CostingForm): LayerSubtotals {
         const steps = (output + capacity - 1n) / capacity;
         return div(amount * steps, output) ?? 0n;
       }
+      case "POOL_ALLOCATION": {
+        // Pool rate = pool amount / total driver quantity, times the driver per unit.
+        const pool = parse(line.poolAmount);
+        const total = parse(line.totalDriverQuantity);
+        const perOutput = parse(line.driverQuantityPerOutput);
+        if (pool === null || total === null || perOutput === null || total <= 0n) return 0n;
+        return mul(div(pool, total) ?? 0n, perOutput);
+      }
       default:
         return 0n;
     }
@@ -130,7 +138,7 @@ export function validateForm(form: CostingForm): Record<string, FieldErrorCode> 
     const value = parse(form[field]);
     if (value !== null && value < 0n) errors[field] = "NEGATIVE";
   }
-  const numericFields = ["quantity", "unitCost", "scrapPercent", "amount", "percent", "stepCapacity", "variableRate"] as const;
+  const numericFields = ["quantity", "unitCost", "scrapPercent", "amount", "percent", "stepCapacity", "variableRate", "poolAmount", "totalDriverQuantity", "driverQuantityPerOutput"] as const;
   for (const line of form.lines) {
     const scrap = parse(line.scrapPercent);
     if (line.kind === "COMPONENT" && scrap !== null && scrap >= 100n * SCALE) {

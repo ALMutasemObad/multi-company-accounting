@@ -807,18 +807,19 @@ function applySensitivity(
       )!;
     }
     if (adjustment.amountMultiplier !== undefined) {
-      line.amountPerOutput = multiply(
-        line.amountPerOutput,
-        adjustment.amountMultiplier,
-        `sensitivity.${scenario.id}.amountMultiplier`,
-      )!;
-    }
-    if (adjustment.amountMultiplier !== undefined) {
-      line.batchAmount = multiply(
-        line.batchAmount,
-        adjustment.amountMultiplier,
-        `sensitivity.${scenario.id}.amountMultiplier`,
-      )!;
+      // ADR-061: an amount multiplier scales every money amount the line
+      // carries (per output, per batch, the period-fixed and per-unit parts of
+      // a semi-variable cost, or a step's amount). A line with none of them is
+      // invalid input, as before.
+      const path = `sensitivity.${scenario.id}.amountMultiplier`;
+      const fields = ["amountPerOutput", "batchAmount", "fixedAmountForPeriod", "variableRatePerOutput", "stepAmount"] as const;
+      const present = fields.filter((field) => line[field] !== undefined);
+      if (present.length === 0) {
+        throw new CostingCalculationError("COSTING_INVALID_INPUT", path, { lineId: adjustment.lineId });
+      }
+      for (const field of present) {
+        line[field] = multiply(line[field], adjustment.amountMultiplier, path)!;
+      }
     }
     if (line.pool) {
       line.pool.poolAmount =
