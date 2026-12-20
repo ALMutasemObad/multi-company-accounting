@@ -30,6 +30,8 @@ const subjectKeys: Record<string, TranslationKey> = {
   PROFESSIONAL_TIMESHEET: "approvals.subject.PROFESSIONAL_TIMESHEET",
   EMPLOYEE_EXPENSE_CLAIM: "approvals.subject.EMPLOYEE_EXPENSE_CLAIM",
   PAYROLL_RUN: "payroll.title",
+  STOCK_COUNT_SESSION: "approvals.subject.STOCK_COUNT_SESSION",
+  FIXED_ASSET_DISPOSAL: "approvals.subject.FIXED_ASSET_DISPOSAL",
 };
 
 export function unreadBadge(count: number) {

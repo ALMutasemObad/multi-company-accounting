@@ -188,6 +188,7 @@ try {
     ['fixed_assets.view', 'fixed_assets', 'عرض سجل الأصول الثابتة وفئاتها'],
     ['fixed_assets.manage', 'fixed_assets', 'إدارة الأصول الثابتة وفئاتها وإلغاء البطاقات المدخلة بالخطأ'],
     ['fixed_assets.depreciate', 'fixed_assets', 'إنشاء تشغيل الإهلاك الشهري للأصول وترحيله وعكسه'],
+    ['fixed_assets.dispose', 'fixed_assets', 'استبعاد الأصول الثابتة وبيعها وطلب اعتماد ذلك وترحيله وعكسه'],
     ['fixed_assets.print', 'fixed_assets', 'طباعة ملصقات الأصول الثابتة بكود الأصل'],
     ['fixed_asset_counts.enter', 'fixed_assets', 'تسجيل نتائج جرد الأصول الثابتة بمسح الكود أو الرقم التسلسلي'],
     ['fixed_asset_counts.manage', 'fixed_assets', 'فتح جرد الأصول الثابتة وإقفاله وإلغاؤه'],

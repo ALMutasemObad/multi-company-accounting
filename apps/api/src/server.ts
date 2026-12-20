@@ -135,6 +135,8 @@ import { FixedAssetAccountUsageQueryAdapter } from './fixed-assets/fixed-asset-a
 import { FixedAssetService } from './fixed-assets/fixed-asset-service.js';
 import { FixedAssetCountService } from './fixed-assets/fixed-asset-count-service.js';
 import { FixedAssetDepreciationService } from './fixed-assets/fixed-asset-depreciation-service.js';
+import { FixedAssetDisposalService } from './fixed-assets/fixed-asset-disposal-service.js';
+import { FixedAssetDisposalApprovalAdapter } from './fixed-assets/fixed-asset-disposal-approval-adapter.js';
 import { createFixedAssetImportService } from './composition/create-fixed-asset-import-service.js';
 import { createFixedAssetLabelService } from './composition/create-fixed-asset-label-service.js';
 import { createBarcodeLabelService } from './composition/create-barcode-label-service.js';
@@ -374,12 +376,14 @@ const employeeExpenses = new EmployeeExpenseService(
 const payrollVault = PayrollVault.fromEnvironment(process.env);
 const payroll = payrollVault ? new PayrollService(database, new PayrollCompanyAdapter(), new PayrollOwnerAdapter(), new PayrollEmployeeAdapter(), payrollVault, sourceFinancialPorts) : undefined;
 const accountingDefaultMappings = new AccountingDefaultMappingService(database);
+const fixedAssetDisposals = new FixedAssetDisposalService(database, accountReferenceLocks, accountQueries);
 const approvals = new ApprovalService(database, {
   ...(payroll ? { PAYROLL_RUN: new PayrollApprovalAdapter(payroll) } : {}),
   FINANCIAL_CLOSE_RUN: new FinancialCloseApprovalAdapter(financialClose),
   PROFESSIONAL_TIMESHEET: new ProfessionalTimesheetApprovalAdapter(professionalProjects),
   EMPLOYEE_EXPENSE_CLAIM: new EmployeeExpenseApprovalAdapter(employeeExpenses),
   STOCK_COUNT_SESSION: new StockCountApprovalAdapter(inventoryMovements),
+  FIXED_ASSET_DISPOSAL: new FixedAssetDisposalApprovalAdapter(fixedAssetDisposals),
 }, outboxAppender);
 const notifications = new NotificationService(database);
 const hr = new HrService(database, new HrIdentityAdapter(database));
@@ -518,6 +522,7 @@ async function startServer() {
     fixedAssetLabels: createFixedAssetLabelService(database),
     fixedAssetImport: createFixedAssetImportService(database),
     fixedAssetDepreciation: new FixedAssetDepreciationService(database),
+    fixedAssetDisposals,
     posContext: createCashierContextService(database),
     sellingProfiles: createSellingProfileService(database, accountReferenceLocks),
   });
