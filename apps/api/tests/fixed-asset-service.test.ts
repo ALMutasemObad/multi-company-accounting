@@ -260,7 +260,7 @@ describe("fixed-asset cards (ADR-037)", () => {
     await service.update(context, 90n, { version: 2, branchId: 5n, custodianName: "سارة" });
 
     expect(tx.fixedAsset.updateMany).toHaveBeenCalledWith({
-      where: { id: 90n, companyId: 7n, version: 2, status: { not: "VOIDED" } },
+      where: { id: 90n, companyId: 7n, version: 2, status: { notIn: ["VOIDED", "DISPOSED"] } },
       data: expect.objectContaining({ branchId: 5n, custodianName: "سارة", version: { increment: 1 } }),
     });
     expect(audit.mock.calls[0]![0].data.details).toEqual({
@@ -289,7 +289,7 @@ describe("fixed-asset cards (ADR-037)", () => {
     const voided = await service.void(context, 90n, { version: 2, reason: " إدخال مكرر " });
 
     expect(tx.fixedAsset.updateMany).toHaveBeenCalledWith({
-      where: { id: 90n, companyId: 7n, version: 2, status: { not: "VOIDED" } },
+      where: { id: 90n, companyId: 7n, version: 2, status: { notIn: ["VOIDED", "DISPOSED"] } },
       data: { status: "VOIDED", voidReason: "إدخال مكرر", version: { increment: 1 } },
     });
     expect(FixedAssetService.json(voided as never)).toMatchObject({ status: "VOIDED", voidReason: "إدخال مكرر" });

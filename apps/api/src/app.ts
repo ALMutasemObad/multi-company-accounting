@@ -73,6 +73,8 @@ import { createFixedAssetLabelRouter } from './fixed-assets/fixed-asset-label-ro
 import type { FixedAssetLabelService } from './fixed-assets/fixed-asset-label-service.js';
 import { createFixedAssetDepreciationRouter } from './fixed-assets/fixed-asset-depreciation-router.js';
 import type { FixedAssetDepreciationService } from './fixed-assets/fixed-asset-depreciation-service.js';
+import { createFixedAssetDisposalRouter } from './fixed-assets/fixed-asset-disposal-router.js';
+import type { FixedAssetDisposalService } from './fixed-assets/fixed-asset-disposal-service.js';
 import type { PurchaseOrderService } from './purchases/purchase-order-service.js';
 import { createSalesOrderRouter } from './sales/sales-order-router.js';
 import type { SalesOrderService } from './sales/sales-order-service.js';
@@ -151,6 +153,8 @@ import type { NotificationService } from './notifications/notification-service.j
 import { createNotificationRouter } from './notifications/notification-router.js';
 import type { ProfessionalProjectService } from './projects/professional-project-service.js';
 import { createProfessionalProjectRouter } from './projects/professional-project-router.js';
+import type { ProfessionalConflictCheckService } from './projects/professional-conflict-check-service.js';
+import { createProfessionalConflictCheckRouter } from './projects/professional-conflict-check-router.js';
 import type { GeneralProjectService } from './general-projects/general-project-service.js';
 import { createGeneralProjectRouter } from './general-projects/general-project-router.js';
 import type { CrmService } from './crm/crm-service.js';
@@ -255,6 +259,7 @@ export type AppServices = {
   approvals?: ApprovalService;
   notifications?: NotificationService;
   professionalProjects?: ProfessionalProjectService;
+  professionalConflictChecks?: ProfessionalConflictCheckService;
   generalProjects?: GeneralProjectService;
   crm?: CrmService;
   professionalProjectPlanning?: ProfessionalProjectPlanningService;
@@ -304,6 +309,7 @@ export type AppServices = {
   fixedAssetLabels?: FixedAssetLabelService;
   fixedAssetImport?: FixedAssetImportService;
   fixedAssetDepreciation?: FixedAssetDepreciationService;
+  fixedAssetDisposals?: FixedAssetDisposalService;
   dataImports?: DataImportService;
   pos?: PosService;
   posRecovery?: PosRecoveryService;
@@ -501,6 +507,7 @@ export function createApp(config: AppConfig, services: AppServices = {}) {
   if (services.auth && services.approvals) app.use('/api/v1', createApprovalRouter(services.auth, services.approvals));
   if (services.auth && services.notifications) app.use('/api/v1', createNotificationRouter(services.auth, services.notifications));
   if (services.auth && services.professionalProjects) app.use('/api/v1', createProfessionalProjectRouter(services.auth, services.professionalProjects));
+  if (services.auth && services.professionalConflictChecks) app.use('/api/v1', createProfessionalConflictCheckRouter(services.auth, services.professionalConflictChecks));
   if (services.auth && services.generalProjects) app.use('/api/v1', createGeneralProjectRouter(services.auth, services.generalProjects));
   if (services.auth && services.crm) app.use('/api/v1', createCrmRouter(services.auth, services.crm));
   if (services.auth && services.professionalProjectPlanning) app.use('/api/v1', createProfessionalProjectPlanningRouter(services.auth, services.professionalProjectPlanning));
@@ -556,6 +563,7 @@ export function createApp(config: AppConfig, services: AppServices = {}) {
   if (services.auth && services.fixedAssetCounts) app.use('/api/v1', createFixedAssetCountRouter(services.auth, services.fixedAssetCounts));
   if (services.auth && services.fixedAssetLabels) app.use('/api/v1', createFixedAssetLabelRouter(services.auth, services.fixedAssetLabels));
   if (services.auth && services.fixedAssetDepreciation) app.use('/api/v1', createFixedAssetDepreciationRouter(services.auth, services.fixedAssetDepreciation));
+  if (services.auth && services.fixedAssetDisposals) app.use('/api/v1', createFixedAssetDisposalRouter(services.auth, services.fixedAssetDisposals));
   if (services.auth && services.reports) app.use('/api/v1', createReportRouter(services.auth, services.reports, services.cashFlow, services.taxSummary, services.costCenterActivity, services.inventoryMovements?.inventoryCount));
   if (services.auth && services.dataImports) app.use('/api/v1', createDataImportRouter(services.auth, services.dataImports));
   if (services.auth && services.pos) app.use('/api/v1', createPosRouter(services.auth, services.pos, services.posRecovery, services.posShifts));

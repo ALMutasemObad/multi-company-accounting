@@ -25,6 +25,7 @@ import { createFixedAssetCountRouter } from '../src/fixed-assets/fixed-asset-cou
 import { createFixedAssetImportRouter } from '../src/fixed-assets/fixed-asset-import-router.js';
 import { createFixedAssetLabelRouter } from '../src/fixed-assets/fixed-asset-label-router.js';
 import { createFixedAssetDepreciationRouter } from '../src/fixed-assets/fixed-asset-depreciation-router.js';
+import { createFixedAssetDisposalRouter } from '../src/fixed-assets/fixed-asset-disposal-router.js';
 import { createReceiptRouter } from '../src/receipts/receipt-router.js';
 import { createCustomerRouter } from '../src/sales/customer-router.js';
 import { createCrmRouter } from '../src/crm/crm-router.js';
@@ -54,6 +55,7 @@ import { createCashierContextRouter } from '../src/pos/cashier-context-router.js
 import { createApprovalRouter } from '../src/approvals/approval-router.js';
 import { createNotificationRouter } from '../src/notifications/notification-router.js';
 import { createProfessionalProjectRouter } from '../src/projects/professional-project-router.js';
+import { createProfessionalConflictCheckRouter } from '../src/projects/professional-conflict-check-router.js';
 import { createGeneralProjectRouter } from '../src/general-projects/general-project-router.js';
 import { createProfessionalProjectPlanningRouter } from '../src/projects/professional-project-planning-router.js';
 import { createProfessionalBillingRouter } from '../src/projects/professional-billing-router.js';
@@ -100,6 +102,7 @@ const routers = [
   { prefix: '', router: createApprovalRouter(stub, stub) },
   { prefix: '', router: createNotificationRouter(stub, stub) },
   { prefix: '', router: createProfessionalProjectRouter(stub, stub) },
+  { prefix: '', router: createProfessionalConflictCheckRouter(stub, stub) },
   { prefix: '', router: createGeneralProjectRouter(stub, stub) },
   { prefix: '', router: createProfessionalProjectPlanningRouter(stub, stub) },
   { prefix: '', router: createProfessionalBillingRouter(stub, stub) },
@@ -143,6 +146,7 @@ const routers = [
   { prefix: '', router: createFixedAssetCountRouter(stub, stub) },
   { prefix: '', router: createFixedAssetLabelRouter(stub, stub) },
   { prefix: '', router: createFixedAssetDepreciationRouter(stub, stub) },
+  { prefix: '', router: createFixedAssetDisposalRouter(stub, stub) },
   { prefix: '', router: createFixedAssetImportRouter(stub, stub) },
   { prefix: '', router: createReportRouter(stub, stub, stub, stub, stub, stub) },
   { prefix: '', router: createDataImportRouter(stub, stub) },

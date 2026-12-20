@@ -415,7 +415,7 @@ export type FinancialCloseRun = {
 
 export type ApprovalRequest = {
   id: string;
-  subjectType: "FINANCIAL_CLOSE_RUN" | "PROFESSIONAL_TIMESHEET" | "EMPLOYEE_EXPENSE_CLAIM" | "PAYROLL_RUN" | "STOCK_COUNT_SESSION";
+  subjectType: "FINANCIAL_CLOSE_RUN" | "PROFESSIONAL_TIMESHEET" | "EMPLOYEE_EXPENSE_CLAIM" | "PAYROLL_RUN" | "STOCK_COUNT_SESSION" | "FIXED_ASSET_DISPOSAL";
   subjectId: string;
   subjectVersion: number;
   subjectSnapshotHashSha256: string;
@@ -629,7 +629,7 @@ export type Branch = {
 export type BranchSummary = Pick<Branch, "id" | "code" | "nameAr" | "nameEn" | "isHeadOffice">;
 
 // ADR-037: the light fixed-asset register.
-export type FixedAssetStatus = "IN_USE" | "IN_STORAGE" | "UNDER_MAINTENANCE" | "VOIDED";
+export type FixedAssetStatus = "IN_USE" | "IN_STORAGE" | "UNDER_MAINTENANCE" | "VOIDED" | "DISPOSED";
 export type FixedAssetReference = { id: string; code: string; nameAr: string; nameEn: string | null };
 
 export type FixedAssetCategory = {
@@ -666,6 +666,24 @@ export type FixedAsset = {
   status: FixedAssetStatus;
   voidReason: string | null;
   version: number;
+};
+
+// ADR-047: disposal and sale of a fixed asset.
+export type FixedAssetDisposal = {
+  id: string;
+  fixedAsset: FixedAssetReference;
+  disposalKind: "SALE" | "WRITE_OFF";
+  proceeds: string;
+  proceedsAccount: FixedAssetReference | null;
+  gainLossAccount: FixedAssetReference;
+  cost: string;
+  accumulatedDepreciation: string;
+  netBookValue: string;
+  gainLoss: string;
+  approvalStatus: "NOT_REQUESTED" | "PENDING" | "APPROVED" | "REJECTED";
+  rejectionReason: string | null;
+  notes: string | null;
+  document: FixedAssetDepreciationDocument;
 };
 
 // ADR-046: monthly depreciation runs.

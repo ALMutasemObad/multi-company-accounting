@@ -451,7 +451,7 @@ export class FixedAssetDepreciationService {
   private async plan(tx: Prisma.TransactionClient, companyId: bigint, month: string): Promise<DepreciationPlan> {
     const documentDate = monthEnd(month);
     const assets = await tx.fixedAsset.findMany({
-      where: { companyId, status: { not: "VOIDED" } },
+      where: { companyId, status: { notIn: ["VOIDED", "DISPOSED"] } },
       include: {
         category: {
           select: {
