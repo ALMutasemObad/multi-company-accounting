@@ -113,7 +113,8 @@ test("previews a costing, saves it as a card, and reopens it without posting an 
   await expect(page.getByText(/posts no entry, changes no stock/u)).toBeVisible();
 
   // Materials 2 x 30 plus labor 1 x 40: direct (and full) cost 100 per unit,
-  // suggested price at the default 25% margin is 133.3333 before tax.
+  // suggested price at the default 25% margin is 133.3333 before tax,
+  // shown rounded to two decimals (133.33) in the result cards.
   await page.getByLabel("Description", { exact: true }).fill("E2E-PC-Materials");
   await page.getByLabel("Quantity per unit", { exact: true }).fill("2");
   await page.getByLabel("Unit cost", { exact: true }).fill("30");
@@ -127,7 +128,7 @@ test("previews a costing, saves it as a card, and reopens it without posting an 
   await expect(page.getByRole("heading", { name: "Result per unit" })).toBeVisible();
   const result = page.locator(".costing-result");
   await expect(result).toContainText("100.00 SAR");
-  await expect(result).toContainText("133.3333 SAR");
+  await expect(result).toContainText("133.33 SAR");
   await expect(result).toContainText("E2E-PC-Materials");
   await expect(result).toContainText("E2E-PC-Labor");
   expect(previewBodies).toHaveLength(1);
@@ -172,7 +173,7 @@ test("previews a costing, saves it as a card, and reopens it without posting an 
 
   await page.getByRole("button", { name: "Calculate", exact: true }).click();
   await expect(page.locator(".costing-result")).toContainText("100.00 SAR");
-  await expect(page.locator(".costing-result")).toContainText("133.3333 SAR");
+  await expect(page.locator(".costing-result")).toContainText("133.33 SAR");
   expect(previewBodies[1]).toEqual(previewBodies[0]);
 
   // ADR-061: the only writes were previews and the card save. No journal
