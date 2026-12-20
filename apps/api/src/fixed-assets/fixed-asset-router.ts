@@ -128,7 +128,16 @@ export const fixedAssetErrors: ErrorRequestHandler = (error, _request, response,
       ? 404
       : error.reason === "BRANCH_ACCESS_DENIED"
         ? 403
-        : ["CODE_EXISTS", "VERSION_CONFLICT", "DUPLICATE_SERIAL", "COUNT_ALREADY_OPEN"].includes(error.reason)
+        : [
+            "CODE_EXISTS",
+            "VERSION_CONFLICT",
+            "DUPLICATE_SERIAL",
+            "COUNT_ALREADY_OPEN",
+            // ADR-046
+            "DEPRECIATION_MONTH_ACTIVE",
+            "IDEMPOTENCY_MISMATCH",
+            "IDEMPOTENCY_IN_PROGRESS",
+          ].includes(error.reason)
           ? 409
           : 422;
     response.status(status).json({

@@ -656,11 +656,63 @@ export type FixedAsset = {
   serialNumber: string | null;
   acquisitionDate: string;
   acquisitionCost: string;
+  // ADR-046: the asset's own depreciation figures.
+  depreciationStartDate: string | null;
+  usefulLifeMonths: number | null;
+  residualValue: string;
+  openingAccumulatedDepreciation: string;
   location: string | null;
   custodianName: string | null;
   status: FixedAssetStatus;
   voidReason: string | null;
   version: number;
+};
+
+// ADR-046: monthly depreciation runs.
+export type FixedAssetDepreciationSkipReason = "NO_USEFUL_LIFE" | "NO_DEPRECIATION_ACCOUNTS" | "NOT_STARTED" | "FULLY_DEPRECIATED";
+export type FixedAssetDepreciationDocument = {
+  id: string;
+  documentNumber: string;
+  documentDate: string;
+  status: "DRAFT" | "POSTED" | "CANCELLED" | "REVERSED";
+  version: number;
+};
+export type FixedAssetDepreciationRun = {
+  id: string;
+  month: string;
+  assetCount: number;
+  totalAmount: string;
+  document: FixedAssetDepreciationDocument;
+};
+export type FixedAssetDepreciationLine = {
+  fixedAsset: FixedAssetReference;
+  amount: string;
+  accumulatedBefore: string;
+  remainingMonthsBefore: number;
+};
+export type FixedAssetDepreciationRunDetail = FixedAssetDepreciationRun & {
+  lines: Array<FixedAssetDepreciationLine & { branch: FixedAssetReference; expenseAccount: FixedAssetReference; accumulatedAccount: FixedAssetReference }>;
+};
+export type FixedAssetDepreciationPreview = {
+  month: string;
+  documentDate: string;
+  assetCount: number;
+  totalAmount: string;
+  lines: FixedAssetDepreciationLine[];
+  skipped: Array<{ fixedAsset: FixedAssetReference; reason: FixedAssetDepreciationSkipReason }>;
+};
+export type FixedAssetDepreciationSummary = {
+  fixedAssetId: string;
+  depreciationStartDate: string;
+  usefulLifeMonths: number | null;
+  acquisitionCost: string;
+  residualValue: string;
+  depreciableAmount: string;
+  openingAccumulatedDepreciation: string;
+  postedDepreciation: string;
+  accumulatedDepreciation: string;
+  netBookValue: string;
+  lines: Array<{ runId: string; month: string; documentNumber: string; status: FixedAssetDepreciationDocument["status"]; amount: string }>;
 };
 
 // ADR-038: field counts of fixed-asset cards.

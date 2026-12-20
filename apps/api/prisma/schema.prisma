@@ -101,6 +101,7 @@ enum AccountingDocumentType {
   EMPLOYEE_EXPENSE_ACCRUAL
   CUSTOMER_REFUND
   CASH_TRANSFER
+  FIXED_ASSET_DEPRECIATION
 }
 
 enum AccountingDocumentStatus {
@@ -755,6 +756,8 @@ model Company {
   fixedAssetCategories              FixedAssetCategory[]
   fixedAssets                       FixedAsset[]
   fixedAssetCounts                  FixedAssetCount[]
+  fixedAssetDepreciationRuns        FixedAssetDepreciationRun[]
+  fixedAssetDepreciationLines       FixedAssetDepreciationLine[]
   fixedAssetCountLines              FixedAssetCountLine[]
   warehouses                        Warehouse[]
   unitsOfMeasure                    UnitOfMeasure[]
@@ -1819,6 +1822,7 @@ model AccountingDocument {
   receipt                Receipt?
   customerRefund         CustomerRefund?          @relation("CustomerRefundDocument")
   cashTransfer           CashTransfer?            @relation("CashTransferDocument")
+  fixedAssetDepreciationRun FixedAssetDepreciationRun? @relation("FixedAssetDepreciationDocument")
   payment                Payment?
   salesInvoice           SalesInvoice?
   purchaseInvoice        PurchaseInvoice?
@@ -1974,6 +1978,8 @@ model Account {
   fixedAssetCategories     FixedAssetCategory[]              @relation("FixedAssetCategoryAssetAccount")
   fixedAssetAccumulated    FixedAssetCategory[]              @relation("FixedAssetCategoryAccumulatedAccount")
   fixedAssetExpense        FixedAssetCategory[]              @relation("FixedAssetCategoryExpenseAccount")
+  fixedAssetDepreciationExpenseLines     FixedAssetDepreciationLine[] @relation("FixedAssetDepreciationExpenseAccount")
+  fixedAssetDepreciationAccumulatedLines FixedAssetDepreciationLine[] @relation("FixedAssetDepreciationAccumulatedAccount")
   recurringJournalLines RecurringJournalTemplateLine[]
   recurringSalesInvoiceLines RecurringSalesInvoiceTemplateLine[]
   salesOrderLines          SalesOrderLine[]                  @relation("SalesOrderRevenueAccount")
@@ -3358,6 +3364,7 @@ model Branch {
   budgets             Budget[]
   fixedAssets         FixedAsset[]
   fixedAssetCounts    FixedAssetCount[]
+  fixedAssetDepreciationLines FixedAssetDepreciationLine[]
 
   @@unique([companyId, code])
   @@unique([id, companyId])
@@ -5440,6 +5447,10 @@ model FixedAsset {
   serialNumber    String?               @map("serial_number") @db.VarChar(120)
   acquisitionDate DateTime              @map("acquisition_date") @db.Date
   acquisitionCost Decimal               @map("acquisition_cost") @db.Decimal(19, 4)
+  depreciationStartDate          DateTime? @map("depreciation_start_date") @db.Date
+  usefulLifeMonths               Int?      @map("useful_life_months") @db.UnsignedSmallInt
+  residualValue                  Decimal   @default(0) @map("residual_value") @db.Decimal(19, 4)
+  openingAccumulatedDepreciation Decimal   @default(0) @map("opening_accumulated_depreciation") @db.Decimal(19, 4)
   location        String?               @db.VarChar(200)
   custodianName   String?               @map("custodian_name") @db.VarChar(160)
   importSourceKey String?               @map("import_source_key") @db.VarChar(120)
@@ -5452,6 +5463,7 @@ model FixedAsset {
   branch          Branch                @relation(fields: [branchId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
   category        FixedAssetCategory    @relation(fields: [categoryId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
   countLines      FixedAssetCountLine[]
+  depreciationLines FixedAssetDepreciationLine[]
 
   @@unique([companyId, code])
   @@unique([id, companyId])
@@ -6140,4 +6152,57 @@ model CustomerCollectionFollowUp {
   @@index([companyId, status, nextFollowUpOn])
   @@index([salesInvoiceId, companyId])
   @@map("customer_collection_follow_ups")
+}
+
+/// ADR-046: one monthly depreciation run per company and month, posted through
+/// the PostingEngine. `activeMonth` is the month while the run is a draft or
+/// posted, and null once it is cancelled or reversed, so only one run per month
+/// is live.
+model FixedAssetDepreciationRun {
+  id                   BigInt                       @id @default(autoincrement()) @db.UnsignedBigInt
+  companyId            BigInt                       @map("company_id") @db.UnsignedBigInt
+  accountingDocumentId BigInt                       @unique @map("accounting_document_id") @db.UnsignedBigInt
+  depreciationMonth    String                       @map("depreciation_month") @db.Char(7)
+  activeMonth          String?                      @map("active_month") @db.Char(7)
+  assetCount           Int                          @map("asset_count") @db.UnsignedInt
+  totalAmount          Decimal                      @map("total_amount") @db.Decimal(19, 4)
+  createdAt            DateTime                     @default(now()) @map("created_at")
+  updatedAt            DateTime                     @updatedAt @map("updated_at")
+  company              Company                      @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  accountingDocument   AccountingDocument           @relation("FixedAssetDepreciationDocument", fields: [accountingDocumentId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict, map: "fixed_asset_depreciation_runs_document_company_fkey")
+  lines                FixedAssetDepreciationLine[]
+
+  @@unique([id, companyId])
+  @@unique([companyId, activeMonth])
+  @@index([companyId, depreciationMonth])
+  @@unique([accountingDocumentId, companyId], map: "fixed_asset_depreciation_runs_document_id_company_id_key")
+  @@map("fixed_asset_depreciation_runs")
+}
+
+model FixedAssetDepreciationLine {
+  id                    BigInt                    @id @default(autoincrement()) @db.UnsignedBigInt
+  companyId             BigInt                    @map("company_id") @db.UnsignedBigInt
+  runId                 BigInt                    @map("run_id") @db.UnsignedBigInt
+  fixedAssetId          BigInt                    @map("fixed_asset_id") @db.UnsignedBigInt
+  branchId              BigInt                    @map("branch_id") @db.UnsignedBigInt
+  expenseAccountId      BigInt                    @map("expense_account_id") @db.UnsignedBigInt
+  accumulatedAccountId  BigInt                    @map("accumulated_account_id") @db.UnsignedBigInt
+  amount                Decimal                   @db.Decimal(19, 4)
+  accumulatedBefore     Decimal                   @map("accumulated_before") @db.Decimal(19, 4)
+  remainingMonthsBefore Int                       @map("remaining_months_before") @db.UnsignedSmallInt
+  createdAt             DateTime                  @default(now()) @map("created_at")
+  company               Company                   @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  run                   FixedAssetDepreciationRun @relation(fields: [runId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict, map: "fixed_asset_depreciation_lines_run_company_fkey")
+  fixedAsset            FixedAsset                @relation(fields: [fixedAssetId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict, map: "fixed_asset_depreciation_lines_asset_company_fkey")
+  branch                Branch                    @relation(fields: [branchId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict, map: "fixed_asset_depreciation_lines_branch_company_fkey")
+  expenseAccount        Account                   @relation("FixedAssetDepreciationExpenseAccount", fields: [expenseAccountId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict, map: "fixed_asset_depreciation_lines_expense_company_fkey")
+  accumulatedAccount    Account                   @relation("FixedAssetDepreciationAccumulatedAccount", fields: [accumulatedAccountId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict, map: "fixed_asset_depreciation_lines_accumulated_company_fkey")
+
+  @@unique([runId, fixedAssetId])
+  @@index([runId, companyId])
+  @@index([fixedAssetId, companyId])
+  @@index([branchId, companyId])
+  @@index([expenseAccountId, companyId])
+  @@index([accumulatedAccountId, companyId], map: "fixed_asset_depreciation_lines_accumulated_account_id_compa_idx")
+  @@map("fixed_asset_depreciation_lines")
 }

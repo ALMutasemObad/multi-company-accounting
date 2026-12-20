@@ -52,6 +52,10 @@ function assetRow(overrides: Record<string, unknown> = {}) {
     serialNumber: "SN-1",
     acquisitionDate: new Date("2026-03-01T00:00:00.000Z"),
     acquisitionCost: new Prisma.Decimal("4500"),
+    depreciationStartDate: null,
+    usefulLifeMonths: null,
+    residualValue: new Prisma.Decimal("0"),
+    openingAccumulatedDepreciation: new Prisma.Decimal("0"),
     location: "مكتب 12",
     custodianName: "محمد",
     status: "IN_USE",
@@ -69,6 +73,7 @@ function setup(options: {
   serialTaken?: boolean;
   scope?: bigint[];
   categoryHoldsAssets?: boolean;
+  liveDepreciation?: number;
 } = {}) {
   const audit = vi.fn().mockResolvedValue({ id: 1n });
   const category = options.category === null ? null : categoryRow(options.category ?? {});
@@ -102,6 +107,9 @@ function setup(options: {
       count: vi.fn().mockResolvedValue(asset ? 1 : 0),
       create: vi.fn(async ({ data }: { data: Record<string, unknown> }) => assetRow({ ...data, id: 91n, version: 0 })),
       updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+    },
+    fixedAssetDepreciationLine: {
+      count: vi.fn().mockResolvedValue(options.liveDepreciation ?? 0),
     },
     auditLog: { create: audit },
     organizationAuditLog: { create: vi.fn() },
@@ -286,6 +294,20 @@ describe("fixed-asset cards (ADR-037)", () => {
     });
     expect(FixedAssetService.json(voided as never)).toMatchObject({ status: "VOIDED", voidReason: "إدخال مكرر" });
     expect(audit).toHaveBeenCalledWith({ data: expect.objectContaining({ action: "FIXED_ASSET_VOIDED" }) });
+  });
+
+  it("refuses to void a card with live depreciation (ADR-046)", async () => {
+    const { service, tx } = setup({ liveDepreciation: 1 });
+    await expect(service.void(context, 90n, { version: 2, reason: "إدخال مكرر" })).rejects.toMatchObject({ reason: "DEPRECIATION_POSTED" });
+    expect(tx.fixedAsset.updateMany).not.toHaveBeenCalled();
+  });
+
+  it("refuses a residual value above the cost or opening depreciation above what can be depreciated (ADR-046)", async () => {
+    const { service } = setup();
+    await expect(service.update(context, 90n, { version: 2, residualValue: "5000.0000" })).rejects.toMatchObject({ reason: "INVALID_DEPRECIATION_VALUES" });
+    await expect(service.update(context, 90n, { version: 2, residualValue: "500.0000", openingAccumulatedDepreciation: "4100.0000" }))
+      .rejects.toMatchObject({ reason: "INVALID_DEPRECIATION_VALUES" });
+    await expect(service.update(context, 90n, { version: 2, usefulLifeMonths: 0 })).rejects.toMatchObject({ reason: "INVALID_DEPRECIATION_VALUES" });
   });
 
   it("hides an asset of another company and refuses a stale version", async () => {
