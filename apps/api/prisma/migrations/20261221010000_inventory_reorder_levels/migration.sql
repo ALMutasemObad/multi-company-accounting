@@ -12,7 +12,7 @@ CREATE TABLE `inventory_reorder_levels` (
     `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
     `updated_at` DATETIME(3) NOT NULL,
 
-    INDEX `inventory_reorder_levels_company_id_inventory_item_id_warehou_idx`(`company_id`, `inventory_item_id`, `warehouse_id`),
+    INDEX `inventory_reorder_levels_company_id_inventory_item_id_wareho_idx`(`company_id`, `inventory_item_id`, `warehouse_id`),
     UNIQUE INDEX `inventory_reorder_levels_company_id_warehouse_id_inventory_i_key`(`company_id`, `warehouse_id`, `inventory_item_id`),
     UNIQUE INDEX `inventory_reorder_levels_id_company_id_key`(`id`, `company_id`),
     PRIMARY KEY (`id`)
