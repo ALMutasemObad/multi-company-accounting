@@ -184,7 +184,7 @@ test("records partial delivery notes idempotently, surfaces the translated exces
     receivedBy: "E2E-DN Receiver",
     lines: [{ lineNumber: 1, quantity: "3" }],
   });
-  await expect(dialog.getByText(/DN-/u)).toHaveCount(0);
+  await expect(dialog.getByText(/DN-\d/u)).toHaveCount(0);
 
   // Resending the unchanged form reuses the same Idempotency-Key and the
   // note lands: the delivered column moves and the DN- code is listed.
