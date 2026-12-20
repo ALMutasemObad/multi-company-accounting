@@ -29,12 +29,14 @@ describe.runIf(enabled)("sales quotations and orders drafting sales invoices (AD
   let app: ReturnType<typeof createApp>;
   let companyId: bigint, userId: bigint, yearId: bigint, periodId: bigint, currencyId: bigint;
   let arId: bigint, revenueId: bigint, customerId: bigint, warehouseId: bigint, unitOfMeasureId: bigint, itemId: bigint;
-  const operations = ["CREATE_SALES_ORDER_INVOICE"];
+  const operations = ["CREATE_SALES_ORDER_INVOICE", "CREATE_SALES_DELIVERY"];
 
   async function removeOrders() {
     const where = { companyId, salesOrder: { customer: { code: "IT-SO-CUST" } } };
     await prisma!.salesOrderInvoiceLine.deleteMany({ where: { companyId, salesOrderInvoice: where } });
     await prisma!.salesOrderInvoice.deleteMany({ where });
+    await prisma!.salesDeliveryLine.deleteMany({ where: { companyId, delivery: where } });
+    await prisma!.salesDelivery.deleteMany({ where });
     await prisma!.salesOrderLine.deleteMany({ where });
     await prisma!.salesOrder.deleteMany({ where: { companyId, customer: { code: "IT-SO-CUST" } } });
   }
@@ -192,5 +194,52 @@ describe.runIf(enabled)("sales quotations and orders drafting sales invoices (AD
     const withWarehouse = await agent.post("/api/v1/sales-orders").set(headers).send({ ...stocked, warehouseId: warehouseId.toString() }).expect(201);
     expect(withWarehouse.body.warehouse).toMatchObject({ code: "IT-SO-WH" });
     await agent.get("/api/v1/sales-orders/999999999").expect(404);
+  }, 30_000);
+
+  it("records delivery notes within ordered quantities without limiting invoicing, and cancels one (ADR-080)", async () => {
+    const { agent, headers } = await signIn();
+    const created = await agent.post("/api/v1/sales-orders").set(headers).send(quotation()).expect(201);
+    const id = created.body.id as string;
+    const deliver = (key: string, body: object) => agent.post(`/api/v1/sales-orders/${id}/deliveries`).set(headers).set("Idempotency-Key", key).send(body);
+    const deliveryBody = { deliveryDate: "2047-03-06", receivedBy: "  مدير المستودع  ", notes: null, lines: [{ lineNumber: 1, quantity: "6" }] };
+    await deliver("it-so-delivery-draft", deliveryBody).expect(422).expect(({ body }) => expect(body.reason).toBe("INVALID_STATE"));
+    await agent.post(`/api/v1/sales-orders/${id}/confirm`).set(headers).send({ version: 1 }).expect(200);
+
+    const [first, retry] = await Promise.all([deliver("it-so-delivery-first", deliveryBody), deliver("it-so-delivery-first", deliveryBody)]);
+    expect([first.status, retry.status], JSON.stringify([first.body, retry.body])).toEqual([201, 201]);
+    expect(retry.body).toEqual(first.body);
+    const delivery = first.body.order.deliveries[0];
+    expect(delivery).toMatchObject({ status: "DELIVERED", deliveryDate: "2047-03-06", receivedBy: "مدير المستودع", version: 1, lines: [{ lineNumber: 1, quantity: "6.000000" }] });
+    expect(delivery.code).toMatch(/^DN-\d{6}$/);
+    expect(first.body.order.lines.map((line: { deliveredQuantity: string }) => line.deliveredQuantity)).toEqual(["6.000000", "0.000000"]);
+
+    await deliver("it-so-delivery-too-much", { ...deliveryBody, lines: [{ lineNumber: 1, quantity: "5" }] })
+      .expect(422).expect(({ body }) => expect(body.reason).toBe("DELIVERY_EXCEEDS_ORDER"));
+    await deliver("it-so-delivery-early", { ...deliveryBody, deliveryDate: "2047-02-28" })
+      .expect(422).expect(({ body }) => expect(body.reason).toBe("INVALID_DATE"));
+    await deliver("it-so-delivery-dup-line", { ...deliveryBody, lines: [{ lineNumber: 2, quantity: "1" }, { lineNumber: 2, quantity: "1" }] })
+      .expect(422).expect(({ body }) => expect(body.reason).toBe("INVALID_LINE"));
+    await deliver("it-so-delivery-first", { ...deliveryBody, deliveryDate: "2047-03-07" }).expect(409);
+
+    // Invoicing is not limited by what was delivered: line 2 was never delivered.
+    await agent.post(`/api/v1/sales-orders/${id}/invoices`).set(headers).set("Idempotency-Key", "it-so-delivery-invoice")
+      .send({ fiscalPeriodId: periodId.toString(), documentDate: "2047-03-10", dueDate: "2047-04-10", exchangeRate: "1.00000000", lines: [{ lineNumber: 2, quantity: "4" }] })
+      .expect(201);
+
+    const cancel = (deliveryId: string, version: number) => agent.post(`/api/v1/sales-orders/${id}/deliveries/${deliveryId}/cancel`).set(headers).send({ version, reason: "سُجّل خطأً" });
+    await cancel(delivery.id, 2).expect(409);
+    await cancel("999999999", 1).expect(404).expect(({ body }) => expect(body.reason).toBe("DELIVERY_NOT_FOUND"));
+    const cancelled = await cancel(delivery.id, 1).expect(200);
+    expect(cancelled.body.deliveries[0]).toMatchObject({ status: "CANCELLED", cancelReason: "سُجّل خطأً", version: 2 });
+    expect(cancelled.body.lines[0].deliveredQuantity).toBe("0.000000");
+    await cancel(delivery.id, 2).expect(422).expect(({ body }) => expect(body.reason).toBe("INVALID_STATE"));
+    const full = await deliver("it-so-delivery-full", { ...deliveryBody, lines: [{ lineNumber: 1, quantity: "10" }, { lineNumber: 2, quantity: "4" }] }).expect(201);
+    expect(full.body.order.lines.map((line: { deliveredQuantity: string }) => line.deliveredQuantity)).toEqual(["10.000000", "4.000000"]);
+
+    await agent.post(`/api/v1/sales-orders/${id}/close`).set(headers).send({ version: 2 }).expect(200);
+    await deliver("it-so-delivery-closed", { ...deliveryBody, lines: [{ lineNumber: 1, quantity: "1" }] })
+      .expect(422).expect(({ body }) => expect(body.reason).toBe("INVALID_STATE"));
+    const audit = await prisma!.auditLog.findMany({ where: { companyId, entityType: "SALES_ORDER", entityId: id }, select: { action: true } });
+    expect(audit.map((row) => row.action)).toEqual(expect.arrayContaining(["SALES_ORDER_DELIVERED", "SALES_DELIVERY_CANCELLED"]));
   }, 30_000);
 });
