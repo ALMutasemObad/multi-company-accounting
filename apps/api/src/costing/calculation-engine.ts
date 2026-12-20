@@ -541,9 +541,14 @@ function duplicateSourceWarnings(
 function calculatePricing(
   pricing: PricingInput,
   layers: Record<string, DecimalValue>,
+  hasCommercial: boolean,
   warnings: CostingWarning[],
 ): { result: PricingResult; netReceived: DecimalValue } {
-  const basisLayer = pricing.basisLayer ?? "FULL";
+  // ADR-061: with no explicit basis, price on the highest layer present, so
+  // commercial items (selling, administration, financing) the user entered
+  // are never silently left out of the suggested price. An explicit lower
+  // basis stays available as a deliberate choice and is reported as-is.
+  const basisLayer = pricing.basisLayer ?? (hasCommercial ? "COMMERCIAL" : "FULL");
   const basisCost = layers[basisLayer] ?? zero();
   const pricingRate = parseDecimal(pricing.rate, "pricing.rate", {
     required: true,
@@ -802,18 +807,19 @@ function applySensitivity(
       )!;
     }
     if (adjustment.amountMultiplier !== undefined) {
-      line.amountPerOutput = multiply(
-        line.amountPerOutput,
-        adjustment.amountMultiplier,
-        `sensitivity.${scenario.id}.amountMultiplier`,
-      )!;
-    }
-    if (adjustment.amountMultiplier !== undefined) {
-      line.batchAmount = multiply(
-        line.batchAmount,
-        adjustment.amountMultiplier,
-        `sensitivity.${scenario.id}.amountMultiplier`,
-      )!;
+      // ADR-061: an amount multiplier scales every money amount the line
+      // carries (per output, per batch, the period-fixed and per-unit parts of
+      // a semi-variable cost, or a step's amount). A line with none of them is
+      // invalid input, as before.
+      const path = `sensitivity.${scenario.id}.amountMultiplier`;
+      const fields = ["amountPerOutput", "batchAmount", "fixedAmountForPeriod", "variableRatePerOutput", "stepAmount"] as const;
+      const present = fields.filter((field) => line[field] !== undefined);
+      if (present.length === 0) {
+        throw new CostingCalculationError("COSTING_INVALID_INPUT", path, { lineId: adjustment.lineId });
+      }
+      for (const field of present) {
+        line[field] = multiply(line[field], adjustment.amountMultiplier, path)!;
+      }
     }
     if (line.pool) {
       line.pool.poolAmount =
@@ -950,6 +956,7 @@ function calculateInternal(
     ? calculatePricing(
         input.pricing,
         { DIRECT: direct, PRODUCTION: production, FULL: full, COMMERCIAL: commercial },
+        hasCommercial,
         state.warnings,
       )
     : null;

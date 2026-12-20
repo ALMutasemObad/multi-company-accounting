@@ -24,6 +24,7 @@ export type MasterDataEntityType =
   | "SALES_QUOTATION"
   | "SALES_ORDER"
   | "SALES_DELIVERY"
+  | "PROFESSIONAL_CONFLICT_CHECK"
   | "BRANCH"
   | "FIXED_ASSET_CATEGORY"
   | "FIXED_ASSET"
@@ -62,6 +63,7 @@ const defaults: Record<
   SALES_QUOTATION: { prefix: "QT-", padding: 6 },
   SALES_ORDER: { prefix: "SO-", padding: 6 },
   SALES_DELIVERY: { prefix: "DN-", padding: 6 },
+  PROFESSIONAL_CONFLICT_CHECK: { prefix: "CC-", padding: 6 },
   BRANCH: { prefix: "BR-", padding: 6 },
   FIXED_ASSET_CATEGORY: { prefix: "FAC-", padding: 4 },
   FIXED_ASSET: { prefix: "FA-", padding: 6 },

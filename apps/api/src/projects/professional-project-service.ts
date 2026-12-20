@@ -22,6 +22,7 @@ import type {
   ProfessionalPersonReference,
 } from "./project-reference-ports.js";
 import { ProfessionalProjectAccessPolicy } from "./professional-project-access-policy.js";
+import { claimClearedConflictCheck } from "./professional-conflict-check-service.js";
 
 export type ProfessionalProjectFailureReason =
   | "NOT_FOUND"
@@ -50,6 +51,12 @@ export type ProfessionalProjectFailureReason =
   | "TIMESHEET_INVALID_STATE"
   | "TIMESHEET_CHANGED"
   | "NOT_TIMESHEET_OWNER"
+  | "CONFLICT_CHECK_NOT_FOUND"
+  | "CONFLICT_CHECK_NOT_CLEARED"
+  | "CONFLICT_CHECK_EXPIRED"
+  | "CONFLICT_CHECK_ALREADY_USED"
+  | "CONFLICT_CHECK_CUSTOMER_MISMATCH"
+  | "CONFLICT_CHECK_NOT_ALLOWED"
   | "IDEMPOTENCY_MISMATCH"
   | "IDEMPOTENCY_IN_PROGRESS";
 
@@ -466,9 +473,12 @@ export class ProfessionalProjectService {
     startDate: string;
     targetEndDate?: string | null;
     description?: string | null;
+    conflictCheckId?: bigint | null;
     idempotencyKey: string;
   }) {
     return this.executeCommand(context, "CREATE_PROFESSIONAL_PROJECT", input.idempotencyKey, input, 201, async (tx) => {
+      // ADR-081: only a legal matter can be opened on a cleared conflict check.
+      if (input.conflictCheckId && input.kind !== "LEGAL_MATTER") throw new ProfessionalProjectError("CONFLICT_CHECK_NOT_ALLOWED");
       const startDate = asDate(input.startDate);
       const targetEndDate = input.targetEndDate ? asDate(input.targetEndDate) : null;
       if (targetEndDate && targetEndDate < startDate) throw new ProfessionalProjectError("INVALID_DATE_RANGE");
@@ -500,9 +510,20 @@ export class ProfessionalProjectService {
           updatedById: context.userId,
         },
       });
+      if (input.conflictCheckId) {
+        const refused = await claimClearedConflictCheck(tx, {
+          companyId: context.companyId,
+          conflictCheckId: input.conflictCheckId,
+          customerId: input.customerId,
+          projectId: project.id,
+          now: new Date(),
+        });
+        if (refused) throw new ProfessionalProjectError(refused);
+      }
       await this.audit(tx, context, "PROFESSIONAL_PROJECT_CREATED", "PROFESSIONAL_PROJECT", project.publicId, {
         kind: project.kind,
         billingModel: project.billingModel,
+        ...(input.conflictCheckId ? { conflictCheckId: input.conflictCheckId.toString() } : {}),
       });
       return { project: projectJson(project, customer, { memberCount: 1, trackedMinutes: 0, billableMinutes: 0 }) };
     });

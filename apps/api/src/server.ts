@@ -93,6 +93,7 @@ import { PayrollOwnerAdapter } from './users/payroll-owner-adapter.js';
 import { PayrollEmployeeAdapter } from './hr/payroll-employee-adapter.js';
 import { FinancialCloseApprovalAdapter } from './fiscal/financial-close-approval-adapter.js';
 import { ProfessionalProjectService } from './projects/professional-project-service.js';
+import { ProfessionalConflictCheckService } from './projects/professional-conflict-check-service.js';
 import { GeneralProjectService } from './general-projects/general-project-service.js';
 import { GeneralProjectEmployeeAdapter } from './hr/general-project-employee-adapter.js';
 import { GeneralProjectCustomerAdapter } from './sales/general-project-customer-adapter.js';
@@ -347,6 +348,7 @@ const professionalProjects = new ProfessionalProjectService(
   new ProfessionalPeopleAdapter(database),
   new ProfessionalEmployeeAdapter(database),
 );
+const professionalConflictChecks = new ProfessionalConflictCheckService(database, new ProfessionalCustomerAdapter(database));
 const generalProjects = new GeneralProjectService(database, new GeneralProjectEmployeeAdapter(database), new GeneralProjectCustomerAdapter(database));
 const professionalProjectPlanning = new ProfessionalProjectPlanningService(database);
 const professionalProjectAccess = new ProfessionalProjectAccessService(database, new ProfessionalPeopleAdapter(database));
@@ -470,6 +472,7 @@ async function startServer() {
     approvals,
     notifications,
     professionalProjects,
+    professionalConflictChecks,
     generalProjects,
     crm,
     professionalProjectPlanning,

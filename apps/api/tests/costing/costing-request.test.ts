@@ -5,6 +5,7 @@ import {
   costingRequestToEngine,
   type CostingPreviewRequest,
 } from "../../src/costing/costing-card-service.js";
+import { openApiRequestBodySchemas } from "../../src/generated/openapi-request-guards.js";
 
 const base = (lines: CostingPreviewRequest["lines"]): CostingPreviewRequest => ({
   calculationVersion: "costing-v1",
@@ -48,6 +49,21 @@ describe("costing request conversion (ADR-061)", () => {
       ["wood", "frame", 1],
       ["glue", "frame", 1],
     ]);
+  });
+
+  it("leaves an omitted pricing basis to the engine instead of injecting FULL", () => {
+    const body = {
+      ...base([line("wood", null, { unitCost: "10" })]),
+      pricing: { method: "GROSS_MARGIN_ON_PRICE", rate: "0.3" },
+    };
+    const parsed = openApiRequestBodySchemas.previewCosting.parse(body) as CostingPreviewRequest;
+    expect(parsed.pricing?.basisLayer).toBeUndefined();
+
+    const explicit = openApiRequestBodySchemas.previewCosting.parse({
+      ...body,
+      pricing: { ...body.pricing, basisLayer: "FULL" },
+    }) as CostingPreviewRequest;
+    expect(explicit.pricing?.basisLayer).toBe("FULL");
   });
 
   it("maps sensitivity adjustments to engine line ids", () => {
