@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { costingCopy } from "../i18n/locales/costing";
-import { emptyForm, formToRequest, newLine, percentToRate, rateToPercent, requestToForm } from "./costing-form";
+import { emptyForm, formToRequest, newLine, percentToRate, pricingBasisExcludesHigherLayer, rateToPercent, requestToForm } from "./costing-form";
 
 const label = (kind: string) => kind;
 
@@ -30,6 +30,26 @@ describe("costing calculator form (ADR-061)", () => {
     ]);
     expect(request.pricing).toEqual({ method: "GROSS_MARGIN_ON_PRICE", rate: "0.25", taxRate: "0.15" });
     expect(request.breakEven).toEqual({});
+  });
+
+  it("omits the pricing basis when automatic and sends an explicit one", () => {
+    const form = emptyForm("unit");
+    form.lines = [
+      { ...newLine("COMPONENT"), unitCost: "10" },
+      { ...newLine("PERCENT_OF_LAYER"), layer: "COMMERCIAL", baseLayer: "FULL", percent: "4" },
+    ];
+    expect(formToRequest(form, label)!.pricing).not.toHaveProperty("basisLayer");
+    expect(pricingBasisExcludesHigherLayer(form)).toBe(false);
+
+    form.pricingBasis = "COMMERCIAL";
+    expect(formToRequest(form, label)!.pricing).toMatchObject({ basisLayer: "COMMERCIAL" });
+    expect(pricingBasisExcludesHigherLayer(form)).toBe(false);
+    expect(requestToForm(formToRequest(form, label)!).pricingBasis).toBe("COMMERCIAL");
+
+    form.pricingBasis = "FULL";
+    expect(formToRequest(form, label)!.pricing).toMatchObject({ basisLayer: "FULL" });
+    expect(pricingBasisExcludesHigherLayer(form)).toBe(true);
+    expect(requestToForm(formToRequest(form, label)!).pricingBasis).toBe("FULL");
   });
 
   it("refuses a request with a missing or malformed number", () => {

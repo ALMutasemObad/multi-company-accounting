@@ -30,6 +30,7 @@ import {
   type PurchaseInvoiceImportGroup,
   type PurchaseInvoiceImportPort,
   type PurchaseInvoiceInput,
+  type PurchaseInvoiceFixedAssetLinkPort,
   type PurchaseInvoiceLineInput,
 } from "./purchase-invoice-ports.js";
 
@@ -65,6 +66,7 @@ export type PurchaseInvoiceDependencies = {
   stock: InventoryInvoiceStockPort;
   payables: PayableInvoicePort;
   accountReferences: AccountReferenceLockPort;
+  fixedAssetLinks?: PurchaseInvoiceFixedAssetLinkPort | undefined;
 };
 
 const asDate = (value: string) => new Date(`${value}T00:00:00.000Z`);
@@ -147,6 +149,7 @@ export class PurchaseInvoiceService implements PurchaseInvoiceImportPort {
   private readonly stock: InventoryInvoiceStockPort;
   private readonly accountReferences: AccountReferenceLockPort;
   private readonly commands: IdempotentCommandExecutor;
+  private readonly fixedAssetLinks: PurchaseInvoiceFixedAssetLinkPort | undefined;
 
   constructor(
     private readonly prisma: PrismaClient,
@@ -158,6 +161,7 @@ export class PurchaseInvoiceService implements PurchaseInvoiceImportPort {
     this.stock = dependencies.stock;
     this.payables = dependencies.payables;
     this.accountReferences = dependencies.accountReferences;
+    this.fixedAssetLinks = dependencies.fixedAssetLinks;
     this.commands = new IdempotentCommandExecutor(prisma);
   }
 
@@ -620,6 +624,9 @@ export class PurchaseInvoiceService implements PurchaseInvoiceImportPort {
           ),
         beforeLedger: async (postingTx, original) => {
           if (original.documentType === "PURCHASE_INVOICE") {
+            if (this.fixedAssetLinks && await this.fixedAssetLinks.liveCardsForInvoice(postingTx, context.companyId, invoice.id) > 0) {
+              throw new PurchaseInvoiceError("FIXED_ASSET_LINKED");
+            }
             await this.payables.reverseInvoice(postingTx, {
               companyId: context.companyId,
               purchaseInvoiceId: invoice.id,
