@@ -8580,6 +8580,333 @@ paths:
       security:
       - SessionCookie: []
         CsrfToken: []
+  /fixed-asset-depreciation-runs:
+    get:
+      tags:
+      - Fixed Assets
+      summary: تشغيلات الإهلاك الشهري للأصول
+      operationId: listFixedAssetDepreciationRuns
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - name: page
+        in: query
+        schema: { type: integer, minimum: 1, default: 1 }
+      - name: pageSize
+        in: query
+        schema: { type: integer, minimum: 1, maximum: 100, default: 25 }
+      - name: status
+        in: query
+        schema:
+          $ref: '#/components/schemas/AccountingDocumentStatus'
+      responses:
+        '200':
+          description: قائمة التشغيلات
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/FixedAssetDepreciationRun'
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      x-permission: fixed_assets.view
+      security:
+      - SessionCookie: []
+    post:
+      tags:
+      - Fixed Assets
+      summary: إنشاء مسودة إهلاك لشهر بأقساط الأصول المؤهلة
+      operationId: createFixedAssetDepreciationRun
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FixedAssetDepreciationRunCreateRequest'
+      responses:
+        '201':
+          description: مسودة التشغيل وأسطرها
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FixedAssetDepreciationRunDetail'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/BusinessRuleViolation'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      x-permission: fixed_assets.depreciate
+      security:
+      - SessionCookie: []
+        CsrfToken: []
+  /fixed-asset-depreciation-runs/preview:
+    get:
+      tags:
+      - Fixed Assets
+      summary: معاينة أقساط شهر قبل إنشاء التشغيل، مع الأصول المستبعدة وسببها
+      operationId: previewFixedAssetDepreciationRun
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - name: month
+        in: query
+        required: true
+        schema:
+          type: string
+          pattern: ^[0-9]{4}-(0[1-9]|1[0-2])$
+      responses:
+        '200':
+          description: المعاينة
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FixedAssetDepreciationPreview'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/BusinessRuleViolation'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      x-permission: fixed_assets.depreciate
+      security:
+      - SessionCookie: []
+  /fixed-asset-depreciation-runs/{runId}:
+    get:
+      tags:
+      - Fixed Assets
+      summary: عرض تشغيل إهلاك وأسطره
+      operationId: getFixedAssetDepreciationRun
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - name: runId
+        in: path
+        required: true
+        description: معرف تشغيل الإهلاك
+        schema:
+          type: string
+          pattern: ^[1-9][0-9]*$
+      responses:
+        '200':
+          description: التشغيل وأسطره
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FixedAssetDepreciationRunDetail'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      x-permission: fixed_assets.view
+      security:
+      - SessionCookie: []
+  /fixed-asset-depreciation-runs/{runId}/post:
+    post:
+      tags:
+      - Fixed Assets
+      summary: ترحيل تشغيل الإهلاك بقيد واحد عبر محرك الترحيل
+      operationId: postFixedAssetDepreciationRun
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - name: runId
+        in: path
+        required: true
+        description: معرف تشغيل الإهلاك
+        schema:
+          type: string
+          pattern: ^[1-9][0-9]*$
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PostDocumentRequest'
+      responses:
+        '200':
+          description: نجاح
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DocumentCommandResult'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/BusinessRuleViolation'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      x-permission: fixed_assets.depreciate
+      security:
+      - SessionCookie: []
+        CsrfToken: []
+      x-idempotency-scope: user + company + operation + key
+      x-idempotency-retention: 24h (configurable)
+  /fixed-asset-depreciation-runs/{runId}/cancel:
+    post:
+      tags:
+      - Fixed Assets
+      summary: إلغاء مسودة تشغيل الإهلاك
+      operationId: cancelFixedAssetDepreciationRun
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - name: runId
+        in: path
+        required: true
+        description: معرف تشغيل الإهلاك
+        schema:
+          type: string
+          pattern: ^[1-9][0-9]*$
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CancelDocumentRequest'
+      responses:
+        '200':
+          description: نجاح
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DocumentCommandResult'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/BusinessRuleViolation'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      x-permission: fixed_assets.depreciate
+      security:
+      - SessionCookie: []
+        CsrfToken: []
+  /fixed-asset-depreciation-runs/{runId}/reverse:
+    post:
+      tags:
+      - Fixed Assets
+      summary: عكس آخر تشغيل إهلاك مرحّل وفتح شهره من جديد
+      operationId: reverseFixedAssetDepreciationRun
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - name: runId
+        in: path
+        required: true
+        description: معرف تشغيل الإهلاك
+        schema:
+          type: string
+          pattern: ^[1-9][0-9]*$
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReverseDocumentRequest'
+      responses:
+        '200':
+          description: نجاح
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DocumentCommandResult'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/BusinessRuleViolation'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      x-permission: fixed_assets.depreciate
+      security:
+      - SessionCookie: []
+        CsrfToken: []
+      x-idempotency-scope: user + company + operation + key
+      x-idempotency-retention: 24h (configurable)
+  /fixed-assets/{assetId}/depreciation:
+    get:
+      tags:
+      - Fixed Assets
+      summary: إهلاك الأصل حتى الآن وقيمته الدفترية
+      operationId: getFixedAssetDepreciation
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - name: assetId
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[1-9][0-9]*$
+      responses:
+        '200':
+          description: ملخص الإهلاك
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FixedAssetDepreciationSummary'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      x-permission: fixed_assets.view
+      security:
+      - SessionCookie: []
   /fixed-asset-counts:
     get:
       tags:
@@ -22666,6 +22993,10 @@ components:
       - serialNumber
       - acquisitionDate
       - acquisitionCost
+      - depreciationStartDate
+      - usefulLifeMonths
+      - residualValue
+      - openingAccumulatedDepreciation
       - location
       - custodianName
       - status
@@ -22698,6 +23029,19 @@ components:
           type: string
           format: date
         acquisitionCost:
+          $ref: '#/components/schemas/Money'
+        depreciationStartDate:
+          type: [string, 'null']
+          format: date
+          description: شهر بدء الإهلاك؛ الفارغ يعني تاريخ الاقتناء.
+        usefulLifeMonths:
+          type: [integer, 'null']
+          minimum: 1
+          maximum: 1200
+          description: عمر خاص بالأصل يتقدم على عمر الفئة.
+        residualValue:
+          $ref: '#/components/schemas/Money'
+        openingAccumulatedDepreciation:
           $ref: '#/components/schemas/Money'
         location:
           type: [string, 'null']
@@ -22744,6 +23088,19 @@ components:
           format: date
         acquisitionCost:
           $ref: '#/components/schemas/Money'
+        depreciationStartDate:
+          type: [string, 'null']
+          format: date
+          description: شهر بدء الإهلاك؛ الفارغ يعني تاريخ الاقتناء.
+        usefulLifeMonths:
+          type: [integer, 'null']
+          minimum: 1
+          maximum: 1200
+          description: عمر خاص بالأصل يتقدم على عمر الفئة.
+        residualValue:
+          $ref: '#/components/schemas/Money'
+        openingAccumulatedDepreciation:
+          $ref: '#/components/schemas/Money'
         location:
           type: [string, 'null']
           maxLength: 200
@@ -22786,6 +23143,19 @@ components:
           format: date
         acquisitionCost:
           $ref: '#/components/schemas/Money'
+        depreciationStartDate:
+          type: [string, 'null']
+          format: date
+          description: شهر بدء الإهلاك؛ الفارغ يعني تاريخ الاقتناء.
+        usefulLifeMonths:
+          type: [integer, 'null']
+          minimum: 1
+          maximum: 1200
+          description: عمر خاص بالأصل يتقدم على عمر الفئة.
+        residualValue:
+          $ref: '#/components/schemas/Money'
+        openingAccumulatedDepreciation:
+          $ref: '#/components/schemas/Money'
         location:
           type: [string, 'null']
           maxLength: 200
@@ -22809,6 +23179,159 @@ components:
           x-trim: true
           minLength: 3
           maxLength: 500
+    FixedAssetDepreciationRunCreateRequest:
+      type: object
+      additionalProperties: false
+      required: [month]
+      properties:
+        month:
+          type: string
+          pattern: ^[0-9]{4}-(0[1-9]|1[0-2])$
+          description: الشهر بصيغة YYYY-MM؛ تاريخ المستند آخر يوم فيه.
+        description:
+          type: [string, 'null']
+          maxLength: 500
+    FixedAssetDepreciationRun:
+      type: object
+      required: [id, month, assetCount, totalAmount, document]
+      properties:
+        id:
+          type: string
+          pattern: ^[1-9][0-9]*$
+        month:
+          type: string
+          pattern: ^[0-9]{4}-(0[1-9]|1[0-2])$
+        assetCount:
+          type: integer
+          minimum: 0
+        totalAmount:
+          $ref: '#/components/schemas/Money'
+        document:
+          $ref: '#/components/schemas/AccountingDocumentHeader'
+    FixedAssetDepreciationRunDetail:
+      type: object
+      required: [id, month, assetCount, totalAmount, document, lines]
+      properties:
+        id:
+          type: string
+          pattern: ^[1-9][0-9]*$
+        month:
+          type: string
+          pattern: ^[0-9]{4}-(0[1-9]|1[0-2])$
+        assetCount:
+          type: integer
+          minimum: 0
+        totalAmount:
+          $ref: '#/components/schemas/Money'
+        document:
+          $ref: '#/components/schemas/AccountingDocumentHeader'
+        lines:
+          type: array
+          items:
+            type: object
+            required: [fixedAsset, branch, expenseAccount, accumulatedAccount, amount, accumulatedBefore, remainingMonthsBefore]
+            properties:
+              fixedAsset:
+                $ref: '#/components/schemas/FixedAssetReference'
+              branch:
+                $ref: '#/components/schemas/FixedAssetReference'
+              expenseAccount:
+                $ref: '#/components/schemas/FixedAssetReference'
+              accumulatedAccount:
+                $ref: '#/components/schemas/FixedAssetReference'
+              amount:
+                $ref: '#/components/schemas/Money'
+              accumulatedBefore:
+                $ref: '#/components/schemas/Money'
+              remainingMonthsBefore:
+                type: integer
+                minimum: 1
+    FixedAssetDepreciationSkipReason:
+      type: string
+      enum: [NO_USEFUL_LIFE, NO_DEPRECIATION_ACCOUNTS, NOT_STARTED, FULLY_DEPRECIATED]
+    FixedAssetDepreciationPreview:
+      type: object
+      required: [month, documentDate, assetCount, totalAmount, lines, skipped]
+      properties:
+        month:
+          type: string
+          pattern: ^[0-9]{4}-(0[1-9]|1[0-2])$
+        documentDate:
+          type: string
+          format: date
+        assetCount:
+          type: integer
+          minimum: 0
+        totalAmount:
+          $ref: '#/components/schemas/Money'
+        lines:
+          type: array
+          items:
+            type: object
+            required: [fixedAsset, amount, accumulatedBefore, remainingMonthsBefore]
+            properties:
+              fixedAsset:
+                $ref: '#/components/schemas/FixedAssetReference'
+              amount:
+                $ref: '#/components/schemas/Money'
+              accumulatedBefore:
+                $ref: '#/components/schemas/Money'
+              remainingMonthsBefore:
+                type: integer
+                minimum: 1
+        skipped:
+          type: array
+          items:
+            type: object
+            required: [fixedAsset, reason]
+            properties:
+              fixedAsset:
+                $ref: '#/components/schemas/FixedAssetReference'
+              reason:
+                $ref: '#/components/schemas/FixedAssetDepreciationSkipReason'
+    FixedAssetDepreciationSummary:
+      type: object
+      required: [fixedAssetId, depreciationStartDate, usefulLifeMonths, acquisitionCost, residualValue, depreciableAmount, openingAccumulatedDepreciation, postedDepreciation, accumulatedDepreciation, netBookValue, lines]
+      properties:
+        fixedAssetId:
+          type: string
+          pattern: ^[1-9][0-9]*$
+        depreciationStartDate:
+          type: string
+          format: date
+        usefulLifeMonths:
+          type: [integer, 'null']
+        acquisitionCost:
+          $ref: '#/components/schemas/Money'
+        residualValue:
+          $ref: '#/components/schemas/Money'
+        depreciableAmount:
+          $ref: '#/components/schemas/Money'
+        openingAccumulatedDepreciation:
+          $ref: '#/components/schemas/Money'
+        postedDepreciation:
+          $ref: '#/components/schemas/Money'
+        accumulatedDepreciation:
+          $ref: '#/components/schemas/Money'
+        netBookValue:
+          $ref: '#/components/schemas/Money'
+        lines:
+          type: array
+          items:
+            type: object
+            required: [runId, month, documentNumber, status, amount]
+            properties:
+              runId:
+                type: string
+                pattern: ^[1-9][0-9]*$
+              month:
+                type: string
+              documentNumber:
+                type: string
+              status:
+                $ref: '#/components/schemas/AccountingDocumentStatus'
+              amount:
+                $ref: '#/components/schemas/Money'
     FixedAssetCountStatus:
       type: string
       enum: [OPEN, COMPLETED, CANCELLED]
@@ -26669,6 +27192,7 @@ components:
       - PURCHASE_DEBIT_NOTE
       - PERIOD_CLOSE
       - CASH_TRANSFER
+      - FIXED_ASSET_DEPRECIATION
     AccountingDocumentHeader:
       type: object
       required:

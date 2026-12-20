@@ -32,6 +32,17 @@ export type FixedAssetErrorReason =
   | "BRANCH_ACCESS_DENIED"
   | "ASSET_VOIDED"
   | "INVALID_ACQUISITION_DATE"
+  // ADR-046: depreciation.
+  | "INVALID_DEPRECIATION_VALUES"
+  | "DEPRECIATION_POSTED"
+  | "DEPRECIATION_MONTH_ACTIVE"
+  | "DEPRECIATION_MONTH_ORDER"
+  | "DEPRECIATION_NOT_LATEST"
+  | "NOTHING_TO_DEPRECIATE"
+  | "INVALID_STATE"
+  | "PERIOD_CLOSED"
+  | "IDEMPOTENCY_MISMATCH"
+  | "IDEMPOTENCY_IN_PROGRESS"
   // ADR-038: fixed-asset counts.
   | "COUNT_NOT_OPEN"
   | "COUNT_ALREADY_OPEN"
@@ -77,6 +88,14 @@ export type FixedAssetInput = {
   location?: string | null | undefined;
   custodianName?: string | null | undefined;
   status?: ActiveFixedAssetStatus | undefined;
+} & FixedAssetDepreciationFields;
+
+/** ADR-046: the asset's own depreciation figures; each falls back to a default. */
+export type FixedAssetDepreciationFields = {
+  depreciationStartDate?: string | null | undefined;
+  usefulLifeMonths?: number | null | undefined;
+  residualValue?: string | undefined;
+  openingAccumulatedDepreciation?: string | undefined;
 };
 
 export type FixedAssetUpdate = {
@@ -92,7 +111,7 @@ export type FixedAssetUpdate = {
   location?: string | null | undefined;
   custodianName?: string | null | undefined;
   status?: ActiveFixedAssetStatus | undefined;
-};
+} & FixedAssetDepreciationFields;
 
 export type ActiveFixedAssetStatus = Exclude<FixedAssetStatus, "VOIDED">;
 
@@ -340,6 +359,12 @@ export class FixedAssetService {
 
   async create(context: ActorContext, input: FixedAssetInput) {
     if (!acquisitionDateIsAllowed(input.acquisitionDate)) throw new FixedAssetError("INVALID_ACQUISITION_DATE");
+    const depreciation = depreciationData(input);
+    assertDepreciationValues({
+      acquisitionCost: new Prisma.Decimal(input.acquisitionCost),
+      residualValue: depreciation.residualValue ?? new Prisma.Decimal(0),
+      openingAccumulatedDepreciation: depreciation.openingAccumulatedDepreciation ?? new Prisma.Decimal(0),
+    });
     const serialNumber = nullableTrimmed(input.serialNumber) ?? null;
     try {
       return await this.transactions.execute(
@@ -361,6 +386,7 @@ export class FixedAssetService {
               serialNumber,
               acquisitionDate: toDate(input.acquisitionDate),
               acquisitionCost: new Prisma.Decimal(input.acquisitionCost),
+              ...depreciation,
               location: nullableTrimmed(input.location) ?? null,
               custodianName: nullableTrimmed(input.custodianName) ?? null,
               status: input.status ?? "IN_USE",
@@ -385,6 +411,7 @@ export class FixedAssetService {
     if (input.acquisitionDate !== undefined && !acquisitionDateIsAllowed(input.acquisitionDate)) {
       throw new FixedAssetError("INVALID_ACQUISITION_DATE");
     }
+    const depreciation = depreciationData(input);
     try {
       return await this.transactions.execute(
         { operation: "UPDATE_FIXED_ASSET", companyId: context.companyId },
@@ -397,6 +424,11 @@ export class FixedAssetService {
           if (categoryId !== current.categoryId) await this.activeCategory(tx, context.companyId, categoryId);
           const serialNumber = nullableTrimmed(input.serialNumber);
           if (serialNumber) await this.assertSerialFree(tx, context.companyId, serialNumber, id);
+          assertDepreciationValues({
+            acquisitionCost: input.acquisitionCost === undefined ? current.acquisitionCost : new Prisma.Decimal(input.acquisitionCost),
+            residualValue: depreciation.residualValue ?? current.residualValue,
+            openingAccumulatedDepreciation: depreciation.openingAccumulatedDepreciation ?? current.openingAccumulatedDepreciation,
+          });
 
           const changed = await tx.fixedAsset.updateMany({
             where: { id, companyId: context.companyId, version: input.version, status: { not: "VOIDED" } },
@@ -409,6 +441,7 @@ export class FixedAssetService {
               ...(serialNumber === undefined ? {} : { serialNumber }),
               ...(input.acquisitionDate === undefined ? {} : { acquisitionDate: toDate(input.acquisitionDate) }),
               ...(input.acquisitionCost === undefined ? {} : { acquisitionCost: new Prisma.Decimal(input.acquisitionCost) }),
+              ...depreciation,
               ...(input.location === undefined ? {} : { location: nullableTrimmed(input.location) ?? null }),
               ...(input.custodianName === undefined ? {} : { custodianName: nullableTrimmed(input.custodianName) ?? null }),
               ...(input.status === undefined ? {} : { status: input.status }),
@@ -442,6 +475,15 @@ export class FixedAssetService {
       { operation: "VOID_FIXED_ASSET", companyId: context.companyId },
       async (tx) => {
         await this.lockedAsset(tx, context, id, input.version);
+        // ADR-046: a card with live depreciation is disposed of, not voided.
+        const live = await tx.fixedAssetDepreciationLine.count({
+          where: {
+            companyId: context.companyId,
+            fixedAssetId: id,
+            run: { accountingDocument: { status: { in: ["DRAFT", "POSTED"] } } },
+          },
+        });
+        if (live > 0) throw new FixedAssetError("DEPRECIATION_POSTED");
         const changed = await tx.fixedAsset.updateMany({
           where: { id, companyId: context.companyId, version: input.version, status: { not: "VOIDED" } },
           data: { status: "VOIDED", voidReason: input.reason.trim(), version: { increment: 1 } },
@@ -497,6 +539,10 @@ export class FixedAssetService {
       serialNumber: value.serialNumber,
       acquisitionDate: dateOnly(value.acquisitionDate),
       acquisitionCost: value.acquisitionCost.toFixed(4),
+      depreciationStartDate: value.depreciationStartDate ? dateOnly(value.depreciationStartDate) : null,
+      usefulLifeMonths: value.usefulLifeMonths,
+      residualValue: value.residualValue.toFixed(4),
+      openingAccumulatedDepreciation: value.openingAccumulatedDepreciation.toFixed(4),
       location: value.location,
       custodianName: value.custodianName,
       status: value.status,
@@ -680,6 +726,10 @@ function assetFacts(value: {
   serialNumber: string | null;
   acquisitionDate: Date;
   acquisitionCost: Prisma.Decimal;
+  depreciationStartDate: Date | null;
+  usefulLifeMonths: number | null;
+  residualValue: Prisma.Decimal;
+  openingAccumulatedDepreciation: Prisma.Decimal;
   location: string | null;
   custodianName: string | null;
   status: FixedAssetStatus;
@@ -693,10 +743,50 @@ function assetFacts(value: {
     serialNumber: value.serialNumber,
     acquisitionDate: dateOnly(value.acquisitionDate),
     acquisitionCost: value.acquisitionCost.toFixed(4),
+    depreciationStartDate: value.depreciationStartDate ? dateOnly(value.depreciationStartDate) : null,
+    usefulLifeMonths: value.usefulLifeMonths,
+    residualValue: value.residualValue.toFixed(4),
+    openingAccumulatedDepreciation: value.openingAccumulatedDepreciation.toFixed(4),
     location: value.location,
     custodianName: value.custodianName,
     status: value.status,
   };
+}
+
+/** ADR-046: the depreciation figures a create or update writes; undefined keeps the stored value. */
+function depreciationData(input: FixedAssetDepreciationFields) {
+  // The asset may go into use after it is bought, so a later start is allowed.
+  if (input.depreciationStartDate != null && input.depreciationStartDate < "1900-01-01") {
+    throw new FixedAssetError("INVALID_DEPRECIATION_VALUES");
+  }
+  if (input.usefulLifeMonths != null && (!Number.isInteger(input.usefulLifeMonths) || input.usefulLifeMonths <= 0)) {
+    throw new FixedAssetError("INVALID_DEPRECIATION_VALUES");
+  }
+  return {
+    ...(input.depreciationStartDate === undefined
+      ? {}
+      : { depreciationStartDate: input.depreciationStartDate === null ? null : toDate(input.depreciationStartDate) }),
+    ...(input.usefulLifeMonths === undefined ? {} : { usefulLifeMonths: input.usefulLifeMonths }),
+    ...(input.residualValue === undefined ? {} : { residualValue: new Prisma.Decimal(input.residualValue) }),
+    ...(input.openingAccumulatedDepreciation === undefined
+      ? {}
+      : { openingAccumulatedDepreciation: new Prisma.Decimal(input.openingAccumulatedDepreciation) }),
+  };
+}
+
+function assertDepreciationValues(value: {
+  acquisitionCost: Prisma.Decimal;
+  residualValue: Prisma.Decimal;
+  openingAccumulatedDepreciation: Prisma.Decimal;
+}) {
+  if (
+    value.residualValue.lt(0)
+    || value.openingAccumulatedDepreciation.lt(0)
+    || value.residualValue.gt(value.acquisitionCost)
+    || value.openingAccumulatedDepreciation.gt(value.acquisitionCost.minus(value.residualValue))
+  ) {
+    throw new FixedAssetError("INVALID_DEPRECIATION_VALUES");
+  }
 }
 
 /** The fields that changed, with their old and new values, for the audit trail. */
