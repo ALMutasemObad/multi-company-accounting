@@ -10,6 +10,7 @@ import { FixedAssetImportModal } from "./FixedAssetImportModal";
 import { FixedAssetDepreciationSection, useDepreciationCopy } from "./FixedAssetDepreciationSection";
 import { FixedAssetDisposalForm, FixedAssetDisposalSection, fixedAssetDisposalAccess, useDisposalCopy } from "./FixedAssetDisposalSection";
 import { FixedAssetRegisterReportSection, useRegisterReportCopy } from "./FixedAssetRegisterReportSection";
+import { FixedAssetAcquisitionSection, fixedAssetAcquisitionAccess, useAcquisitionCopy } from "./FixedAssetAcquisitionSection";
 import { moneyText } from "./money";
 
 export { moneyText };
@@ -88,7 +89,9 @@ export function FixedAssetsPanel({ notify }: { notify: Notice }) {
   const copy = useFixedAssetsCopy();
   const { permissionSet } = useAuthorization();
   const { canView, canManage, canPrint } = fixedAssetAccess(permissionSet);
-  const [view, setView] = useState<"assets" | "categories" | "counts" | "depreciation" | "disposals" | "registerReport">("assets");
+  const [view, setView] = useState<"assets" | "categories" | "counts" | "depreciation" | "disposals" | "purchases" | "registerReport">("assets");
+  const acquisitionCopy = useAcquisitionCopy();
+  const { canAcquire } = fixedAssetAcquisitionAccess(permissionSet);
   const depreciationCopy = useDepreciationCopy();
   const disposalCopy = useDisposalCopy();
   const registerReportCopy = useRegisterReportCopy();
@@ -116,6 +119,7 @@ export function FixedAssetsPanel({ notify }: { notify: Notice }) {
       <Button variant={view === "depreciation" ? "primary" : "secondary"} onClick={() => setView("depreciation")}>{depreciationCopy.view}</Button>
       <Button variant={view === "disposals" ? "primary" : "secondary"} onClick={() => setView("disposals")}>{disposalCopy.view}</Button>
       <Button variant={view === "registerReport" ? "primary" : "secondary"} onClick={() => setView("registerReport")}>{registerReportCopy.view}</Button>
+      {canAcquire && <Button variant={view === "purchases" ? "primary" : "secondary"} onClick={() => setView("purchases")}>{acquisitionCopy.view}</Button>}
     </div>
     {view === "assets"
       ? <AssetsSection copy={copy} canManage={canManage} canPrint={canPrint} canDispose={fixedAssetDisposalAccess(permissionSet).canDispose} categories={categories} notify={notify} />
@@ -127,6 +131,8 @@ export function FixedAssetsPanel({ notify }: { notify: Notice }) {
             ? <FixedAssetDisposalSection permissionSet={permissionSet} notify={notify} />
             : view === "registerReport"
               ? <FixedAssetRegisterReportSection categories={categories} notify={notify} />
+            : view === "purchases"
+              ? <FixedAssetAcquisitionSection permissionSet={permissionSet} notify={notify} />
         : <CategoriesSection copy={copy} canManage={canManage} categories={categories} notify={notify} onChanged={() => setCategoriesKey((key) => key + 1)} />}
   </>;
 }

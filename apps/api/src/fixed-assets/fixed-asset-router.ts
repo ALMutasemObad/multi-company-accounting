@@ -124,7 +124,7 @@ export const fixedAssetErrors: ErrorRequestHandler = (error, _request, response,
     return;
   }
   if (error instanceof FixedAssetError) {
-    const status = error.reason === "NOT_FOUND" || error.reason === "LINE_NOT_FOUND"
+    const status = error.reason === "NOT_FOUND" || error.reason === "LINE_NOT_FOUND" || error.reason === "PURCHASE_LINE_NOT_FOUND"
       ? 404
       : error.reason === "BRANCH_ACCESS_DENIED"
         ? 403
@@ -139,6 +139,8 @@ export const fixedAssetErrors: ErrorRequestHandler = (error, _request, response,
             "IDEMPOTENCY_IN_PROGRESS",
             // ADR-047
             "DISPOSAL_ACTIVE",
+            // ADR-048
+            "LINE_ALREADY_CAPITALIZED",
           ].includes(error.reason)
           ? 409
           : 422;

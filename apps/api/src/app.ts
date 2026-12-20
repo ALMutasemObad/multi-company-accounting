@@ -64,6 +64,8 @@ import { createBranchRouter } from './branches/branch-router.js';
 import type { BranchService } from './branches/branch-service.js';
 import type { BranchAccessService } from './branches/branch-access-service.js';
 import { createFixedAssetRouter } from './fixed-assets/fixed-asset-router.js';
+import { createFixedAssetAcquisitionRouter } from './fixed-assets/fixed-asset-acquisition-router.js';
+import type { FixedAssetAcquisitionService } from './fixed-assets/fixed-asset-acquisition-service.js';
 import type { FixedAssetService } from './fixed-assets/fixed-asset-service.js';
 import { createFixedAssetCountRouter } from './fixed-assets/fixed-asset-count-router.js';
 import type { FixedAssetCountService } from './fixed-assets/fixed-asset-count-service.js';
@@ -306,6 +308,7 @@ export type AppServices = {
   branches?: BranchService;
   branchAccess?: BranchAccessService;
   fixedAssets?: FixedAssetService;
+  fixedAssetAcquisitions?: FixedAssetAcquisitionService;
   fixedAssetCounts?: FixedAssetCountService;
   fixedAssetLabels?: FixedAssetLabelService;
   fixedAssetImport?: FixedAssetImportService;
@@ -561,6 +564,7 @@ export function createApp(config: AppConfig, services: AppServices = {}) {
   if (services.auth && services.salesOrders) app.use('/api/v1', createSalesOrderRouter(services.auth, services.salesOrders));
   if (services.auth && services.branches) app.use('/api/v1', createBranchRouter(services.auth, services.branches, services.branchAccess));
   if (services.auth && services.fixedAssetImport) app.use('/api/v1', createFixedAssetImportRouter(services.auth, services.fixedAssetImport));
+  if (services.auth && services.fixedAssetAcquisitions) app.use('/api/v1', createFixedAssetAcquisitionRouter(services.auth, services.fixedAssetAcquisitions));
   if (services.auth && services.fixedAssets) app.use('/api/v1', createFixedAssetRouter(services.auth, services.fixedAssets));
   if (services.auth && services.fixedAssetCounts) app.use('/api/v1', createFixedAssetCountRouter(services.auth, services.fixedAssetCounts));
   if (services.auth && services.fixedAssetLabels) app.use('/api/v1', createFixedAssetLabelRouter(services.auth, services.fixedAssetLabels));

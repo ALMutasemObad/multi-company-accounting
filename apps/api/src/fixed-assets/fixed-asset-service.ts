@@ -14,9 +14,9 @@ import { TransactionExecutor } from "../platform/transaction-executor.js";
 
 // ADR-037: the light fixed-asset register. Categories map assets to ledger
 // accounts; asset cards say what the company owns, in which branch, where and
-// with whom. This module never writes the ledger: acquisition from a posted
-// purchase invoice, disposal and depreciation are later slices that go through
-// the PostingEngine.
+// with whom. This module never writes the ledger: depreciation (ADR-046) and
+// disposal (ADR-047) post through the PostingEngine, and a card made from a
+// posted purchase invoice line (ADR-048) needs no journal of its own.
 
 export type FixedAssetErrorReason =
   | "NOT_FOUND"
@@ -50,6 +50,13 @@ export type FixedAssetErrorReason =
   | "DISPOSAL_NOT_APPROVED"
   | "DISPOSAL_CHANGED"
   | "DISPOSAL_IN_DEPRECIATION_DRAFT"
+  // ADR-048: acquisition from a posted purchase invoice line.
+  | "PURCHASE_LINE_NOT_FOUND"
+  | "PURCHASE_LINE_NOT_POSTED"
+  | "PURCHASE_LINE_IS_STOCK"
+  | "CATEGORY_ACCOUNT_MISMATCH"
+  | "LINE_ALREADY_CAPITALIZED"
+  | "INVALID_SPLIT"
   // ADR-038: fixed-asset counts.
   | "COUNT_NOT_OPEN"
   | "COUNT_ALREADY_OPEN"
@@ -137,15 +144,22 @@ const categoryInclude = {
   depreciationExpenseAccount: accountSummary,
 } satisfies Prisma.FixedAssetCategoryInclude;
 
-const assetInclude = {
+export const assetInclude = {
   branch: { select: { id: true, code: true, nameAr: true, nameEn: true } },
   category: { select: { id: true, code: true, nameAr: true, nameEn: true } },
+  purchaseInvoiceLine: {
+    select: {
+      id: true,
+      lineNumber: true,
+      purchaseInvoice: { select: { id: true, accountingDocument: { select: { documentNumber: true } } } },
+    },
+  },
 } satisfies Prisma.FixedAssetInclude;
 
 type CategoryRow = Prisma.FixedAssetCategoryGetPayload<{ include: typeof categoryInclude }>;
 type AssetRow = Prisma.FixedAssetGetPayload<{ include: typeof assetInclude }>;
 
-const nullableTrimmed = (value: string | null | undefined) => {
+export const nullableTrimmed = (value: string | null | undefined) => {
   if (value === undefined) return undefined;
   if (value === null) return null;
   return value.trim() || null;
@@ -170,7 +184,7 @@ export function acquisitionDateIsAllowed(value: string, now = new Date()) {
   return value >= "1900-01-01" && value <= latest;
 }
 
-function toDate(value: string) {
+export function toDate(value: string) {
   return new Date(`${value}T00:00:00.000Z`);
 }
 
@@ -493,7 +507,8 @@ export class FixedAssetService {
         if (live > 0) throw new FixedAssetError("DEPRECIATION_POSTED");
         const changed = await tx.fixedAsset.updateMany({
           where: { id, companyId: context.companyId, version: input.version, status: { notIn: ["VOIDED", "DISPOSED"] } },
-          data: { status: "VOIDED", voidReason: input.reason.trim(), version: { increment: 1 } },
+          // ADR-048: a voided card frees its purchase line unit to be carded again.
+          data: { status: "VOIDED", voidReason: input.reason.trim(), activePurchaseInvoiceLineId: null, version: { increment: 1 } },
         });
         if (changed.count !== 1) throw new FixedAssetError("VERSION_CONFLICT");
         const value = await tx.fixedAsset.findFirstOrThrow({
@@ -554,6 +569,16 @@ export class FixedAssetService {
       custodianName: value.custodianName,
       status: value.status,
       voidReason: value.voidReason,
+      acquisitionSource: value.purchaseInvoiceLine
+        ? {
+            purchaseInvoiceId: value.purchaseInvoiceLine.purchaseInvoice.id.toString(),
+            documentNumber: value.purchaseInvoiceLine.purchaseInvoice.accountingDocument.documentNumber,
+            purchaseInvoiceLineId: value.purchaseInvoiceLine.id.toString(),
+            lineNumber: value.purchaseInvoiceLine.lineNumber,
+            unitNumber: value.acquisitionUnitNumber ?? 1,
+            unitCount: value.acquisitionUnitCount ?? 1,
+          }
+        : null,
       version: value.version,
     };
   }
@@ -763,7 +788,7 @@ function assetFacts(value: {
 }
 
 /** ADR-046: the depreciation figures a create or update writes; undefined keeps the stored value. */
-function depreciationData(input: FixedAssetDepreciationFields) {
+export function depreciationData(input: FixedAssetDepreciationFields) {
   // The asset may go into use after it is bought, so a later start is allowed.
   if (input.depreciationStartDate != null && input.depreciationStartDate < "1900-01-01") {
     throw new FixedAssetError("INVALID_DEPRECIATION_VALUES");
@@ -783,7 +808,7 @@ function depreciationData(input: FixedAssetDepreciationFields) {
   };
 }
 
-function assertDepreciationValues(value: {
+export function assertDepreciationValues(value: {
   acquisitionCost: Prisma.Decimal;
   residualValue: Prisma.Decimal;
   openingAccumulatedDepreciation: Prisma.Decimal;
