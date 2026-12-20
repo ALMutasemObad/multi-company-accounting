@@ -111,7 +111,7 @@ test("records partial delivery notes idempotently, surfaces the translated exces
           notes: (body.notes as string | null) ?? null,
           cancelledAt: null,
           cancelReason: null,
-          version: 0,
+          version: 1,
           createdAt: "2026-12-20T08:00:00.000Z",
           lines: lines.map((line) => ({ lineNumber: line.lineNumber, quantity: Number(line.quantity).toFixed(6) })),
         };
@@ -226,8 +226,8 @@ test("records partial delivery notes idempotently, surfaces the translated exces
   await dialog.getByRole("button", { name: "Cancel note", exact: true }).first().click();
   await expect.poll(() => cancels.length).toBe(2);
   expect(cancels).toEqual([
-    { deliveryId: "71", body: { version: 0, reason: "E2E-DN recorded by mistake" } },
-    { deliveryId: "72", body: { version: 0, reason: "E2E-DN recorded by mistake" } },
+    { deliveryId: "71", body: { version: 1, reason: "E2E-DN recorded by mistake" } },
+    { deliveryId: "72", body: { version: 1, reason: "E2E-DN recorded by mistake" } },
   ]);
   await expect(widgetRow.locator("td").nth(4)).toHaveText("0.000000");
   await expect(dialog.locator("li").filter({ hasText: "· Cancelled" })).toHaveCount(2);
