@@ -1044,6 +1044,7 @@ export const localeDictionary = {
   "approvals.subject.PROFESSIONAL_TIMESHEET": "ہفتہ وار ٹائم شیٹ کی منظوری",
   "approvals.subject.EMPLOYEE_EXPENSE_CLAIM": "ملازم کے خرچ کا دعویٰ",
   "approvals.subject.STOCK_COUNT_SESSION": "اسٹاک گنتی کے فرق",
+  "approvals.subject.FIXED_ASSET_DISPOSAL": "مستقل اثاثے کی تلفی یا فروخت",
   "approvals.requestedBy": "درخواست گزار",
   "approvals.requestedAt": "درخواست کا وقت",
   "approvals.statusLabel": "حالت",

@@ -44,9 +44,9 @@ export class FixedAssetLabelService {
     const assets = await this.prisma.$transaction(async (tx) => {
       const where: Prisma.FixedAssetWhereInput = {
         ...assetListWhere(context.companyId, await userBranchScope(tx, context.companyId, context.userId), input),
-        // A voided card is not on any shelf any more; it never gets a new label.
+        // A voided or disposed card is not on any shelf any more; it never gets a new label.
         AND: [
-          { status: { not: "VOIDED" } },
+          { status: { notIn: ["VOIDED", "DISPOSED"] } },
           ...(input.assetIds === undefined ? [] : [{ id: { in: input.assetIds } }]),
         ],
       };

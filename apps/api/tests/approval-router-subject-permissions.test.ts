@@ -96,6 +96,24 @@ describe("approval subject owner permissions", () => {
       requireCsrf: true,
     }));
 
+    // ADR-047: a fixed-asset disposal is put up for approval by whoever may dispose of assets.
+    await request(app)
+      .post("/approval-requests")
+      .set("Cookie", "sid=test-session")
+      .set("X-CSRF-Token", "csrf")
+      .set("Idempotency-Key", "asset-disposal-submit-key")
+      .send({
+        subjectType: "FIXED_ASSET_DISPOSAL",
+        subjectId: "41",
+        subjectVersion: 1,
+      })
+      .expect(201);
+
+    expect(authorize).toHaveBeenLastCalledWith(expect.objectContaining({
+      permission: "fixed_assets.dispose",
+      requireCsrf: true,
+    }));
+
     await request(app)
       .post("/approval-requests")
       .set("Cookie", "sid=test-session")

@@ -25,6 +25,7 @@ import { createFixedAssetCountRouter } from '../src/fixed-assets/fixed-asset-cou
 import { createFixedAssetImportRouter } from '../src/fixed-assets/fixed-asset-import-router.js';
 import { createFixedAssetLabelRouter } from '../src/fixed-assets/fixed-asset-label-router.js';
 import { createFixedAssetDepreciationRouter } from '../src/fixed-assets/fixed-asset-depreciation-router.js';
+import { createFixedAssetDisposalRouter } from '../src/fixed-assets/fixed-asset-disposal-router.js';
 import { createReceiptRouter } from '../src/receipts/receipt-router.js';
 import { createCustomerRouter } from '../src/sales/customer-router.js';
 import { createCrmRouter } from '../src/crm/crm-router.js';
@@ -145,6 +146,7 @@ const routers = [
   { prefix: '', router: createFixedAssetCountRouter(stub, stub) },
   { prefix: '', router: createFixedAssetLabelRouter(stub, stub) },
   { prefix: '', router: createFixedAssetDepreciationRouter(stub, stub) },
+  { prefix: '', router: createFixedAssetDisposalRouter(stub, stub) },
   { prefix: '', router: createFixedAssetImportRouter(stub, stub) },
   { prefix: '', router: createReportRouter(stub, stub, stub, stub, stub, stub) },
   { prefix: '', router: createDataImportRouter(stub, stub) },

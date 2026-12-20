@@ -6386,6 +6386,7 @@ paths:
         EMPLOYEE_EXPENSE_CLAIM: employee_expenses.submit
         PAYROLL_RUN: payroll.runs.manage
         STOCK_COUNT_SESSION: inventory_counts.manage
+        FIXED_ASSET_DISPOSAL: fixed_assets.dispose
       security: [{ SessionCookie: [], CsrfToken: [] }]
       x-idempotency-scope: user + company + operation + key
   /approval-requests/{approvalRequestId}:
@@ -8907,6 +8908,272 @@ paths:
       x-permission: fixed_assets.view
       security:
       - SessionCookie: []
+  /fixed-asset-disposals:
+    get:
+      tags:
+      - Fixed Assets
+      summary: استبعادات الأصول ومبيعاتها
+      operationId: listFixedAssetDisposals
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - name: page
+        in: query
+        schema: { type: integer, minimum: 1, default: 1 }
+      - name: pageSize
+        in: query
+        schema: { type: integer, minimum: 1, maximum: 100, default: 25 }
+      - name: fixedAssetId
+        in: query
+        schema:
+          type: string
+          pattern: ^[1-9][0-9]*$
+      - name: status
+        in: query
+        schema:
+          $ref: '#/components/schemas/AccountingDocumentStatus'
+      responses:
+        '200':
+          description: قائمة الاستبعادات
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/FixedAssetDisposal'
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      x-permission: fixed_assets.view
+      security:
+      - SessionCookie: []
+    post:
+      tags:
+      - Fixed Assets
+      summary: إنشاء مسودة استبعاد أو بيع لأصل، تُعتمد عبر محرك الموافقات قبل ترحيلها
+      operationId: createFixedAssetDisposal
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FixedAssetDisposalCreateRequest'
+      responses:
+        '201':
+          description: مسودة الاستبعاد
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FixedAssetDisposal'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/BusinessRuleViolation'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      x-permission: fixed_assets.dispose
+      security:
+      - SessionCookie: []
+        CsrfToken: []
+  /fixed-asset-disposals/{disposalId}:
+    get:
+      tags:
+      - Fixed Assets
+      summary: عرض استبعاد
+      operationId: getFixedAssetDisposal
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - name: disposalId
+        in: path
+        required: true
+        description: معرف الاستبعاد
+        schema:
+          type: string
+          pattern: ^[1-9][0-9]*$
+      responses:
+        '200':
+          description: الاستبعاد
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FixedAssetDisposal'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      x-permission: fixed_assets.view
+      security:
+      - SessionCookie: []
+  /fixed-asset-disposals/{disposalId}/post:
+    post:
+      tags:
+      - Fixed Assets
+      summary: ترحيل الاستبعاد المعتمد بقيد واحد عبر محرك الترحيل
+      operationId: postFixedAssetDisposal
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - name: disposalId
+        in: path
+        required: true
+        description: معرف الاستبعاد
+        schema:
+          type: string
+          pattern: ^[1-9][0-9]*$
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PostDocumentRequest'
+      responses:
+        '200':
+          description: نجاح
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DocumentCommandResult'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/BusinessRuleViolation'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      x-permission: fixed_assets.dispose
+      security:
+      - SessionCookie: []
+        CsrfToken: []
+      x-idempotency-scope: user + company + operation + key
+      x-idempotency-retention: 24h (configurable)
+  /fixed-asset-disposals/{disposalId}/cancel:
+    post:
+      tags:
+      - Fixed Assets
+      summary: إلغاء مسودة الاستبعاد
+      operationId: cancelFixedAssetDisposal
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - name: disposalId
+        in: path
+        required: true
+        description: معرف الاستبعاد
+        schema:
+          type: string
+          pattern: ^[1-9][0-9]*$
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CancelDocumentRequest'
+      responses:
+        '200':
+          description: نجاح
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DocumentCommandResult'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/BusinessRuleViolation'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      x-permission: fixed_assets.dispose
+      security:
+      - SessionCookie: []
+        CsrfToken: []
+  /fixed-asset-disposals/{disposalId}/reverse:
+    post:
+      tags:
+      - Fixed Assets
+      summary: عكس الاستبعاد وإعادة الأصل لحالته السابقة
+      operationId: reverseFixedAssetDisposal
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - name: disposalId
+        in: path
+        required: true
+        description: معرف الاستبعاد
+        schema:
+          type: string
+          pattern: ^[1-9][0-9]*$
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReverseDocumentRequest'
+      responses:
+        '200':
+          description: نجاح
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DocumentCommandResult'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/BusinessRuleViolation'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      x-permission: fixed_assets.dispose
+      security:
+      - SessionCookie: []
+        CsrfToken: []
+      x-idempotency-scope: user + company + operation + key
+      x-idempotency-retention: 24h (configurable)
   /fixed-asset-counts:
     get:
       tags:
@@ -21870,7 +22137,7 @@ components:
           items: { $ref: '#/components/schemas/EmployeeExpenseCostCenter' }
     ApprovalSubjectType:
       type: string
-      enum: [FINANCIAL_CLOSE_RUN, PROFESSIONAL_TIMESHEET, EMPLOYEE_EXPENSE_CLAIM, PAYROLL_RUN, STOCK_COUNT_SESSION]
+      enum: [FINANCIAL_CLOSE_RUN, PROFESSIONAL_TIMESHEET, EMPLOYEE_EXPENSE_CLAIM, PAYROLL_RUN, STOCK_COUNT_SESSION, FIXED_ASSET_DISPOSAL]
     ApprovalRequestStatus:
       type: string
       enum: [PENDING, APPROVED, REJECTED, CANCELLED]
@@ -22017,7 +22284,7 @@ components:
         subjectId:
           type: string
           maxLength: 80
-          description: معرّف عام UUID، أو معرّف رقمي موجب لجلسات الجرد STOCK_COUNT_SESSION التي لا تملك معرفًا عامًا.
+          description: معرّف عام UUID، أو معرّف رقمي موجب لجلسات الجرد STOCK_COUNT_SESSION ولاستبعاد الأصول FIXED_ASSET_DISPOSAL، وهي لا تملك معرفًا عامًا.
           pattern: '^(?:[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}|[1-9][0-9]{0,18})$'
         subjectVersion:
           type: integer
@@ -22838,8 +23105,8 @@ components:
           maxLength: 64
     FixedAssetStatus:
       type: string
-      enum: [IN_USE, IN_STORAGE, UNDER_MAINTENANCE, VOIDED]
-      description: حالة الأصل؛ VOIDED للبطاقة المدخلة بالخطأ فقط.
+      enum: [IN_USE, IN_STORAGE, UNDER_MAINTENANCE, VOIDED, DISPOSED]
+      description: حالة الأصل؛ VOIDED للبطاقة المدخلة بالخطأ فقط، وDISPOSED للأصل المستبعد أو المباع بقيد مرحّل (ADR-047).
     FixedAssetActiveStatus:
       type: string
       enum: [IN_USE, IN_STORAGE, UNDER_MAINTENANCE]
@@ -23332,6 +23599,73 @@ components:
                 $ref: '#/components/schemas/AccountingDocumentStatus'
               amount:
                 $ref: '#/components/schemas/Money'
+    FixedAssetDisposalCreateRequest:
+      type: object
+      additionalProperties: false
+      required: [fixedAssetId, disposalKind, disposalDate, gainLossAccountId]
+      properties:
+        fixedAssetId:
+          type: string
+          pattern: ^[1-9][0-9]*$
+        disposalKind:
+          type: string
+          enum: [SALE, WRITE_OFF]
+        disposalDate:
+          type: string
+          format: date
+        proceeds:
+          $ref: '#/components/schemas/Money'
+        proceedsAccountId:
+          type: [string, 'null']
+          pattern: ^[1-9][0-9]*$
+          description: حساب أصل قابل للترحيل يستلم المتحصلات، في البيع فقط.
+        gainLossAccountId:
+          type: string
+          pattern: ^[1-9][0-9]*$
+          description: حساب إيراد أو مصروف قابل للترحيل لأرباح الاستبعاد وخسائره.
+        description:
+          type: [string, 'null']
+          maxLength: 500
+        notes:
+          type: [string, 'null']
+          maxLength: 500
+    FixedAssetDisposal:
+      type: object
+      required: [id, fixedAsset, disposalKind, proceeds, proceedsAccount, gainLossAccount, cost, accumulatedDepreciation, netBookValue, gainLoss, approvalStatus, rejectionReason, notes, document]
+      properties:
+        id:
+          type: string
+          pattern: ^[1-9][0-9]*$
+        fixedAsset:
+          $ref: '#/components/schemas/FixedAssetReference'
+        disposalKind:
+          type: string
+          enum: [SALE, WRITE_OFF]
+        proceeds:
+          $ref: '#/components/schemas/Money'
+        proceedsAccount:
+          oneOf:
+          - $ref: '#/components/schemas/FixedAssetReference'
+          - type: 'null'
+        gainLossAccount:
+          $ref: '#/components/schemas/FixedAssetReference'
+        cost:
+          $ref: '#/components/schemas/Money'
+        accumulatedDepreciation:
+          $ref: '#/components/schemas/Money'
+        netBookValue:
+          $ref: '#/components/schemas/Money'
+        gainLoss:
+          $ref: '#/components/schemas/SignedMoney'
+        approvalStatus:
+          type: string
+          enum: [NOT_REQUESTED, PENDING, APPROVED, REJECTED]
+        rejectionReason:
+          type: [string, 'null']
+        notes:
+          type: [string, 'null']
+        document:
+          $ref: '#/components/schemas/AccountingDocumentHeader'
     FixedAssetCountStatus:
       type: string
       enum: [OPEN, COMPLETED, CANCELLED]
@@ -27193,6 +27527,7 @@ components:
       - PERIOD_CLOSE
       - CASH_TRANSFER
       - FIXED_ASSET_DEPRECIATION
+      - FIXED_ASSET_DISPOSAL
     AccountingDocumentHeader:
       type: object
       required:

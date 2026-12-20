@@ -1044,6 +1044,7 @@ export const localeDictionary = {
   "approvals.subject.PROFESSIONAL_TIMESHEET": "साप्ताहिक टाइमशीट अनुमोदन",
   "approvals.subject.EMPLOYEE_EXPENSE_CLAIM": "कर्मचारी खर्च दावा",
   "approvals.subject.STOCK_COUNT_SESSION": "स्टॉक गिनती अंतर",
+  "approvals.subject.FIXED_ASSET_DISPOSAL": "स्थायी परिसंपत्ति का निपटान या बिक्री",
   "approvals.requestedBy": "अनुरोधकर्ता",
   "approvals.requestedAt": "अनुरोध समय",
   "approvals.statusLabel": "स्थिति",

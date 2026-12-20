@@ -162,7 +162,8 @@ export class FixedAssetCountService {
             where: {
               companyId: context.companyId,
               branchId,
-              status: { not: "VOIDED" },
+              // ADR-047: a disposed asset is no longer on any shelf to count.
+              status: { notIn: ["VOIDED", "DISPOSED"] },
               ...(input.categoryId ? { categoryId: input.categoryId } : {}),
               ...(location ? { location } : {}),
             },
@@ -224,6 +225,7 @@ export class FixedAssetCountService {
         });
         if (!asset) throw new FixedAssetError("ASSET_NOT_FOUND");
         if (asset.status === "VOIDED") throw new FixedAssetError("ASSET_VOIDED");
+        if (asset.status === "DISPOSED") throw new FixedAssetError("ASSET_DISPOSED");
 
         const observedLocation = optionalText(input.observedLocation);
         const observedCustodian = optionalText(input.observedCustodian);
@@ -345,7 +347,7 @@ export class FixedAssetCountService {
             const assetId = line.assetId!;
             await tx.$queryRaw`SELECT id FROM fixed_assets WHERE id = ${assetId} AND company_id = ${context.companyId} FOR UPDATE`;
             const asset = await tx.fixedAsset.findFirstOrThrow({ where: { id: assetId, companyId: context.companyId } });
-            if (asset.status === "VOIDED") { skipped.push(asset.code); continue; }
+            if (asset.status === "VOIDED" || asset.status === "DISPOSED") { skipped.push(asset.code); continue; }
             try {
               await branchAccess(tx, context, asset.branchId);
             } catch (error) {

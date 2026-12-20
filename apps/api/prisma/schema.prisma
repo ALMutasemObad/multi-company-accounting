@@ -57,6 +57,7 @@ enum ApprovalSubjectType {
   PROFESSIONAL_TIMESHEET
   EMPLOYEE_EXPENSE_CLAIM
   STOCK_COUNT_SESSION
+  FIXED_ASSET_DISPOSAL
 }
 
 enum EmployeeExpenseClaimStatus {
@@ -102,6 +103,7 @@ enum AccountingDocumentType {
   CUSTOMER_REFUND
   CASH_TRANSFER
   FIXED_ASSET_DEPRECIATION
+  FIXED_ASSET_DISPOSAL
 }
 
 enum AccountingDocumentStatus {
@@ -758,6 +760,7 @@ model Company {
   fixedAssetCounts                  FixedAssetCount[]
   fixedAssetDepreciationRuns        FixedAssetDepreciationRun[]
   fixedAssetDepreciationLines       FixedAssetDepreciationLine[]
+  fixedAssetDisposals               FixedAssetDisposal[]
   fixedAssetCountLines              FixedAssetCountLine[]
   warehouses                        Warehouse[]
   unitsOfMeasure                    UnitOfMeasure[]
@@ -1829,6 +1832,7 @@ model AccountingDocument {
   customerRefund         CustomerRefund?          @relation("CustomerRefundDocument")
   cashTransfer           CashTransfer?            @relation("CashTransferDocument")
   fixedAssetDepreciationRun FixedAssetDepreciationRun? @relation("FixedAssetDepreciationDocument")
+  fixedAssetDisposal        FixedAssetDisposal?        @relation("FixedAssetDisposalDocument")
   payment                Payment?
   salesInvoice           SalesInvoice?
   purchaseInvoice        PurchaseInvoice?
@@ -1986,6 +1990,8 @@ model Account {
   fixedAssetExpense        FixedAssetCategory[]              @relation("FixedAssetCategoryExpenseAccount")
   fixedAssetDepreciationExpenseLines     FixedAssetDepreciationLine[] @relation("FixedAssetDepreciationExpenseAccount")
   fixedAssetDepreciationAccumulatedLines FixedAssetDepreciationLine[] @relation("FixedAssetDepreciationAccumulatedAccount")
+  fixedAssetDisposalProceeds             FixedAssetDisposal[]         @relation("FixedAssetDisposalProceedsAccount")
+  fixedAssetDisposalGainLoss             FixedAssetDisposal[]         @relation("FixedAssetDisposalGainLossAccount")
   recurringJournalLines RecurringJournalTemplateLine[]
   recurringSalesInvoiceLines RecurringSalesInvoiceTemplateLine[]
   salesOrderLines          SalesOrderLine[]                  @relation("SalesOrderRevenueAccount")
@@ -5412,6 +5418,7 @@ enum FixedAssetStatus {
   IN_STORAGE
   UNDER_MAINTENANCE
   VOIDED
+  DISPOSED
 }
 
 model FixedAssetCategory {
@@ -5473,6 +5480,7 @@ model FixedAsset {
   category        FixedAssetCategory    @relation(fields: [categoryId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
   countLines      FixedAssetCountLine[]
   depreciationLines FixedAssetDepreciationLine[]
+  disposals         FixedAssetDisposal[]
 
   @@unique([companyId, code])
   @@unique([id, companyId])
@@ -6368,4 +6376,61 @@ model FixedAssetDepreciationLine {
   @@index([expenseAccountId, companyId])
   @@index([accumulatedAccountId, companyId], map: "fixed_asset_depreciation_lines_accumulated_account_id_compa_idx")
   @@map("fixed_asset_depreciation_lines")
+}
+
+enum FixedAssetDisposalKind {
+  SALE
+  WRITE_OFF
+}
+
+enum FixedAssetDisposalApprovalStatus {
+  NOT_REQUESTED
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum FixedAssetPreviousStatus {
+  IN_USE
+  IN_STORAGE
+  UNDER_MAINTENANCE
+}
+
+/// ADR-047: one disposal or sale of a fixed asset, approved through the ADR-005
+/// engine and posted through the PostingEngine. `activeAssetId` holds the asset
+/// while the disposal is live, so an asset has one live disposal at a time.
+model FixedAssetDisposal {
+  id                         BigInt                           @id @default(autoincrement()) @db.UnsignedBigInt
+  companyId                  BigInt                           @map("company_id") @db.UnsignedBigInt
+  accountingDocumentId       BigInt                           @unique @map("accounting_document_id") @db.UnsignedBigInt
+  fixedAssetId               BigInt                           @map("fixed_asset_id") @db.UnsignedBigInt
+  activeAssetId              BigInt?                          @map("active_asset_id") @db.UnsignedBigInt
+  disposalKind               FixedAssetDisposalKind           @map("disposal_kind")
+  proceeds                   Decimal                          @db.Decimal(19, 4)
+  proceedsAccountId          BigInt?                          @map("proceeds_account_id") @db.UnsignedBigInt
+  gainLossAccountId          BigInt                           @map("gain_loss_account_id") @db.UnsignedBigInt
+  cost                       Decimal                          @db.Decimal(19, 4)
+  accumulatedDepreciation    Decimal                          @map("accumulated_depreciation") @db.Decimal(19, 4)
+  netBookValue               Decimal                          @map("net_book_value") @db.Decimal(19, 4)
+  gainLoss                   Decimal                          @map("gain_loss") @db.Decimal(19, 4)
+  previousStatus             FixedAssetPreviousStatus         @map("previous_status")
+  approvalStatus             FixedAssetDisposalApprovalStatus @default(NOT_REQUESTED) @map("approval_status")
+  approvalSnapshotHashSha256 Bytes?                           @map("approval_snapshot_hash_sha256") @db.Binary(32)
+  rejectionReason            String?                          @map("rejection_reason") @db.VarChar(500)
+  notes                      String?                          @db.VarChar(500)
+  createdAt                  DateTime                         @default(now()) @map("created_at")
+  updatedAt                  DateTime                         @updatedAt @map("updated_at")
+  company                    Company                          @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  accountingDocument         AccountingDocument               @relation("FixedAssetDisposalDocument", fields: [accountingDocumentId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict, map: "fixed_asset_disposals_document_company_fkey")
+  fixedAsset                 FixedAsset                       @relation(fields: [fixedAssetId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict, map: "fixed_asset_disposals_asset_company_fkey")
+  proceedsAccount            Account?                         @relation("FixedAssetDisposalProceedsAccount", fields: [proceedsAccountId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict, map: "fixed_asset_disposals_proceeds_account_company_fkey")
+  gainLossAccount            Account                          @relation("FixedAssetDisposalGainLossAccount", fields: [gainLossAccountId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict, map: "fixed_asset_disposals_gain_loss_account_company_fkey")
+
+  @@unique([id, companyId])
+  @@unique([accountingDocumentId, companyId], map: "fixed_asset_disposals_document_id_company_id_key")
+  @@unique([companyId, activeAssetId])
+  @@index([fixedAssetId, companyId])
+  @@index([proceedsAccountId, companyId])
+  @@index([gainLossAccountId, companyId])
+  @@map("fixed_asset_disposals")
 }
