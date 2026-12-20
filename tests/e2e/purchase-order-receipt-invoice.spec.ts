@@ -206,7 +206,7 @@ test("approves a purchase order, receives part of it, refuses invoicing beyond t
   await invoiceQuantity.fill("5");
   await dialog.getByLabel("Supplier invoice number").fill("E2E-PC-INV-1");
   await dialog.getByRole("button", { name: "Draft an invoice" }).click();
-  await expect(page.getByRole("alert").filter({ hasText: "The request could not be completed. Please try again." })).toBeVisible();
+  await expect(page.getByRole("alert").filter({ hasText: "The invoiced quantity exceeds the quantity received against the purchase order." })).toBeVisible();
   await expect(dialog.getByRole("heading", { name: "Invoices drafted from this order" })).toHaveCount(0);
   await expect(lineRow).toContainText("0.000000");
   expect(invoiceBodies[0]).toMatchObject({
