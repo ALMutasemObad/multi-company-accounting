@@ -18315,7 +18315,7 @@ paths:
     post:
       tags: [CRM]
       summary: تحويل العميل المحتمل عبر منفذ مالك سجل العميل
-      description: لا ينشئ هذا الأمر مشروعًا أو قضية مهنية. إنشاء القضايا محجوب حتى تنفيذ فحص التعارض F2.
+      description: لا ينشئ هذا الأمر مشروعًا أو قضية مهنية. يُفتح المشروع أو القضية من فرصة رابحة فقط عبر POST /professional-projects مع opportunityId، والقضية القانونية تمر بفحص التعارض F2 (ADR-081، ADR-082).
       operationId: convertCrmLead
       x-permission: crm.convert
       security: [{ SessionCookie: [], CsrfToken: [] }]

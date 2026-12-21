@@ -330,7 +330,7 @@ export class CrmService {
       });
       if (changed.count !== 1) throw new CrmError("VERSION_CONFLICT");
       await this.appendAudit(tx, context, "CRM_OPPORTUNITY_WON", "CRM_OPPORTUNITY", publicId, { from: current.stage });
-      return { opportunity: await this.reloadOpportunity(tx, current.id) };
+      return { opportunity: await this.reloadOpportunity(tx, context.companyId, current.id) };
     });
   }
 
@@ -353,7 +353,7 @@ export class CrmService {
       });
       if (changed.count !== 1) throw new CrmError("VERSION_CONFLICT");
       await this.appendAudit(tx, context, "CRM_OPPORTUNITY_LOST", "CRM_OPPORTUNITY", publicId, { from: current.stage, reason: input.reason.trim() });
-      return { opportunity: await this.reloadOpportunity(tx, current.id) };
+      return { opportunity: await this.reloadOpportunity(tx, context.companyId, current.id) };
     });
   }
 
@@ -385,7 +385,7 @@ export class CrmService {
       });
       if (changed.count !== 1) throw new CrmError("VERSION_CONFLICT");
       await this.appendAudit(tx, context, "CRM_OPPORTUNITY_REOPENED", "CRM_OPPORTUNITY", publicId, { from: current.stage, to: stage, reason: input.reason.trim() });
-      return { opportunity: await this.reloadOpportunity(tx, current.id) };
+      return { opportunity: await this.reloadOpportunity(tx, context.companyId, current.id) };
     });
   }
 
@@ -547,9 +547,9 @@ export class CrmService {
     return opportunity;
   }
 
-  private async reloadOpportunity(tx: Prisma.TransactionClient, id: bigint) {
-    const row = await tx.crmOpportunity.findUniqueOrThrow({ where: { id }, include: opportunityInclude });
-    const owners = await this.ownerMap(row.companyId, [row.ownerEmployeeId]);
+  private async reloadOpportunity(tx: Prisma.TransactionClient, companyId: bigint, id: bigint) {
+    const row = await tx.crmOpportunity.findFirstOrThrow({ where: { id, companyId }, include: opportunityInclude });
+    const owners = await this.ownerMap(companyId, [row.ownerEmployeeId]);
     return this.serializeOpportunity(row, owners);
   }
 
