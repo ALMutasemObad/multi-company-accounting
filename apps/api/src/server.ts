@@ -142,6 +142,7 @@ import { FixedAssetDepreciationService } from './fixed-assets/fixed-asset-deprec
 import { FixedAssetAcquisitionService } from './fixed-assets/fixed-asset-acquisition-service.js';
 import { FixedAssetDisposalService } from './fixed-assets/fixed-asset-disposal-service.js';
 import { FixedAssetRegisterReportService } from './fixed-assets/fixed-asset-register-report-service.js';
+import { FixedAssetMovementService } from './fixed-assets/fixed-asset-movement-service.js';
 import { userBranchScope } from './branches/branch-reference.js';
 import { FixedAssetDisposalApprovalAdapter } from './fixed-assets/fixed-asset-disposal-approval-adapter.js';
 import { createFixedAssetImportService } from './composition/create-fixed-asset-import-service.js';
@@ -537,6 +538,7 @@ async function startServer() {
     fixedAssetDepreciation: new FixedAssetDepreciationService(database),
     fixedAssetDisposals,
     fixedAssetRegisterReport: new FixedAssetRegisterReportService(database, userBranchScope),
+    fixedAssetMovements: new FixedAssetMovementService(database),
     posContext: createCashierContextService(database),
     sellingProfiles: createSellingProfileService(database, accountReferenceLocks),
   });

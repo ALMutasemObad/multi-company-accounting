@@ -10,6 +10,7 @@ import { BranchService } from "../src/branches/branch-service.js";
 import { createDatabase } from "../src/database.js";
 import { FixedAssetAccountUsageQueryAdapter } from "../src/fixed-assets/fixed-asset-account-usage-query-adapter.js";
 import { FixedAssetService } from "../src/fixed-assets/fixed-asset-service.js";
+import { FixedAssetMovementService } from "../src/fixed-assets/fixed-asset-movement-service.js";
 import { testAuthOptions } from "./helpers/test-auth-options.js";
 
 const enabled = process.env.RUN_DB_TESTS === "true" && Boolean(process.env.DATABASE_URL);
@@ -46,6 +47,7 @@ describe.runIf(enabled)("Fixed-asset register", () => {
       auth,
       branches: new BranchService(prisma!),
       fixedAssets: new FixedAssetService(prisma!, new PrismaAccountReferenceLockAdapter(), new PrismaAccountingAccountQueryAdapter()),
+      fixedAssetMovements: new FixedAssetMovementService(prisma!),
     });
     agent = request.agent(app);
     csrf = (await agent.get("/api/v1/auth/csrf").expect(200)).body.csrfToken;
@@ -72,6 +74,7 @@ describe.runIf(enabled)("Fixed-asset register", () => {
         ],
       },
     });
+    if (assetIds.length) await prisma.fixedAssetMovement.deleteMany({ where: { fixedAssetId: { in: assetIds }, companyId } });
     if (assetIds.length) await prisma.fixedAsset.deleteMany({ where: { id: { in: assetIds }, companyId } });
     if (categoryIds.length) await prisma.fixedAssetCategory.deleteMany({ where: { id: { in: categoryIds }, companyId } });
     if (branchIds.length) await prisma.branch.deleteMany({ where: { id: { in: branchIds }, companyId } });
@@ -163,7 +166,7 @@ describe.runIf(enabled)("Fixed-asset register", () => {
     expect(found.body.data.map((row: { id: string }) => row.id)).toEqual([created.body.id]);
   });
 
-  it("moves an asset between branches, records the change, and voids a mistaken card", async () => {
+  it("moves an asset only through a recorded movement, and voids a mistaken card (ADR-064)", async () => {
     const category = await createCategory("معدات");
     const branch = (await agent.post("/api/v1/branches").set("X-CSRF-Token", csrf).send({ nameAr: "فرع الأصول" }).expect(201)).body;
     branchIds.push(BigInt(branch.id));
@@ -175,17 +178,31 @@ describe.runIf(enabled)("Fixed-asset register", () => {
       custodianName: "خالد",
     })).body;
 
+    // The card edit no longer moves: place fields are refused by the contract.
+    await agent.patch(`/api/v1/fixed-assets/${asset.id}`)
+      .set("X-CSRF-Token", csrf)
+      .send({ version: asset.version, branchId: branch.id, custodianName: "منى" })
+      .expect(400);
+
+    const movement = await agent.post(`/api/v1/fixed-assets/${asset.id}/movements`)
+      .set("X-CSRF-Token", csrf)
+      .send({ version: asset.version, effectiveDate: "2025-06-02", toBranchId: branch.id, toCustodianName: "منى", reason: "نقل إلى فرع الأصول" })
+      .expect(201);
+    expect(movement.body).toMatchObject({
+      toBranch: { id: branch.id }, fromCustodianName: "خالد", toCustodianName: "منى",
+      assetVersion: asset.version + 1,
+    });
     const moved = await agent.patch(`/api/v1/fixed-assets/${asset.id}`)
       .set("X-CSRF-Token", csrf)
-      .send({ version: asset.version, branchId: branch.id, custodianName: "منى", status: "IN_STORAGE" })
+      .send({ version: movement.body.assetVersion, status: "IN_STORAGE" })
       .expect(200);
-    expect(moved.body).toMatchObject({ branch: { id: branch.id }, custodianName: "منى", status: "IN_STORAGE", version: asset.version + 1 });
-    const trail = await prisma!.auditLog.findFirstOrThrow({ where: { companyId, action: "FIXED_ASSET_UPDATED", entityId: asset.id } });
-    expect(trail.details).toMatchObject({ changes: { custodianName: { from: "خالد", to: "منى" }, status: { from: "IN_USE", to: "IN_STORAGE" } } });
+    expect(moved.body).toMatchObject({ branch: { id: branch.id }, custodianName: "منى", status: "IN_STORAGE", version: asset.version + 2 });
+    const trail = await prisma!.auditLog.findFirstOrThrow({ where: { companyId, action: "FIXED_ASSET_MOVED", entityId: asset.id } });
+    expect(trail.details).toMatchObject({ toCustodianName: "منى", fromCustodianName: "خالد" });
 
     const stale = await agent.patch(`/api/v1/fixed-assets/${asset.id}`)
       .set("X-CSRF-Token", csrf)
-      .send({ version: asset.version, location: "قديم" })
+      .send({ version: asset.version, nameAr: "طابعة قديمة" })
       .expect(409);
     expect(stale.body.reason).toBe("VERSION_CONFLICT");
 
@@ -196,7 +213,7 @@ describe.runIf(enabled)("Fixed-asset register", () => {
     expect(voided.body).toMatchObject({ status: "VOIDED", voidReason: "أُدخلت مرتين" });
     const locked = await agent.patch(`/api/v1/fixed-assets/${asset.id}`)
       .set("X-CSRF-Token", csrf)
-      .send({ version: voided.body.version, location: "مستودع" })
+      .send({ version: voided.body.version, nameAr: "طابعة ملغاة" })
       .expect(422);
     expect(locked.body.reason).toBe("ASSET_VOIDED");
   });
