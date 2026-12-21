@@ -13,6 +13,8 @@ export type CrmErrorReason =
   | "CURRENCY_NOT_ENABLED"
   | "INVALID_STATE_TRANSITION"
   | "INVALID_PARENT"
+  | "CUSTOMER_REQUIRED"
+  | "PROJECT_ALREADY_OPENED"
   | "VERSION_CONFLICT"
   | "IDEMPOTENCY_MISMATCH"
   | "IDEMPOTENCY_IN_PROGRESS";
@@ -32,6 +34,15 @@ const pageMeta = (page: number, pageSize: number, total: number) => ({
   totalPages: Math.ceil(total / pageSize),
 });
 const fingerprint = (value: object) => JSON.stringify(value, (_key, item) => typeof item === "bigint" ? item.toString() : item);
+
+/** What an opportunity row needs for its JSON: the lead's and the opened project's public ids. */
+const opportunityInclude = {
+  lead: { select: { publicId: true } },
+  project: { select: { publicId: true, code: true } },
+} satisfies Prisma.CrmOpportunityInclude;
+
+type OpenStage = "DISCOVERY" | "PROPOSAL" | "NEGOTIATION";
+const openStages: readonly string[] = ["DISCOVERY", "PROPOSAL", "NEGOTIATION"];
 
 type OwnerMap = Map<bigint, { id: string; employeeNumber: string; nameAr: string; nameEn: string | null }>;
 
@@ -256,7 +267,7 @@ export class CrmService {
     const [rows, total] = await this.prisma.$transaction([
       this.prisma.crmOpportunity.findMany({
         where,
-        include: { lead: { select: { publicId: true } } },
+        include: opportunityInclude,
         orderBy: [{ createdAt: "desc" }, { id: "desc" }],
         skip: (input.page - 1) * input.pageSize,
         take: input.pageSize,
@@ -289,10 +300,92 @@ export class CrmService {
       if (changed.count !== 1) throw new CrmError("VERSION_CONFLICT");
       const updated = await tx.crmOpportunity.findUniqueOrThrow({
         where: { id: current.id },
-        include: { lead: { select: { publicId: true } } },
+        include: opportunityInclude,
       });
       await this.appendAudit(tx, context, "CRM_OPPORTUNITY_STAGE_CHANGED", "CRM_OPPORTUNITY", publicId, { from: current.stage, to: input.stage });
       return { opportunity: this.serializeOpportunity(updated) };
+    });
+  }
+
+  /**
+   * ADR-082: close an open opportunity as won. A win needs the customer the
+   * lead was converted to (or the opportunity was opened for); it creates no
+   * invoice, project or journal entry.
+   */
+  winOpportunity(context: ActorContext, publicId: string, input: { version: number; idempotencyKey: string }) {
+    return this.command(context, "crm.win-opportunity", input.idempotencyKey, { publicId, ...input }, 200, async (tx) => {
+      const current = await this.lockOpportunity(tx, context.companyId, publicId);
+      if (!openStages.includes(current.stage)) throw new CrmError("INVALID_STATE_TRANSITION");
+      if (current.customerId === null) throw new CrmError("CUSTOMER_REQUIRED");
+      const changed = await tx.crmOpportunity.updateMany({
+        where: { id: current.id, companyId: context.companyId, version: input.version, stage: current.stage as OpenStage },
+        data: {
+          stage: "WON",
+          previousOpenStage: current.stage as OpenStage,
+          probabilityBps: 10000,
+          wonAt: new Date(),
+          version: { increment: 1 },
+          updatedById: context.userId,
+        },
+      });
+      if (changed.count !== 1) throw new CrmError("VERSION_CONFLICT");
+      await this.appendAudit(tx, context, "CRM_OPPORTUNITY_WON", "CRM_OPPORTUNITY", publicId, { from: current.stage });
+      return { opportunity: await this.reloadOpportunity(tx, current.id) };
+    });
+  }
+
+  /** ADR-082: close an open opportunity as lost, with the reason kept on the record. */
+  loseOpportunity(context: ActorContext, publicId: string, input: { version: number; reason: string; idempotencyKey: string }) {
+    return this.command(context, "crm.lose-opportunity", input.idempotencyKey, { publicId, ...input }, 200, async (tx) => {
+      const current = await this.lockOpportunity(tx, context.companyId, publicId);
+      if (!openStages.includes(current.stage)) throw new CrmError("INVALID_STATE_TRANSITION");
+      const changed = await tx.crmOpportunity.updateMany({
+        where: { id: current.id, companyId: context.companyId, version: input.version, stage: current.stage as OpenStage },
+        data: {
+          stage: "LOST",
+          previousOpenStage: current.stage as OpenStage,
+          probabilityBps: 0,
+          lostAt: new Date(),
+          lostReason: input.reason.trim(),
+          version: { increment: 1 },
+          updatedById: context.userId,
+        },
+      });
+      if (changed.count !== 1) throw new CrmError("VERSION_CONFLICT");
+      await this.appendAudit(tx, context, "CRM_OPPORTUNITY_LOST", "CRM_OPPORTUNITY", publicId, { from: current.stage, reason: input.reason.trim() });
+      return { opportunity: await this.reloadOpportunity(tx, current.id) };
+    });
+  }
+
+  /**
+   * ADR-082: an administrative, reasoned reopen of a won or lost opportunity
+   * back to the open stage it left. Refused once a project was opened from
+   * the win, because that project now rests on it.
+   */
+  reopenOpportunity(context: ActorContext, publicId: string, input: { version: number; reason: string; probabilityBps: number; idempotencyKey: string }) {
+    return this.command(context, "crm.reopen-opportunity", input.idempotencyKey, { publicId, ...input }, 200, async (tx) => {
+      const current = await this.lockOpportunity(tx, context.companyId, publicId);
+      if (current.stage !== "WON" && current.stage !== "LOST") throw new CrmError("INVALID_STATE_TRANSITION");
+      if (current.projectId !== null) throw new CrmError("PROJECT_ALREADY_OPENED");
+      const stage: OpenStage = current.previousOpenStage && openStages.includes(current.previousOpenStage)
+        ? current.previousOpenStage as OpenStage
+        : "NEGOTIATION";
+      const changed = await tx.crmOpportunity.updateMany({
+        where: { id: current.id, companyId: context.companyId, version: input.version, stage: current.stage, projectId: null },
+        data: {
+          stage,
+          previousOpenStage: null,
+          probabilityBps: input.probabilityBps,
+          wonAt: null,
+          lostAt: null,
+          lostReason: null,
+          version: { increment: 1 },
+          updatedById: context.userId,
+        },
+      });
+      if (changed.count !== 1) throw new CrmError("VERSION_CONFLICT");
+      await this.appendAudit(tx, context, "CRM_OPPORTUNITY_REOPENED", "CRM_OPPORTUNITY", publicId, { from: current.stage, to: stage, reason: input.reason.trim() });
+      return { opportunity: await this.reloadOpportunity(tx, current.id) };
     });
   }
 
@@ -436,6 +529,30 @@ export class CrmService {
     return lead;
   }
 
+  private async lockOpportunity(tx: Prisma.TransactionClient, companyId: bigint, publicId: string) {
+    const rows = await tx.$queryRaw<Array<{
+      id: bigint;
+      stage: string;
+      previousOpenStage: string | null;
+      customerId: bigint | null;
+      projectId: bigint | null;
+    }>>`
+      SELECT id, stage, previous_open_stage AS previousOpenStage, customer_id AS customerId, project_id AS projectId
+      FROM crm_opportunities
+      WHERE public_id = ${publicId} AND company_id = ${companyId}
+      FOR UPDATE
+    `;
+    const opportunity = rows[0];
+    if (!opportunity) throw new CrmError("NOT_FOUND");
+    return opportunity;
+  }
+
+  private async reloadOpportunity(tx: Prisma.TransactionClient, id: bigint) {
+    const row = await tx.crmOpportunity.findUniqueOrThrow({ where: { id }, include: opportunityInclude });
+    const owners = await this.ownerMap(row.companyId, [row.ownerEmployeeId]);
+    return this.serializeOpportunity(row, owners);
+  }
+
   private async ownerMap(companyId: bigint, ids: bigint[]): Promise<OwnerMap> {
     const unique = [...new Set(ids)];
     const owners = await this.workforce.listByInternalIds(companyId, unique);
@@ -475,6 +592,7 @@ export class CrmService {
     ownerEmployeeId: bigint; expectedCloseDate: Date | null; estimatedAmount: Prisma.Decimal | null; currencyId: bigint | null;
     probabilityBps: number; lostReason: string | null; wonAt: Date | null; lostAt: Date | null; version: number; createdAt: Date; updatedAt: Date;
     lead?: { publicId: string } | null;
+    project?: { publicId: string; code: string } | null;
   }, owners: OwnerMap = new Map(), leadPublicId?: string) {
     return {
       id: row.publicId,
@@ -491,6 +609,7 @@ export class CrmService {
       lostReason: row.lostReason,
       wonAt: iso(row.wonAt),
       lostAt: iso(row.lostAt),
+      project: row.project ? { id: row.project.publicId, code: row.project.code } : null,
       version: row.version,
       createdAt: row.createdAt.toISOString(),
       updatedAt: row.updatedAt.toISOString(),

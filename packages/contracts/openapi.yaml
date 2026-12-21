@@ -2,7 +2,7 @@ openapi: 3.1.0
 jsonSchemaDialect: https://json-schema.org/draft/2020-12/schema
 info:
   title: Core Accounting MVP API
-  version: 1.75.0
+  version: 1.77.0
   description: 'مواصفات REST API للنواة المحاسبية القابلة للتوسع.
 
 
@@ -18366,6 +18366,66 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
         '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+  /crm/opportunities/{opportunityId}/win:
+    post:
+      tags: [CRM]
+      summary: إغلاق الفرصة بالفوز
+      description: ADR-082. من مرحلة مفتوحة فقط، ويتطلب عميلًا مرتبطًا بالفرصة (CUSTOMER_REQUIRED). لا ينشئ فاتورة ولا مشروعًا ولا قيدًا.
+      operationId: winCrmOpportunity
+      x-permission: crm.manage
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+      parameters:
+      - { name: opportunityId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { $ref: '#/components/parameters/IdempotencyKey' }
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/CrmOpportunityWinRequest' } } } }
+      responses:
+        '200': { description: الفرصة بعد التغيير, content: { application/json: { schema: { $ref: '#/components/schemas/CrmOpportunityResponse' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+  /crm/opportunities/{opportunityId}/lose:
+    post:
+      tags: [CRM]
+      summary: إغلاق الفرصة بالخسارة مع السبب
+      description: ADR-082. من مرحلة مفتوحة فقط، والسبب إلزامي ويُحفظ في الفرصة.
+      operationId: loseCrmOpportunity
+      x-permission: crm.manage
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+      parameters:
+      - { name: opportunityId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { $ref: '#/components/parameters/IdempotencyKey' }
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/CrmOpportunityLoseRequest' } } } }
+      responses:
+        '200': { description: الفرصة بعد التغيير, content: { application/json: { schema: { $ref: '#/components/schemas/CrmOpportunityResponse' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+  /crm/opportunities/{opportunityId}/reopen:
+    post:
+      tags: [CRM]
+      summary: إعادة فتح فرصة مغلقة مع السبب
+      description: ADR-082. أمر إداري مسبب يعيد الفرصة الرابحة أو الخاسرة إلى آخر مرحلة مفتوحة كانت فيها. يُرفض إن فُتح منها مشروع (PROJECT_ALREADY_OPENED).
+      operationId: reopenCrmOpportunity
+      x-permission: crm.reopen
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+      parameters:
+      - { name: opportunityId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { $ref: '#/components/parameters/IdempotencyKey' }
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/CrmOpportunityReopenRequest' } } } }
+      responses:
+        '200': { description: الفرصة بعد التغيير, content: { application/json: { schema: { $ref: '#/components/schemas/CrmOpportunityResponse' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
   /crm/pipeline:
     get:
       tags: [CRM]
@@ -31699,6 +31759,10 @@ components:
           type: [string, 'null']
           pattern: '^[1-9][0-9]*$'
           description: ADR-081. A cleared, fresh and unused conflict check for this client; legal matters only.
+        opportunityId:
+          type: [string, 'null']
+          format: uuid
+          description: ADR-082. A won CRM opportunity of the same customer that no project was opened from yet. The caller also needs crm.convert.
     ProfessionalConflictCheckStatus: { type: string, enum: [PENDING, CLEARED, DECLINED] }
     ProfessionalConflictPartyRole: { type: string, enum: [CLIENT, ADVERSE, RELATED] }
     ProfessionalConflictCheckRequest:
@@ -33384,6 +33448,34 @@ components:
         version: { type: integer, minimum: 0 }
         stage: { type: string, enum: [DISCOVERY, PROPOSAL, NEGOTIATION] }
         probabilityBps: { type: integer, minimum: 0, maximum: 10000 }
+    CrmOpportunityWinRequest:
+      type: object
+      additionalProperties: false
+      required: [version]
+      properties:
+        version: { type: integer, minimum: 0 }
+    CrmOpportunityLoseRequest:
+      type: object
+      additionalProperties: false
+      required: [version, reason]
+      properties:
+        version: { type: integer, minimum: 0 }
+        reason: { type: string, minLength: 1, maxLength: 500, pattern: '\S' }
+    CrmOpportunityReopenRequest:
+      type: object
+      additionalProperties: false
+      required: [version, reason, probabilityBps]
+      properties:
+        version: { type: integer, minimum: 0 }
+        reason: { type: string, minLength: 1, maxLength: 500, pattern: '\S' }
+        probabilityBps: { type: integer, minimum: 0, maximum: 10000 }
+    CrmOpportunityProject:
+      type: object
+      additionalProperties: false
+      required: [id, code]
+      properties:
+        id: { type: string, format: uuid }
+        code: { type: string }
     CrmActivityCreateRequest:
       type: object
       additionalProperties: false
@@ -33431,7 +33523,7 @@ components:
     CrmOpportunity:
       type: object
       additionalProperties: false
-      required: [id, code, leadId, customerId, title, stage, owner, expectedCloseDate, estimatedAmount, currencyId, probabilityBps, lostReason, wonAt, lostAt, version, createdAt, updatedAt]
+      required: [id, code, leadId, customerId, title, stage, owner, expectedCloseDate, estimatedAmount, currencyId, probabilityBps, lostReason, wonAt, lostAt, project, version, createdAt, updatedAt]
       properties:
         id: { type: string, format: uuid }
         code: { type: string }
@@ -33447,6 +33539,9 @@ components:
         lostReason: { type: [string, 'null'] }
         wonAt: { type: [string, 'null'], format: date-time }
         lostAt: { type: [string, 'null'], format: date-time }
+        project:
+          description: المشروع أو القضية المفتوحة من هذه الفرصة بعد الفوز (ADR-082).
+          oneOf: [{ $ref: '#/components/schemas/CrmOpportunityProject' }, { type: 'null' }]
         version: { type: integer, minimum: 0 }
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }

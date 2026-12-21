@@ -95,6 +95,7 @@ export const permissionDefinitions = [
   ['crm.manage', 'crm', 'إدارة العملاء المحتملين والفرص'],
   ['crm.activities.manage', 'crm', 'إدارة أنشطة المتابعة والإجراء التالي'],
   ['crm.convert', 'crm', 'تحويل العميل المحتمل إلى عميل'],
+  ['crm.reopen', 'crm', 'إعادة فتح فرصة مغلقة بالفوز أو الخسارة مع ذكر السبب'],
   ['services.view', 'service_catalog', 'عرض كتالوج الخدمات وتصنيفاته وبدائله'],
   ['services.manage', 'service_catalog', 'إدارة تعريفات الخدمات وتصنيفاتها وبدائلها'],
   ['services.prices.manage', 'service_catalog', 'إدارة دفاتر وأسعار الخدمات المؤرخة'],
