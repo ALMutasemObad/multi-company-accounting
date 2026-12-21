@@ -8,6 +8,7 @@ import {
 import { ProfessionalCustomerAdapter } from "../src/sales/professional-customer-adapter.js";
 import { ProfessionalPeopleAdapter } from "../src/users/professional-people-adapter.js";
 import { ProfessionalEmployeeAdapter } from "../src/hr/professional-employee-adapter.js";
+import { ProfessionalOpportunityAdapter } from "../src/crm/professional-opportunity-adapter.js";
 import { ApprovalService } from "../src/approvals/approval-service.js";
 import { ProfessionalTimesheetApprovalAdapter } from "../src/projects/professional-timesheet-approval-adapter.js";
 import { ProfessionalBillingService } from "../src/projects/professional-billing-service.js";
@@ -214,6 +215,7 @@ describe.runIf(enabled)("professional projects and time with MariaDB", () => {
       new ProfessionalCustomerAdapter(prisma!),
       new ProfessionalPeopleAdapter(prisma!),
       new ProfessionalEmployeeAdapter(prisma!),
+      new ProfessionalOpportunityAdapter(),
     );
     approvals = new ApprovalService(prisma!, {
       FINANCIAL_CLOSE_RUN: {

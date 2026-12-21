@@ -64,6 +64,19 @@ export function createCrmRouter(auth: AuthService, crm: CrmService) {
     const context = await authorize(request, "crm.manage", true);
     response.json(await crm.moveOpportunityStage(context, publicId.parse(request.params.opportunityId), { ...bodies.moveCrmOpportunityStage.parse(request.body), idempotencyKey: idempotencyKey(request) }));
   });
+  // ADR-082: close an opportunity as won or lost, or reopen it with a reason.
+  router.post("/crm/opportunities/:opportunityId/win", async (request, response) => {
+    const context = await authorize(request, "crm.manage", true);
+    response.json(await crm.winOpportunity(context, publicId.parse(request.params.opportunityId), { ...bodies.winCrmOpportunity.parse(request.body), idempotencyKey: idempotencyKey(request) }));
+  });
+  router.post("/crm/opportunities/:opportunityId/lose", async (request, response) => {
+    const context = await authorize(request, "crm.manage", true);
+    response.json(await crm.loseOpportunity(context, publicId.parse(request.params.opportunityId), { ...bodies.loseCrmOpportunity.parse(request.body), idempotencyKey: idempotencyKey(request) }));
+  });
+  router.post("/crm/opportunities/:opportunityId/reopen", async (request, response) => {
+    const context = await authorize(request, "crm.reopen", true);
+    response.json(await crm.reopenOpportunity(context, publicId.parse(request.params.opportunityId), { ...bodies.reopenCrmOpportunity.parse(request.body), idempotencyKey: idempotencyKey(request) }));
+  });
   router.get("/crm/pipeline", async (request, response) => {
     const context = await authorize(request, "crm.view", false);
     response.json(await crm.pipeline(context));
