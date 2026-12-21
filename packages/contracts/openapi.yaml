@@ -2,7 +2,7 @@ openapi: 3.1.0
 jsonSchemaDialect: https://json-schema.org/draft/2020-12/schema
 info:
   title: Core Accounting MVP API
-  version: 1.79.0
+  version: 1.80.0
   description: 'مواصفات REST API للنواة المحاسبية القابلة للتوسع.
 
 
@@ -15124,7 +15124,7 @@ paths:
     post:
       tags: [Point of Sale]
       summary: إغلاق الوردية بالنقد المعدود وتسجيل الفرق
-      description: ADR-032. Freezes the Z report; a non-zero variance requires a note. No cash movement is written.
+      description: ADR-032 and ADR-091. Freezes the Z report; a non-zero variance requires a note and is posted as a POS_CASH_VARIANCE journal through PostingEngine (shortage debits POS_CASH_OVER_SHORT, overage credits it). If the journal cannot be posted the shift stays open.
       operationId: closePosShift
       parameters:
       - $ref: '#/components/parameters/PosExpectedUserId'
@@ -28412,9 +28412,13 @@ components:
       properties:
         countedCash: { type: string, pattern: '^(0|[1-9][0-9]{0,14})(\.[0-9]{1,4})?$' }
         closingNote: { type: [string, 'null'], x-trim: true, maxLength: 500 }
+        documentDate:
+          type: [string, 'null']
+          format: date
+          description: ADR-091. Business date of the over/short journal. Defaults to today in the company time zone.
     PosShift:
       type: object
-      required: [id, status, cashBankAccount, openedBy, openedAt, openingFloat, closedBy, closedAt, salesCount, salesTotal, returnsCount, refundsTotal, expectedCash, countedCash, variance, closingNote, version]
+      required: [id, status, cashBankAccount, openedBy, openedAt, openingFloat, closedBy, closedAt, salesCount, salesTotal, returnsCount, refundsTotal, expectedCash, countedCash, variance, closingNote, varianceJournal, version]
       properties:
         id: { type: string }
         status: { type: string, enum: [OPEN, CLOSED] }
@@ -28449,6 +28453,18 @@ components:
         countedCash: { type: [string, 'null'] }
         variance: { type: [string, 'null'] }
         closingNote: { type: [string, 'null'] }
+        varianceJournal:
+          description: ADR-091. The over/short journal posted at close; null when there was no variance or the shift closed before ADR-091.
+          oneOf:
+          - type: 'null'
+          - type: object
+            additionalProperties: false
+            required: [documentId, documentNumber, documentDate, status]
+            properties:
+              documentId: { type: string }
+              documentNumber: { type: string }
+              documentDate: { type: string, format: date }
+              status: { type: string, enum: [DRAFT, POSTED, REVERSED, CANCELLED] }
         version: { type: integer, minimum: 1 }
     PosReturnRequest:
       type: object
