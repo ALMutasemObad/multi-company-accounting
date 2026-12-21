@@ -40,4 +40,13 @@ export class ProfessionalCustomerAdapter implements ProfessionalCustomerPort {
       take: input.limit,
     });
   }
+
+  scanNamesInCompany(companyId: bigint, input: { afterId: bigint | null; limit: number }) {
+    return this.prisma.customer.findMany({
+      where: { companyId, ...(input.afterId ? { id: { gt: input.afterId } } : {}) },
+      select: { id: true, nameAr: true, nameEn: true },
+      orderBy: { id: "asc" },
+      take: input.limit,
+    });
+  }
 }

@@ -5,7 +5,7 @@ const sourceRoot = new URL("../src/", import.meta.url);
 const source = (relative: string) => readFile(new URL(relative, sourceRoot), "utf8");
 
 describe("ADM-1B account usage composition", () => {
-  it("registers all seven owners and injects fail-closed lifecycle enforcement", async () => {
+  it("registers all eight owners and injects fail-closed lifecycle enforcement", async () => {
     const [server, accountService, guard] = await Promise.all([
       source("server.ts"),
       source("accounts/account-service.ts"),
@@ -19,6 +19,7 @@ describe("ADM-1B account usage composition", () => {
     expect(server).toContain("new TreasuryAccountUsageQueryAdapter()");
     expect(server).toContain("new InventoryAccountUsageQueryAdapter()");
     expect(server).toContain("new ReportingAccountUsageQueryAdapter()");
+    expect(server).toContain("new FixedAssetAccountUsageQueryAdapter()");
     expect(server).toContain("]).activate()");
     expect(server).toContain("const accountUsageComposition = accountUsageGuard.completeness()");
     expect(server).toContain("accounts: new AccountService(database, accountUsageGuard)");
@@ -28,7 +29,7 @@ describe("ADM-1B account usage composition", () => {
     expect(guard).toContain("enforcementEnabled: this.enforcementEnabled && missingOwners.length === 0 && duplicateOwners.length === 0");
   });
 
-  it("reports the server composition as complete 7/7 with enforcement enabled", async () => {
+  it("reports the server composition as complete 8/8 with enforcement enabled", async () => {
     const { CoreAccountUsageQueryAdapter } = await import("../src/accounts/core-account-usage-query-adapter.js");
     const { SalesAccountUsageQueryAdapter } = await import("../src/sales/sales-account-usage-query-adapter.js");
     const { PurchasesAccountUsageQueryAdapter } = await import("../src/purchases/purchases-account-usage-query-adapter.js");
@@ -36,6 +37,7 @@ describe("ADM-1B account usage composition", () => {
     const { TreasuryAccountUsageQueryAdapter } = await import("../src/treasury/treasury-account-usage-query-adapter.js");
     const { InventoryAccountUsageQueryAdapter } = await import("../src/inventory/inventory-account-usage-query-adapter.js");
     const { ReportingAccountUsageQueryAdapter } = await import("../src/reports/reporting-account-usage-adapter.js");
+    const { FixedAssetAccountUsageQueryAdapter } = await import("../src/fixed-assets/fixed-asset-account-usage-query-adapter.js");
     const { AccountUsageGuard } = await import("../src/accounts/account-usage-guard.js");
 
     expect(new AccountUsageGuard([
@@ -46,6 +48,7 @@ describe("ADM-1B account usage composition", () => {
       new TreasuryAccountUsageQueryAdapter(),
       new InventoryAccountUsageQueryAdapter(),
       new ReportingAccountUsageQueryAdapter(),
+      new FixedAssetAccountUsageQueryAdapter(),
     ]).activate().completeness()).toEqual({
       complete: true,
       missingOwners: [],

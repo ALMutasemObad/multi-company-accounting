@@ -26,4 +26,10 @@ describe("sales and purchase document tabs", () => {
     expect(documentTabId("sales", "aging")).toBe("sales-documents-tab-aging");
     expect(documentPanelId("purchases")).toBe("purchases-documents-panel");
   });
+
+  it("adds the collections tab after aging when allowed (ADR-078)", () => {
+    expect(availableDocumentTabs(true, true)).toEqual(["invoices", "aging", "collections", "taxes"]);
+    expect(availableDocumentTabs(false, true)).toEqual(["invoices", "collections", "taxes"]);
+    expect(resolveDocumentTab("collections", availableDocumentTabs(true))).toBe("invoices");
+  });
 });

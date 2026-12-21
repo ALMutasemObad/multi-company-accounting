@@ -3,16 +3,16 @@ import PDFDocument from "pdfkit";
 import { defaultBarcodeLabelSettings, type BarcodeLabelSettings } from "./barcode-label-settings.js";
 
 const require = createRequire(import.meta.url);
-const arabicFont = require.resolve("@fontsource/noto-sans-arabic/files/noto-sans-arabic-arabic-400-normal.woff");
+export const arabicFont = require.resolve("@fontsource/noto-sans-arabic/files/noto-sans-arabic-arabic-400-normal.woff");
 
 export const COMPACT_LABEL_WIDTH_PT = 50 * 72 / 25.4;
 export const COMPACT_LABEL_HEIGHT_PT = 25 * 72 / 25.4;
-const LABEL_SIZE_PT = {
+export const LABEL_SIZE_PT = {
   "50x25": [COMPACT_LABEL_WIDTH_PT, COMPACT_LABEL_HEIGHT_PT],
   "75x50": [75 * 72 / 25.4, 50 * 72 / 25.4],
 } as const;
-const PIXELS_PER_INCH = 203;
-const marginPt = 2 * 72 / 25.4;
+export const PIXELS_PER_INCH = 203;
+export const marginPt = 2 * 72 / 25.4;
 
 export class CompactLabelTooWideError extends Error {
   constructor() { super("LABEL_TOO_WIDE"); }
@@ -90,21 +90,38 @@ export function renderCompactBarcodeLabelPdf(input: {
     // through a browser and the 203-DPI Zebra driver distorted narrow bars.
     pdf.save().translate((pageWidth - widthPt) / 2, barcodeY)
       .scale(72 / PIXELS_PER_INCH, heightScale * 72 / PIXELS_PER_INCH);
-    const paths = [...input.svg.matchAll(/<path\b([^>]*)\/>/gu)];
-    if (!paths.length) throw new Error("INVALID_BARCODE_VECTOR");
-    for (const [, rawAttributes] of paths) {
-      const attributes = Object.fromEntries(
-        [...(rawAttributes ?? "").matchAll(/([a-z-]+)="([^"]*)"/gu)].map((match) => [match[1], match[2]]),
-      );
-      if (!attributes.d) throw new Error("INVALID_BARCODE_VECTOR");
-      if (attributes.stroke) {
-        pdf.path(attributes.d).lineWidth(Number(attributes["stroke-width"] ?? 1))
-          .strokeColor(attributes.stroke).stroke();
-      } else {
-        pdf.path(attributes.d).fillColor(attributes.fill ?? "#000000").fill();
-      }
-    }
+    drawBarcodePaths(pdf, input.svg);
     pdf.restore();
     pdf.end();
   });
+}
+
+/** Read a bwip-js SVG's pixel size, rejecting anything that is not a barcode vector. */
+export function barcodeViewBox(svg: string) {
+  const viewBox = svg.match(/^<svg viewBox="0 0 ([\d.]+) ([\d.]+)"/u);
+  const pixelsWide = Number(viewBox?.[1]);
+  const pixelsHigh = Number(viewBox?.[2]);
+  if (!Number.isFinite(pixelsWide) || !Number.isFinite(pixelsHigh)
+    || pixelsWide <= 0 || pixelsHigh <= 0 || svg.length > 2 * 1024 * 1024) {
+    throw new Error("INVALID_BARCODE_VECTOR");
+  }
+  return { pixelsWide, pixelsHigh };
+}
+
+/** Draw a bwip-js SVG's paths into the current PDF transform, keeping bars as vectors. */
+export function drawBarcodePaths(pdf: PDFKit.PDFDocument, svg: string) {
+  const paths = [...svg.matchAll(/<path\b([^>]*)\/>/gu)];
+  if (!paths.length) throw new Error("INVALID_BARCODE_VECTOR");
+  for (const [, rawAttributes] of paths) {
+    const attributes = Object.fromEntries(
+      [...(rawAttributes ?? "").matchAll(/([a-z-]+)="([^"]*)"/gu)].map((match) => [match[1], match[2]]),
+    );
+    if (!attributes.d) throw new Error("INVALID_BARCODE_VECTOR");
+    if (attributes.stroke) {
+      pdf.path(attributes.d).lineWidth(Number(attributes["stroke-width"] ?? 1))
+        .strokeColor(attributes.stroke).stroke();
+    } else {
+      pdf.path(attributes.d).fillColor(attributes.fill ?? "#000000").fill();
+    }
+  }
 }

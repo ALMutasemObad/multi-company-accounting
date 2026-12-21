@@ -321,6 +321,20 @@ h1, h2, h3, .brand strong { font-family: "Cairo", "Noto Sans Devanagari", Tahoma
 /* ADR-035: the session's working branch, beside the user menu. */
 .branch-switcher { display: flex; min-width: 0; margin-inline-start: auto; }
 .branch-switcher select { max-width: 220px; min-height: 36px; padding: 0 10px; border: 1px solid var(--border, #d9dee7); border-radius: 10px; background: #fff; font: inherit; font-size: .85rem; }
+.notification-bell { position: relative; display: flex; }
+.branch-switcher + .notification-bell { margin-inline-start: 8px; }
+.topbar-title + .notification-bell { margin-inline-start: auto; }
+.notification-bell-button { position: relative; display: grid; place-items: center; width: 36px; height: 36px; border: 1px solid var(--border, #d9dee7); border-radius: 10px; background: #fff; color: inherit; cursor: pointer; }
+.notification-badge { position: absolute; inset-block-start: -6px; inset-inline-end: -6px; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 9px; background: #c62828; color: #fff; font-size: .7rem; line-height: 18px; text-align: center; }
+.notification-panel { position: absolute; inset-block-start: calc(100% + 8px); inset-inline-end: 0; z-index: 40; width: min(340px, 90vw); max-height: 420px; overflow: auto; border: 1px solid var(--border, #d9dee7); border-radius: 12px; background: #fff; box-shadow: 0 12px 32px rgb(15 23 42 / 14%); }
+.notification-panel-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 12px 14px; border-block-end: 1px solid var(--border, #d9dee7); }
+.notification-mark-all { border: 0; background: transparent; color: #1d4ed8; font: inherit; font-size: .8rem; cursor: pointer; }
+.notification-list { margin: 0; padding: 0; list-style: none; }
+.notification-item { display: grid; gap: 4px; width: 100%; padding: 10px 14px; border: 0; border-block-end: 1px solid var(--border, #eef1f5); background: transparent; color: inherit; font: inherit; font-size: .85rem; text-align: start; cursor: pointer; }
+.notification-item.unread { background: #f1f6ff; font-weight: 600; }
+.notification-item small { color: #6b7280; font-weight: 400; }
+.notification-empty, .notification-error { margin: 0; padding: 14px; font-size: .85rem; }
+.notification-error { color: #b42318; }
 .settings-subsection { margin-top: 24px; padding-top: 18px; border-top: 1px solid var(--border, #e5e7eb); }
 .user-menu { display: flex; align-items: center; gap: 9px; }
 .user-menu > span { font-size: .85rem; }
@@ -875,6 +889,17 @@ h1, h2, h3, .brand strong { font-family: "Cairo", "Noto Sans Devanagari", Tahoma
 .reconciliation-close-panel { display: grid; min-width: 0; grid-template-columns: minmax(0, 1fr) minmax(250px, 1fr) auto; align-items: end; gap: 14px; padding: 18px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
 .reconciliation-close-panel h3 { margin: 0 0 5px; }
 .reconciliation-close-panel p, .reconciliation-close-panel > small { margin: 0; color: var(--muted); font-size: .78rem; }
+/* ADR-077: many-to-many group matches. */
+.reconciliation-groups-panel { display: grid; gap: 10px; padding: 18px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
+.reconciliation-groups-panel h3 { margin: 0; }
+.reconciliation-group-list { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.reconciliation-group-list li { display: grid; gap: 4px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; }
+.reconciliation-group-list small, .reconciliation-group-list p { margin: 0; color: var(--muted); font-size: .78rem; }
+.group-match-columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.group-match-columns fieldset { display: grid; align-content: start; gap: 6px; max-height: 320px; overflow: auto; margin: 0; padding: 12px; border: 1px solid var(--line); border-radius: 12px; }
+.group-match-columns .checkbox-row { display: flex; align-items: center; gap: 8px; min-height: 36px; font-size: .82rem; }
+.group-match-columns .checkbox-row strong { margin-inline-start: auto; }
+@media (max-width: 760px) { .group-match-columns { grid-template-columns: minmax(0, 1fr); } }
 .reconciliation-close-panel label { display: grid; min-width: 0; gap: 5px; color: var(--muted); font-size: .75rem; font-weight: 700; }
 .reconciliation-close-panel textarea { min-height: 74px; }
 .review-line-summary { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; padding: 20px 24px 0; }
@@ -1747,3 +1772,23 @@ h1, h2, h3, .brand strong { font-family: "Cairo", "Noto Sans Devanagari", Tahoma
   .platform-alert-grid > div, .platform-growth-grid > div { min-height: 76px; }
   .platform-row-actions { align-items: stretch; flex-direction: column; }
 }
+
+/* ADR-061: costing calculator. */
+.costing-page .form-grid { grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); padding: 0 0 16px; }
+.costing-page h3 { margin: 20px 0 10px; }
+.costing-page .metric-grid { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+.costing-lines input, .costing-lines select { width: 100%; min-width: 90px; }
+.costing-page .inline-notice.neutral { color: var(--ink, inherit); }
+
+/* ADR-078: collection follow-ups */
+.collections-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin: 12px 0; }
+.collections-summary > div { border: 1px solid var(--border, #e2e8f0); border-radius: 10px; padding: 10px 12px; }
+.collections-summary dt { font-size: 0.8rem; color: var(--muted, #64748b); }
+.collections-summary dd { margin: 4px 0 0; font-size: 1.15rem; font-weight: 700; }
+.collections-table tr.collections-due td:first-child { box-shadow: inset 3px 0 0 var(--warning, #d97706); }
+[dir="rtl"] .collections-table tr.collections-due td:first-child { box-shadow: inset -3px 0 0 var(--warning, #d97706); }
+.collections-history { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.collections-history li { border: 1px solid var(--border, #e2e8f0); border-radius: 10px; padding: 10px 12px; display: grid; gap: 4px; }
+.collections-history li p { margin: 0; white-space: pre-wrap; }
+.collections-history li.voided { opacity: 0.6; }
+.collections-history li.voided p { text-decoration: line-through; }
