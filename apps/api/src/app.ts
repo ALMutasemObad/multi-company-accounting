@@ -141,6 +141,8 @@ import type { InventoryMovementService } from './inventory/inventory-movement-se
 import { createInventoryMovementRouter } from './inventory/inventory-movement-router.js';
 import type { InventoryAgingReportService } from './inventory/inventory-aging-report/inventory-aging-report-service.js';
 import { createInventoryAgingReportRouter } from './inventory/inventory-aging-report/inventory-aging-report-router.js';
+import type { InventoryBinLocationService } from './inventory/bin-locations/bin-location-service.js';
+import { createInventoryBinLocationRouter } from './inventory/bin-locations/bin-location-router.js';
 import type { InventoryReorderLevelService } from './inventory/reorder-levels/reorder-level-service.js';
 import { createInventoryReorderLevelRouter } from './inventory/reorder-levels/reorder-level-router.js';
 import type { BankReconciliationService } from './treasury/reconciliation/reconciliation-service.js';
@@ -289,6 +291,7 @@ export type AppServices = {
   inventoryBarcodes?: InventoryBarcodeService;
   inventoryMovements?: InventoryMovementService;
   inventoryAgingReport?: InventoryAgingReportService;
+  inventoryBinLocations?: InventoryBinLocationService;
   inventoryReorderLevels?: InventoryReorderLevelService;
   receipts?: ReceiptService;
   suppliers?: SupplierService;
@@ -553,6 +556,7 @@ export function createApp(config: AppConfig, services: AppServices = {}) {
   if (services.auth && services.inventoryBarcodes) app.use('/api/v1', createInventoryBarcodeRouter(services.auth, services.inventoryBarcodes));
   if (services.auth && services.inventoryMovements) app.use('/api/v1', createInventoryMovementRouter(services.auth, services.inventoryMovements));
   if (services.auth && services.inventoryAgingReport) app.use('/api/v1', createInventoryAgingReportRouter(services.auth, services.inventoryAgingReport));
+  if (services.auth && services.inventoryBinLocations) app.use('/api/v1', createInventoryBinLocationRouter(services.auth, services.inventoryBinLocations));
   if (services.auth && services.inventoryReorderLevels) app.use('/api/v1', createInventoryReorderLevelRouter(services.auth, services.inventoryReorderLevels));
   if (services.auth && services.receipts) app.use('/api/v1', createReceiptRouter(services.auth, services.receipts));
   if (services.auth && services.suppliers) app.use('/api/v1', createSupplierRouter(services.auth, services.suppliers));

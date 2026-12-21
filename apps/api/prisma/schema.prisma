@@ -775,6 +775,7 @@ model Company {
   inventoryMovementLines            InventoryMovementLine[]
   inventoryBalances                 InventoryBalance[]
   inventoryReorderLevels            InventoryReorderLevel[]
+  inventoryBinLocations             InventoryBinLocation[]
   inventoryValuationInitializations InventoryValuationInitialization[]
   stockCountSessions                StockCountSession[]
   stockCountCommitteeMembers        StockCountCommitteeMember[]
@@ -3445,6 +3446,7 @@ model Warehouse {
   movementLinesTo            InventoryMovementLine[] @relation("InventoryMovementToWarehouse")
   inventoryBalances          InventoryBalance[]
   reorderLevels              InventoryReorderLevel[]
+  binLocations               InventoryBinLocation[]
   stockCountSessions         StockCountSession[]
   heldExternalStockPositions ExternalStockPosition[]
   purchaseOrders             PurchaseOrder[]
@@ -3504,6 +3506,7 @@ model InventoryItem {
   movementLines          InventoryMovementLine[]
   inventoryBalances      InventoryBalance[]
   reorderLevels          InventoryReorderLevel[]
+  binLocations           InventoryBinLocation[]
   stockCountLines        StockCountLine[]
   externalStockPositions ExternalStockPosition[]
   barcodes               InventoryItemBarcode[]
@@ -3711,6 +3714,30 @@ model InventoryReorderLevel {
   @@unique([id, companyId])
   @@index([companyId, inventoryItemId, warehouseId])
   @@map("inventory_reorder_levels")
+}
+
+// ADR-063: an item's default bin location and shelf in a warehouse. Master
+// data only: it fills new stock-count lines and sorts count sheets; it
+// creates no movement, balance change, or journal entry. At least one of
+// location and shelf is set (CHECK in the migration).
+model InventoryBinLocation {
+  id              BigInt        @id @default(autoincrement()) @db.UnsignedBigInt
+  companyId       BigInt        @map("company_id") @db.UnsignedBigInt
+  warehouseId     BigInt        @map("warehouse_id") @db.UnsignedBigInt
+  inventoryItemId BigInt        @map("inventory_item_id") @db.UnsignedBigInt
+  location        String?       @db.VarChar(300)
+  shelf           String?       @db.VarChar(120)
+  version         Int           @default(0) @db.UnsignedInt
+  createdAt       DateTime      @default(now()) @map("created_at")
+  updatedAt       DateTime      @updatedAt @map("updated_at")
+  company         Company       @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  warehouse       Warehouse     @relation(fields: [warehouseId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  inventoryItem   InventoryItem @relation(fields: [inventoryItemId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([companyId, warehouseId, inventoryItemId], map: "inventory_bin_locations_company_warehouse_item_key")
+  @@unique([id, companyId], map: "inventory_bin_locations_id_company_key")
+  @@index([companyId, inventoryItemId, warehouseId], map: "inventory_bin_locations_company_item_warehouse_idx")
+  @@map("inventory_bin_locations")
 }
 
 model InventoryValuationInitialization {
