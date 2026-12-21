@@ -46,7 +46,7 @@ related:
 
 ## الترحيل
 
-`20261221100000_crm_opportunity_outcomes` توسعي: عمود `project_id` بمفتاح فريد ومفتاح أجنبي
+`20261221150000_crm_opportunity_outcomes` توسعي: عمود `project_id` بمفتاح فريد ومفتاح أجنبي
 إلى `professional_projects(id, company_id)`، وقيد `CHECK`، والصلاحية `crm.reopen` للمدير.
 `rollback.sql` استعلام SELECT فقط؛ الرجوع بنشر النسخة السابقة مع إبقاء العمود.
 
