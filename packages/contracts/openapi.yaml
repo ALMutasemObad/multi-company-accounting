@@ -11551,6 +11551,125 @@ paths:
         '500': { $ref: '#/components/responses/InternalError' }
       x-permission: inventory_catalog.view
       security: [{ SessionCookie: [] }]
+  /inventory-bin-locations:
+    get:
+      tags: [Inventory]
+      summary: عرض مواقع التخزين الافتراضية للأصناف في المستودعات
+      description: ADR-063. موقع ورف افتراضيان لكل صنف في كل مستودع، ضمن نطاق فروع المستخدم، مرتبة بالمستودع ثم الموقع ثم الرف ثم رمز الصنف.
+      operationId: listInventoryBinLocations
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PageSize'
+      - $ref: '#/components/parameters/Search'
+      - name: warehouseId
+        in: query
+        schema: { type: string, pattern: '^[1-9][0-9]*$' }
+      - name: inventoryItemId
+        in: query
+        schema: { type: string, pattern: '^[1-9][0-9]*$' }
+      responses:
+        '200':
+          description: قائمة مواقع التخزين الافتراضية
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [data, meta]
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/InventoryBinLocation' } }
+                  meta: { $ref: '#/components/schemas/PaginationMeta' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/InternalError' }
+      x-permission: warehouses.view
+      security: [{ SessionCookie: [] }]
+    post:
+      tags: [Inventory]
+      summary: ضبط مواقع تخزين افتراضية دفعة واحدة
+      description: ADR-063. يضبط كل صف على حدة ويعيد نتيجة كل صف؛ فشل صف لا يلغي الصفوف الناجحة. الصف المكرر للزوج نفسه يطبق بترتيبه وآخر قيمة هي الباقية.
+      operationId: bulkSetInventoryBinLocations
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/InventoryBinLocationBulkSetRequest' }
+      responses:
+        '200':
+          description: نتيجة كل صف في الدفعة
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/InventoryBinLocationBulkSetResult' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/InternalError' }
+      x-permission: warehouses.manage
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+  /inventory-bin-locations/{warehouseId}/{inventoryItemId}:
+    put:
+      tags: [Inventory]
+      summary: ضبط موقع التخزين الافتراضي لصنف في مستودع
+      description: ADR-063. ينشئ الموقع الافتراضي أو يحدّثه للزوج نفسه. الموقع حتى 300 حرف والرف حتى 120 حرفًا كما في أسطر الجرد، ويجب أن يحمل أحدهما على الأقل قيمة بعد التشذيب.
+      operationId: setInventoryBinLocation
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - name: warehouseId
+        in: path
+        required: true
+        schema: { type: string, pattern: '^[1-9][0-9]*$' }
+      - name: inventoryItemId
+        in: path
+        required: true
+        schema: { type: string, pattern: '^[1-9][0-9]*$' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/InventoryBinLocationSetRequest' }
+      responses:
+        '200':
+          description: موقع التخزين الافتراضي بعد الضبط
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/InventoryBinLocation' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+        '500': { $ref: '#/components/responses/InternalError' }
+      x-permission: warehouses.manage
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+    delete:
+      tags: [Inventory]
+      summary: مسح موقع التخزين الافتراضي لصنف في مستودع
+      description: ADR-063. يمسح الموقع الافتراضي؛ مسح موقع غير موجود يعيد 404. لا يمس أسطر جرد قائمة أخذت لقطتها.
+      operationId: clearInventoryBinLocation
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - name: warehouseId
+        in: path
+        required: true
+        schema: { type: string, pattern: '^[1-9][0-9]*$' }
+      - name: inventoryItemId
+        in: path
+        required: true
+        schema: { type: string, pattern: '^[1-9][0-9]*$' }
+      responses:
+        '204':
+          description: تم مسح الموقع الافتراضي
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+      x-permission: warehouses.manage
+      security: [{ SessionCookie: [], CsrfToken: [] }]
   /inventory-count-open-lines:
     get:
       tags: [Inventory]
@@ -25597,6 +25716,76 @@ components:
           properties:
             rowCount: { type: integer, minimum: 0, maximum: 5000 }
             warehouseCount: { type: integer, minimum: 0, maximum: 5000 }
+    InventoryBinLocationSetRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        location: { type: [string, 'null'], x-trim: true, maxLength: 300 }
+        shelf: { type: [string, 'null'], x-trim: true, maxLength: 120 }
+    InventoryBinLocationBulkSetRequest:
+      type: object
+      additionalProperties: false
+      required: [rows]
+      properties:
+        rows:
+          type: array
+          minItems: 1
+          maxItems: 500
+          items:
+            type: object
+            additionalProperties: false
+            required: [warehouseId, inventoryItemId]
+            properties:
+              warehouseId: { type: string, pattern: '^[1-9][0-9]*$' }
+              inventoryItemId: { type: string, pattern: '^[1-9][0-9]*$' }
+              location: { type: [string, 'null'], x-trim: true, maxLength: 300 }
+              shelf: { type: [string, 'null'], x-trim: true, maxLength: 120 }
+    InventoryBinLocation:
+      type: object
+      additionalProperties: false
+      required: [id, warehouse, inventoryItem, location, shelf, version, createdAt, updatedAt]
+      properties:
+        id: { type: string, pattern: '^[1-9][0-9]*$' }
+        warehouse: { $ref: '#/components/schemas/InventoryWarehouseReference' }
+        inventoryItem: { $ref: '#/components/schemas/InventoryItemReference' }
+        location: { type: [string, 'null'], maxLength: 300 }
+        shelf: { type: [string, 'null'], maxLength: 120 }
+        version: { type: integer, minimum: 0 }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    InventoryBinLocationBulkSetRowResult:
+      type: object
+      additionalProperties: false
+      required: [index, warehouseId, inventoryItemId, status, binLocation, reason]
+      properties:
+        index: { type: integer, minimum: 0, maximum: 499 }
+        warehouseId: { type: string, pattern: '^[1-9][0-9]*$' }
+        inventoryItemId: { type: string, pattern: '^[1-9][0-9]*$' }
+        status: { type: string, enum: [SET, ERROR] }
+        binLocation:
+          oneOf:
+          - { $ref: '#/components/schemas/InventoryBinLocation' }
+          - { type: 'null' }
+        reason:
+          type: [string, 'null']
+          enum: [NOT_FOUND, WAREHOUSE_INACTIVE, ITEM_INACTIVE, BRANCH_ACCESS_DENIED, INVALID_BIN_LOCATION, null]
+    InventoryBinLocationBulkSetResult:
+      type: object
+      additionalProperties: false
+      required: [results, totals]
+      properties:
+        results:
+          type: array
+          maxItems: 500
+          items: { $ref: '#/components/schemas/InventoryBinLocationBulkSetRowResult' }
+        totals:
+          type: object
+          additionalProperties: false
+          required: [total, succeeded, failed]
+          properties:
+            total: { type: integer, minimum: 1, maximum: 500 }
+            succeeded: { type: integer, minimum: 0, maximum: 500 }
+            failed: { type: integer, minimum: 0, maximum: 500 }
     InventoryCountStatus:
       type: string
       enum: [DRAFT, SUBMITTED, APPROVED, SETTLED]
