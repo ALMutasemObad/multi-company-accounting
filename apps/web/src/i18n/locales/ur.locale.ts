@@ -2388,6 +2388,7 @@ export const localeDictionary = {
   "errors.INVOICE_EXCEEDS_RECEIPT": "انوائس کی مقدار خریداری آرڈر کے مقابلے میں موصول مقدار سے زیادہ ہے۔",
   "errors.RECEIPT_EXCEEDS_ORDER": "موصول مقدار خریداری آرڈر کی مقدار سے زیادہ ہے۔",
   "errors.INVOICE_EXCEEDS_ORDER": "انوائس کی مقدار آرڈر کی مقدار سے زیادہ ہے۔",
+  "errors.BRANCH_ACCESS_DENIED": "آپ کو اس شاخ تک رسائی نہیں ہے۔",
   "errors.INVALID_PARTY": "فریقوں کی تفصیل درست نہیں؛ کم از کم ایک موکل فریق درکار ہے۔",
   "errors.CONFLICT_CHECK_NOT_FOUND": "ٹکراؤ جانچ نہیں ملی۔",
   "errors.CONFLICT_CHECK_NOT_CLEARED": "اس ٹکراؤ جانچ کی ابھی اجازت نہیں ملی۔",
