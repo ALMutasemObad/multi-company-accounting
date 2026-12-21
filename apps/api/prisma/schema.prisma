@@ -2205,6 +2205,7 @@ model CrmOpportunity {
   lostReason        String?              @map("lost_reason") @db.VarChar(500)
   wonAt             DateTime?            @map("won_at")
   lostAt            DateTime?            @map("lost_at")
+  projectId         BigInt?              @map("project_id") @db.UnsignedBigInt
   version           Int                  @default(0) @db.UnsignedInt
   createdById       BigInt               @map("created_by_id") @db.UnsignedBigInt
   updatedById       BigInt               @map("updated_by_id") @db.UnsignedBigInt
@@ -2217,11 +2218,13 @@ model CrmOpportunity {
   currency          CompanyCurrency?     @relation(fields: [companyId, currencyId], references: [companyId, currencyId], onDelete: Restrict, onUpdate: Restrict)
   createdBy         User                 @relation("CrmOpportunityCreatedBy", fields: [createdById], references: [id], onDelete: Restrict, onUpdate: Restrict)
   updatedBy         User                 @relation("CrmOpportunityUpdatedBy", fields: [updatedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  project           ProfessionalProject? @relation(fields: [projectId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
   activities        CrmActivity[]
 
   @@unique([companyId, code])
   @@unique([id, companyId])
   @@unique([leadId, companyId])
+  @@unique([projectId, companyId])
   @@index([companyId, stage, expectedCloseDate, id])
   @@index([companyId, ownerEmployeeId, stage, id])
   @@index([companyId, customerId, stage, id])
@@ -2609,6 +2612,7 @@ model ProfessionalProject {
   serviceContracts  ProfessionalServiceContract[]
   billingRuns       ProfessionalBillingRun[]
   conflictCheck     ProfessionalConflictCheck?
+  crmOpportunity    CrmOpportunity?
 
   @@unique([companyId, code])
   @@unique([id, companyId])

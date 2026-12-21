@@ -124,6 +124,7 @@ import {
 import { createPlatformOperationsService } from './composition/create-platform-operations-service.js';
 import { PrismaAuditAppendAdapter } from './audit/prisma-audit-append-adapter.js';
 import { ProfessionalEmployeeAdapter } from './hr/professional-employee-adapter.js';
+import { ProfessionalOpportunityAdapter } from './crm/professional-opportunity-adapter.js';
 import { ProfessionalTimesheetApprovalAdapter } from './projects/professional-timesheet-approval-adapter.js';
 import { ProfessionalBillingCurrencyAdapter } from './companies/professional-billing-currency-adapter.js';
 import { ProfessionalBillingService } from './projects/professional-billing-service.js';
@@ -357,6 +358,7 @@ const professionalProjects = new ProfessionalProjectService(
   new ProfessionalCustomerAdapter(database),
   new ProfessionalPeopleAdapter(database),
   new ProfessionalEmployeeAdapter(database),
+  new ProfessionalOpportunityAdapter(),
 );
 const professionalConflictChecks = new ProfessionalConflictCheckService(database, new ProfessionalCustomerAdapter(database));
 const generalProjects = new GeneralProjectService(database, new GeneralProjectEmployeeAdapter(database), new GeneralProjectCustomerAdapter(database));
