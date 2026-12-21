@@ -64,8 +64,11 @@ export function createProfessionalProjectRouter(auth: AuthService, projects: Pro
   });
   router.post("/professional-projects", async (request, response) => {
     const context = await authorize(request, "professional_projects.manage", true);
+    const body = bodies.createProfessionalProject.parse(request.body);
+    // ADR-082: opening a project from a CRM opportunity also changes the opportunity.
+    if (body.opportunityId) await authorize(request, "crm.convert", true);
     response.status(201).json(await projects.createProject(context, {
-      ...bodies.createProfessionalProject.parse(request.body),
+      ...body,
       idempotencyKey: idempotencyKey(request),
     }));
   });
@@ -155,7 +158,7 @@ export function createProfessionalProjectRouter(auth: AuthService, projects: Pro
       return;
     }
     if (error instanceof ProfessionalProjectError) {
-      const status = ["NOT_FOUND", "CUSTOMER_NOT_FOUND", "USER_NOT_FOUND", "MEMBER_NOT_FOUND", "NOT_TIMESHEET_OWNER", "TASK_NOT_FOUND", "CONFLICT_CHECK_NOT_FOUND"].includes(error.reason)
+      const status = ["NOT_FOUND", "CUSTOMER_NOT_FOUND", "USER_NOT_FOUND", "MEMBER_NOT_FOUND", "NOT_TIMESHEET_OWNER", "TASK_NOT_FOUND", "CONFLICT_CHECK_NOT_FOUND", "OPPORTUNITY_NOT_FOUND"].includes(error.reason)
         ? 404
         : ["VERSION_CONFLICT", "IDEMPOTENCY_MISMATCH", "IDEMPOTENCY_IN_PROGRESS"].includes(error.reason)
           ? 409
