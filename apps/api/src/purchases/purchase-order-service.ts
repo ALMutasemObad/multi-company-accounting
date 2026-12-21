@@ -147,17 +147,23 @@ export class PurchaseOrderService {
   }
 
   async create(context: ActorContext, input: PurchaseOrderInput) {
-    return this.prisma.$transaction(async (tx) => {
-      const prepared = await this.prepare(tx, context.companyId, input);
-      const code = await reserveMasterDataCode(tx, context.companyId, "PURCHASE_ORDER");
-      const created = await tx.purchaseOrder.create({
-        data: { companyId: context.companyId, code, ...prepared.header, createdById: context.userId },
-      });
-      await tx.purchaseOrderLine.createMany({ data: prepared.lines.map((line) => ({ ...line, companyId: context.companyId, purchaseOrderId: created.id })) });
-      const order = await tx.purchaseOrder.findUniqueOrThrow({ where: { id_companyId: { id: created.id, companyId: context.companyId } }, include });
-      await this.audit(tx, context, "PURCHASE_ORDER_CREATED", order.id, { code });
-      return PurchaseOrderService.json(order);
+    return this.prisma.$transaction((tx) => this.createDraftInTransaction(tx, context, input));
+  }
+
+  /**
+   * Creates a draft order on the caller's transaction. ADR-092 uses it to turn an approved
+   * purchase request into an order atomically with the request's own transition.
+   */
+  async createDraftInTransaction(tx: Prisma.TransactionClient, context: ActorContext, input: PurchaseOrderInput, details?: Record<string, string>) {
+    const prepared = await this.prepare(tx, context.companyId, input);
+    const code = await reserveMasterDataCode(tx, context.companyId, "PURCHASE_ORDER");
+    const created = await tx.purchaseOrder.create({
+      data: { companyId: context.companyId, code, ...prepared.header, createdById: context.userId },
     });
+    await tx.purchaseOrderLine.createMany({ data: prepared.lines.map((line) => ({ ...line, companyId: context.companyId, purchaseOrderId: created.id })) });
+    const order = await tx.purchaseOrder.findUniqueOrThrow({ where: { id_companyId: { id: created.id, companyId: context.companyId } }, include });
+    await this.audit(tx, context, "PURCHASE_ORDER_CREATED", order.id, { code, ...details });
+    return PurchaseOrderService.json(order);
   }
 
   async update(context: ActorContext, id: bigint, version: number, input: PurchaseOrderInput) {
