@@ -2,7 +2,7 @@ openapi: 3.1.0
 jsonSchemaDialect: https://json-schema.org/draft/2020-12/schema
 info:
   title: Core Accounting MVP API
-  version: 1.76.0
+  version: 1.77.0
   description: 'مواصفات REST API للنواة المحاسبية القابلة للتوسع.
 
 
@@ -356,6 +356,32 @@ paths:
       requestBody:
         required: true
         content: { application/json: { schema: { $ref: '#/components/schemas/CalculatePayrollRun' } } }
+      responses:
+        '200':
+          description: Successful response
+          content: { application/json: { schema: { $ref: '#/components/schemas/PayrollCommandResult' } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+        '503': { $ref: '#/components/responses/ConcurrencyRetryExhausted' }
+        '504': { $ref: '#/components/responses/RequestDeadlineExceeded' }
+  /payroll/runs/{runId}/adjustments:
+    post:
+      tags: [Payroll]
+      operationId: setPayrollRunAdjustments
+      summary: Replace the one-off earnings and deductions of a draft or calculated run (owner only, ADR-090)
+      x-permission: payroll.runs.manage
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      - { name: runId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/SetPayrollRunAdjustments' } } }
       responses:
         '200':
           description: Successful response
@@ -19327,17 +19353,21 @@ components:
     PayrollEmployeeOption: {"type":"object","additionalProperties":false,"required":["id","employeeNumber","nameAr"],"properties":{"id":{"type":"string","format":"uuid"},"employeeNumber":{"type":"string"},"nameAr":{"type":"string"}}}
     PayrollEmployeeOptions: {"type":"object","additionalProperties":false,"required":["data"],"properties":{"data":{"type":"array","items":{"$ref":"#/components/schemas/PayrollEmployeeOption"}}}}
     PayrollCommandResult: {"type":"object","additionalProperties":false,"required":["id","version"],"properties":{"id":{"type":"string","format":"uuid"},"version":{"type":"integer","minimum":0}}}
-    CreatePayrollAgreement: {"type":"object","additionalProperties":false,"required":["employeeId","startsOn","basicSalary"],"properties":{"employeeId":{"type":"string","format":"uuid"},"startsOn":{"type":"string","format":"date"},"endsBefore":{"type":["string","null"],"format":"date"},"basicSalary":{"type":"string","pattern":"^(?:0|[1-9][0-9]{0,18})(?:\\.[0-9]{1,8})?$"},"fixedAllowance":{"type":["string","null"],"pattern":"^(?:0|[1-9][0-9]{0,18})(?:\\.[0-9]{1,8})?$"}}}
-    PayrollAgreement: {"type":"object","additionalProperties":false,"required":["id","employeeId","employeeNumber","nameAr","startsOn","endsBefore","version","basicSalary","fixedAllowance"],"properties":{"id":{"type":"string","format":"uuid"},"employeeId":{"type":"string","format":"uuid"},"employeeNumber":{"type":"string"},"nameAr":{"type":"string"},"startsOn":{"type":"string","format":"date"},"endsBefore":{"type":["string","null"],"format":"date"},"version":{"type":"integer","minimum":0},"basicSalary":{"type":"string","pattern":"^(?:0|[1-9][0-9]{0,18})(?:\\.[0-9]{1,8})?$"},"fixedAllowance":{"type":["string","null"],"pattern":"^(?:0|[1-9][0-9]{0,18})(?:\\.[0-9]{1,8})?$"}}}
+    CreatePayrollAgreement: {"type":"object","additionalProperties":false,"required":["employeeId","startsOn","basicSalary"],"properties":{"employeeId":{"type":"string","format":"uuid"},"startsOn":{"type":"string","format":"date"},"endsBefore":{"type":["string","null"],"format":"date"},"basicSalary":{"type":"string","pattern":"^(?:0|[1-9][0-9]{0,18})(?:\\.[0-9]{1,8})?$"},"fixedAllowance":{"type":["string","null"],"pattern":"^(?:0|[1-9][0-9]{0,18})(?:\\.[0-9]{1,8})?$"},"fixedDeduction":{"type":["string","null"],"pattern":"^(?:0|[1-9][0-9]{0,18})(?:\\.[0-9]{1,8})?$"}}}
+    PayrollAgreement: {"type":"object","additionalProperties":false,"required":["id","employeeId","employeeNumber","nameAr","startsOn","endsBefore","version","basicSalary","fixedAllowance","fixedDeduction"],"properties":{"id":{"type":"string","format":"uuid"},"employeeId":{"type":"string","format":"uuid"},"employeeNumber":{"type":"string"},"nameAr":{"type":"string"},"startsOn":{"type":"string","format":"date"},"endsBefore":{"type":["string","null"],"format":"date"},"version":{"type":"integer","minimum":0},"basicSalary":{"type":"string","pattern":"^(?:0|[1-9][0-9]{0,18})(?:\\.[0-9]{1,8})?$"},"fixedAllowance":{"type":["string","null"],"pattern":"^(?:0|[1-9][0-9]{0,18})(?:\\.[0-9]{1,8})?$"},"fixedDeduction":{"type":["string","null"],"pattern":"^(?:0|[1-9][0-9]{0,18})(?:\\.[0-9]{1,8})?$"}}}
     PayrollAgreementList: {"type":"object","additionalProperties":false,"required":["data","meta"],"properties":{"data":{"type":"array","items":{"$ref":"#/components/schemas/PayrollAgreement"}},"meta":{"$ref":"#/components/schemas/PaginationMeta"}}}
     CreatePayrollRun: {"type":"object","additionalProperties":false,"required":["periodStart","periodEndExclusive"],"properties":{"periodStart":{"type":"string","format":"date"},"periodEndExclusive":{"type":"string","format":"date"}}}
     CalculatePayrollRun: {"type":"object","additionalProperties":false,"required":["expectedVersion"],"properties":{"expectedVersion":{"type":"integer","minimum":0}}}
+    PayrollSnapshotAdjustment: {"type":"object","additionalProperties":false,"required":["category","kind","amount","note"],"properties":{"category":{"type":"string","enum":["BONUS","OVERTIME","OTHER_EARNING","ABSENCE","PENALTY","WITHHOLDING"]},"kind":{"type":"string","enum":["EARNING","DEDUCTION"]},"amount":{"type":"string","pattern":"^(?:0|[1-9][0-9]{0,18})(?:\\.[0-9]{1,8})?$"},"note":{"type":["string","null"],"maxLength":200}}}
+    PayrollRunAdjustment: {"type":"object","additionalProperties":false,"required":["id","employeeId","employeeNumber","nameAr","category","amount","note"],"properties":{"id":{"type":"string","format":"uuid"},"employeeId":{"type":"string","format":"uuid"},"employeeNumber":{"type":"string"},"nameAr":{"type":"string"},"category":{"type":"string","enum":["BONUS","OVERTIME","OTHER_EARNING","ABSENCE","PENALTY","WITHHOLDING"]},"amount":{"type":"string","pattern":"^(?:0|[1-9][0-9]{0,18})(?:\\.[0-9]{1,8})?$"},"note":{"type":["string","null"],"maxLength":200}}}
+    PayrollRunAdjustmentInput: {"type":"object","additionalProperties":false,"required":["employeeId","category","amount"],"properties":{"employeeId":{"type":"string","format":"uuid"},"category":{"type":"string","enum":["BONUS","OVERTIME","OTHER_EARNING","ABSENCE","PENALTY","WITHHOLDING"]},"amount":{"type":"string","pattern":"^(?:0|[1-9][0-9]{0,18})(?:\\.[0-9]{1,8})?$"},"note":{"type":["string","null"],"maxLength":200}}}
+    SetPayrollRunAdjustments: {"type":"object","additionalProperties":false,"required":["expectedVersion","adjustments"],"properties":{"expectedVersion":{"type":"integer","minimum":0},"adjustments":{"type":"array","maxItems":400,"items":{"$ref":"#/components/schemas/PayrollRunAdjustmentInput"}}}}
     EndPayrollAgreement: {"type":"object","additionalProperties":false,"required":["expectedVersion","endsBefore"],"properties":{"expectedVersion":{"type":"integer","minimum":0},"endsBefore":{"type":"string","format":"date"}}}
     PayrollRun: {"type":"object","additionalProperties":false,"required":["id","periodStart","periodEndExclusive","status","version","employeeCount","makerUserId","approvedByUserId"],"properties":{"id":{"type":"string","format":"uuid"},"periodStart":{"type":"string","format":"date"},"periodEndExclusive":{"type":"string","format":"date"},"status":{"type":"string","enum":["DRAFT","CALCULATED","AWAITING_APPROVAL","APPROVED","POSTED"]},"version":{"type":"integer","minimum":0},"employeeCount":{"type":"integer","minimum":0},"makerUserId":{"type":"string"},"approvedByUserId":{"type":["string","null"]}}}
     PayrollRunList: {"type":"object","additionalProperties":false,"required":["data","meta"],"properties":{"data":{"type":"array","items":{"$ref":"#/components/schemas/PayrollRun"}},"meta":{"$ref":"#/components/schemas/PaginationMeta"}}}
-    PayrollPrivateEmployee: {"type":"object","additionalProperties":false,"required":["employeeId","employeeNumber","nameAr","agreementId","agreementVersion","basicSalary","fixedAllowance","netPayable"],"properties":{"employeeId":{"type":"string","format":"uuid"},"employeeNumber":{"type":"string"},"nameAr":{"type":"string"},"agreementId":{"type":"string","format":"uuid"},"agreementVersion":{"type":"integer","minimum":0},"basicSalary":{"type":"string","pattern":"^(?:0|[1-9][0-9]{0,18})(?:\\.[0-9]{1,8})?$"},"fixedAllowance":{"type":["string","null"],"pattern":"^(?:0|[1-9][0-9]{0,18})(?:\\.[0-9]{1,8})?$"},"netPayable":{"type":"string","pattern":"^(?:0|[1-9][0-9]{0,18})(?:\\.[0-9]{1,8})?$"}}}
-    PayrollPrivateSnapshot: {"type":"object","additionalProperties":false,"required":["schemaVersion","currencyCode","grossEarnings","netPayable","employees"],"properties":{"schemaVersion":{"type":"integer","const":1},"currencyCode":{"type":"string"},"grossEarnings":{"type":"string","pattern":"^(?:0|[1-9][0-9]{0,18})(?:\\.[0-9]{1,8})?$"},"netPayable":{"type":"string","pattern":"^(?:0|[1-9][0-9]{0,18})(?:\\.[0-9]{1,8})?$"},"employees":{"type":"array","items":{"$ref":"#/components/schemas/PayrollPrivateEmployee"}}}}
-    PayrollRunDetail: {"type":"object","additionalProperties":false,"required":["run","details","financial"],"properties":{"run":{"$ref":"#/components/schemas/PayrollRun"},"details":{"oneOf":[{"$ref":"#/components/schemas/PayrollPrivateSnapshot"},{"type":"null"}]},"financial":{"$ref":"#/components/schemas/SourceFinancialState"}}}
+    PayrollPrivateEmployee: {"type":"object","additionalProperties":false,"required":["employeeId","employeeNumber","nameAr","agreementId","agreementVersion","basicSalary","fixedAllowance","netPayable"],"properties":{"employeeId":{"type":"string","format":"uuid"},"employeeNumber":{"type":"string"},"nameAr":{"type":"string"},"agreementId":{"type":"string","format":"uuid"},"agreementVersion":{"type":"integer","minimum":0},"basicSalary":{"type":"string","pattern":"^(?:0|[1-9][0-9]{0,18})(?:\\.[0-9]{1,8})?$"},"fixedAllowance":{"type":["string","null"],"pattern":"^(?:0|[1-9][0-9]{0,18})(?:\\.[0-9]{1,8})?$"},"netPayable":{"type":"string","pattern":"^(?:0|[1-9][0-9]{0,18})(?:\\.[0-9]{1,8})?$"},"fixedDeduction":{"type":["string","null"],"pattern":"^(?:0|[1-9][0-9]{0,18})(?:\\.[0-9]{1,8})?$"},"grossEarnings":{"type":"string","pattern":"^(?:0|[1-9][0-9]{0,18})(?:\\.[0-9]{1,8})?$"},"totalDeductions":{"type":"string","pattern":"^(?:0|[1-9][0-9]{0,18})(?:\\.[0-9]{1,8})?$"},"adjustments":{"type":"array","items":{"$ref":"#/components/schemas/PayrollSnapshotAdjustment"}}}}
+    PayrollPrivateSnapshot: {"type":"object","additionalProperties":false,"required":["schemaVersion","currencyCode","grossEarnings","netPayable","employees"],"properties":{"schemaVersion":{"type":"integer","enum":[1,2]},"currencyCode":{"type":"string"},"grossEarnings":{"type":"string","pattern":"^(?:0|[1-9][0-9]{0,18})(?:\\.[0-9]{1,8})?$"},"netPayable":{"type":"string","pattern":"^(?:0|[1-9][0-9]{0,18})(?:\\.[0-9]{1,8})?$"},"employees":{"type":"array","items":{"$ref":"#/components/schemas/PayrollPrivateEmployee"}},"expenseReductions":{"type":"string","pattern":"^(?:0|[1-9][0-9]{0,18})(?:\\.[0-9]{1,8})?$"},"withholdings":{"type":"string","pattern":"^(?:0|[1-9][0-9]{0,18})(?:\\.[0-9]{1,8})?$"},"totalDeductions":{"type":"string","pattern":"^(?:0|[1-9][0-9]{0,18})(?:\\.[0-9]{1,8})?$"}}}
+    PayrollRunDetail: {"type":"object","additionalProperties":false,"required":["run","details","financial"],"properties":{"run":{"$ref":"#/components/schemas/PayrollRun"},"details":{"oneOf":[{"$ref":"#/components/schemas/PayrollPrivateSnapshot"},{"type":"null"}]},"financial":{"$ref":"#/components/schemas/SourceFinancialState"},"adjustments":{"oneOf":[{"type":"array","items":{"$ref":"#/components/schemas/PayrollRunAdjustment"}},{"type":"null"}]}}}
     PostPayrollRun: {"type":"object","additionalProperties":false,"required":["expectedVersion"],"properties":{"expectedVersion":{"type":"integer","minimum":0}}}
     ReversePayrollRun: {"type":"object","additionalProperties":false,"required":["expectedVersion","reversalDate"],"properties":{"expectedVersion":{"type":"integer","minimum":0},"reversalDate":{"type":"string","format":"date"}}}
     PrepareSourcePayment: {"type":"object","additionalProperties":false,"required":["expectedVersion","documentDate","cashBankAccountId","paymentMethodId"],"properties":{"expectedVersion":{"type":"integer","minimum":0},"documentDate":{"type":"string","format":"date"},"cashBankAccountId":{"type":"string","pattern":"^[1-9][0-9]*$"},"paymentMethodId":{"type":"string","pattern":"^[1-9][0-9]*$"},"referenceNumber":{"type":["string","null"],"maxLength":100}}}

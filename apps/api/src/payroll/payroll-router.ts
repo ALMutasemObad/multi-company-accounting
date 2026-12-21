@@ -49,6 +49,10 @@ export function createPayrollRouter(auth: AuthService, payroll: PayrollService) 
     const context = await authorize(request, "payroll.runs.manage", true);
     response.json(await payroll.calculateRun(context, id.parse(request.params.runId), { ...bodies.calculatePayrollRun.parse(request.body), idempotencyKey: key(request) }));
   });
+  router.post("/payroll/runs/:runId/adjustments", async (request, response) => {
+    const context = await authorize(request, "payroll.runs.manage", true);
+    response.json(await payroll.setAdjustments(context, id.parse(request.params.runId), { ...bodies.setPayrollRunAdjustments.parse(request.body), idempotencyKey: key(request) }));
+  });
   router.post("/payroll/runs/:runId/post", async (request, response) => {
     const context = await authorize(request, "payroll.runs.manage", true);
     response.json(await payroll.postRun(context, id.parse(request.params.runId), { ...bodies.postPayrollRun.parse(request.body), idempotencyKey: key(request) }));
