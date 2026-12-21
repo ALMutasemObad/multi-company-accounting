@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { budgetAmountValid, budgetGridLines, budgetPermissionPolicies, spreadAnnualAmount, sumAmounts } from "./BudgetsPanel";
+import { budgetAmountValid, budgetGridLines, budgetPermissionPolicies, budgetVarianceExportPath, spreadAnnualAmount, sumAmounts } from "./BudgetsPanel";
 
 // ADR-074: the budget grid's pure helpers.
 describe("budget grid helpers", () => {
@@ -27,6 +27,12 @@ describe("budget grid helpers", () => {
   it("sums amounts exactly and skips what is not a valid amount", () => {
     expect(sumAmounts(["0.1", "0.2", "", "x"])).toBe("0.3000");
     expect(sumAmounts(["33.3333", "33.3333", "33.3334"])).toBe("100.0000");
+  });
+
+  it("builds the variance export path with the screen's through-period", () => {
+    expect(budgetVarianceExportPath("7", "csv", "")).toBe("/budgets/7/variance/export/csv");
+    expect(budgetVarianceExportPath("7", "xlsx", "3")).toBe("/budgets/7/variance/export/xlsx?throughPeriod=3");
+    expect(budgetVarianceExportPath("7", "pdf", "12")).toBe("/budgets/7/variance/export/pdf?throughPeriod=12");
   });
 
   it("uses the three budget permissions", () => {
