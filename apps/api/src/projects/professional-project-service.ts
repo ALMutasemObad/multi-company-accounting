@@ -18,6 +18,7 @@ import type {
   ProfessionalCustomerReference,
   ProfessionalEmployeePort,
   ProfessionalEmployeeReference,
+  ProfessionalOpportunityPort,
   ProfessionalPeoplePort,
   ProfessionalPersonReference,
 } from "./project-reference-ports.js";
@@ -57,6 +58,10 @@ export type ProfessionalProjectFailureReason =
   | "CONFLICT_CHECK_ALREADY_USED"
   | "CONFLICT_CHECK_CUSTOMER_MISMATCH"
   | "CONFLICT_CHECK_NOT_ALLOWED"
+  | "OPPORTUNITY_NOT_FOUND"
+  | "OPPORTUNITY_NOT_WON"
+  | "OPPORTUNITY_CUSTOMER_MISMATCH"
+  | "OPPORTUNITY_ALREADY_OPENED"
   | "IDEMPOTENCY_MISMATCH"
   | "IDEMPOTENCY_IN_PROGRESS";
 
@@ -238,6 +243,7 @@ export class ProfessionalProjectService {
     private readonly customers: ProfessionalCustomerPort,
     private readonly people: ProfessionalPeoplePort,
     private readonly employees: ProfessionalEmployeePort,
+    private readonly opportunities: ProfessionalOpportunityPort,
   ) {
     this.transactions = new TransactionExecutor(prisma);
     this.commands = new IdempotentCommandExecutor(prisma, this.transactions);
@@ -474,6 +480,7 @@ export class ProfessionalProjectService {
     targetEndDate?: string | null;
     description?: string | null;
     conflictCheckId?: bigint | null;
+    opportunityId?: string | null;
     idempotencyKey: string;
   }) {
     return this.executeCommand(context, "CREATE_PROFESSIONAL_PROJECT", input.idempotencyKey, input, 201, async (tx) => {
@@ -510,6 +517,17 @@ export class ProfessionalProjectService {
           updatedById: context.userId,
         },
       });
+      // ADR-082: a project opened from a won CRM opportunity links to it, once.
+      if (input.opportunityId) {
+        const refused = await this.opportunities.claimWonOpportunity(tx, {
+          companyId: context.companyId,
+          opportunityId: input.opportunityId,
+          customerId: input.customerId,
+          projectId: project.id,
+          userId: context.userId,
+        });
+        if (refused) throw new ProfessionalProjectError(refused);
+      }
       if (input.conflictCheckId) {
         const refused = await claimClearedConflictCheck(tx, {
           companyId: context.companyId,
@@ -524,6 +542,7 @@ export class ProfessionalProjectService {
         kind: project.kind,
         billingModel: project.billingModel,
         ...(input.conflictCheckId ? { conflictCheckId: input.conflictCheckId.toString() } : {}),
+        ...(input.opportunityId ? { opportunityId: input.opportunityId } : {}),
       });
       return { project: projectJson(project, customer, { memberCount: 1, trackedMinutes: 0, billableMinutes: 0 }) };
     });

@@ -60,6 +60,8 @@ import { createSellingProfileRouter } from './sales/selling-profile-router.js';
 import type { PurchaseInvoiceService } from './purchases/purchase-invoice-service.js';
 import { createPurchaseInvoiceRouter } from './purchases/purchase-invoice-router.js';
 import { createPurchaseOrderRouter } from './purchases/purchase-order-router.js';
+import { createPurchaseRequestRouter } from './purchases/purchase-request-router.js';
+import type { PurchaseRequestService } from './purchases/purchase-request-service.js';
 import { createBranchRouter } from './branches/branch-router.js';
 import type { BranchService } from './branches/branch-service.js';
 import type { BranchAccessService } from './branches/branch-access-service.js';
@@ -78,6 +80,8 @@ import type { FixedAssetDepreciationService } from './fixed-assets/fixed-asset-d
 import { createFixedAssetDisposalRouter } from './fixed-assets/fixed-asset-disposal-router.js';
 import type { FixedAssetDisposalService } from './fixed-assets/fixed-asset-disposal-service.js';
 import { createFixedAssetRegisterReportRouter, type FixedAssetRegisterReportService } from './fixed-assets/fixed-asset-register-report-router.js';
+import { createFixedAssetMaintenanceRouter, type FixedAssetMaintenanceService } from './fixed-assets/fixed-asset-maintenance-router.js';
+import { createFixedAssetMovementRouter, type FixedAssetMovementService } from './fixed-assets/fixed-asset-movement-router.js';
 import type { PurchaseOrderService } from './purchases/purchase-order-service.js';
 import { createSalesOrderRouter } from './sales/sales-order-router.js';
 import type { SalesOrderService } from './sales/sales-order-service.js';
@@ -140,6 +144,8 @@ import type { InventoryMovementService } from './inventory/inventory-movement-se
 import { createInventoryMovementRouter } from './inventory/inventory-movement-router.js';
 import type { InventoryAgingReportService } from './inventory/inventory-aging-report/inventory-aging-report-service.js';
 import { createInventoryAgingReportRouter } from './inventory/inventory-aging-report/inventory-aging-report-router.js';
+import type { InventoryBinLocationService } from './inventory/bin-locations/bin-location-service.js';
+import { createInventoryBinLocationRouter } from './inventory/bin-locations/bin-location-router.js';
 import type { InventoryReorderLevelService } from './inventory/reorder-levels/reorder-level-service.js';
 import { createInventoryReorderLevelRouter } from './inventory/reorder-levels/reorder-level-router.js';
 import type { BankReconciliationService } from './treasury/reconciliation/reconciliation-service.js';
@@ -288,6 +294,7 @@ export type AppServices = {
   inventoryBarcodes?: InventoryBarcodeService;
   inventoryMovements?: InventoryMovementService;
   inventoryAgingReport?: InventoryAgingReportService;
+  inventoryBinLocations?: InventoryBinLocationService;
   inventoryReorderLevels?: InventoryReorderLevelService;
   receipts?: ReceiptService;
   suppliers?: SupplierService;
@@ -308,6 +315,7 @@ export type AppServices = {
   purchaseInvoices?: PurchaseInvoiceService;
   purchaseOrders?: PurchaseOrderService;
   salesOrders?: SalesOrderService;
+  purchaseRequests?: PurchaseRequestService;
   branches?: BranchService;
   branchAccess?: BranchAccessService;
   fixedAssets?: FixedAssetService;
@@ -318,6 +326,8 @@ export type AppServices = {
   fixedAssetDepreciation?: FixedAssetDepreciationService;
   fixedAssetDisposals?: FixedAssetDisposalService;
   fixedAssetRegisterReport?: FixedAssetRegisterReportService;
+  fixedAssetMaintenance?: FixedAssetMaintenanceService;
+  fixedAssetMovements?: FixedAssetMovementService;
   dataImports?: DataImportService;
   pos?: PosService;
   posRecovery?: PosRecoveryService;
@@ -551,6 +561,7 @@ export function createApp(config: AppConfig, services: AppServices = {}) {
   if (services.auth && services.inventoryBarcodes) app.use('/api/v1', createInventoryBarcodeRouter(services.auth, services.inventoryBarcodes));
   if (services.auth && services.inventoryMovements) app.use('/api/v1', createInventoryMovementRouter(services.auth, services.inventoryMovements));
   if (services.auth && services.inventoryAgingReport) app.use('/api/v1', createInventoryAgingReportRouter(services.auth, services.inventoryAgingReport));
+  if (services.auth && services.inventoryBinLocations) app.use('/api/v1', createInventoryBinLocationRouter(services.auth, services.inventoryBinLocations));
   if (services.auth && services.inventoryReorderLevels) app.use('/api/v1', createInventoryReorderLevelRouter(services.auth, services.inventoryReorderLevels));
   if (services.auth && services.receipts) app.use('/api/v1', createReceiptRouter(services.auth, services.receipts));
   if (services.auth && services.suppliers) app.use('/api/v1', createSupplierRouter(services.auth, services.suppliers));
@@ -566,6 +577,7 @@ export function createApp(config: AppConfig, services: AppServices = {}) {
   if (services.auth && services.purchaseInvoices) app.use('/api/v1', createPurchaseInvoiceRouter(services.auth, services.purchaseInvoices));
   if (services.auth && services.purchaseOrders) app.use('/api/v1', createPurchaseOrderRouter(services.auth, services.purchaseOrders));
   if (services.auth && services.salesOrders) app.use('/api/v1', createSalesOrderRouter(services.auth, services.salesOrders));
+  if (services.auth && services.purchaseRequests) app.use('/api/v1', createPurchaseRequestRouter(services.auth, services.purchaseRequests));
   if (services.auth && services.branches) app.use('/api/v1', createBranchRouter(services.auth, services.branches, services.branchAccess));
   if (services.auth && services.fixedAssetImport) app.use('/api/v1', createFixedAssetImportRouter(services.auth, services.fixedAssetImport));
   if (services.auth && services.fixedAssetAcquisitions) app.use('/api/v1', createFixedAssetAcquisitionRouter(services.auth, services.fixedAssetAcquisitions));
@@ -575,6 +587,8 @@ export function createApp(config: AppConfig, services: AppServices = {}) {
   if (services.auth && services.fixedAssetDepreciation) app.use('/api/v1', createFixedAssetDepreciationRouter(services.auth, services.fixedAssetDepreciation));
   if (services.auth && services.fixedAssetDisposals) app.use('/api/v1', createFixedAssetDisposalRouter(services.auth, services.fixedAssetDisposals));
   if (services.auth && services.fixedAssetRegisterReport) app.use('/api/v1', createFixedAssetRegisterReportRouter(services.auth, services.fixedAssetRegisterReport));
+  if (services.auth && services.fixedAssetMaintenance) app.use('/api/v1', createFixedAssetMaintenanceRouter(services.auth, services.fixedAssetMaintenance));
+  if (services.auth && services.fixedAssetMovements) app.use('/api/v1', createFixedAssetMovementRouter(services.auth, services.fixedAssetMovements));
   if (services.auth && services.reports) app.use('/api/v1', createReportRouter(services.auth, services.reports, services.cashFlow, services.taxSummary, services.costCenterActivity, services.inventoryMovements?.inventoryCount));
   if (services.auth && services.dataImports) app.use('/api/v1', createDataImportRouter(services.auth, services.dataImports));
   if (services.auth && services.pos) app.use('/api/v1', createPosRouter(services.auth, services.pos, services.posRecovery, services.posShifts));
