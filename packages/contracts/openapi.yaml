@@ -2,7 +2,7 @@ openapi: 3.1.0
 jsonSchemaDialect: https://json-schema.org/draft/2020-12/schema
 info:
   title: Core Accounting MVP API
-  version: 1.76.0
+  version: 1.77.0
   description: 'مواصفات REST API للنواة المحاسبية القابلة للتوسع.
 
 
@@ -18799,6 +18799,31 @@ paths:
         schema: { type: integer, minimum: 1, maximum: 99 }
       responses:
         '200': { description: نجاح, content: { application/json: { schema: { $ref: '#/components/schemas/BudgetVariance' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+      x-permission: budgets.view
+      security: [{ SessionCookie: [] }]
+  /budgets/{budgetId}/variance/export/{format}:
+    get:
+      tags: [Fiscal]
+      summary: تصدير الفعلي مقابل الموازنة
+      description: ADR-074. نفس معاملات وأرقام تقرير الفعلي مقابل الموازنة، ملفًا للتنزيل، مع سجل تدقيق للتصدير.
+      operationId: exportBudgetVariance
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/BudgetId'
+      - { name: format, in: path, required: true, schema: { type: string, enum: [csv, xlsx, pdf] } }
+      - name: throughPeriod
+        in: query
+        description: رقم آخر فترة تدخل في المقارنة؛ الافتراضي آخر فترة في السنة.
+        schema: { type: integer, minimum: 1, maximum: 99 }
+      responses:
+        '200': { description: ملف الفعلي مقابل الموازنة }
         '400': { $ref: '#/components/responses/ValidationError' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
