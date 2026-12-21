@@ -11,7 +11,7 @@ export const fixedAssetsCopy = {
     IN_USE: "قيد الاستخدام", IN_STORAGE: "في المخزن", UNDER_MAINTENANCE: "تحت الصيانة", VOIDED: "ملغاة", DISPOSED: "مستبعدة",
     assetCreated: "تم تسجيل الأصل.", assetUpdated: "تم تحديث بطاقة الأصل.", assetVoided: "تم إلغاء بطاقة الأصل.", categoryCreated: "تم إنشاء الفئة.", categoryUpdated: "تم تحديث الفئة.",
     voidPrompt: "سبب إلغاء البطاقة {code}؟ الإلغاء للبطاقات المدخلة بالخطأ فقط، وليس للأصل المباع أو التالف.",
-    editAssetTitle: "تعديل بطاقة الأصل", assetFormDescription: "النقل بين الفروع وتغيير الموقع أو العهدة يُحفظ في سجل التدقيق.", editCategoryTitle: "تعديل فئة الأصول", categoryFormDescription: "حساب الأصل إلزامي. حسابا الإهلاك اختياريان حتى تُعتمد سياسة الإهلاك.",
+    editAssetTitle: "تعديل بطاقة الأصل", assetFormDescription: "الفرع والموقع والعهدة تتغير بزر «نقل» وتُسجَّل في سجل الحركات.", editCategoryTitle: "تعديل فئة الأصول", categoryFormDescription: "حساب الأصل إلزامي. حسابا الإهلاك اختياريان حتى تُعتمد سياسة الإهلاك.",
     categoryLocked: "لا يمكن تغيير حساب الأصل لفئة تحمل أصولًا.", accountsHint: "تظهر الحسابات الفعالة القابلة للترحيل فقط.",
   },
   en: {
@@ -25,7 +25,7 @@ export const fixedAssetsCopy = {
     IN_USE: "In use", IN_STORAGE: "In storage", UNDER_MAINTENANCE: "Under maintenance", VOIDED: "Voided", DISPOSED: "Disposed",
     assetCreated: "Asset registered.", assetUpdated: "Asset card updated.", assetVoided: "Asset card voided.", categoryCreated: "Category created.", categoryUpdated: "Category updated.",
     voidPrompt: "Reason for voiding card {code}? Voiding is only for cards entered by mistake, not for a sold or damaged asset.",
-    editAssetTitle: "Edit asset card", assetFormDescription: "Branch moves and location or custodian changes are kept in the audit trail.", editCategoryTitle: "Edit asset category", categoryFormDescription: "The asset account is required. The depreciation accounts are optional until a depreciation policy is set.",
+    editAssetTitle: "Edit asset card", assetFormDescription: "Branch, location and custodian change through the Move button and are recorded in the movement history.", editCategoryTitle: "Edit asset category", categoryFormDescription: "The asset account is required. The depreciation accounts are optional until a depreciation policy is set.",
     categoryLocked: "The asset account of a category that holds assets cannot change.", accountsHint: "Only active posting accounts are listed.",
   },
   ur: {
@@ -39,7 +39,7 @@ export const fixedAssetsCopy = {
     IN_USE: "زیر استعمال", IN_STORAGE: "گودام میں", UNDER_MAINTENANCE: "زیر مرمت", VOIDED: "منسوخ", DISPOSED: "تلف شدہ",
     assetCreated: "اثاثہ درج ہو گیا۔", assetUpdated: "اثاثہ کارڈ اپ ڈیٹ ہو گیا۔", assetVoided: "اثاثہ کارڈ منسوخ ہو گیا۔", categoryCreated: "قسم بن گئی۔", categoryUpdated: "قسم اپ ڈیٹ ہو گئی۔",
     voidPrompt: "کارڈ {code} منسوخ کرنے کی وجہ؟ منسوخی صرف غلطی سے درج کارڈ کے لیے ہے، فروخت شدہ یا خراب اثاثے کے لیے نہیں۔",
-    editAssetTitle: "اثاثہ کارڈ میں ترمیم", assetFormDescription: "شاخ کی منتقلی اور مقام یا تحویل کی تبدیلی آڈٹ ریکارڈ میں رہتی ہے۔", editCategoryTitle: "اثاثہ قسم میں ترمیم", categoryFormDescription: "اثاثہ اکاؤنٹ لازمی ہے۔ فرسودگی کے اکاؤنٹ پالیسی طے ہونے تک اختیاری ہیں۔",
+    editAssetTitle: "اثاثہ کارڈ میں ترمیم", assetFormDescription: "شاخ، مقام اور تحویل دار «منتقل کریں» بٹن سے بدلتے ہیں اور نقل کی تاریخ میں درج ہوتے ہیں۔", editCategoryTitle: "اثاثہ قسم میں ترمیم", categoryFormDescription: "اثاثہ اکاؤنٹ لازمی ہے۔ فرسودگی کے اکاؤنٹ پالیسی طے ہونے تک اختیاری ہیں۔",
     categoryLocked: "جس قسم میں اثاثے ہوں اس کا اثاثہ اکاؤنٹ نہیں بدل سکتا۔", accountsHint: "صرف فعال قابل پوسٹنگ اکاؤنٹس دکھائے جاتے ہیں۔",
   },
   hi: {
@@ -53,7 +53,7 @@ export const fixedAssetsCopy = {
     IN_USE: "उपयोग में", IN_STORAGE: "भंडार में", UNDER_MAINTENANCE: "मरम्मत में", VOIDED: "रद्द", DISPOSED: "निपटाई गई",
     assetCreated: "परिसंपत्ति दर्ज हुई।", assetUpdated: "परिसंपत्ति कार्ड अपडेट हुआ।", assetVoided: "परिसंपत्ति कार्ड रद्द हुआ।", categoryCreated: "श्रेणी बनी।", categoryUpdated: "श्रेणी अपडेट हुई।",
     voidPrompt: "कार्ड {code} रद्द करने का कारण? रद्द करना केवल गलती से दर्ज कार्ड के लिए है, बेची या खराब परिसंपत्ति के लिए नहीं।",
-    editAssetTitle: "परिसंपत्ति कार्ड संपादित करें", assetFormDescription: "शाखा स्थानांतरण और स्थान या संरक्षक परिवर्तन ऑडिट रिकॉर्ड में रहते हैं।", editCategoryTitle: "परिसंपत्ति श्रेणी संपादित करें", categoryFormDescription: "परिसंपत्ति खाता आवश्यक है। मूल्यह्रास खाते नीति तय होने तक वैकल्पिक हैं।",
+    editAssetTitle: "परिसंपत्ति कार्ड संपादित करें", assetFormDescription: "शाखा, स्थान और संरक्षक «स्थानांतरित करें» बटन से बदलते हैं और स्थानांतरण इतिहास में दर्ज होते हैं।", editCategoryTitle: "परिसंपत्ति श्रेणी संपादित करें", categoryFormDescription: "परिसंपत्ति खाता आवश्यक है। मूल्यह्रास खाते नीति तय होने तक वैकल्पिक हैं।",
     categoryLocked: "जिस श्रेणी में परिसंपत्तियाँ हैं उसका परिसंपत्ति खाता नहीं बदल सकता।", accountsHint: "केवल सक्रिय पोस्टिंग खाते दिखाए जाते हैं।",
   },
 } as const;

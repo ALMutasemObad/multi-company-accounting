@@ -763,6 +763,7 @@ model Company {
   fixedAssetDisposals               FixedAssetDisposal[]
   fixedAssetCountLines              FixedAssetCountLine[]
   fixedAssetMaintenanceRecords      FixedAssetMaintenanceRecord[]
+  fixedAssetMovements               FixedAssetMovement[]
   warehouses                        Warehouse[]
   unitsOfMeasure                    UnitOfMeasure[]
   inventoryItems                    InventoryItem[]
@@ -775,6 +776,7 @@ model Company {
   inventoryMovementLines            InventoryMovementLine[]
   inventoryBalances                 InventoryBalance[]
   inventoryReorderLevels            InventoryReorderLevel[]
+  inventoryBinLocations             InventoryBinLocation[]
   inventoryValuationInitializations InventoryValuationInitialization[]
   stockCountSessions                StockCountSession[]
   stockCountCommitteeMembers        StockCountCommitteeMember[]
@@ -1162,6 +1164,7 @@ model User {
   fixedAssetCountScans      FixedAssetCountLine[] @relation("FixedAssetCountScannedBy")
   fixedAssetMaintenanceOpened FixedAssetMaintenanceRecord[] @relation("FixedAssetMaintenanceOpenedBy")
   fixedAssetMaintenanceClosed FixedAssetMaintenanceRecord[] @relation("FixedAssetMaintenanceClosedBy")
+  fixedAssetMovements       FixedAssetMovement[]  @relation("FixedAssetMovementActor")
 
   @@map("users")
 }
@@ -3384,6 +3387,8 @@ model Branch {
   fixedAssets         FixedAsset[]
   fixedAssetCounts    FixedAssetCount[]
   fixedAssetDepreciationLines FixedAssetDepreciationLine[]
+  fixedAssetMovementsFrom   FixedAssetMovement[] @relation("FixedAssetMovementFromBranch")
+  fixedAssetMovementsTo     FixedAssetMovement[] @relation("FixedAssetMovementToBranch")
 
   @@unique([companyId, code])
   @@unique([id, companyId])
@@ -3444,6 +3449,7 @@ model Warehouse {
   movementLinesTo            InventoryMovementLine[] @relation("InventoryMovementToWarehouse")
   inventoryBalances          InventoryBalance[]
   reorderLevels              InventoryReorderLevel[]
+  binLocations               InventoryBinLocation[]
   stockCountSessions         StockCountSession[]
   heldExternalStockPositions ExternalStockPosition[]
   purchaseOrders             PurchaseOrder[]
@@ -3503,6 +3509,7 @@ model InventoryItem {
   movementLines          InventoryMovementLine[]
   inventoryBalances      InventoryBalance[]
   reorderLevels          InventoryReorderLevel[]
+  binLocations           InventoryBinLocation[]
   stockCountLines        StockCountLine[]
   externalStockPositions ExternalStockPosition[]
   barcodes               InventoryItemBarcode[]
@@ -3710,6 +3717,30 @@ model InventoryReorderLevel {
   @@unique([id, companyId])
   @@index([companyId, inventoryItemId, warehouseId])
   @@map("inventory_reorder_levels")
+}
+
+// ADR-063: an item's default bin location and shelf in a warehouse. Master
+// data only: it fills new stock-count lines and sorts count sheets; it
+// creates no movement, balance change, or journal entry. At least one of
+// location and shelf is set (CHECK in the migration).
+model InventoryBinLocation {
+  id              BigInt        @id @default(autoincrement()) @db.UnsignedBigInt
+  companyId       BigInt        @map("company_id") @db.UnsignedBigInt
+  warehouseId     BigInt        @map("warehouse_id") @db.UnsignedBigInt
+  inventoryItemId BigInt        @map("inventory_item_id") @db.UnsignedBigInt
+  location        String?       @db.VarChar(300)
+  shelf           String?       @db.VarChar(120)
+  version         Int           @default(0) @db.UnsignedInt
+  createdAt       DateTime      @default(now()) @map("created_at")
+  updatedAt       DateTime      @updatedAt @map("updated_at")
+  company         Company       @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  warehouse       Warehouse     @relation(fields: [warehouseId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  inventoryItem   InventoryItem @relation(fields: [inventoryItemId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([companyId, warehouseId, inventoryItemId], map: "inventory_bin_locations_company_warehouse_item_key")
+  @@unique([id, companyId], map: "inventory_bin_locations_id_company_key")
+  @@index([companyId, inventoryItemId, warehouseId], map: "inventory_bin_locations_company_item_warehouse_idx")
+  @@map("inventory_bin_locations")
 }
 
 model InventoryValuationInitialization {
@@ -5517,6 +5548,7 @@ model FixedAsset {
   depreciationLines FixedAssetDepreciationLine[]
   disposals         FixedAssetDisposal[]
   maintenanceRecords FixedAssetMaintenanceRecord[]
+  movements         FixedAssetMovement[]
   purchaseInvoiceLine PurchaseInvoiceLine? @relation(fields: [purchaseInvoiceLineId], references: [id], onDelete: Restrict, onUpdate: Restrict)
 
   @@unique([companyId, code])
@@ -5574,6 +5606,38 @@ model FixedAssetMaintenanceRecord {
   @@index([openedById], map: "fixed_asset_maintenance_opened_by_idx")
   @@index([closedById], map: "fixed_asset_maintenance_closed_by_idx")
   @@map("fixed_asset_maintenance_records")
+}
+
+/// ADR-064: one recorded move of a card between branches, locations or
+/// custodians. Append-only; the card always matches the latest movement
+/// written through the movement endpoint. No journal is written.
+model FixedAssetMovement {
+  id                BigInt    @id @default(autoincrement()) @db.UnsignedBigInt
+  companyId         BigInt    @map("company_id") @db.UnsignedBigInt
+  fixedAssetId      BigInt    @map("fixed_asset_id") @db.UnsignedBigInt
+  effectiveDate     DateTime  @map("effective_date") @db.Date
+  fromBranchId      BigInt    @map("from_branch_id") @db.UnsignedBigInt
+  toBranchId        BigInt    @map("to_branch_id") @db.UnsignedBigInt
+  fromLocation      String?   @map("from_location") @db.VarChar(200)
+  toLocation        String?   @map("to_location") @db.VarChar(200)
+  fromCustodianName String?   @map("from_custodian_name") @db.VarChar(160)
+  toCustodianName   String?   @map("to_custodian_name") @db.VarChar(160)
+  reason            String    @db.VarChar(500)
+  assetVersion      Int       @map("asset_version") @db.UnsignedInt
+  actorUserId       BigInt    @map("actor_user_id") @db.UnsignedBigInt
+  createdAt         DateTime  @default(now()) @map("created_at")
+  company           Company   @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  fixedAsset        FixedAsset @relation(fields: [fixedAssetId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  fromBranch        Branch    @relation("FixedAssetMovementFromBranch", fields: [fromBranchId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  toBranch          Branch    @relation("FixedAssetMovementToBranch", fields: [toBranchId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  actor             User      @relation("FixedAssetMovementActor", fields: [actorUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([id, companyId])
+  @@index([companyId, fixedAssetId, effectiveDate, id], map: "fixed_asset_movements_company_asset_date_idx")
+  @@index([fromBranchId, companyId], map: "fixed_asset_movements_from_branch_idx")
+  @@index([toBranchId, companyId], map: "fixed_asset_movements_to_branch_idx")
+  @@index([actorUserId], map: "fixed_asset_movements_actor_idx")
+  @@map("fixed_asset_movements")
 }
 
 enum FixedAssetCountStatus {

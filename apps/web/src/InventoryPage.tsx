@@ -32,9 +32,11 @@ import { FixedAssetsPanel } from "./fixed-assets/FixedAssetsPanel";
 import { ReorderLevelsPanel } from "./inventory/ReorderLevelsPanel";
 import { inventoryReorderLevelsCopy } from "./i18n/locales/inventory-reorder-levels";
 import { fixedAssetsCopy } from "./i18n/locales/fixed-assets";
+import { BinLocationsPanel } from "./inventory/BinLocationsPanel";
+import { inventoryBinLocationsCopy } from "./i18n/locales/inventory-bin-locations";
 
 type Notice = (message: string, tone?: "success" | "error") => void;
-type Tab = InventorySection | "valuation-report" | "external-stock" | "inventory-count" | "fixed-assets" | "reorder-levels";
+type Tab = InventorySection | "valuation-report" | "external-stock" | "inventory-count" | "fixed-assets" | "reorder-levels" | "bin-locations";
 type PageMeta = { page: number; pageSize: number; total: number; totalPages: number };
 
 const emptyMeta: PageMeta = { page: 1, pageSize: 10, total: 0, totalPages: 0 };
@@ -48,14 +50,15 @@ export function InventoryPage({ notify, section, onSectionChange }: {
   const complianceCopy = localizedCopyFor(inventoryCountCopy, locale, "ar");
   const assetsCopy = localizedCopyFor(fixedAssetsCopy, locale, "ar");
   const reorderCopy = localizedCopyFor(inventoryReorderLevelsCopy, locale, "ar");
-  const tabs: Tab[] = [...visibleInventorySections(permissionSet), ...(permissionSet.has("inventory_movements.view") ? ["valuation-report" as const, "external-stock" as const, "inventory-count" as const] : []), ...(permissionSet.has("fixed_assets.view") ? ["fixed-assets" as const] : []), ...(permissionSet.has("inventory_catalog.view") ? ["reorder-levels" as const] : [])];
+  const binLocationsCopy = localizedCopyFor(inventoryBinLocationsCopy, locale, "ar");
+  const tabs: Tab[] = [...visibleInventorySections(permissionSet), ...(permissionSet.has("inventory_movements.view") ? ["valuation-report" as const, "external-stock" as const, "inventory-count" as const] : []), ...(permissionSet.has("fixed_assets.view") ? ["fixed-assets" as const] : []), ...(permissionSet.has("inventory_catalog.view") ? ["reorder-levels" as const] : []), ...(permissionSet.has("warehouses.view") ? ["bin-locations" as const] : [])];
   const [selectedTab, setTab] = useState<Tab>(section ?? "warehouses");
   const tab = tabs.includes(selectedTab) ? selectedTab : tabs[0];
   useEffect(() => { setTab(section ?? "warehouses"); }, [section]);
   return <section className="workspace-page">
     <PageHeader kicker={t("inventory.kicker")} title={t("inventory.title")} description={t("inventory.description")} />
     <div className="section-tabs" role="tablist" aria-label={t("inventory.tabs.label")}>
-      {tabs.map((value) => <button key={value} type="button" role="tab" aria-selected={tab === value} className={tab === value ? "active" : ""} onClick={() => { setTab(value); if (value !== "valuation-report" && value !== "external-stock" && value !== "inventory-count" && value !== "fixed-assets" && value !== "reorder-levels") onSectionChange?.(value); }}>{value === "valuation-report" ? reportCopy.tab : value === "external-stock" ? complianceCopy.externalStockTab : value === "inventory-count" ? complianceCopy.countTab : value === "fixed-assets" ? assetsCopy.tab : value === "reorder-levels" ? reorderCopy.tab : t(`inventory.tabs.${value}`)}</button>)}
+      {tabs.map((value) => <button key={value} type="button" role="tab" aria-selected={tab === value} className={tab === value ? "active" : ""} onClick={() => { setTab(value); if (value !== "valuation-report" && value !== "external-stock" && value !== "inventory-count" && value !== "fixed-assets" && value !== "reorder-levels" && value !== "bin-locations") onSectionChange?.(value); }}>{value === "valuation-report" ? reportCopy.tab : value === "external-stock" ? complianceCopy.externalStockTab : value === "inventory-count" ? complianceCopy.countTab : value === "fixed-assets" ? assetsCopy.tab : value === "reorder-levels" ? reorderCopy.tab : value === "bin-locations" ? binLocationsCopy.tab : t(`inventory.tabs.${value}`)}</button>)}
     </div>
     {tab === "balances" && <BalancesPanel notify={notify} />}
     {tab === "movements" && <MovementsPanel notify={notify} />}
@@ -68,6 +71,7 @@ export function InventoryPage({ notify, section, onSectionChange }: {
     {tab === "inventory-count" && <InventoryCountPanel notify={notify} canEnter={allows(permissionSet, inventoryPermissionPolicies.enterCount)} canManage={allows(permissionSet, inventoryPermissionPolicies.manageCounts)} canConfigure={allows(permissionSet, inventoryPermissionPolicies.configureCountApproval)} />}
     {tab === "fixed-assets" && <FixedAssetsPanel notify={notify} />}
     {tab === "reorder-levels" && <ReorderLevelsPanel notify={notify} />}
+    {tab === "bin-locations" && <BinLocationsPanel notify={notify} />}
   </section>;
 }
 

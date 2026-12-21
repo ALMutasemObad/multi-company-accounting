@@ -2,7 +2,7 @@ openapi: 3.1.0
 jsonSchemaDialect: https://json-schema.org/draft/2020-12/schema
 info:
   title: Core Accounting MVP API
-  version: 1.75.0
+  version: 1.77.0
   description: 'مواصفات REST API للنواة المحاسبية القابلة للتوسع.
 
 
@@ -8583,7 +8583,8 @@ paths:
     patch:
       tags:
       - Fixed Assets
-      summary: تعديل بطاقة أصل أو نقلها إلى فرع أو موقع أو عهدة أخرى
+      summary: تعديل بطاقة أصل دون نقلها
+      description: الفرع والموقع والعهدة لا تتغير هنا؛ النقل يمر بحركة أصل مسجلة (ADR-064) عبر POST /fixed-assets/{assetId}/movements.
       operationId: updateFixedAsset
       parameters:
       - $ref: '#/components/parameters/RequestId'
@@ -8652,6 +8653,96 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/FixedAsset'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/BusinessRuleViolation'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      x-permission: fixed_assets.manage
+      security:
+      - SessionCookie: []
+        CsrfToken: []
+  /fixed-assets/{assetId}/movements:
+    get:
+      tags:
+      - Fixed Assets
+      summary: سجل حركات أصل ثابت
+      description: حركات النقل المسجلة للأصل، الأحدث فعالية أولًا (ADR-064).
+      operationId: listFixedAssetMovements
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - name: assetId
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[1-9][0-9]*$
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: قائمة الحركات
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/FixedAssetMovement'
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      x-permission: fixed_assets.view
+      security:
+      - SessionCookie: []
+    post:
+      tags:
+      - Fixed Assets
+      summary: نقل أصل ثابت إلى فرع أو موقع أو عهدة أخرى
+      description: يغيّر بطاقة الأصل ويكتب صف الحركة في معاملة واحدة، بفحص نسخة البطاقة ووصول المستخدم إلى الفرعين الحالي والهدف. لا يكتب أي قيد محاسبي؛ تحويل دفتر الفروع مؤجل (ADR-064).
+      operationId: moveFixedAsset
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - name: assetId
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[1-9][0-9]*$
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FixedAssetMoveRequest'
+      responses:
+        '201':
+          description: تم نقل الأصل وتسجيل الحركة
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FixedAssetMovement'
         '400':
           $ref: '#/components/responses/ValidationError'
         '401':
@@ -11746,6 +11837,125 @@ paths:
         '500': { $ref: '#/components/responses/InternalError' }
       x-permission: inventory_catalog.view
       security: [{ SessionCookie: [] }]
+  /inventory-bin-locations:
+    get:
+      tags: [Inventory]
+      summary: عرض مواقع التخزين الافتراضية للأصناف في المستودعات
+      description: ADR-063. موقع ورف افتراضيان لكل صنف في كل مستودع، ضمن نطاق فروع المستخدم، مرتبة بالمستودع ثم الموقع ثم الرف ثم رمز الصنف.
+      operationId: listInventoryBinLocations
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PageSize'
+      - $ref: '#/components/parameters/Search'
+      - name: warehouseId
+        in: query
+        schema: { type: string, pattern: '^[1-9][0-9]*$' }
+      - name: inventoryItemId
+        in: query
+        schema: { type: string, pattern: '^[1-9][0-9]*$' }
+      responses:
+        '200':
+          description: قائمة مواقع التخزين الافتراضية
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [data, meta]
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/InventoryBinLocation' } }
+                  meta: { $ref: '#/components/schemas/PaginationMeta' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/InternalError' }
+      x-permission: warehouses.view
+      security: [{ SessionCookie: [] }]
+    post:
+      tags: [Inventory]
+      summary: ضبط مواقع تخزين افتراضية دفعة واحدة
+      description: ADR-063. يضبط كل صف على حدة ويعيد نتيجة كل صف؛ فشل صف لا يلغي الصفوف الناجحة. الصف المكرر للزوج نفسه يطبق بترتيبه وآخر قيمة هي الباقية.
+      operationId: bulkSetInventoryBinLocations
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/InventoryBinLocationBulkSetRequest' }
+      responses:
+        '200':
+          description: نتيجة كل صف في الدفعة
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/InventoryBinLocationBulkSetResult' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/InternalError' }
+      x-permission: warehouses.manage
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+  /inventory-bin-locations/{warehouseId}/{inventoryItemId}:
+    put:
+      tags: [Inventory]
+      summary: ضبط موقع التخزين الافتراضي لصنف في مستودع
+      description: ADR-063. ينشئ الموقع الافتراضي أو يحدّثه للزوج نفسه. الموقع حتى 300 حرف والرف حتى 120 حرفًا كما في أسطر الجرد، ويجب أن يحمل أحدهما على الأقل قيمة بعد التشذيب.
+      operationId: setInventoryBinLocation
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - name: warehouseId
+        in: path
+        required: true
+        schema: { type: string, pattern: '^[1-9][0-9]*$' }
+      - name: inventoryItemId
+        in: path
+        required: true
+        schema: { type: string, pattern: '^[1-9][0-9]*$' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/InventoryBinLocationSetRequest' }
+      responses:
+        '200':
+          description: موقع التخزين الافتراضي بعد الضبط
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/InventoryBinLocation' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+        '500': { $ref: '#/components/responses/InternalError' }
+      x-permission: warehouses.manage
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+    delete:
+      tags: [Inventory]
+      summary: مسح موقع التخزين الافتراضي لصنف في مستودع
+      description: ADR-063. يمسح الموقع الافتراضي؛ مسح موقع غير موجود يعيد 404. لا يمس أسطر جرد قائمة أخذت لقطتها.
+      operationId: clearInventoryBinLocation
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - name: warehouseId
+        in: path
+        required: true
+        schema: { type: string, pattern: '^[1-9][0-9]*$' }
+      - name: inventoryItemId
+        in: path
+        required: true
+        schema: { type: string, pattern: '^[1-9][0-9]*$' }
+      responses:
+        '204':
+          description: تم مسح الموقع الافتراضي
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+      x-permission: warehouses.manage
+      security: [{ SessionCookie: [], CsrfToken: [] }]
   /inventory-count-open-lines:
     get:
       tags: [Inventory]
@@ -18858,6 +19068,31 @@ paths:
         '500': { $ref: '#/components/responses/InternalError' }
       x-permission: budgets.view
       security: [{ SessionCookie: [] }]
+  /budgets/{budgetId}/variance/export/{format}:
+    get:
+      tags: [Fiscal]
+      summary: تصدير الفعلي مقابل الموازنة
+      description: ADR-074. نفس معاملات وأرقام تقرير الفعلي مقابل الموازنة، ملفًا للتنزيل، مع سجل تدقيق للتصدير.
+      operationId: exportBudgetVariance
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/BudgetId'
+      - { name: format, in: path, required: true, schema: { type: string, enum: [csv, xlsx, pdf] } }
+      - name: throughPeriod
+        in: query
+        description: رقم آخر فترة تدخل في المقارنة؛ الافتراضي آخر فترة في السنة.
+        schema: { type: integer, minimum: 1, maximum: 99 }
+      responses:
+        '200': { description: ملف الفعلي مقابل الموازنة }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+      x-permission: budgets.view
+      security: [{ SessionCookie: [] }]
 components:
   securitySchemes:
     SessionCookie:
@@ -24043,9 +24278,6 @@ components:
         categoryId:
           type: string
           pattern: ^[1-9][0-9]*$
-        branchId:
-          type: string
-          pattern: ^[1-9][0-9]*$
         nameAr:
           type: string
           x-trim: true
@@ -24078,12 +24310,6 @@ components:
           $ref: '#/components/schemas/Money'
         openingAccumulatedDepreciation:
           $ref: '#/components/schemas/Money'
-        location:
-          type: [string, 'null']
-          maxLength: 200
-        custodianName:
-          type: [string, 'null']
-          maxLength: 160
         status:
           $ref: '#/components/schemas/FixedAssetActiveStatus'
     FixedAssetVoidRequest:
@@ -24101,6 +24327,81 @@ components:
           x-trim: true
           minLength: 3
           maxLength: 500
+    FixedAssetMoveRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - version
+      - effectiveDate
+      - reason
+      properties:
+        version:
+          type: integer
+          minimum: 0
+        effectiveDate:
+          type: string
+          format: date
+          description: تاريخ فعالية النقل؛ لا يسبق تاريخ الاقتناء ولا يتجاوز اليوم.
+        toBranchId:
+          type: string
+          pattern: ^[1-9][0-9]*$
+          description: الفرع الهدف؛ الغائب يبقي الفرع الحالي.
+        toLocation:
+          type: [string, 'null']
+          maxLength: 200
+          description: الموقع الهدف؛ الغائب يبقي الحالي وnull يمسحه.
+        toCustodianName:
+          type: [string, 'null']
+          maxLength: 160
+          description: العهدة الهدف؛ الغائب يبقي الحالية وnull يمسحها.
+        reason:
+          type: string
+          x-trim: true
+          minLength: 3
+          maxLength: 500
+    FixedAssetMovement:
+      type: object
+      required: [id, fixedAssetId, effectiveDate, fromBranch, toBranch, fromLocation, toLocation, fromCustodianName, toCustodianName, reason, actor, assetVersion, createdAt]
+      properties:
+        id:
+          type: string
+          pattern: ^[1-9][0-9]*$
+        fixedAssetId:
+          type: string
+          pattern: ^[1-9][0-9]*$
+        effectiveDate:
+          type: string
+          format: date
+        fromBranch:
+          $ref: '#/components/schemas/FixedAssetReference'
+        toBranch:
+          $ref: '#/components/schemas/FixedAssetReference'
+        fromLocation:
+          type: [string, 'null']
+        toLocation:
+          type: [string, 'null']
+        fromCustodianName:
+          type: [string, 'null']
+        toCustodianName:
+          type: [string, 'null']
+        reason:
+          type: string
+        actor:
+          type: object
+          required: [id, name]
+          properties:
+            id:
+              type: string
+              pattern: ^[1-9][0-9]*$
+            name:
+              type: string
+        assetVersion:
+          type: integer
+          minimum: 0
+          description: نسخة البطاقة بعد النقل.
+        createdAt:
+          type: string
+          format: date-time
     FixedAssetMaintenanceStatus:
       type: string
       enum: [OPEN, RETURNED, CANCELLED]
@@ -25919,6 +26220,76 @@ components:
           properties:
             rowCount: { type: integer, minimum: 0, maximum: 5000 }
             warehouseCount: { type: integer, minimum: 0, maximum: 5000 }
+    InventoryBinLocationSetRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        location: { type: [string, 'null'], x-trim: true, maxLength: 300 }
+        shelf: { type: [string, 'null'], x-trim: true, maxLength: 120 }
+    InventoryBinLocationBulkSetRequest:
+      type: object
+      additionalProperties: false
+      required: [rows]
+      properties:
+        rows:
+          type: array
+          minItems: 1
+          maxItems: 500
+          items:
+            type: object
+            additionalProperties: false
+            required: [warehouseId, inventoryItemId]
+            properties:
+              warehouseId: { type: string, pattern: '^[1-9][0-9]*$' }
+              inventoryItemId: { type: string, pattern: '^[1-9][0-9]*$' }
+              location: { type: [string, 'null'], x-trim: true, maxLength: 300 }
+              shelf: { type: [string, 'null'], x-trim: true, maxLength: 120 }
+    InventoryBinLocation:
+      type: object
+      additionalProperties: false
+      required: [id, warehouse, inventoryItem, location, shelf, version, createdAt, updatedAt]
+      properties:
+        id: { type: string, pattern: '^[1-9][0-9]*$' }
+        warehouse: { $ref: '#/components/schemas/InventoryWarehouseReference' }
+        inventoryItem: { $ref: '#/components/schemas/InventoryItemReference' }
+        location: { type: [string, 'null'], maxLength: 300 }
+        shelf: { type: [string, 'null'], maxLength: 120 }
+        version: { type: integer, minimum: 0 }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    InventoryBinLocationBulkSetRowResult:
+      type: object
+      additionalProperties: false
+      required: [index, warehouseId, inventoryItemId, status, binLocation, reason]
+      properties:
+        index: { type: integer, minimum: 0, maximum: 499 }
+        warehouseId: { type: string, pattern: '^[1-9][0-9]*$' }
+        inventoryItemId: { type: string, pattern: '^[1-9][0-9]*$' }
+        status: { type: string, enum: [SET, ERROR] }
+        binLocation:
+          oneOf:
+          - { $ref: '#/components/schemas/InventoryBinLocation' }
+          - { type: 'null' }
+        reason:
+          type: [string, 'null']
+          enum: [NOT_FOUND, WAREHOUSE_INACTIVE, ITEM_INACTIVE, BRANCH_ACCESS_DENIED, INVALID_BIN_LOCATION, null]
+    InventoryBinLocationBulkSetResult:
+      type: object
+      additionalProperties: false
+      required: [results, totals]
+      properties:
+        results:
+          type: array
+          maxItems: 500
+          items: { $ref: '#/components/schemas/InventoryBinLocationBulkSetRowResult' }
+        totals:
+          type: object
+          additionalProperties: false
+          required: [total, succeeded, failed]
+          properties:
+            total: { type: integer, minimum: 1, maximum: 500 }
+            succeeded: { type: integer, minimum: 0, maximum: 500 }
+            failed: { type: integer, minimum: 0, maximum: 500 }
     InventoryCountStatus:
       type: string
       enum: [DRAFT, SUBMITTED, APPROVED, SETTLED]

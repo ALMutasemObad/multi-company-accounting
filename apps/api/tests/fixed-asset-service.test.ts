@@ -256,29 +256,27 @@ describe("fixed-asset cards (ADR-037)", () => {
     expect(tx.fixedAsset.findMany.mock.calls[1]![0].where).toMatchObject({ companyId: 7n, branchId: { in: [4n, 5n] } });
   });
 
-  it("moves an asset to another branch and custodian and records both changes", async () => {
+  it("updates a card without moving it: branch, location and custodian stay (ADR-064)", async () => {
     const { service, tx, audit } = setup();
-    tx.fixedAsset.findFirstOrThrow.mockResolvedValue(assetRow({ branchId: 5n, custodianName: "سارة", version: 3 }));
+    tx.fixedAsset.findFirstOrThrow.mockResolvedValue(assetRow({ status: "IN_STORAGE", version: 3 }));
 
-    await service.update(context, 90n, { version: 2, branchId: 5n, custodianName: "سارة" });
+    await service.update(context, 90n, { version: 2, status: "IN_STORAGE" });
 
-    expect(tx.fixedAsset.updateMany).toHaveBeenCalledWith({
-      where: { id: 90n, companyId: 7n, version: 2, status: { notIn: ["VOIDED", "DISPOSED"] } },
-      data: expect.objectContaining({ branchId: 5n, custodianName: "سارة", version: { increment: 1 } }),
-    });
+    const data = tx.fixedAsset.updateMany.mock.calls[0]![0].data;
+    expect(data).toMatchObject({ status: "IN_STORAGE", version: { increment: 1 } });
+    expect(data).not.toHaveProperty("branchId");
+    expect(data).not.toHaveProperty("location");
+    expect(data).not.toHaveProperty("custodianName");
     expect(audit.mock.calls[0]![0].data.details).toEqual({
       fromVersion: 2,
       toVersion: 3,
-      changes: {
-        branchId: { from: "1", to: "5" },
-        custodianName: { from: "محمد", to: "سارة" },
-      },
+      changes: { status: { from: "IN_USE", to: "IN_STORAGE" } },
     });
   });
 
   it("does not change a voided card", async () => {
     const { service, tx } = setup({ asset: { status: "VOIDED", voidReason: "إدخال مكرر" } });
-    await expect(service.update(context, 90n, { version: 2, location: "المستودع" }))
+    await expect(service.update(context, 90n, { version: 2, nameAr: "حاسب آخر" }))
       .rejects.toMatchObject({ reason: "ASSET_VOIDED" });
     await expect(service.void(context, 90n, { version: 2, reason: "مرة أخرى" }))
       .rejects.toMatchObject({ reason: "ASSET_VOIDED" });
@@ -315,7 +313,7 @@ describe("fixed-asset cards (ADR-037)", () => {
 
   it("hides an asset of another company and refuses a stale version", async () => {
     await expect(setup({ asset: null }).service.get(context, 90n)).rejects.toMatchObject({ reason: "NOT_FOUND" });
-    await expect(setup().service.update(context, 90n, { version: 9, location: "x" })).rejects.toMatchObject({ reason: "VERSION_CONFLICT" });
+    await expect(setup().service.update(context, 90n, { version: 9, nameAr: "x" })).rejects.toMatchObject({ reason: "VERSION_CONFLICT" });
   });
 });
 

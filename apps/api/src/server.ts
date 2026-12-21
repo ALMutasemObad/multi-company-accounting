@@ -59,6 +59,7 @@ import { InventoryBarcodeService } from './inventory/inventory-barcode-service.j
 import { InventoryMovementService } from './inventory/inventory-movement-service.js';
 import { InventoryAgingReportService } from './inventory/inventory-aging-report/inventory-aging-report-service.js';
 import { PrismaInventoryAgingReportPort } from './inventory/inventory-aging-report/prisma-inventory-aging-report-port.js';
+import { InventoryBinLocationService } from './inventory/bin-locations/bin-location-service.js';
 import { InventoryReorderLevelService } from './inventory/reorder-levels/reorder-level-service.js';
 import { BankStatementParser } from './treasury/reconciliation/bank-statement-parser.js';
 import { PrismaReconciliationLedgerQueryAdapter } from './treasury/reconciliation/adapters/prisma-reconciliation-ledger-query-adapter.js';
@@ -141,6 +142,7 @@ import { FixedAssetAcquisitionService } from './fixed-assets/fixed-asset-acquisi
 import { FixedAssetDisposalService } from './fixed-assets/fixed-asset-disposal-service.js';
 import { FixedAssetRegisterReportService } from './fixed-assets/fixed-asset-register-report-service.js';
 import { FixedAssetMaintenanceService } from './fixed-assets/fixed-asset-maintenance-service.js';
+import { FixedAssetMovementService } from './fixed-assets/fixed-asset-movement-service.js';
 import { userBranchScope } from './branches/branch-reference.js';
 import { FixedAssetDisposalApprovalAdapter } from './fixed-assets/fixed-asset-disposal-approval-adapter.js';
 import { createFixedAssetImportService } from './composition/create-fixed-asset-import-service.js';
@@ -501,6 +503,7 @@ async function startServer() {
     inventoryBarcodes,
     inventoryMovements,
     inventoryAgingReport,
+    inventoryBinLocations: new InventoryBinLocationService(database),
     inventoryReorderLevels: new InventoryReorderLevelService(database),
     receipts,
     suppliers,
@@ -535,6 +538,7 @@ async function startServer() {
     fixedAssetDisposals,
     fixedAssetRegisterReport: new FixedAssetRegisterReportService(database, userBranchScope),
     fixedAssetMaintenance: new FixedAssetMaintenanceService(database),
+    fixedAssetMovements: new FixedAssetMovementService(database),
     posContext: createCashierContextService(database),
     sellingProfiles: createSellingProfileService(database, accountReferenceLocks),
   });

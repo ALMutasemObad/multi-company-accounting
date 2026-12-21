@@ -99,6 +99,22 @@ export function createBudgetRouter(auth: AuthService, service: BudgetService) {
     const q = varianceQuery.parse(req.query);
     res.json(await service.variance(context, id.parse(req.params.budgetId), q.throughPeriod));
   });
+  router.get("/budgets/:budgetId/variance/export/:format", async (req, res) => {
+    const context = await authorize(req, "budgets.view", false);
+    const format = z.enum(["csv", "xlsx", "pdf"]).parse(req.params.format);
+    const q = varianceQuery.parse(req.query);
+    const exported = await service.exportVariance(context, id.parse(req.params.budgetId), q.throughPeriod, format);
+    res.setHeader(
+      "Content-Type",
+      format === "csv"
+        ? "text/csv; charset=utf-8"
+        : format === "xlsx"
+          ? "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+          : "application/pdf",
+    );
+    res.setHeader("Content-Disposition", `attachment; filename="${exported.filename}"`);
+    res.send(exported.content);
+  });
 
   const errors: ErrorRequestHandler = (error, _req, res, next) => {
     if (error instanceof ZodError) {
