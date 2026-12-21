@@ -19,6 +19,7 @@ import { createBarcodeLabelRouter } from '../src/printing/barcode-label-router.j
 import { createPurchaseInvoiceRouter } from '../src/purchases/purchase-invoice-router.js';
 import { createPurchaseOrderRouter } from '../src/purchases/purchase-order-router.js';
 import { createSalesOrderRouter } from '../src/sales/sales-order-router.js';
+import { createPurchaseRequestRouter } from '../src/purchases/purchase-request-router.js';
 import { createBranchRouter } from '../src/branches/branch-router.js';
 import { createFixedAssetRouter } from '../src/fixed-assets/fixed-asset-router.js';
 import { createFixedAssetCountRouter } from '../src/fixed-assets/fixed-asset-count-router.js';
@@ -149,6 +150,7 @@ const routers = [
   { prefix: '', router: createPurchaseInvoiceRouter(stub, stub) },
   { prefix: '', router: createPurchaseOrderRouter(stub, stub) },
   { prefix: '', router: createSalesOrderRouter(stub, stub) },
+  { prefix: '', router: createPurchaseRequestRouter(stub, stub) },
   { prefix: '', router: createBranchRouter(stub, stub, stub) },
   { prefix: '', router: createFixedAssetRouter(stub, stub) },
   { prefix: '', router: createFixedAssetCountRouter(stub, stub) },

@@ -58,6 +58,7 @@ enum ApprovalSubjectType {
   EMPLOYEE_EXPENSE_CLAIM
   STOCK_COUNT_SESSION
   FIXED_ASSET_DISPOSAL
+  PURCHASE_REQUEST
 }
 
 enum EmployeeExpenseClaimStatus {
@@ -875,6 +876,7 @@ model Company {
   profileAddresses                  CompanyAddress[]
   accountingDefaultMappings         CompanyAccountingDefaultMapping[]
   purchaseOrders                    PurchaseOrder[]
+  purchaseRequests                  PurchaseRequest[]
   purchaseReceipts                  PurchaseReceipt[]
   professionalConflictChecks        ProfessionalConflictCheck[]
   salesDeliveries                   SalesDelivery[]
@@ -1141,6 +1143,8 @@ model User {
   platformSubscriptionChangesRequested PlatformSubscriptionChange[]       @relation("PlatformSubscriptionChangeRequestedBy")
   platformSubscriptionChangesDecided   PlatformSubscriptionChange[]       @relation("PlatformSubscriptionChangeDecidedBy")
   purchaseOrdersCreated                PurchaseOrder[]                    @relation("PurchaseOrderCreatedBy")
+  purchaseRequestsRequested            PurchaseRequest[]                  @relation("PurchaseRequestRequestedBy")
+  purchaseRequestsApproved             PurchaseRequest[]                  @relation("PurchaseRequestApprovedBy")
   purchaseReceiptsCreated              PurchaseReceipt[]                  @relation("PurchaseReceiptCreatedBy")
   purchaseReceiptsCancelled            PurchaseReceipt[]                  @relation("PurchaseReceiptCancelledBy")
   professionalConflictChecksCreated   ProfessionalConflictCheck[]        @relation("ProfessionalConflictCheckCreatedBy")
@@ -2074,6 +2078,7 @@ model CostCenter {
   purchaseInvoiceLines PurchaseInvoiceLine[]
   employeeExpenseLines EmployeeExpenseLine[]
   purchaseOrderLines   PurchaseOrderLine[]
+  purchaseRequestLines PurchaseRequestLine[]
   recurringJournalLines RecurringJournalTemplateLine[]
   recurringSalesInvoiceLines RecurringSalesInvoiceTemplateLine[]
   salesOrderLines      SalesOrderLine[]
@@ -3459,6 +3464,7 @@ model Warehouse {
   stockCountSessions         StockCountSession[]
   heldExternalStockPositions ExternalStockPosition[]
   purchaseOrders             PurchaseOrder[]
+  purchaseRequests           PurchaseRequest[]
   salesOrders                SalesOrder[]
 
   @@unique([companyId, code])
@@ -3522,6 +3528,7 @@ model InventoryItem {
   sellingProfiles        SalesItemSellingProfile[]
   image                  InventoryItemImage?
   purchaseOrderLines     PurchaseOrderLine[]
+  purchaseRequestLines   PurchaseRequestLine[]
   salesOrderLines        SalesOrderLine[]
 
   @@unique([companyId, code])
@@ -4420,6 +4427,7 @@ model Supplier {
   purchaseInvoices PurchaseInvoice[]
   payableItems     PayableItem[]
   purchaseOrders   PurchaseOrder[]
+  purchaseRequests PurchaseRequest[]
 
   @@unique([companyId, code])
   @@unique([id, companyId])
@@ -4579,6 +4587,7 @@ model PurchaseOrder {
   lines                PurchaseOrderLine[]
   invoices             PurchaseOrderInvoice[]
   receipts             PurchaseReceipt[]
+  purchaseRequest      PurchaseRequest?
 
   @@unique([companyId, code])
   @@unique([id, companyId])
@@ -5450,6 +5459,81 @@ model PurchaseReceiptLine {
   @@index([purchaseReceiptId, companyId])
   @@index([purchaseOrderLineId, companyId])
   @@map("purchase_receipt_lines")
+}
+
+enum PurchaseRequestStatus {
+  DRAFT
+  AWAITING_APPROVAL
+  APPROVED
+  ORDERED
+  CANCELLED
+}
+
+/// ADR-092: an internal request to buy, approved through the shared approval engine before it becomes a purchase order.
+model PurchaseRequest {
+  id                       BigInt                @id @default(autoincrement()) @db.UnsignedBigInt
+  publicId                 String                @unique @default(uuid()) @map("public_id") @db.Char(36)
+  companyId                BigInt                @map("company_id") @db.UnsignedBigInt
+  code                     String                @db.VarChar(40)
+  status                   PurchaseRequestStatus @default(DRAFT)
+  requestDate              DateTime              @map("request_date") @db.Date
+  neededBy                 DateTime?             @map("needed_by") @db.Date
+  warehouseId              BigInt?               @map("warehouse_id") @db.UnsignedBigInt
+  suggestedSupplierId      BigInt?               @map("suggested_supplier_id") @db.UnsignedBigInt
+  purpose                  String                @db.VarChar(1000)
+  estimatedTotal           Decimal               @map("estimated_total") @db.Decimal(19, 4)
+  activeSnapshotHashSha256 Bytes?                @map("active_snapshot_hash_sha256") @db.Binary(32)
+  requestedById            BigInt                @map("requested_by_id") @db.UnsignedBigInt
+  submittedAt              DateTime?             @map("submitted_at")
+  approvedById             BigInt?               @map("approved_by_id") @db.UnsignedBigInt
+  approvedAt               DateTime?             @map("approved_at")
+  lastRejectionReason      String?               @map("last_rejection_reason") @db.VarChar(1000)
+  purchaseOrderId          BigInt?               @map("purchase_order_id") @db.UnsignedBigInt
+  orderedAt                DateTime?             @map("ordered_at")
+  cancelledAt              DateTime?             @map("cancelled_at")
+  cancelReason             String?               @map("cancel_reason") @db.VarChar(500)
+  version                  Int                   @default(1) @db.UnsignedInt
+  createdAt                DateTime              @default(now()) @map("created_at")
+  updatedAt                DateTime              @updatedAt @map("updated_at")
+  company                  Company               @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  warehouse                Warehouse?            @relation(fields: [warehouseId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  suggestedSupplier        Supplier?             @relation(fields: [suggestedSupplierId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  requestedBy              User                  @relation("PurchaseRequestRequestedBy", fields: [requestedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  approvedBy               User?                 @relation("PurchaseRequestApprovedBy", fields: [approvedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  purchaseOrder            PurchaseOrder?        @relation(fields: [purchaseOrderId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  lines                    PurchaseRequestLine[]
+
+  @@unique([companyId, code])
+  @@unique([id, companyId])
+  @@unique([purchaseOrderId, companyId])
+  @@index([companyId, status, requestDate, id])
+  @@index([warehouseId, companyId])
+  @@index([suggestedSupplierId, companyId])
+  @@index([requestedById])
+  @@index([approvedById])
+  @@map("purchase_requests")
+}
+
+model PurchaseRequestLine {
+  id                 BigInt          @id @default(autoincrement()) @db.UnsignedBigInt
+  companyId          BigInt          @map("company_id") @db.UnsignedBigInt
+  purchaseRequestId  BigInt          @map("purchase_request_id") @db.UnsignedBigInt
+  lineNumber         Int             @map("line_number") @db.UnsignedSmallInt
+  inventoryItemId    BigInt?         @map("inventory_item_id") @db.UnsignedBigInt
+  description        String          @db.VarChar(500)
+  quantity           Decimal         @db.Decimal(19, 6)
+  estimatedUnitPrice Decimal         @map("estimated_unit_price") @db.Decimal(19, 4)
+  estimatedAmount    Decimal         @map("estimated_amount") @db.Decimal(19, 4)
+  costCenterId       BigInt?         @map("cost_center_id") @db.UnsignedBigInt
+  purchaseRequest    PurchaseRequest @relation(fields: [purchaseRequestId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  inventoryItem      InventoryItem?  @relation(fields: [inventoryItemId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  costCenter         CostCenter?     @relation(fields: [costCenterId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([purchaseRequestId, lineNumber])
+  @@index([purchaseRequestId, companyId])
+  @@index([inventoryItemId, companyId])
+  @@index([costCenterId, companyId])
+  @@map("purchase_request_lines")
 }
 
 // ADR-072: in-app notifications. Written by the outbox handler, never inside

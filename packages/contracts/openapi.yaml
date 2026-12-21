@@ -2,7 +2,7 @@ openapi: 3.1.0
 jsonSchemaDialect: https://json-schema.org/draft/2020-12/schema
 info:
   title: Core Accounting MVP API
-  version: 1.79.0
+  version: 1.80.0
   description: 'مواصفات REST API للنواة المحاسبية القابلة للتوسع.
 
 
@@ -6413,6 +6413,7 @@ paths:
         PAYROLL_RUN: payroll.runs.manage
         STOCK_COUNT_SESSION: inventory_counts.manage
         FIXED_ASSET_DISPOSAL: fixed_assets.dispose
+        PURCHASE_REQUEST: purchase_requests.manage
       security: [{ SessionCookie: [], CsrfToken: [] }]
       x-idempotency-scope: user + company + operation + key
   /approval-requests/{approvalRequestId}:
@@ -15511,6 +15512,106 @@ paths:
         '504': { $ref: '#/components/responses/RequestDeadlineExceeded' }
       x-permission: sales_invoices.print
       security: [{ SessionCookie: [] }]
+  /purchase-requests:
+    get:
+      tags: [Purchase Invoices]
+      summary: قائمة طلبات الشراء
+      description: ADR-092.
+      operationId: listPurchaseRequests
+      parameters:
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PageSize'
+      - { name: status, in: query, schema: { $ref: '#/components/schemas/PurchaseRequestStatus' } }
+      - { name: search, in: query, schema: { type: string, minLength: 1, maxLength: 100 } }
+      responses:
+        '200': { description: قائمة طلبات الشراء, content: { application/json: { schema: { type: object, required: [data, meta], properties: { data: { type: array, items: { $ref: '#/components/schemas/PurchaseRequest' } }, meta: { $ref: '#/components/schemas/PaginationMeta' } } } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+      x-permission: purchase_requests.view
+      security: [{ SessionCookie: [] }]
+    post:
+      tags: [Purchase Invoices]
+      summary: إنشاء مسودة طلب شراء
+      description: ADR-092. No ledger, stock or supplier effect. Send it for approval through POST /approval-requests with subjectType PURCHASE_REQUEST and the request publicId as subjectId.
+      operationId: createPurchaseRequest
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/PurchaseRequestRequest' } } } }
+      responses:
+        '201': { description: تم الإنشاء, content: { application/json: { schema: { $ref: '#/components/schemas/PurchaseRequest' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+      x-permission: purchase_requests.manage
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+  /purchase-requests/{requestId}:
+    get:
+      tags: [Purchase Invoices]
+      summary: عرض طلب شراء
+      operationId: getPurchaseRequest
+      parameters:
+      - { name: requestId, in: path, required: true, schema: { type: string, pattern: '^[1-9][0-9]*$' } }
+      responses:
+        '200': { description: نجاح, content: { application/json: { schema: { $ref: '#/components/schemas/PurchaseRequest' } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+      x-permission: purchase_requests.view
+      security: [{ SessionCookie: [] }]
+    patch:
+      tags: [Purchase Invoices]
+      summary: تعديل مسودة طلب شراء
+      operationId: updatePurchaseRequest
+      parameters:
+      - { name: requestId, in: path, required: true, schema: { type: string, pattern: '^[1-9][0-9]*$' } }
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/PurchaseRequestUpdateRequest' } } } }
+      responses:
+        '200': { description: نجاح, content: { application/json: { schema: { $ref: '#/components/schemas/PurchaseRequest' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+      x-permission: purchase_requests.manage
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+  /purchase-requests/{requestId}/cancel:
+    post:
+      tags: [Purchase Invoices]
+      summary: إلغاء طلب شراء مسودة أو معتمد لم يتحول لأمر
+      operationId: cancelPurchaseRequest
+      parameters:
+      - { name: requestId, in: path, required: true, schema: { type: string, pattern: '^[1-9][0-9]*$' } }
+      requestBody: { required: true, content: { application/json: { schema: { type: object, additionalProperties: false, required: [version, reason], properties: { version: { type: integer, minimum: 1 }, reason: { type: string, x-trim: true, minLength: 3, maxLength: 500 } } } } } }
+      responses:
+        '200': { description: نجاح, content: { application/json: { schema: { $ref: '#/components/schemas/PurchaseRequest' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+      x-permission: purchase_requests.manage
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+  /purchase-requests/{requestId}/purchase-order:
+    post:
+      tags: [Purchase Invoices]
+      summary: تحويل طلب شراء معتمد إلى مسودة أمر شراء
+      description: ADR-092. Requires purchase_requests.view as well. Every request line is ordered once with its quantity; the buyer supplies supplier, currency, prices and accounts.
+      operationId: createPurchaseRequestOrder
+      parameters:
+      - { name: requestId, in: path, required: true, schema: { type: string, pattern: '^[1-9][0-9]*$' } }
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/PurchaseRequestOrderRequest' } } } }
+      responses:
+        '201':
+          description: أُنشئت مسودة أمر الشراء
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [purchaseOrderId, request]
+                properties:
+                  purchaseOrderId: { type: string }
+                  request: { $ref: '#/components/schemas/PurchaseRequest' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+        '503': { $ref: '#/components/responses/ConcurrencyRetryExhausted' }
+        '504': { $ref: '#/components/responses/RequestDeadlineExceeded' }
+      x-permission: purchase_orders.manage
+      security: [{ SessionCookie: [], CsrfToken: [] }]
   /purchase-orders:
     get:
       tags: [Purchase Invoices]
@@ -22925,7 +23026,7 @@ components:
           items: { $ref: '#/components/schemas/EmployeeExpenseCostCenter' }
     ApprovalSubjectType:
       type: string
-      enum: [FINANCIAL_CLOSE_RUN, PROFESSIONAL_TIMESHEET, EMPLOYEE_EXPENSE_CLAIM, PAYROLL_RUN, STOCK_COUNT_SESSION, FIXED_ASSET_DISPOSAL]
+      enum: [FINANCIAL_CLOSE_RUN, PROFESSIONAL_TIMESHEET, EMPLOYEE_EXPENSE_CLAIM, PAYROLL_RUN, STOCK_COUNT_SESSION, FIXED_ASSET_DISPOSAL, PURCHASE_REQUEST]
     ApprovalRequestStatus:
       type: string
       enum: [PENDING, APPROVED, REJECTED, CANCELLED]
@@ -28023,6 +28124,107 @@ components:
             displayName: { type: string, maxLength: 160 }
         invoice: { $ref: '#/components/schemas/PosSaleInvoiceSummary' }
         receipt: { $ref: '#/components/schemas/PosSaleDocumentSummary' }
+    PurchaseRequestStatus:
+      type: string
+      enum: [DRAFT, AWAITING_APPROVAL, APPROVED, ORDERED, CANCELLED]
+    PurchaseRequestLineRequest:
+      type: object
+      additionalProperties: false
+      required: [description, quantity, estimatedUnitPrice]
+      properties:
+        inventoryItemId: { type: [string, 'null'], pattern: '^[1-9][0-9]*$' }
+        description: { type: string, x-trim: true, minLength: 1, maxLength: 500 }
+        quantity: { type: string, pattern: '^(0|[1-9][0-9]{0,12})(\.[0-9]{1,6})?$' }
+        estimatedUnitPrice: { type: string, pattern: '^(0|[1-9][0-9]{0,14})(\.[0-9]{1,4})?$' }
+        costCenterId: { type: [string, 'null'], pattern: '^[1-9][0-9]*$' }
+    PurchaseRequestRequest:
+      type: object
+      additionalProperties: false
+      required: [requestDate, purpose, lines]
+      properties:
+        requestDate: { type: string, format: date }
+        neededBy: { type: [string, 'null'], format: date }
+        warehouseId: { type: [string, 'null'], pattern: '^[1-9][0-9]*$' }
+        suggestedSupplierId: { type: [string, 'null'], pattern: '^[1-9][0-9]*$' }
+        purpose: { type: string, x-trim: true, minLength: 3, maxLength: 1000 }
+        lines: { type: array, minItems: 1, maxItems: 200, items: { $ref: '#/components/schemas/PurchaseRequestLineRequest' } }
+    PurchaseRequestUpdateRequest:
+      type: object
+      additionalProperties: false
+      required: [version, requestDate, purpose, lines]
+      properties:
+        version: { type: integer, minimum: 1 }
+        requestDate: { type: string, format: date }
+        neededBy: { type: [string, 'null'], format: date }
+        warehouseId: { type: [string, 'null'], pattern: '^[1-9][0-9]*$' }
+        suggestedSupplierId: { type: [string, 'null'], pattern: '^[1-9][0-9]*$' }
+        purpose: { type: string, x-trim: true, minLength: 3, maxLength: 1000 }
+        lines: { type: array, minItems: 1, maxItems: 200, items: { $ref: '#/components/schemas/PurchaseRequestLineRequest' } }
+    PurchaseRequestOrderRequest:
+      type: object
+      additionalProperties: false
+      required: [version, supplierId, currencyId, orderDate, lines]
+      properties:
+        version: { type: integer, minimum: 1 }
+        supplierId: { type: string, pattern: '^[1-9][0-9]*$' }
+        currencyId: { type: string, pattern: '^[1-9][0-9]*$' }
+        orderDate: { type: string, format: date }
+        expectedDate: { type: [string, 'null'], format: date }
+        notes: { type: [string, 'null'], x-trim: true, maxLength: 1000 }
+        lines:
+          type: array
+          minItems: 1
+          maxItems: 200
+          items:
+            type: object
+            additionalProperties: false
+            required: [lineNumber, unitPrice, discountAmount, debitAccountId]
+            properties:
+              lineNumber: { type: integer, minimum: 1, maximum: 200 }
+              unitPrice: { type: string, pattern: '^(0|[1-9][0-9]{0,14})(\.[0-9]{1,4})?$' }
+              discountAmount: { type: string, pattern: '^(0|[1-9][0-9]{0,14})(\.[0-9]{1,4})?$' }
+              debitAccountId: { type: string, pattern: '^[1-9][0-9]*$' }
+              costCenterId: { type: [string, 'null'], pattern: '^[1-9][0-9]*$' }
+              taxRateId: { type: [string, 'null'], pattern: '^[1-9][0-9]*$' }
+    PurchaseRequest:
+      type: object
+      additionalProperties: false
+      required: [id, publicId, code, status, requestDate, neededBy, warehouse, suggestedSupplier, purpose, estimatedTotal, requestedBy, submittedAt, approvedBy, approvedAt, lastRejectionReason, purchaseOrder, orderedAt, cancelledAt, cancelReason, version, lines]
+      properties:
+        id: { type: string }
+        publicId: { type: string, format: uuid, description: Use as subjectId when sending the request for approval. }
+        code: { type: string }
+        status: { $ref: '#/components/schemas/PurchaseRequestStatus' }
+        requestDate: { type: string, format: date }
+        neededBy: { type: [string, 'null'], format: date }
+        warehouse: { type: [object, 'null'], additionalProperties: false, required: [id, code, nameAr], properties: { id: { type: string }, code: { type: string }, nameAr: { type: string } } }
+        suggestedSupplier: { type: [object, 'null'], additionalProperties: false, required: [id, code, nameAr], properties: { id: { type: string }, code: { type: string }, nameAr: { type: string } } }
+        purpose: { type: string }
+        estimatedTotal: { type: string }
+        requestedBy: { type: object, additionalProperties: false, required: [id, displayName], properties: { id: { type: string }, displayName: { type: string } } }
+        submittedAt: { type: [string, 'null'], format: date-time }
+        approvedBy: { type: [object, 'null'], additionalProperties: false, required: [id, displayName], properties: { id: { type: string }, displayName: { type: string } } }
+        approvedAt: { type: [string, 'null'], format: date-time }
+        lastRejectionReason: { type: [string, 'null'] }
+        purchaseOrder: { type: [object, 'null'], additionalProperties: false, required: [id, code, status], properties: { id: { type: string }, code: { type: string }, status: { type: string, enum: [DRAFT, APPROVED, CLOSED, CANCELLED] } } }
+        orderedAt: { type: [string, 'null'], format: date-time }
+        cancelledAt: { type: [string, 'null'], format: date-time }
+        cancelReason: { type: [string, 'null'] }
+        version: { type: integer }
+        lines:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [lineNumber, inventoryItemId, description, quantity, estimatedUnitPrice, estimatedAmount, costCenterId]
+            properties:
+              lineNumber: { type: integer }
+              inventoryItemId: { type: [string, 'null'] }
+              description: { type: string }
+              quantity: { type: string }
+              estimatedUnitPrice: { type: string }
+              estimatedAmount: { type: string }
+              costCenterId: { type: [string, 'null'] }
     PurchaseOrderLineRequest:
       type: object
       additionalProperties: false

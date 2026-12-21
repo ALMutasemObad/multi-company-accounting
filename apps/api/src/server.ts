@@ -84,6 +84,8 @@ import { PrismaPosShiftTreasuryAdapter } from "./pos/adapters/prisma-pos-shift-t
 import { SourceAccrualPosVarianceAdapter } from "./pos/adapters/source-accrual-pos-variance-adapter.js";
 import { PosShiftService } from "./pos/shift-service.js";
 import { PurchaseOrderService } from "./purchases/purchase-order-service.js";
+import { PurchaseRequestService } from "./purchases/purchase-request-service.js";
+import { PurchaseRequestApprovalAdapter } from "./purchases/purchase-request-approval-adapter.js";
 import { SalesOrderService } from "./sales/sales-order-service.js";
 import { BranchService } from "./branches/branch-service.js";
 import { BranchAccessService } from "./branches/branch-access-service.js";
@@ -336,6 +338,7 @@ const {
 const posSaleQueries = new PrismaPosSaleQueryAdapter(database);
 const pos = new PosService(database, salesInvoices, receipts, posSaleQueries, { credits: salesInvoices, refunds: receipts, detail: posSaleQueries });
 const purchaseOrders = new PurchaseOrderService(database, purchaseInvoices);
+const purchaseRequests = new PurchaseRequestService(database, purchaseOrders);
 const salesOrders = new SalesOrderService(database, salesInvoices);
 const branches = new BranchService(database);
 const branchAccess = new BranchAccessService(database);
@@ -394,6 +397,7 @@ const approvals = new ApprovalService(database, {
   EMPLOYEE_EXPENSE_CLAIM: new EmployeeExpenseApprovalAdapter(employeeExpenses),
   STOCK_COUNT_SESSION: new StockCountApprovalAdapter(inventoryMovements),
   FIXED_ASSET_DISPOSAL: new FixedAssetDisposalApprovalAdapter(fixedAssetDisposals),
+  PURCHASE_REQUEST: new PurchaseRequestApprovalAdapter(purchaseRequests),
 }, outboxAppender);
 const notifications = new NotificationService(database);
 const hr = new HrService(database, new HrIdentityAdapter(database));
@@ -527,6 +531,7 @@ async function startServer() {
     posRecovery,
     posShifts,
     purchaseOrders,
+    purchaseRequests,
     salesOrders,
     branches,
     branchAccess,
