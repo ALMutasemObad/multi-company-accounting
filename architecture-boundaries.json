@@ -93,7 +93,8 @@
         "apps/api/src/hr/professional-employee-adapter.ts",
         "apps/api/src/sales/professional-customer-adapter.ts",
         "apps/api/src/users/professional-people-adapter.ts",
-        "apps/api/src/companies/professional-billing-currency-adapter.ts"
+        "apps/api/src/companies/professional-billing-currency-adapter.ts",
+        "apps/api/src/crm/professional-opportunity-adapter.ts"
       ],
       "toPaths": ["apps/api/src/projects/project-reference-ports.ts"],
       "typeOnly": true,
