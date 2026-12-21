@@ -1,4 +1,4 @@
--- Rollback for 20261221050000_purchase_requests (ADR-092).
+-- Rollback for 20261221140000_purchase_requests (ADR-092).
 -- Refuses while any purchase request or purchase-request approval exists, so no history is lost.
 SET @purchase_requests = (SELECT COUNT(*) FROM `purchase_requests`)
   + (SELECT COUNT(*) FROM `approval_requests` WHERE `subject_type` = 'PURCHASE_REQUEST');
