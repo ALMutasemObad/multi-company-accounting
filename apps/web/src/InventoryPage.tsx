@@ -28,9 +28,15 @@ import { inventoryRequestKey } from "./inventory-compliance-mvp/inventory-client
 import { BarcodeSettingsPanel, type BarcodeSettings } from "./BarcodeSettingsPanel";
 import { CatalogImportModal } from "./CatalogImportModal";
 import { branchLabel, useActiveBranches } from "./BranchesPanel";
+import { FixedAssetsPanel } from "./fixed-assets/FixedAssetsPanel";
+import { ReorderLevelsPanel } from "./inventory/ReorderLevelsPanel";
+import { inventoryReorderLevelsCopy } from "./i18n/locales/inventory-reorder-levels";
+import { fixedAssetsCopy } from "./i18n/locales/fixed-assets";
+import { BinLocationsPanel } from "./inventory/BinLocationsPanel";
+import { inventoryBinLocationsCopy } from "./i18n/locales/inventory-bin-locations";
 
 type Notice = (message: string, tone?: "success" | "error") => void;
-type Tab = InventorySection | "valuation-report" | "external-stock" | "inventory-count";
+type Tab = InventorySection | "valuation-report" | "external-stock" | "inventory-count" | "fixed-assets" | "reorder-levels" | "bin-locations";
 type PageMeta = { page: number; pageSize: number; total: number; totalPages: number };
 
 const emptyMeta: PageMeta = { page: 1, pageSize: 10, total: 0, totalPages: 0 };
@@ -42,14 +48,17 @@ export function InventoryPage({ notify, section, onSectionChange }: {
   const { locale } = useI18n();
   const reportCopy = localizedCopyFor(inventoryValuationReportCopy, locale, "ar");
   const complianceCopy = localizedCopyFor(inventoryCountCopy, locale, "ar");
-  const tabs: Tab[] = [...visibleInventorySections(permissionSet), ...(permissionSet.has("inventory_movements.view") ? ["valuation-report" as const, "external-stock" as const, "inventory-count" as const] : [])];
+  const assetsCopy = localizedCopyFor(fixedAssetsCopy, locale, "ar");
+  const reorderCopy = localizedCopyFor(inventoryReorderLevelsCopy, locale, "ar");
+  const binLocationsCopy = localizedCopyFor(inventoryBinLocationsCopy, locale, "ar");
+  const tabs: Tab[] = [...visibleInventorySections(permissionSet), ...(permissionSet.has("inventory_movements.view") ? ["valuation-report" as const, "external-stock" as const, "inventory-count" as const] : []), ...(permissionSet.has("fixed_assets.view") ? ["fixed-assets" as const] : []), ...(permissionSet.has("inventory_catalog.view") ? ["reorder-levels" as const] : []), ...(permissionSet.has("warehouses.view") ? ["bin-locations" as const] : [])];
   const [selectedTab, setTab] = useState<Tab>(section ?? "warehouses");
   const tab = tabs.includes(selectedTab) ? selectedTab : tabs[0];
   useEffect(() => { setTab(section ?? "warehouses"); }, [section]);
   return <section className="workspace-page">
     <PageHeader kicker={t("inventory.kicker")} title={t("inventory.title")} description={t("inventory.description")} />
     <div className="section-tabs" role="tablist" aria-label={t("inventory.tabs.label")}>
-      {tabs.map((value) => <button key={value} type="button" role="tab" aria-selected={tab === value} className={tab === value ? "active" : ""} onClick={() => { setTab(value); if (value !== "valuation-report" && value !== "external-stock" && value !== "inventory-count") onSectionChange?.(value); }}>{value === "valuation-report" ? reportCopy.tab : value === "external-stock" ? complianceCopy.externalStockTab : value === "inventory-count" ? complianceCopy.countTab : t(`inventory.tabs.${value}`)}</button>)}
+      {tabs.map((value) => <button key={value} type="button" role="tab" aria-selected={tab === value} className={tab === value ? "active" : ""} onClick={() => { setTab(value); if (value !== "valuation-report" && value !== "external-stock" && value !== "inventory-count" && value !== "fixed-assets" && value !== "reorder-levels" && value !== "bin-locations") onSectionChange?.(value); }}>{value === "valuation-report" ? reportCopy.tab : value === "external-stock" ? complianceCopy.externalStockTab : value === "inventory-count" ? complianceCopy.countTab : value === "fixed-assets" ? assetsCopy.tab : value === "reorder-levels" ? reorderCopy.tab : value === "bin-locations" ? binLocationsCopy.tab : t(`inventory.tabs.${value}`)}</button>)}
     </div>
     {tab === "balances" && <BalancesPanel notify={notify} />}
     {tab === "movements" && <MovementsPanel notify={notify} />}
@@ -59,7 +68,10 @@ export function InventoryPage({ notify, section, onSectionChange }: {
     {tab === "barcode-settings" && <BarcodeSettingsPanel notify={notify} />}
     {tab === "valuation-report" && <InventoryValuationReportPanel notify={notify} />}
     {tab === "external-stock" && <ExternalStockPositionsPanel notify={notify} />}
-    {tab === "inventory-count" && <InventoryCountPanel notify={notify} canEnter={allows(permissionSet, inventoryPermissionPolicies.enterCount)} canManage={allows(permissionSet, inventoryPermissionPolicies.manageCounts)} />}
+    {tab === "inventory-count" && <InventoryCountPanel notify={notify} canEnter={allows(permissionSet, inventoryPermissionPolicies.enterCount)} canManage={allows(permissionSet, inventoryPermissionPolicies.manageCounts)} canConfigure={allows(permissionSet, inventoryPermissionPolicies.configureCountApproval)} />}
+    {tab === "fixed-assets" && <FixedAssetsPanel notify={notify} />}
+    {tab === "reorder-levels" && <ReorderLevelsPanel notify={notify} />}
+    {tab === "bin-locations" && <BinLocationsPanel notify={notify} />}
   </section>;
 }
 
@@ -214,6 +226,7 @@ function MovementsPanel({ notify }: { notify: Notice }) {
 
 type MovementLineDraft = { inventoryItemId: string; fromWarehouseId: string; toWarehouseId: string; quantity: string; unitCostBase: string };
 const emptyMovementLine = (): MovementLineDraft => ({ inventoryItemId: "", fromWarehouseId: "", toWarehouseId: "", quantity: "", unitCostBase: "" });
+type OpenCountLine = { inventoryItemId: string; warehouseId: string; sessionId: string; sessionStatus: string; countDate: string; counted: boolean; late: boolean };
 
 function MovementForm({ warehouses, catalog, onClose, onSaved }: { warehouses: Warehouse[]; catalog: InventoryItem[]; onClose: () => void; onSaved: () => void }) {
   const { permissionSet } = useAuthorization();
@@ -227,6 +240,35 @@ function MovementForm({ warehouses, catalog, onClose, onSaved }: { warehouses: W
   const inbound = ["OPENING_BALANCE", "RECEIPT", "ADJUSTMENT_IN"].includes(movementType);
   const outbound = ["ISSUE", "ADJUSTMENT_OUT"].includes(movementType);
   const updateLine = (index: number, patch: Partial<MovementLineDraft>) => setLines((current) => current.map((line, currentIndex) => currentIndex === index ? { ...line, ...patch } : line));
+  const { locale } = useI18n();
+  const countCopy = localizedCopyFor(inventoryCountCopy, locale, "ar");
+  // ADR-045: warn when a line's item is inside an open count in one of its warehouses.
+  const openCountItemIds = [...new Set(lines.map((line) => line.inventoryItemId).filter(Boolean))].slice(0, 50).join(",");
+  const openCountWarehouseIds = [...new Set(lines.flatMap((line) => [inbound ? "" : line.fromWarehouseId, outbound ? "" : line.toWarehouseId]).filter(Boolean))].slice(0, 20).join(",");
+  const openCountQuery = openCountItemIds && openCountWarehouseIds && /^\d{4}-\d{2}-\d{2}$/u.test(movementDate)
+    ? `itemIds=${openCountItemIds}&warehouseIds=${openCountWarehouseIds}&movementDate=${movementDate}` : "";
+  const [openCount, setOpenCount] = useState<{ query: string; data: OpenCountLine[] }>({ query: "", data: [] });
+  useEffect(() => {
+    if (!openCountQuery) return;
+    let active = true;
+    const timer = setTimeout(() => {
+      api<{ data: OpenCountLine[] }>(`/inventory-count-open-lines?${openCountQuery}`)
+        .then((result) => { if (active) setOpenCount({ query: openCountQuery, data: result.data }); }, () => undefined);
+    }, 300);
+    return () => { active = false; clearTimeout(timer); };
+  }, [openCountQuery]);
+  const pairs = new Set(lines.flatMap((line) => [inbound ? "" : `${line.inventoryItemId}:${line.fromWarehouseId}`, outbound ? "" : `${line.inventoryItemId}:${line.toWarehouseId}`]));
+  const openCountLines = openCount.query === openCountQuery ? openCount.data.filter((value) => pairs.has(`${value.inventoryItemId}:${value.warehouseId}`)) : [];
+  const openCountMessage = (value: OpenCountLine) => {
+    const item = catalog.find((candidate) => candidate.id === value.inventoryItemId);
+    const warehouse = warehouses.find((candidate) => candidate.id === value.warehouseId);
+    const template = value.late ? countCopy.openCountLate : value.counted ? countCopy.openCountCounted : countCopy.openCountPending;
+    return template
+      .replace("{item}", item ? `${item.code} — ${localizedReferenceName(item)}` : `#${value.inventoryItemId}`)
+      .replace("{warehouse}", warehouse ? warehouse.code : `#${value.warehouseId}`)
+      .replace("{session}", value.sessionId)
+      .replace("{date}", value.countDate);
+  };
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -256,7 +298,7 @@ function MovementForm({ warehouses, catalog, onClose, onSaved }: { warehouses: W
     }
   }
 
-  return <Modal title={t("inventory.movements.create")} description={t("inventory.movements.formDescription")} onClose={onClose}><form className="document-form" onSubmit={submit}>{error && <div className="form-error" role="alert">{error}</div>}<div className="form-grid"><label><span>{t("inventory.movements.type")}</span><select value={movementType} onChange={(event) => { setMovementType(event.target.value as InventoryMovementType); setLines([emptyMovementLine()]); }}>{movementTypes.map((value) => <option key={value} value={value}>{movementTypeLabel(value)}</option>)}</select></label><label><span>{t("inventory.movements.date")}</span><input type="date" value={movementDate} onChange={(event) => setMovementDate(event.target.value)} required /></label><label className="full"><span>{t("inventory.movements.description")}</span><input value={description} onChange={(event) => setDescription(event.target.value)} maxLength={500} required /></label><label className="full"><span>{t("inventory.movements.externalReference")}</span><input dir="ltr" value={externalReference} onChange={(event) => setExternalReference(event.target.value)} maxLength={100} /></label></div><div className="line-editor"><div className="line-editor-header"><h3>{t("inventory.movements.lines")}</h3><Button type="button" variant="secondary" icon="plus" onClick={() => setLines((current) => [...current, emptyMovementLine()])}>{t("inventory.movements.addLine")}</Button></div>{lines.map((line, index) => <div className="form-grid inventory-movement-line" key={index}><label><span>{t("inventory.balances.item")}</span><select value={line.inventoryItemId} onChange={(event) => updateLine(index, { inventoryItemId: event.target.value })} required><option value="">{t("inventory.movements.selectItem")}</option>{catalog.map((item) => <option key={item.id} value={item.id}>{item.code} — {localizedReferenceName(item)} ({item.unitOfMeasure.code})</option>)}</select></label>{!inbound && <label><span>{t("inventory.movements.fromWarehouse")}</span><select value={line.fromWarehouseId} onChange={(event) => updateLine(index, { fromWarehouseId: event.target.value })} required><option value="">{t("inventory.movements.selectWarehouse")}</option>{warehouses.map((warehouse) => <option key={warehouse.id} value={warehouse.id}>{warehouse.code} — {localizedReferenceName(warehouse)}</option>)}</select></label>}{!outbound && <label><span>{t("inventory.movements.toWarehouse")}</span><select value={line.toWarehouseId} onChange={(event) => updateLine(index, { toWarehouseId: event.target.value })} required><option value="">{t("inventory.movements.selectWarehouse")}</option>{warehouses.map((warehouse) => <option key={warehouse.id} value={warehouse.id}>{warehouse.code} — {localizedReferenceName(warehouse)}</option>)}</select></label>}<label><span>{t("inventory.movements.quantity")}</span><input dir="ltr" inputMode="decimal" value={line.quantity} onChange={(event) => updateLine(index, { quantity: event.target.value })} pattern="[0-9]{1,13}([.][0-9]{1,6})?" required /></label>{inbound && <label><span>{t("inventory.movements.unitCostBase")}</span><input dir="ltr" inputMode="decimal" value={line.unitCostBase} onChange={(event) => updateLine(index, { unitCostBase: event.target.value })} pattern="[0-9]{1,11}([.][0-9]{1,8})?" required /></label>}{lines.length > 1 && <div className="form-actions"><Button type="button" variant="ghost" icon="ban" onClick={() => setLines((current) => current.filter((_, currentIndex) => currentIndex !== index))}>{t("inventory.movements.removeLine")}</Button></div>}</div>)}</div><div className="inline-notice neutral">{t("inventory.movements.immutableNotice")}</div><FormActions saving={saving} onClose={onClose} /></form></Modal>;
+  return <Modal title={t("inventory.movements.create")} description={t("inventory.movements.formDescription")} onClose={onClose}><form className="document-form" onSubmit={submit}>{error && <div className="form-error" role="alert">{error}</div>}<div className="form-grid"><label><span>{t("inventory.movements.type")}</span><select value={movementType} onChange={(event) => { setMovementType(event.target.value as InventoryMovementType); setLines([emptyMovementLine()]); }}>{movementTypes.map((value) => <option key={value} value={value}>{movementTypeLabel(value)}</option>)}</select></label><label><span>{t("inventory.movements.date")}</span><input type="date" value={movementDate} onChange={(event) => setMovementDate(event.target.value)} required /></label><label className="full"><span>{t("inventory.movements.description")}</span><input value={description} onChange={(event) => setDescription(event.target.value)} maxLength={500} required /></label><label className="full"><span>{t("inventory.movements.externalReference")}</span><input dir="ltr" value={externalReference} onChange={(event) => setExternalReference(event.target.value)} maxLength={100} /></label></div><div className="line-editor"><div className="line-editor-header"><h3>{t("inventory.movements.lines")}</h3><Button type="button" variant="secondary" icon="plus" onClick={() => setLines((current) => [...current, emptyMovementLine()])}>{t("inventory.movements.addLine")}</Button></div>{lines.map((line, index) => <div className="form-grid inventory-movement-line" key={index}><label><span>{t("inventory.balances.item")}</span><select value={line.inventoryItemId} onChange={(event) => updateLine(index, { inventoryItemId: event.target.value })} required><option value="">{t("inventory.movements.selectItem")}</option>{catalog.map((item) => <option key={item.id} value={item.id}>{item.code} — {localizedReferenceName(item)} ({item.unitOfMeasure.code})</option>)}</select></label>{!inbound && <label><span>{t("inventory.movements.fromWarehouse")}</span><select value={line.fromWarehouseId} onChange={(event) => updateLine(index, { fromWarehouseId: event.target.value })} required><option value="">{t("inventory.movements.selectWarehouse")}</option>{warehouses.map((warehouse) => <option key={warehouse.id} value={warehouse.id}>{warehouse.code} — {localizedReferenceName(warehouse)}</option>)}</select></label>}{!outbound && <label><span>{t("inventory.movements.toWarehouse")}</span><select value={line.toWarehouseId} onChange={(event) => updateLine(index, { toWarehouseId: event.target.value })} required><option value="">{t("inventory.movements.selectWarehouse")}</option>{warehouses.map((warehouse) => <option key={warehouse.id} value={warehouse.id}>{warehouse.code} — {localizedReferenceName(warehouse)}</option>)}</select></label>}<label><span>{t("inventory.movements.quantity")}</span><input dir="ltr" inputMode="decimal" value={line.quantity} onChange={(event) => updateLine(index, { quantity: event.target.value })} pattern="[0-9]{1,13}([.][0-9]{1,6})?" required /></label>{inbound && <label><span>{t("inventory.movements.unitCostBase")}</span><input dir="ltr" inputMode="decimal" value={line.unitCostBase} onChange={(event) => updateLine(index, { unitCostBase: event.target.value })} pattern="[0-9]{1,11}([.][0-9]{1,8})?" required /></label>}{lines.length > 1 && <div className="form-actions"><Button type="button" variant="ghost" icon="ban" onClick={() => setLines((current) => current.filter((_, currentIndex) => currentIndex !== index))}>{t("inventory.movements.removeLine")}</Button></div>}</div>)}</div>{openCountLines.length > 0 && <div className={`inline-notice${openCountLines.some((value) => value.late) ? "" : " neutral"}`} role="status"><strong>{countCopy.openCountTitle}</strong><ul>{openCountLines.map((value) => <li key={`${value.sessionId}:${value.inventoryItemId}`}>{openCountMessage(value)}</li>)}</ul></div>}<div className="inline-notice neutral">{t("inventory.movements.immutableNotice")}</div><FormActions saving={saving} onClose={onClose} /></form></Modal>;
 }
 
 function MovementDetail({ movement, onClose, onReverse }: { movement: InventoryMovement; onClose: () => void; onReverse: () => void }) {

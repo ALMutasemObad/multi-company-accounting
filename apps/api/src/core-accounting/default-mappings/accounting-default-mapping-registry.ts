@@ -32,6 +32,8 @@ export const accountingDefaultMappingRules: readonly AccountingDefaultMappingRul
   { key: "EMPLOYEE_REIMBURSEMENT_PAYABLE", accountClass: "LIABILITY", requiresControlAccount: false, templateKey: "accrued-expenses" },
   // ADR-091: one account for both shortages (debit) and overages (credit).
   { key: "POS_CASH_OVER_SHORT", accountClass: "EXPENSE", requiresControlAccount: false, templateKey: "misc-expense" },
+  // ADR-090: amounts withheld from salaries and owed to third parties (social insurance and similar).
+  { key: "PAYROLL_DEDUCTIONS_PAYABLE", accountClass: "LIABILITY", requiresControlAccount: false, templateKey: "other-payables" },
 ];
 
 /**
@@ -50,6 +52,15 @@ export const activeAccountingDefaultMappingKeys: readonly AccountingDefaultMappi
   "EMPLOYEE_REIMBURSEMENT_PAYABLE",
   // ADR-091: POS shift cash over/short.
   "POS_CASH_OVER_SHORT",
+  // ADR-090: payroll withholdings.
+  "PAYROLL_DEDUCTIONS_PAYABLE",
+  // ADR-041 (ADM-5A): manual inventory movements, stock count settlement and
+  // invoice stock valuation.
+  "INVENTORY_ASSET",
+  "INVENTORY_COGS",
+  "INVENTORY_GAIN",
+  "INVENTORY_LOSS",
+  "INVENTORY_OPENING_EQUITY",
 ];
 
 const rulesByKey = new Map(accountingDefaultMappingRules.map((rule) => [rule.key, rule]));

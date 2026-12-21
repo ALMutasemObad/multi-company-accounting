@@ -35,6 +35,9 @@ export type BankReconciliationErrorReason =
   | "AMOUNT_OR_CURRENCY_MISMATCH"
   | "UNRESOLVED_LINES"
   | "CLOSING_EXPLANATION_REQUIRED"
+  | "GROUP_TOO_SMALL"
+  | "GROUP_TOO_LARGE"
+  | "GROUP_NOT_BALANCED"
   | "FEATURE_NOT_AVAILABLE";
 
 export class BankReconciliationError extends Error {
@@ -55,6 +58,11 @@ export type BankStatementFileInput = {
 };
 
 type SessionCommandInput = { sessionVersion: number };
+
+/** ADR-077: at most this many statement lines and book movements in one group. */
+export const BANK_RECONCILIATION_GROUP_SIDE_LIMIT = 50;
+
+const groupInclude = { members: { orderBy: { id: "asc" as const } } };
 
 const importInclude = {
   cashBankAccount: { select: { id: true, code: true, nameAr: true } },
@@ -376,6 +384,7 @@ export class BankReconciliationService {
       include: {
         ...sessionInclude,
         matches: { orderBy: { id: "asc" } },
+        groups: { orderBy: { id: "asc" }, include: groupInclude },
         statementImport: {
           select: {
             publicId: true,
@@ -394,6 +403,7 @@ export class BankReconciliationService {
       ...BankReconciliationService.sessionJson(session),
       lines: lines.map(BankReconciliationService.lineJson),
       matches: session.matches.map(BankReconciliationService.matchJson),
+      groups: session.groups.map(BankReconciliationService.groupJson),
     };
   }
 
@@ -415,6 +425,10 @@ export class BankReconciliationService {
         where: { companyId: context.companyId, status: "APPROVED" },
         select: { bookMovementKey: true },
       })).map((match) => match.bookMovementKey));
+      for (const member of await tx.bankReconciliationGroupMember.findMany({
+        where: { companyId: context.companyId, activeBookMovementKey: { not: null } },
+        select: { activeBookMovementKey: true },
+      })) active.add(member.activeBookMovementKey!);
       return snapshot.movements.map((movement) => ({
         ...movement,
         reference: movement.reference ?? null,
@@ -454,6 +468,16 @@ export class BankReconciliationService {
       });
       const approvedLines = new Set(approved.map((match) => match.bankStatementLineId));
       const approvedBooks = new Set(approved.map((match) => match.bookMovementKey));
+      for (const member of await tx.bankReconciliationGroupMember.findMany({
+        where: {
+          companyId: context.companyId,
+          OR: [{ activeBankStatementLineId: { not: null } }, { activeBookMovementKey: { not: null } }],
+        },
+        select: { activeBankStatementLineId: true, activeBookMovementKey: true },
+      })) {
+        if (member.activeBankStatementLineId !== null) approvedLines.add(member.activeBankStatementLineId);
+        if (member.activeBookMovementKey !== null) approvedBooks.add(member.activeBookMovementKey);
+      }
       const facts: ReconciliationStatementFact[] = lines
         .filter((line) => !approvedLines.has(line.id) && line.classification === null)
         .map((line) => ({
@@ -517,6 +541,7 @@ export class BankReconciliationService {
       if (!movement || !this.matchSnapshotEquals(match, movement)) {
         throw new BankReconciliationError("MATCH_FACT_CHANGED");
       }
+      await this.rejectGroupClaims(tx, context.companyId, [match.bankStatementLineId], [match.bookMovementKey]);
       const approvedAt = new Date();
       try {
         const changed = await tx.bankReconciliationMatch.updateMany({
@@ -583,6 +608,7 @@ export class BankReconciliationService {
       ) {
         throw new BankReconciliationError("AMOUNT_OR_CURRENCY_MISMATCH");
       }
+      await this.rejectGroupClaims(tx, context.companyId, [line.id], [movement.key]);
       let created;
       try {
         created = await tx.bankReconciliationMatch.create({
@@ -660,6 +686,194 @@ export class BankReconciliationService {
     });
   }
 
+  /**
+   * ADR-077: approve a manual group match joining several bank lines and book
+   * movements whose totals agree exactly. No ledger effect.
+   */
+  async createGroup(
+    context: ActorContext,
+    publicId: string,
+    input: SessionCommandInput & { bankStatementLineIds: bigint[]; bookMovementKeys: string[]; note?: string | undefined },
+    key: string,
+  ) {
+    const lineIds = [...new Set(input.bankStatementLineIds)];
+    const movementKeys = [...new Set(input.bookMovementKeys)];
+    const note = input.note?.trim() || null;
+    return this.commands.execute({
+      context,
+      operation: "CREATE_BANK_RECONCILIATION_GROUP",
+      key,
+      fingerprint: jsonFingerprint({
+        publicId,
+        sessionVersion: input.sessionVersion,
+        bankStatementLineIds: lineIds.map(String),
+        bookMovementKeys: movementKeys,
+        note,
+      }),
+      responseStatus: 201,
+      errors: this.idempotencyErrors(),
+    }, async (tx) => {
+      if (lineIds.length < 1 || movementKeys.length < 1 || lineIds.length + movementKeys.length < 3) {
+        throw new BankReconciliationError("GROUP_TOO_SMALL");
+      }
+      if (lineIds.length > BANK_RECONCILIATION_GROUP_SIDE_LIMIT || movementKeys.length > BANK_RECONCILIATION_GROUP_SIDE_LIMIT) {
+        throw new BankReconciliationError("GROUP_TOO_LARGE");
+      }
+      const session = await this.lockSession(tx, context.companyId, publicId);
+      this.requireOpenVersion(session, input.sessionVersion);
+      await this.lockLines(tx, context.companyId, lineIds);
+      const lines = await tx.bankStatementLine.findMany({
+        where: {
+          id: { in: lineIds },
+          companyId: context.companyId,
+          statementImportId: session.statementImportId,
+          bookingDate: { gte: session.dateFrom, lte: session.dateTo },
+        },
+        orderBy: { id: "asc" },
+      });
+      if (lines.length !== lineIds.length) throw new BankReconciliationError("NOT_FOUND");
+      if (lines.some((line) => line.classification !== null)) throw new BankReconciliationError("INVALID_STATE");
+      const snapshot = await this.ledgerSnapshotForSession(tx, session, true);
+      const byKey = new Map(snapshot.movements.map((movement) => [movement.key, movement]));
+      const movements = movementKeys.map((movementKey) => {
+        const movement = byKey.get(movementKey);
+        if (!movement) throw new BankReconciliationError("NOT_FOUND");
+        return movement;
+      });
+      if (
+        lines.some((line) => line.currencyCode !== session.currencyCode)
+        || movements.some((movement) => movement.currency !== session.currencyCode)
+      ) {
+        throw new BankReconciliationError("AMOUNT_OR_CURRENCY_MISMATCH");
+      }
+      const lineTotal = lines.reduce((total, line) => total.plus(line.amount), new Prisma.Decimal(0));
+      const movementTotal = movements.reduce(
+        (total, movement) => total.plus(new Prisma.Decimal(movement.amount)),
+        new Prisma.Decimal(0),
+      );
+      if (!lineTotal.equals(movementTotal)) throw new BankReconciliationError("GROUP_NOT_BALANCED");
+      await this.rejectMatchClaims(tx, context.companyId, lineIds, movementKeys);
+      await this.rejectGroupClaims(tx, context.companyId, lineIds, movementKeys);
+      const group = await tx.bankReconciliationGroup.create({
+        data: {
+          companyId: context.companyId,
+          sessionId: session.id,
+          currencyCode: session.currencyCode,
+          totalAmount: lineTotal,
+          lineCount: lines.length,
+          movementCount: movements.length,
+          note,
+          approvedById: context.userId,
+          approvedAt: new Date(),
+        },
+      });
+      try {
+        await tx.bankReconciliationGroupMember.createMany({
+          data: [
+            ...lines.map((line) => ({
+              companyId: context.companyId,
+              groupId: group.id,
+              kind: "STATEMENT_LINE" as const,
+              bankStatementLineId: line.id,
+              amount: line.amount,
+              activeBankStatementLineId: line.id,
+            })),
+            ...movements.map((movement) => ({
+              companyId: context.companyId,
+              groupId: group.id,
+              kind: "BOOK_MOVEMENT" as const,
+              bookMovementKey: movement.key,
+              bookMovementDate: toDate(movement.occurredOn),
+              amount: new Prisma.Decimal(movement.amount),
+              bookReference: movement.reference ?? null,
+              bookDocumentType: movement.documentType,
+              bookDocumentNumber: movement.documentNumber,
+              activeBookMovementKey: movement.key,
+            })),
+          ],
+        });
+      } catch (error) {
+        this.translateActiveMatchConflict(error);
+      }
+      const nextVersion = await this.incrementSessionVersion(tx, session, input.sessionVersion);
+      await this.audit(tx, context, "BANK_RECONCILIATION_GROUP_CREATED", "BANK_RECONCILIATION_GROUP", group.id.toString(), {
+        sessionId: session.publicId,
+        bankStatementLineIds: lines.map((line) => line.id.toString()),
+        bookMovementKeys: movements.map((movement) => movement.key),
+        totalAmount: lineTotal.toFixed(4),
+      });
+      return {
+        sessionId: session.publicId,
+        sessionVersion: nextVersion,
+        groupId: group.id.toString(),
+        groupVersion: 0,
+        status: "APPROVED",
+      };
+    });
+  }
+
+  async releaseGroup(
+    context: ActorContext,
+    publicId: string,
+    groupId: bigint,
+    input: SessionCommandInput & { groupVersion: number; reason: string },
+    key: string,
+  ) {
+    return this.commands.execute({
+      context,
+      operation: "RELEASE_BANK_RECONCILIATION_GROUP",
+      key,
+      fingerprint: jsonFingerprint({ publicId, groupId: groupId.toString(), ...input }),
+      errors: this.idempotencyErrors(),
+    }, async (tx) => {
+      const session = await this.lockSession(tx, context.companyId, publicId);
+      this.requireOpenVersion(session, input.sessionVersion);
+      const group = await tx.bankReconciliationGroup.findFirst({
+        where: { id: groupId, companyId: context.companyId, sessionId: session.id },
+        include: groupInclude,
+      });
+      if (!group) throw new BankReconciliationError("NOT_FOUND");
+      if (group.status !== "APPROVED" || group.version !== input.groupVersion) {
+        throw new BankReconciliationError("VERSION_CONFLICT");
+      }
+      await this.lockLines(
+        tx,
+        context.companyId,
+        group.members.flatMap((member) => member.bankStatementLineId === null ? [] : [member.bankStatementLineId]),
+      );
+      await this.ledgerSnapshotForSession(tx, session, true);
+      const changed = await tx.bankReconciliationGroup.updateMany({
+        where: { id: group.id, companyId: context.companyId, status: "APPROVED", version: input.groupVersion },
+        data: {
+          status: "RELEASED",
+          releasedById: context.userId,
+          releasedAt: new Date(),
+          releaseReason: input.reason,
+          version: { increment: 1 },
+        },
+      });
+      if (changed.count !== 1) throw new BankReconciliationError("VERSION_CONFLICT");
+      await tx.bankReconciliationGroupMember.updateMany({
+        where: { groupId: group.id, companyId: context.companyId },
+        data: { activeBankStatementLineId: null, activeBookMovementKey: null },
+      });
+      const nextVersion = await this.incrementSessionVersion(tx, session, input.sessionVersion);
+      await this.audit(tx, context, "BANK_RECONCILIATION_GROUP_RELEASED", "BANK_RECONCILIATION_GROUP", group.id.toString(), {
+        sessionId: session.publicId,
+        reason: input.reason,
+        fromVersion: input.groupVersion,
+        toVersion: input.groupVersion + 1,
+      });
+      return {
+        sessionId: session.publicId,
+        sessionVersion: nextVersion,
+        groupId: group.id.toString(),
+        groupVersion: input.groupVersion + 1,
+        status: "RELEASED",
+      };
+    });
+  }
+
   async classifyLine(
     context: ActorContext,
     publicId: string,
@@ -695,6 +909,7 @@ export class BankReconciliationService {
       })) {
         throw new BankReconciliationError("LINE_ALREADY_MATCHED");
       }
+      await this.rejectGroupClaims(tx, context.companyId, [line.id], []);
       const classifiedAt = new Date();
       const changed = await tx.bankStatementLine.updateMany({
         where: { id: line.id, companyId: context.companyId, version: input.lineVersion },
@@ -748,14 +963,27 @@ export class BankReconciliationService {
         where: { companyId: context.companyId, sessionId: session.id, status: "APPROVED" },
         orderBy: { id: "asc" },
       });
-      const approvedByLine = new Map(approved.map((match) => [match.bankStatementLineId, match]));
-      if (lines.some((line) => !approvedByLine.has(line.id) && line.classification === null)) {
+      const activeGroups = await tx.bankReconciliationGroup.findMany({
+        where: { companyId: context.companyId, sessionId: session.id, status: "APPROVED" },
+        include: groupInclude,
+        orderBy: { id: "asc" },
+      });
+      const groupMembers = activeGroups.flatMap((group) => group.members);
+      const resolvedLines = new Set<bigint>([
+        ...approved.map((match) => match.bankStatementLineId),
+        ...groupMembers.flatMap((member) => member.activeBankStatementLineId === null ? [] : [member.activeBankStatementLineId]),
+      ]);
+      if (lines.some((line) => !resolvedLines.has(line.id) && line.classification === null)) {
         throw new BankReconciliationError("UNRESOLVED_LINES");
       }
       const movementByKey = new Map(snapshot.movements.map((movement) => [movement.key, movement]));
       if (approved.some((match) => {
         const movement = movementByKey.get(match.bookMovementKey);
         return !movement || !this.matchSnapshotEquals(match, movement);
+      }) || groupMembers.some((member) => {
+        if (member.kind !== "BOOK_MOVEMENT") return false;
+        const movement = movementByKey.get(member.bookMovementKey!);
+        return !movement || !this.groupMemberSnapshotEquals(member, movement);
       })) {
         throw new BankReconciliationError("MATCH_FACT_CHANGED");
       }
@@ -789,6 +1017,7 @@ export class BankReconciliationService {
       await this.audit(tx, context, "BANK_RECONCILIATION_SESSION_CLOSED", "BANK_RECONCILIATION_SESSION", session.publicId, {
         difference: difference.toFixed(4),
         resolvedByMatches: approved.length,
+        resolvedByGroups: activeGroups.length,
         resolvedByClassification: lines.filter((line) => line.classification !== null).length,
         explanation: difference.isZero() ? null : input.explanation!.trim(),
         fromVersion: input.sessionVersion,
@@ -974,6 +1203,53 @@ export class BankReconciliationService {
       score: value.score,
       version: value.version,
       approvedAt: value.approvedAt?.toISOString() ?? null,
+      releasedAt: value.releasedAt?.toISOString() ?? null,
+      releaseReason: value.releaseReason,
+      createdAt: value.createdAt.toISOString(),
+    };
+  }
+
+  static groupJson(value: {
+    id: bigint;
+    currencyCode: string;
+    totalAmount: Prisma.Decimal;
+    note: string | null;
+    status: string;
+    version: number;
+    approvedAt: Date;
+    releasedAt: Date | null;
+    releaseReason: string | null;
+    createdAt: Date;
+    members: {
+      kind: string;
+      bankStatementLineId: bigint | null;
+      bookMovementKey: string | null;
+      bookMovementDate: Date | null;
+      amount: Prisma.Decimal;
+      bookReference: string | null;
+      bookDocumentType: string | null;
+      bookDocumentNumber: string | null;
+    }[];
+  }) {
+    return {
+      id: value.id.toString(),
+      currency: value.currencyCode,
+      totalAmount: value.totalAmount.toFixed(4),
+      note: value.note,
+      status: value.status,
+      version: value.version,
+      bankStatementLineIds: value.members
+        .flatMap((member) => member.bankStatementLineId === null ? [] : [member.bankStatementLineId.toString()]),
+      bookMovements: value.members.flatMap((member) => member.kind !== "BOOK_MOVEMENT" ? [] : [{
+        key: member.bookMovementKey!,
+        occurredOn: isoDate(member.bookMovementDate!),
+        amount: member.amount.toFixed(4),
+        currency: value.currencyCode,
+        reference: member.bookReference,
+        documentType: member.bookDocumentType!,
+        documentNumber: member.bookDocumentNumber!,
+      }]),
+      approvedAt: value.approvedAt.toISOString(),
       releasedAt: value.releasedAt?.toISOString() ?? null,
       releaseReason: value.releaseReason,
       createdAt: value.createdAt.toISOString(),
@@ -1186,6 +1462,77 @@ export class BankReconciliationService {
       && match.bookReference === (movement.reference ?? null)
       && match.bookDocumentType === movement.documentType
       && match.bookDocumentNumber === movement.documentNumber;
+  }
+
+  /**
+   * ADR-077: a line or book movement held by an active group cannot join a
+   * one-to-one match, and the reverse. The callers already hold the session,
+   * line and ledger locks, so a locking read here sees every committed claim.
+   */
+  private async rejectGroupClaims(
+    tx: Prisma.TransactionClient,
+    companyId: bigint,
+    lineIds: bigint[],
+    movementKeys: string[],
+  ) {
+    if (lineIds.length) {
+      const rows = await tx.$queryRaw<{ id: bigint }[]>(Prisma.sql`
+        SELECT id FROM bank_reconciliation_group_members
+        WHERE company_id = ${companyId} AND active_bank_statement_line_id IN (${Prisma.join(lineIds)})
+        FOR UPDATE
+      `);
+      if (rows.length) throw new BankReconciliationError("LINE_ALREADY_MATCHED");
+    }
+    if (movementKeys.length) {
+      const rows = await tx.$queryRaw<{ id: bigint }[]>(Prisma.sql`
+        SELECT id FROM bank_reconciliation_group_members
+        WHERE company_id = ${companyId} AND active_book_movement_key IN (${Prisma.join(movementKeys)})
+        FOR UPDATE
+      `);
+      if (rows.length) throw new BankReconciliationError("BOOK_MOVEMENT_ALREADY_MATCHED");
+    }
+  }
+
+  private async rejectMatchClaims(
+    tx: Prisma.TransactionClient,
+    companyId: bigint,
+    lineIds: bigint[],
+    movementKeys: string[],
+  ) {
+    if (lineIds.length) {
+      const rows = await tx.$queryRaw<{ id: bigint }[]>(Prisma.sql`
+        SELECT id FROM bank_reconciliation_matches
+        WHERE company_id = ${companyId} AND active_bank_statement_line_id IN (${Prisma.join(lineIds)})
+        FOR UPDATE
+      `);
+      if (rows.length) throw new BankReconciliationError("LINE_ALREADY_MATCHED");
+    }
+    if (movementKeys.length) {
+      const rows = await tx.$queryRaw<{ id: bigint }[]>(Prisma.sql`
+        SELECT id FROM bank_reconciliation_matches
+        WHERE company_id = ${companyId} AND active_book_movement_key IN (${Prisma.join(movementKeys)})
+        FOR UPDATE
+      `);
+      if (rows.length) throw new BankReconciliationError("BOOK_MOVEMENT_ALREADY_MATCHED");
+    }
+  }
+
+  private groupMemberSnapshotEquals(
+    member: {
+      bookMovementDate: Date | null;
+      amount: Prisma.Decimal;
+      bookReference: string | null;
+      bookDocumentType: string | null;
+      bookDocumentNumber: string | null;
+    },
+    movement: TreasuryMovementFact,
+  ) {
+    return member.bookMovementDate !== null
+      && isoDate(member.bookMovementDate) === movement.occurredOn
+      && member.amount.equals(new Prisma.Decimal(movement.amount))
+      && member.bookReference === (movement.reference ?? null)
+      && member.bookDocumentType === movement.documentType
+      && member.bookDocumentNumber === movement.documentNumber;
   }
 
   private translateActiveMatchConflict(error: unknown): never | void {

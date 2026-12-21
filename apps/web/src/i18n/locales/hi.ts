@@ -142,7 +142,7 @@ export const hi = {
   "errors.INVENTORY_VALUATION_REQUIRED": "नई गतिविधि से पहले ऐतिहासिक शेष का मूल्यांकन आरंभ करें।",
   "errors.INSUFFICIENT_INVENTORY_VALUE": "इस गतिविधि के लिए उपलब्ध इन्वेंटरी मूल्य अपर्याप्त है।",
   "errors.INVENTORY_VALUE_MISMATCH": "मात्रा और मूल्य के असंगत होने के कारण गतिविधि पूरी नहीं हो सकती।",
-  "errors.INVENTORY_ACCOUNTING_NOT_CONFIGURED": "डिफ़ॉल्ट परिचालन इन्वेंटरी खाते तैयार नहीं हैं; पहले डिफ़ॉल्ट खाता सूची पूरी करें।",
+  "errors.INVENTORY_ACCOUNTING_NOT_CONFIGURED": "डिफ़ॉल्ट खातों में इन्वेंटरी खाते सेट नहीं हैं; पहले इन्वेंटरी, बिक्री लागत, इन्वेंटरी लाभ और हानि, और प्रारंभिक शेष खाते सेट करें।",
   "errors.NON_ZERO_COST_REQUIRED": "लेखांकन प्रभाव पोस्ट करने के लिए मैनुअल गतिविधि का मूल्य शून्य से अधिक होना चाहिए।",
   "errors.GENERATED_MOVEMENT_NOT_REVERSIBLE": "यह गतिविधि किसी अन्य दस्तावेज़ से बनी है; इसके बजाय स्रोत दस्तावेज़ उलटें।",
   "errors.INVALID_REVERSAL_REASON": "कम से कम 3 अक्षरों का स्पष्ट रिवर्सल कारण लिखें।",

@@ -173,52 +173,63 @@ export class ManualJournalService {
     );
     this.assertDates(period, input.documentDate, input.entries);
     return this.prisma.$transaction(
-      async (tx) => {
-        if (!await lockFiscalPeriod(tx, context.companyId, input.fiscalPeriodId)) {
-          throw new JournalError("PERIOD_CLOSED");
-        }
-        const currentPeriod = await tx.fiscalPeriod.findFirst({
-          where: { id: input.fiscalPeriodId, companyId: context.companyId },
-        });
-        if (!currentPeriod || currentPeriod.status === "CLOSED")
-          throw new JournalError("PERIOD_CLOSED");
-        this.assertDates(currentPeriod, input.documentDate, input.entries);
-        const documentNumber = await this.reserveInTransaction(
-          tx,
-          context.companyId,
-          currentPeriod.fiscalYearId,
-          "MANUAL_JOURNAL",
-        );
-        await this.lockAndValidatePostingAccounts(
-          tx,
-          context.companyId,
-          input.entries.flatMap((entry) => entry.lines.map((line) => line.accountId)),
-        );
-        const entries = await this.prepareEntries(
-          tx,
-          context.companyId,
-          input.entries,
-        );
-        const documentBranchId = await resolveDocumentBranch(tx, context);
-        const value = await tx.accountingDocument.create({
-          data: {
-            branchId: documentBranchId,
-            companyId: context.companyId,
-            fiscalPeriodId: input.fiscalPeriodId,
-            documentType: "MANUAL_JOURNAL",
-            documentNumber,
-            documentDate: date(input.documentDate),
-            description: input.description,
-            createdBy: context.userId,
-            journalEntries: { create: entries },
-          },
-          include: this.include(),
-        });
-        await this.audit(tx, context, "MANUAL_JOURNAL_CREATED", value.id);
-        return value;
-      },
+      (tx) => this.createDraftInTransaction(tx, context, input),
       { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
     );
+  }
+
+  /**
+   * Drafts a manual journal inside the caller's transaction. Lock order: the fiscal
+   * period, then the document sequence, then the posting accounts. ADR-076 uses it to
+   * draft a recurring journal after locking its template.
+   */
+  async createDraftInTransaction(
+    tx: Prisma.TransactionClient,
+    context: ActorContext,
+    input: JournalCreateInput,
+  ) {
+    if (!await lockFiscalPeriod(tx, context.companyId, input.fiscalPeriodId)) {
+      throw new JournalError("PERIOD_CLOSED");
+    }
+    const currentPeriod = await tx.fiscalPeriod.findFirst({
+      where: { id: input.fiscalPeriodId, companyId: context.companyId },
+    });
+    if (!currentPeriod || currentPeriod.status === "CLOSED")
+      throw new JournalError("PERIOD_CLOSED");
+    this.assertDates(currentPeriod, input.documentDate, input.entries);
+    const documentNumber = await this.reserveInTransaction(
+      tx,
+      context.companyId,
+      currentPeriod.fiscalYearId,
+      "MANUAL_JOURNAL",
+    );
+    await this.lockAndValidatePostingAccounts(
+      tx,
+      context.companyId,
+      input.entries.flatMap((entry) => entry.lines.map((line) => line.accountId)),
+    );
+    const entries = await this.prepareEntries(
+      tx,
+      context.companyId,
+      input.entries,
+    );
+    const documentBranchId = await resolveDocumentBranch(tx, context);
+    const value = await tx.accountingDocument.create({
+      data: {
+        branchId: documentBranchId,
+        companyId: context.companyId,
+        fiscalPeriodId: input.fiscalPeriodId,
+        documentType: "MANUAL_JOURNAL",
+        documentNumber,
+        documentDate: date(input.documentDate),
+        description: input.description,
+        createdBy: context.userId,
+        journalEntries: { create: entries },
+      },
+      include: this.include(),
+    });
+    await this.audit(tx, context, "MANUAL_JOURNAL_CREATED", value.id);
+    return value;
   }
 
   async update(context: ActorContext, id: bigint, input: JournalUpdateInput) {

@@ -1,12 +1,9 @@
 import { createHash } from "node:crypto";
-import { TextDecoder } from "node:util";
 import { Prisma, type PrismaClient } from "@prisma/client";
-import { parse as parseCsv } from "csv-parse/sync";
-import { unzipSync } from "fflate";
-import { readSheet, type CellValue } from "read-excel-file/node";
 import { appendAudit } from "../audit/prisma-audit-append-adapter.js";
 import type { ActorContext } from "../platform/actor-context.js";
 import { reserveMasterDataCode } from "../platform/master-data-code-service.js";
+import { decodeTabularImportFile, readTabularImportMatrix, TabularImportFileError } from "../platform/tabular-import-file.js";
 import { TransactionExecutor } from "../platform/transaction-executor.js";
 import { encodeBarcode } from "./barcode-codec.js";
 
@@ -30,7 +27,6 @@ type CatalogRow = {
   edition: string | null;
 };
 
-const MAX_BYTES = 512 * 1024;
 const MAX_ROWS = 500;
 const HEADERS = ["source_key", "name_ar", "author", "publication_identifier", "publication_year", "issue_number", "periodical_year", "publisher", "edition"] as const;
 const LIMITS: Record<string, number> = {
@@ -44,81 +40,19 @@ export class InventoryCatalogImportError extends Error {
   }
 }
 
-function decodeFile(contentBase64: string) {
-  if (!contentBase64 || contentBase64.length > Math.ceil(MAX_BYTES / 3) * 4
-    || !/^[A-Za-z0-9+/]+={0,2}$/u.test(contentBase64) || contentBase64.length % 4 !== 0) {
-    throw new InventoryCatalogImportError("INVALID_FILE_ENCODING");
+async function readCatalogFile(input: CatalogImportInput) {
+  try {
+    const file = decodeTabularImportFile(input.contentBase64);
+    return { file, matrix: await readTabularImportMatrix(file, input.sourceFormat) };
+  } catch (error) {
+    if (error instanceof TabularImportFileError) throw new InventoryCatalogImportError(error.reason);
+    throw error;
   }
-  const file = Buffer.from(contentBase64, "base64");
-  if (!file.length || file.length > MAX_BYTES || file.toString("base64") !== contentBase64) {
-    throw new InventoryCatalogImportError(file.length > MAX_BYTES ? "FILE_TOO_LARGE" : "INVALID_FILE_ENCODING");
-  }
-  return file;
-}
-
-function assertSafeXlsx(file: Buffer) {
-  if (file.length < 22 || file.readUInt32LE(0) !== 0x04034b50) throw new InventoryCatalogImportError("INVALID_XLSX");
-  let end = -1;
-  for (let offset = file.length - 22; offset >= Math.max(0, file.length - 65_557); offset -= 1) {
-    if (file.readUInt32LE(offset) === 0x06054b50) { end = offset; break; }
-  }
-  if (end < 0) throw new InventoryCatalogImportError("INVALID_XLSX");
-  const count = file.readUInt16LE(end + 10);
-  const centralSize = file.readUInt32LE(end + 12);
-  let offset = file.readUInt32LE(end + 16);
-  if (count < 1 || count > 128 || offset + centralSize > end) throw new InventoryCatalogImportError("UNSAFE_XLSX_ARCHIVE");
-  let total = 0;
-  for (let index = 0; index < count; index += 1) {
-    if (offset + 46 > end || file.readUInt32LE(offset) !== 0x02014b50) throw new InventoryCatalogImportError("INVALID_XLSX");
-    const flags = file.readUInt16LE(offset + 8);
-    const method = file.readUInt16LE(offset + 10);
-    const size = file.readUInt32LE(offset + 24);
-    const nameLength = file.readUInt16LE(offset + 28);
-    const extraLength = file.readUInt16LE(offset + 30);
-    const commentLength = file.readUInt16LE(offset + 32);
-    const name = file.subarray(offset + 46, offset + 46 + nameLength).toString("utf8");
-    if ((flags & 1) !== 0 || ![0, 8].includes(method) || name.includes("..") || name.startsWith("/") || size > 4 * 1024 * 1024) {
-      throw new InventoryCatalogImportError("UNSAFE_XLSX_ARCHIVE");
-    }
-    total += size;
-    if (total > 8 * 1024 * 1024) throw new InventoryCatalogImportError("UNSAFE_XLSX_ARCHIVE");
-    offset += 46 + nameLength + extraLength + commentLength;
-  }
-  let entries: Record<string, Uint8Array>;
-  try { entries = unzipSync(new Uint8Array(file)); }
-  catch { throw new InventoryCatalogImportError("INVALID_XLSX"); }
-  for (const [name, data] of Object.entries(entries)) {
-    if (!/^xl\/worksheets\/[^/]+\.xml$/iu.test(name)) continue;
-    const xml = Buffer.from(data).toString("utf8");
-    if (/<f(?:\s|>)/iu.test(xml) || /<row\b[^>]*\bhidden\s*=\s*["'](?:1|true)["']/iu.test(xml)) {
-      throw new InventoryCatalogImportError("UNSAFE_XLSX_CONTENT");
-    }
-  }
-}
-
-function cellText(value: CellValue<number> | null) {
-  if (value == null) return "";
-  if (value instanceof Date) return value.toISOString().slice(0, 10);
-  return String(value).trim();
-}
-
-async function matrixFromFile(file: Buffer, format: CatalogImportInput["sourceFormat"]): Promise<string[][]> {
-  if (format === "CSV") {
-    let decoded: string;
-    try { decoded = new TextDecoder("utf-8", { fatal: true }).decode(file); }
-    catch { throw new InventoryCatalogImportError("INVALID_UTF8"); }
-    try {
-      return parseCsv(decoded.replace(/^\uFEFF/u, ""), { bom: true, relax_quotes: false, skip_empty_lines: true }) as string[][];
-    } catch { throw new InventoryCatalogImportError("INVALID_CSV"); }
-  }
-  assertSafeXlsx(file);
-  try { return (await readSheet(file, 1)).map((row) => row.map(cellText)); }
-  catch { throw new InventoryCatalogImportError("INVALID_XLSX"); }
 }
 
 export async function parseCatalogImportFile(input: CatalogImportInput) {
-  const file = decodeFile(input.contentBase64);
-  const matrix = (await matrixFromFile(file, input.sourceFormat)).filter((cells) => cells.some((cell) => cell.trim()));
+  const { file, matrix: raw } = await readCatalogFile(input);
+  const matrix = raw.filter((cells) => cells.some((cell) => cell.trim()));
   if (matrix.length < 2) throw new InventoryCatalogImportError("EMPTY_IMPORT_FILE");
   const headers = matrix[0]!.map((value) => value.trim().toLowerCase());
   const errors: CatalogImportRowError[] = [];

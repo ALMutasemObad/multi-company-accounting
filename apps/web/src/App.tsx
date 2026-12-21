@@ -22,6 +22,7 @@ import {
 } from "./app-navigation";
 import { AuthorizationProvider } from "./authorization-context";
 import { BranchSwitcher } from "./BranchSwitcher";
+import { NotificationBell } from "./NotificationBell";
 import { effectivePermissionSet } from './module-entitlements';
 import { authorizedPageRoute, pageRouteHash, parsePageRoute, type PageRoute } from './page-section-navigation';
 import { createSubscriptionUpgradeDismissals } from './subscription-upgrade-dismissal';
@@ -48,6 +49,7 @@ const AccountsPage = lazy(() => import("./AccountsPage").then((module) => ({ def
 const TreasuryPage = lazy(() => import("./TreasuryPage").then((module) => ({ default: module.TreasuryPage })));
 const InventoryPage = lazy(() => import("./InventoryPage").then((module) => ({ default: module.InventoryPage })));
 const ReportsPage = lazy(() => import("./ReportsPage").then((module) => ({ default: module.ReportsPage })));
+const CostingPage = lazy(() => import("./costing/CostingPage").then((module) => ({ default: module.CostingPage })));
 const AdminPage = lazy(() => import("./AdminPage").then((module) => ({ default: module.AdminPage })));
 const AuditLogsPage = lazy(() => import("./AuditLogsPage").then((module) => ({ default: module.AuditLogsPage })));
 const SecurityEventsPage = lazy(() => import("./SecurityEventsPage").then((module) => ({ default: module.SecurityEventsPage })));
@@ -475,6 +477,9 @@ export default function App() {
           <div className="topbar-title"><span>{t(viewTitleKey[activeView])}</span><small>{activeView === "platform" || activeView === "platformSubscriptions" ? t("app.platformScope") : activeView === "organizationOwner" ? t("app.organizationScope") : company?.name}</small></div>
           {company && activeView !== "platform" && activeView !== "platformSubscriptions" && activeView !== "organizationOwner"
             && navigationAccess.permissionSet.has("branches.view") && <BranchSwitcher key={company.id} />}
+          {company && activeView !== "platform" && activeView !== "platformSubscriptions" && activeView !== "organizationOwner"
+            && <NotificationBell key={`notifications-${company.id}`}
+              onOpenApprovals={navigationAccess.permissionSet.has("approvals.view") ? () => navigate("approvals") : undefined} />}
           <div className="user-menu">
             <div className="avatar">{user.displayName.slice(0, 1) || brand.mark.slice(0, 1)}</div>
             <span>{user.displayName || t("app.currentUser")}</span>
@@ -530,6 +535,7 @@ export default function App() {
             {activeRoute.view === "treasury" && <TreasuryPage notify={notify} section={activeRoute.section} />}
             {activeRoute.view === "inventory" && <InventoryPage notify={notify} section={activeRoute.section} onSectionChange={(section) => navigateRoute({ view: "inventory", section })} />}
             {activeView === "reports" && <ReportsPage canViewFinancialReports={navigationAccess.permissionSet.has("reports.cash_flow.view")} canFilterBranches={navigationAccess.permissionSet.has("branches.view")} canManageInventoryCounts={navigationAccess.permissionSet.has("inventory_counts.manage")} canExportInventoryCountExcel={navigationAccess.permissionSet.has("inventory_movements.view")} />}
+            {activeView === "costing" && <CostingPage notify={notify} />}
             {activeView === "imports" && <DataImportsPage notify={notify} />}
             {activeView === "admin" && <AdminPage notify={notify} />}
             {activeView === "audit" && <AuditLogsPage notify={notify} onNavigate={navigate} />}
