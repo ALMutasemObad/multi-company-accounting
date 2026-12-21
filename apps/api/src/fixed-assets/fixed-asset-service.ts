@@ -57,6 +57,9 @@ export type FixedAssetErrorReason =
   | "CATEGORY_ACCOUNT_MISMATCH"
   | "LINE_ALREADY_CAPITALIZED"
   | "INVALID_SPLIT"
+  // ADR-064: fixed-asset movements.
+  | "INVALID_MOVEMENT"
+  | "INVALID_MOVEMENT_DATE"
   // ADR-038: fixed-asset counts.
   | "COUNT_NOT_OPEN"
   | "COUNT_ALREADY_OPEN"
@@ -112,18 +115,17 @@ export type FixedAssetDepreciationFields = {
   openingAccumulatedDepreciation?: string | undefined;
 };
 
+// ADR-064: branch, location and custodian change only through a recorded
+// movement, so the card update does not carry them.
 export type FixedAssetUpdate = {
   version: number;
   categoryId?: bigint | undefined;
-  branchId?: bigint | undefined;
   nameAr?: string | undefined;
   nameEn?: string | null | undefined;
   description?: string | null | undefined;
   serialNumber?: string | null | undefined;
   acquisitionDate?: string | undefined;
   acquisitionCost?: string | undefined;
-  location?: string | null | undefined;
-  custodianName?: string | null | undefined;
   status?: ActiveFixedAssetStatus | undefined;
 } & FixedAssetDepreciationFields;
 
@@ -438,9 +440,6 @@ export class FixedAssetService {
         { operation: "UPDATE_FIXED_ASSET", companyId: context.companyId },
         async (tx) => {
           const current = await this.lockedAsset(tx, context, id, input.version);
-          const branchId = input.branchId === undefined || input.branchId === current.branchId
-            ? current.branchId
-            : await assetBranch(tx, context, input.branchId);
           const categoryId = input.categoryId ?? current.categoryId;
           if (categoryId !== current.categoryId) await this.activeCategory(tx, context.companyId, categoryId);
           const serialNumber = nullableTrimmed(input.serialNumber);
@@ -454,7 +453,6 @@ export class FixedAssetService {
           const changed = await tx.fixedAsset.updateMany({
             where: { id, companyId: context.companyId, version: input.version, status: { notIn: ["VOIDED", "DISPOSED"] } },
             data: {
-              branchId,
               categoryId,
               ...(input.nameAr === undefined ? {} : { nameAr: input.nameAr.trim() }),
               ...(input.nameEn === undefined ? {} : { nameEn: nullableTrimmed(input.nameEn) ?? null }),
@@ -463,8 +461,6 @@ export class FixedAssetService {
               ...(input.acquisitionDate === undefined ? {} : { acquisitionDate: toDate(input.acquisitionDate) }),
               ...(input.acquisitionCost === undefined ? {} : { acquisitionCost: new Prisma.Decimal(input.acquisitionCost) }),
               ...depreciation,
-              ...(input.location === undefined ? {} : { location: nullableTrimmed(input.location) ?? null }),
-              ...(input.custodianName === undefined ? {} : { custodianName: nullableTrimmed(input.custodianName) ?? null }),
               ...(input.status === undefined ? {} : { status: input.status }),
               version: { increment: 1 },
             },
@@ -474,8 +470,8 @@ export class FixedAssetService {
             where: { id, companyId: context.companyId },
             include: assetInclude,
           });
-          // A change of branch, location or custodian is a move; the audit trail
-          // keeps each one until the transfer document of a later slice exists.
+          // ADR-064: a change of branch, location or custodian is a recorded
+          // movement, never a card edit.
           await this.audit(tx, context, "FIXED_ASSET_UPDATED", "FIXED_ASSET", id, {
             fromVersion: input.version,
             toVersion: value.version,
