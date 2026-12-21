@@ -54,10 +54,12 @@ test('denied item section never starts catalog or stock reads', async ({ page })
   const { requests, errors } = await fixture(page, ['warehouses.view'], ['INVENTORY']);
   await page.goto('/#inventory?section=items');
   await expect(page).toHaveURL(/#inventory$/);
-  await expect(page.getByRole('tab')).toHaveCount(1);
+  // Warehouses plus the ADR-063 bin-locations tab, which shares warehouses.view.
+  await expect(page.getByRole('tab')).toHaveCount(2);
   await expect(page.getByRole('tab', { name: 'Warehouses', exact: true })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('tab', { name: 'Bin locations', exact: true })).toHaveAttribute('aria-selected', 'false');
   await expect.poll(() => requests.some(r => r.path === '/warehouses')).toBe(true);
-  expect(requests.some(r => ['/inventory-items', '/inventory-balances', '/inventory-movements', '/units-of-measure'].includes(r.path))).toBe(false);
+  expect(requests.some(r => ['/inventory-items', '/inventory-balances', '/inventory-movements', '/units-of-measure', '/inventory-bin-locations'].includes(r.path))).toBe(false);
   expect(errors).toEqual([]);
 });
 

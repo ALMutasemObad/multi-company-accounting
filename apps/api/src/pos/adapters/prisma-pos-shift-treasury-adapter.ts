@@ -6,7 +6,7 @@ export class PrismaPosShiftTreasuryAdapter implements PosShiftTreasuryReadPort {
   async cashAccount(tx: Prisma.TransactionClient, companyId: bigint, cashBankAccountId: bigint) {
     return tx.cashBankAccount.findFirst({
       where: { id: cashBankAccountId, companyId },
-      select: { id: true, code: true, nameAr: true, nameEn: true, isActive: true, accountType: true },
+      select: { id: true, code: true, nameAr: true, nameEn: true, isActive: true, accountType: true, ledgerAccountId: true },
     });
   }
 

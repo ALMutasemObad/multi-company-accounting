@@ -32,9 +32,13 @@ import { FixedAssetsPanel } from "./fixed-assets/FixedAssetsPanel";
 import { ReorderLevelsPanel } from "./inventory/ReorderLevelsPanel";
 import { inventoryReorderLevelsCopy } from "./i18n/locales/inventory-reorder-levels";
 import { fixedAssetsCopy } from "./i18n/locales/fixed-assets";
+import { BinLocationsPanel } from "./inventory/BinLocationsPanel";
+import { inventoryBinLocationsCopy } from "./i18n/locales/inventory-bin-locations";
+import { StockCardModal } from "./inventory/StockCardPanel";
+import { inventoryStockCardCopy } from "./i18n/locales/inventory-stock-card";
 
 type Notice = (message: string, tone?: "success" | "error") => void;
-type Tab = InventorySection | "valuation-report" | "external-stock" | "inventory-count" | "fixed-assets" | "reorder-levels";
+type Tab = InventorySection | "valuation-report" | "external-stock" | "inventory-count" | "fixed-assets" | "reorder-levels" | "bin-locations";
 type PageMeta = { page: number; pageSize: number; total: number; totalPages: number };
 
 const emptyMeta: PageMeta = { page: 1, pageSize: 10, total: 0, totalPages: 0 };
@@ -48,14 +52,15 @@ export function InventoryPage({ notify, section, onSectionChange }: {
   const complianceCopy = localizedCopyFor(inventoryCountCopy, locale, "ar");
   const assetsCopy = localizedCopyFor(fixedAssetsCopy, locale, "ar");
   const reorderCopy = localizedCopyFor(inventoryReorderLevelsCopy, locale, "ar");
-  const tabs: Tab[] = [...visibleInventorySections(permissionSet), ...(permissionSet.has("inventory_movements.view") ? ["valuation-report" as const, "external-stock" as const, "inventory-count" as const] : []), ...(permissionSet.has("fixed_assets.view") ? ["fixed-assets" as const] : []), ...(permissionSet.has("inventory_catalog.view") ? ["reorder-levels" as const] : [])];
+  const binLocationsCopy = localizedCopyFor(inventoryBinLocationsCopy, locale, "ar");
+  const tabs: Tab[] = [...visibleInventorySections(permissionSet), ...(permissionSet.has("inventory_movements.view") ? ["valuation-report" as const, "external-stock" as const, "inventory-count" as const] : []), ...(permissionSet.has("fixed_assets.view") ? ["fixed-assets" as const] : []), ...(permissionSet.has("inventory_catalog.view") ? ["reorder-levels" as const] : []), ...(permissionSet.has("warehouses.view") ? ["bin-locations" as const] : [])];
   const [selectedTab, setTab] = useState<Tab>(section ?? "warehouses");
   const tab = tabs.includes(selectedTab) ? selectedTab : tabs[0];
   useEffect(() => { setTab(section ?? "warehouses"); }, [section]);
   return <section className="workspace-page">
     <PageHeader kicker={t("inventory.kicker")} title={t("inventory.title")} description={t("inventory.description")} />
     <div className="section-tabs" role="tablist" aria-label={t("inventory.tabs.label")}>
-      {tabs.map((value) => <button key={value} type="button" role="tab" aria-selected={tab === value} className={tab === value ? "active" : ""} onClick={() => { setTab(value); if (value !== "valuation-report" && value !== "external-stock" && value !== "inventory-count" && value !== "fixed-assets" && value !== "reorder-levels") onSectionChange?.(value); }}>{value === "valuation-report" ? reportCopy.tab : value === "external-stock" ? complianceCopy.externalStockTab : value === "inventory-count" ? complianceCopy.countTab : value === "fixed-assets" ? assetsCopy.tab : value === "reorder-levels" ? reorderCopy.tab : t(`inventory.tabs.${value}`)}</button>)}
+      {tabs.map((value) => <button key={value} type="button" role="tab" aria-selected={tab === value} className={tab === value ? "active" : ""} onClick={() => { setTab(value); if (value !== "valuation-report" && value !== "external-stock" && value !== "inventory-count" && value !== "fixed-assets" && value !== "reorder-levels" && value !== "bin-locations") onSectionChange?.(value); }}>{value === "valuation-report" ? reportCopy.tab : value === "external-stock" ? complianceCopy.externalStockTab : value === "inventory-count" ? complianceCopy.countTab : value === "fixed-assets" ? assetsCopy.tab : value === "reorder-levels" ? reorderCopy.tab : value === "bin-locations" ? binLocationsCopy.tab : t(`inventory.tabs.${value}`)}</button>)}
     </div>
     {tab === "balances" && <BalancesPanel notify={notify} />}
     {tab === "movements" && <MovementsPanel notify={notify} />}
@@ -68,6 +73,7 @@ export function InventoryPage({ notify, section, onSectionChange }: {
     {tab === "inventory-count" && <InventoryCountPanel notify={notify} canEnter={allows(permissionSet, inventoryPermissionPolicies.enterCount)} canManage={allows(permissionSet, inventoryPermissionPolicies.manageCounts)} canConfigure={allows(permissionSet, inventoryPermissionPolicies.configureCountApproval)} />}
     {tab === "fixed-assets" && <FixedAssetsPanel notify={notify} />}
     {tab === "reorder-levels" && <ReorderLevelsPanel notify={notify} />}
+    {tab === "bin-locations" && <BinLocationsPanel notify={notify} />}
   </section>;
 }
 
@@ -77,6 +83,10 @@ const quantityLabel = (value: string) => Number(value).toLocaleString(activeIntl
 
 function BalancesPanel({ notify }: { notify: Notice }) {
   const { permissionSet } = useAuthorization();
+  const { locale } = useI18n();
+  const stockCardCopy = localizedCopyFor(inventoryStockCardCopy, locale, "ar");
+  const canViewStockCard = permissionSet.has("inventory_movements.view");
+  const [stockCardBalance, setStockCardBalance] = useState<InventoryBalance | null>(null);
   const canInitializeValuation = allows(permissionSet, inventoryPermissionPolicies.createMovement);
   const [balances, setBalances] = useState<InventoryBalance[]>([]);
   const [warehouses, setWarehouses] = useState<Warehouse[]>([]);
@@ -121,8 +131,9 @@ function BalancesPanel({ notify }: { notify: Notice }) {
       <select aria-label={t("inventory.balances.item")} value={inventoryItemId} onChange={(event) => { setPage(1); setInventoryItemId(event.target.value); }}><option value="">{t("inventory.balances.allItems")}</option>{catalog.map((item) => <option key={item.id} value={item.id}>{item.primaryBarcode?.value ? `${item.primaryBarcode.value} — ` : ""}{localizedReferenceName(item)}</option>)}</select>
       <label className="checkbox-line"><input type="checkbox" checked={nonZero} onChange={(event) => { setPage(1); setNonZero(event.target.checked); }} />{t("inventory.balances.nonZero")}</label>
     </div>
-    {error ? <ErrorPanel error={error} retry={load} /> : loading ? <Spinner label={t("inventory.balances.loading")} /> : !balances.length ? <EmptyState title={t("inventory.balances.emptyTitle")} description={t("inventory.balances.emptyDescription")} /> : <div className="data-table-wrap" role="region" tabIndex={0} aria-label={t("common.scrollableTable")}><table className="data-table"><thead><tr><th>{t("inventory.balances.warehouse")}</th><th>{t("inventory.balances.item")}</th><th>{t("inventory.balances.onHand")}</th><th>{t("inventory.balances.value")}</th><th>{t("inventory.balances.averageCost")}</th><th>{t("inventory.balances.valuationStatus")}</th><th>{t("inventory.actions")}</th></tr></thead><tbody>{balances.map((balance) => <tr key={balance.id}><td><strong>{localizedReferenceName(balance.warehouse)}</strong><small dir="ltr">{balance.warehouse.code}</small></td><td><strong>{localizedReferenceName(balance.inventoryItem)}</strong><small dir="ltr">{balance.inventoryItem.code}</small></td><td><strong dir="ltr">{quantityLabel(balance.onHand)}</strong> <span className="code-pill" dir="ltr">{balance.inventoryItem.unitOfMeasure.code}</span></td><td dir="ltr">{balance.isValuationInitialized ? Number(balance.inventoryValueBase).toLocaleString(activeIntlLocale(), { minimumFractionDigits: 2, maximumFractionDigits: 4 }) : "—"}</td><td dir="ltr">{balance.isValuationInitialized ? Number(balance.averageUnitCostBase).toLocaleString(activeIntlLocale(), { maximumFractionDigits: 8 }) : "—"}</td><td><span className={`status-chip ${balance.isValuationInitialized ? "active" : "inactive"}`}>{t(balance.isValuationInitialized ? "inventory.balances.valued" : "inventory.balances.requiresValuation")}</span></td><td>{!balance.isValuationInitialized && <Can policy={inventoryPermissionPolicies.createMovement}><Button variant="ghost" onClick={() => { if (canInitializeValuation) setValuationBalance(balance); }}>{t("inventory.balances.initializeValuation")}</Button></Can>}</td></tr>)}</tbody></table></div>}
+    {error ? <ErrorPanel error={error} retry={load} /> : loading ? <Spinner label={t("inventory.balances.loading")} /> : !balances.length ? <EmptyState title={t("inventory.balances.emptyTitle")} description={t("inventory.balances.emptyDescription")} /> : <div className="data-table-wrap" role="region" tabIndex={0} aria-label={t("common.scrollableTable")}><table className="data-table"><thead><tr><th>{t("inventory.balances.warehouse")}</th><th>{t("inventory.balances.item")}</th><th>{t("inventory.balances.onHand")}</th><th>{t("inventory.balances.value")}</th><th>{t("inventory.balances.averageCost")}</th><th>{t("inventory.balances.valuationStatus")}</th><th>{t("inventory.actions")}</th></tr></thead><tbody>{balances.map((balance) => <tr key={balance.id}><td><strong>{localizedReferenceName(balance.warehouse)}</strong><small dir="ltr">{balance.warehouse.code}</small></td><td><strong>{localizedReferenceName(balance.inventoryItem)}</strong><small dir="ltr">{balance.inventoryItem.code}</small></td><td><strong dir="ltr">{quantityLabel(balance.onHand)}</strong> <span className="code-pill" dir="ltr">{balance.inventoryItem.unitOfMeasure.code}</span></td><td dir="ltr">{balance.isValuationInitialized ? Number(balance.inventoryValueBase).toLocaleString(activeIntlLocale(), { minimumFractionDigits: 2, maximumFractionDigits: 4 }) : "—"}</td><td dir="ltr">{balance.isValuationInitialized ? Number(balance.averageUnitCostBase).toLocaleString(activeIntlLocale(), { maximumFractionDigits: 8 }) : "—"}</td><td><span className={`status-chip ${balance.isValuationInitialized ? "active" : "inactive"}`}>{t(balance.isValuationInitialized ? "inventory.balances.valued" : "inventory.balances.requiresValuation")}</span></td><td><div className="inline-actions">{canViewStockCard && <Button variant="ghost" onClick={() => setStockCardBalance(balance)}>{stockCardCopy.action}</Button>}{!balance.isValuationInitialized && <Can policy={inventoryPermissionPolicies.createMovement}><Button variant="ghost" onClick={() => { if (canInitializeValuation) setValuationBalance(balance); }}>{t("inventory.balances.initializeValuation")}</Button></Can>}</div></td></tr>)}</tbody></table></div>}
     <Pagination {...meta} page={page} onChange={setPage} />
+    {stockCardBalance && canViewStockCard && <StockCardModal item={stockCardBalance.inventoryItem} warehouse={stockCardBalance.warehouse} notify={notify} onClose={() => setStockCardBalance(null)} />}
     {valuationBalance && canInitializeValuation && <ValuationInitializationForm balance={valuationBalance} onClose={() => setValuationBalance(null)} onSaved={async () => { setValuationBalance(null); notify(t("inventory.balances.valuationInitialized")); await load(); }} />}
   </>;
 }

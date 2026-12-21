@@ -5,7 +5,7 @@ import { z } from "zod";
 
 const envelopeSchema = z.object({ keyId: z.string().min(1), nonce: z.string(), tag: z.string(), ciphertext: z.string() }).strict();
 export type PayrollEnvelope = z.infer<typeof envelopeSchema>;
-export type PayrollVaultScope = { companyId: bigint; kind: "AGREEMENT" | "RUN"; publicId: string };
+export type PayrollVaultScope = { companyId: bigint; kind: "AGREEMENT" | "RUN" | "RUN_ADJUSTMENTS"; publicId: string };
 const aad = (scope: PayrollVaultScope) => Buffer.from(JSON.stringify(["payroll-v1", String(scope.companyId), scope.kind, scope.publicId]));
 const payrollKeyFileSchema = z.object({
   format: z.literal("mcap-payroll-keys-v1"),

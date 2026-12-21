@@ -10,6 +10,8 @@ import { FixedAssetImportModal } from "./FixedAssetImportModal";
 import { FixedAssetDepreciationSection, useDepreciationCopy } from "./FixedAssetDepreciationSection";
 import { FixedAssetDisposalForm, FixedAssetDisposalSection, fixedAssetDisposalAccess, useDisposalCopy } from "./FixedAssetDisposalSection";
 import { FixedAssetRegisterReportSection, useRegisterReportCopy } from "./FixedAssetRegisterReportSection";
+import { FixedAssetMaintenanceSection, useMaintenanceCopy } from "./FixedAssetMaintenanceSection";
+import { FixedAssetMoveForm, FixedAssetMovementsSection, useMovementsCopy } from "./FixedAssetMovementsSection";
 import { FixedAssetAcquisitionSection, fixedAssetAcquisitionAccess, useAcquisitionCopy } from "./FixedAssetAcquisitionSection";
 import { moneyText } from "./money";
 
@@ -152,6 +154,11 @@ function AssetsSection({ copy, canManage, canPrint, canDispose, categories, noti
   const [reloadKey, setReloadKey] = useState(0);
   const [importing, setImporting] = useState(false);
   const [disposing, setDisposing] = useState<FixedAsset | null>(null);
+  const [maintenanceAsset, setMaintenanceAsset] = useState<FixedAsset | null>(null);
+  const maintenanceCopy = useMaintenanceCopy();
+  const [moving, setMoving] = useState<FixedAsset | null>(null);
+  const [historyAsset, setHistoryAsset] = useState<FixedAsset | null>(null);
+  const movementsCopy = useMovementsCopy();
   const { locale } = useI18n();
   const importCopy = localizedCopyFor(fixedAssetImportCopy, locale, "ar");
   const depreciationCopy = useDepreciationCopy();
@@ -227,18 +234,29 @@ function AssetsSection({ copy, canManage, canPrint, canDispose, categories, noti
           <td>{asset.custodianName || "—"}</td>
           <td dir="ltr">{money(asset.acquisitionCost)}</td>
           <td><span className={`status-chip ${asset.status === "VOIDED" || asset.status === "DISPOSED" ? "inactive" : "active"}`}>{copy[asset.status]}</span>{asset.voidReason && <small>{asset.voidReason}</small>}</td>
-          <td>{(canManage || canPrint || canDispose) && asset.status !== "VOIDED" && asset.status !== "DISPOSED" && <div className="inline-actions">
+          <td><div className="inline-actions">
+            <Button variant="ghost" icon="settings" onClick={() => setMaintenanceAsset(asset)}>{maintenanceCopy.view}</Button>
+            <Button variant="ghost" icon="history" onClick={() => setHistoryAsset(asset)}>{movementsCopy.view}</Button>
+            {(canManage || canPrint || canDispose) && asset.status !== "VOIDED" && asset.status !== "DISPOSED" && <>
             {canManage && <Button variant="ghost" icon="edit" onClick={() => setForm(asset)}>{copy.edit}</Button>}
+            {canManage && <Button variant="ghost" icon="location" onClick={() => setMoving(asset)}>{movementsCopy.move}</Button>}
             {canPrint && <Button variant="ghost" icon="print" disabled={printing} onClick={() => void printLabels([asset.id])}>{copy.printLabel}</Button>}
             {canDispose && <Button variant="ghost" icon="trash" onClick={() => setDisposing(asset)}>{disposalCopy.dispose}</Button>}
             {canManage && <Button variant="ghost" icon="ban" onClick={() => void voidCard(asset)}>{copy.void}</Button>}
-          </div>}</td>
+            </>}
+          </div></td>
         </tr>)}</tbody>
       </table>
     </div>}
     <Pagination {...meta} page={page} onChange={(next) => { setPage(next); setLoading(true); }} />
+    {maintenanceAsset && <FixedAssetMaintenanceSection key={`${maintenanceAsset.id}-${reloadKey}`}
+      asset={rows.find((row) => row.id === maintenanceAsset.id) ?? maintenanceAsset}
+      canManage={canManage} notify={notify} onChanged={reload} />}
+    {historyAsset && <FixedAssetMovementsSection key={`${historyAsset.id}-${reloadKey}`} asset={historyAsset} reloadKey={reloadKey} />}
     {form && canManage && <AssetForm copy={copy} asset={form === "new" ? null : form} categories={categories} branches={branches}
       onClose={() => setForm(null)} onSaved={() => { const created = form === "new"; setForm(null); notify(created ? copy.assetCreated : copy.assetUpdated); reload(); }} />}
+    {moving && canManage && <FixedAssetMoveForm asset={moving} onClose={() => setMoving(null)}
+      onSaved={(message) => { setHistoryAsset(moving); setMoving(null); notify(message); reload(); }} />}
     {disposing && canDispose && <FixedAssetDisposalForm asset={disposing} onClose={() => setDisposing(null)}
       onSaved={(message) => { setDisposing(null); notify(message); reload(); }} />}
     {importing && canManage && <FixedAssetImportModal categories={categories} onClose={() => setImporting(false)}
@@ -258,6 +276,7 @@ function AssetForm({ copy, asset, categories, branches, onClose, onSaved }: {
     residualValue: asset?.residualValue ?? "", openingAccumulatedDepreciation: asset?.openingAccumulatedDepreciation ?? "",
   });
   const depreciationCopy = useDepreciationCopy();
+  const movementsCopy = useMovementsCopy();
   const [summary, setSummary] = useState<FixedAssetDepreciationSummary | null>(null);
   useEffect(() => {
     if (!asset) return;
@@ -278,9 +297,11 @@ function AssetForm({ copy, asset, categories, branches, onClose, onSaved }: {
     setError("");
     try {
       const body = fixedAssetPayload(values);
+      // ADR-064: branch, location and custodian move only through a recorded movement.
+      const { branchId: _branchId, location: _location, custodianName: _custodianName, ...updateBody } = body;
       await api(asset ? `/fixed-assets/${asset.id}` : "/fixed-assets", {
         method: asset ? "PATCH" : "POST",
-        body: JSON.stringify(asset ? { ...body, version: asset.version, status } : body),
+        body: JSON.stringify(asset ? { ...updateBody, version: asset.version, status } : body),
       });
       onSaved();
     } catch (cause) {
@@ -297,15 +318,16 @@ function AssetForm({ copy, asset, categories, branches, onClose, onSaved }: {
       {error && <div className="form-error" role="alert">{error}</div>}
       <div className="form-grid">
         <label><span>{copy.category}</span><select value={values.categoryId} onChange={set("categoryId")} required>{choosable.map((category) => <option key={category.id} value={category.id}>{referenceLabel(category, copy)}</option>)}</select></label>
-        {branches.length > 0 && <label><span>{copy.branch}</span><select value={values.branchId} onChange={set("branchId")}>{!asset && <option value="">{branchLabel(branches.find((branch) => branch.isHeadOffice) ?? branches[0]!)}</option>}{asset && !branches.some((branch) => branch.id === asset.branch.id) && <option value={asset.branch.id}>{branchLabel({ ...asset.branch, isHeadOffice: false })}</option>}{branches.filter((branch) => asset || !branch.isHeadOffice).map((branch) => <option key={branch.id} value={branch.id}>{branchLabel(branch)}</option>)}</select></label>}
+        {branches.length > 0 && <label><span>{copy.branch}</span><select value={values.branchId} onChange={set("branchId")} disabled={Boolean(asset)}>{!asset && <option value="">{branchLabel(branches.find((branch) => branch.isHeadOffice) ?? branches[0]!)}</option>}{asset && !branches.some((branch) => branch.id === asset.branch.id) && <option value={asset.branch.id}>{branchLabel({ ...asset.branch, isHeadOffice: false })}</option>}{branches.filter((branch) => asset || !branch.isHeadOffice).map((branch) => <option key={branch.id} value={branch.id}>{branchLabel(branch)}</option>)}</select></label>}
         <label><span>{copy.nameAr}</span><input value={values.nameAr} onChange={set("nameAr")} maxLength={200} required /></label>
         <label><span>{copy.nameEn}</span><input dir="ltr" value={values.nameEn} onChange={set("nameEn")} maxLength={200} /></label>
         <label><span>{copy.serialNumber}</span><input dir="ltr" value={values.serialNumber} onChange={set("serialNumber")} maxLength={120} /></label>
         <label><span>{copy.acquisitionDate}</span><input type="date" dir="ltr" value={values.acquisitionDate} onChange={set("acquisitionDate")} required /></label>
         <label><span>{copy.acquisitionCost}</span><input dir="ltr" inputMode="decimal" pattern="[0-9]+(\.[0-9]{1,4})?" value={values.acquisitionCost} onChange={set("acquisitionCost")} required /></label>
         {asset && <label><span>{copy.status}</span><select value={status} onChange={(event) => setStatus(event.target.value as typeof status)}>{activeStatuses.map((value) => <option key={value} value={value}>{copy[value]}</option>)}</select></label>}
-        <label><span>{copy.location}</span><input value={values.location} onChange={set("location")} maxLength={200} /></label>
-        <label><span>{copy.custodian}</span><input value={values.custodianName} onChange={set("custodianName")} maxLength={160} /></label>
+        <label><span>{copy.location}</span><input value={values.location} onChange={set("location")} maxLength={200} readOnly={Boolean(asset)} /></label>
+        <label><span>{copy.custodian}</span><input value={values.custodianName} onChange={set("custodianName")} maxLength={160} readOnly={Boolean(asset)} /></label>
+        {asset && <div className="inline-notice neutral full">{movementsCopy.editHint}</div>}
         <label className="full"><span>{copy.descriptionField}</span><textarea value={values.description} onChange={set("description")} maxLength={500} rows={2} /></label>
       </div>
       <fieldset className="form-grid">
