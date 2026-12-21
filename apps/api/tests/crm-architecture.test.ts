@@ -27,15 +27,22 @@ describe("CRM owner boundaries", () => {
     expect(auditedDetails).not.toMatch(/(?:phone|email|nameAr|nameEn|taxNumber)\s*:/u);
   });
 
-  it("keeps professional case creation explicitly absent until F2", async () => {
-    const [router, openApi, page] = await Promise.all([
+  it("opens a project only from a won opportunity through the professional projects command (ADR-082)", async () => {
+    const [router, openApi, page, forms, adapter] = await Promise.all([
       source("crm/crm-router.ts"),
       projectFile("packages/contracts/openapi.yaml"),
       projectFile("apps/web/src/CrmPage.tsx"),
+      projectFile("apps/web/src/CrmOpportunityForms.tsx"),
+      source("crm/professional-opportunity-adapter.ts"),
     ]);
-    expect(router).not.toMatch(/professional-project|case|matter/iu);
-    expect(openApi).toContain("إنشاء القضايا محجوب حتى تنفيذ فحص التعارض F2");
+    // CRM itself never creates a project or matter; it only links the one the project service opened.
+    expect(router).not.toMatch(/professional-project|matter/iu);
+    expect(adapter).not.toMatch(/professionalProject\.(create|update)/u);
+    expect(adapter).toContain('stage !== "WON"');
+    expect(openApi).toContain("يُفتح المشروع أو القضية من فرصة رابحة فقط");
     expect(page).toContain('t("crm.legalBlocked")');
-    expect(page).not.toMatch(/\/professional-projects/u);
+    expect(page).toContain('sendCommand("/professional-projects"');
+    // A legal matter from CRM still carries a conflict check only for that kind (ADR-081).
+    expect(forms).toContain('kind === "LEGAL_MATTER" ? String(data.get("conflictCheckId")');
   });
 });

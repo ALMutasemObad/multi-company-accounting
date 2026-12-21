@@ -141,6 +141,10 @@ export const fixedAssetErrors: ErrorRequestHandler = (error, _request, response,
             "DISPOSAL_ACTIVE",
             // ADR-048
             "LINE_ALREADY_CAPITALIZED",
+            // ADR-065
+            "MAINTENANCE_ALREADY_OPEN",
+            "MAINTENANCE_NOT_OPEN",
+            "MAINTENANCE_OPEN",
           ].includes(error.reason)
           ? 409
           : 422;

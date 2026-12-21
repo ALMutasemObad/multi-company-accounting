@@ -81,8 +81,11 @@ import { PosRecoveryService } from './pos/recovery-service.js';
 import { PrismaPosRecoveryQueryAdapter } from './platform/prisma-pos-recovery-query-adapter.js';
 import { PrismaPosSaleQueryAdapter } from './pos/adapters/prisma-pos-sale-query-adapter.js';
 import { PrismaPosShiftTreasuryAdapter } from "./pos/adapters/prisma-pos-shift-treasury-adapter.js";
+import { SourceAccrualPosVarianceAdapter } from "./pos/adapters/source-accrual-pos-variance-adapter.js";
 import { PosShiftService } from "./pos/shift-service.js";
 import { PurchaseOrderService } from "./purchases/purchase-order-service.js";
+import { PurchaseRequestService } from "./purchases/purchase-request-service.js";
+import { PurchaseRequestApprovalAdapter } from "./purchases/purchase-request-approval-adapter.js";
 import { SalesOrderService } from "./sales/sales-order-service.js";
 import { BranchService } from "./branches/branch-service.js";
 import { BranchAccessService } from "./branches/branch-access-service.js";
@@ -121,6 +124,7 @@ import {
 import { createPlatformOperationsService } from './composition/create-platform-operations-service.js';
 import { PrismaAuditAppendAdapter } from './audit/prisma-audit-append-adapter.js';
 import { ProfessionalEmployeeAdapter } from './hr/professional-employee-adapter.js';
+import { ProfessionalOpportunityAdapter } from './crm/professional-opportunity-adapter.js';
 import { ProfessionalTimesheetApprovalAdapter } from './projects/professional-timesheet-approval-adapter.js';
 import { ProfessionalBillingCurrencyAdapter } from './companies/professional-billing-currency-adapter.js';
 import { ProfessionalBillingService } from './projects/professional-billing-service.js';
@@ -142,6 +146,7 @@ import { FixedAssetDepreciationService } from './fixed-assets/fixed-asset-deprec
 import { FixedAssetAcquisitionService } from './fixed-assets/fixed-asset-acquisition-service.js';
 import { FixedAssetDisposalService } from './fixed-assets/fixed-asset-disposal-service.js';
 import { FixedAssetRegisterReportService } from './fixed-assets/fixed-asset-register-report-service.js';
+import { FixedAssetMaintenanceService } from './fixed-assets/fixed-asset-maintenance-service.js';
 import { FixedAssetMovementService } from './fixed-assets/fixed-asset-movement-service.js';
 import { userBranchScope } from './branches/branch-reference.js';
 import { FixedAssetDisposalApprovalAdapter } from './fixed-assets/fixed-asset-disposal-approval-adapter.js';
@@ -335,10 +340,11 @@ const {
 const posSaleQueries = new PrismaPosSaleQueryAdapter(database);
 const pos = new PosService(database, salesInvoices, receipts, posSaleQueries, { credits: salesInvoices, refunds: receipts, detail: posSaleQueries });
 const purchaseOrders = new PurchaseOrderService(database, purchaseInvoices);
+const purchaseRequests = new PurchaseRequestService(database, purchaseOrders);
 const salesOrders = new SalesOrderService(database, salesInvoices);
 const branches = new BranchService(database);
 const branchAccess = new BranchAccessService(database);
-const posShifts = new PosShiftService(database, new PrismaPosShiftTreasuryAdapter());
+const posShifts = new PosShiftService(database, new PrismaPosShiftTreasuryAdapter(), new SourceAccrualPosVarianceAdapter(new SourceAccrualPostingService()));
 const posRecovery = new PosRecoveryService(new PrismaPosRecoveryQueryAdapter(database));
 const dataImports = new DataImportService(database, customers, suppliers, salesInvoices, purchaseInvoices, outboxAppender);
 const fiscal = new FiscalService(database);
@@ -353,6 +359,7 @@ const professionalProjects = new ProfessionalProjectService(
   new ProfessionalCustomerAdapter(database),
   new ProfessionalPeopleAdapter(database),
   new ProfessionalEmployeeAdapter(database),
+  new ProfessionalOpportunityAdapter(),
 );
 const professionalConflictChecks = new ProfessionalConflictCheckService(database, new ProfessionalCustomerAdapter(database));
 const generalProjects = new GeneralProjectService(database, new GeneralProjectEmployeeAdapter(database), new GeneralProjectCustomerAdapter(database));
@@ -393,6 +400,7 @@ const approvals = new ApprovalService(database, {
   EMPLOYEE_EXPENSE_CLAIM: new EmployeeExpenseApprovalAdapter(employeeExpenses),
   STOCK_COUNT_SESSION: new StockCountApprovalAdapter(inventoryMovements),
   FIXED_ASSET_DISPOSAL: new FixedAssetDisposalApprovalAdapter(fixedAssetDisposals),
+  PURCHASE_REQUEST: new PurchaseRequestApprovalAdapter(purchaseRequests),
 }, outboxAppender);
 const notifications = new NotificationService(database);
 const hr = new HrService(database, new HrIdentityAdapter(database));
@@ -526,6 +534,7 @@ async function startServer() {
     posRecovery,
     posShifts,
     purchaseOrders,
+    purchaseRequests,
     salesOrders,
     branches,
     branchAccess,
@@ -538,6 +547,7 @@ async function startServer() {
     fixedAssetDepreciation: new FixedAssetDepreciationService(database),
     fixedAssetDisposals,
     fixedAssetRegisterReport: new FixedAssetRegisterReportService(database, userBranchScope),
+    fixedAssetMaintenance: new FixedAssetMaintenanceService(database),
     fixedAssetMovements: new FixedAssetMovementService(database),
     posContext: createCashierContextService(database),
     sellingProfiles: createSellingProfileService(database, accountReferenceLocks),
