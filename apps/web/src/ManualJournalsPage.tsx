@@ -17,6 +17,7 @@ import { allows,
   requestIfAllowed,
   requestValue } from "./authorization";
 import { Can, useAuthorization } from "./authorization-context";
+import { RecurringJournalsPanel } from "./RecurringJournalsPanel";
 import { endpointPermissionPolicies } from "./endpoint-permissions";
 import { exchangeRateForDocumentDate,
   missingDatedRateMessage } from "./currency-rates";
@@ -235,6 +236,7 @@ export function ManualJournalsPage({ notify }: { notify: Notice }) {
   return (
     <section className="workspace-page">
       <PageHeader kicker={t("pages.manual-journals.012")} title={t("pages.manual-journals.013")} description={t("pages.manual-journals.014")} actions={<Can policy={permissions.create}><Button icon="plus" onClick={() => { if (allows(permissionSet, permissions.create)) setForm("create"); }}>{t("pages.manual-journals.015")}</Button></Can>} />
+      {permissionSet.has("recurring_journals.view") && <RecurringJournalsPanel accounts={references.accounts} notify={notify} onDrafted={() => void load()} />}
       <div className="toolbar journal-filters">
         <form
           className="search-box"

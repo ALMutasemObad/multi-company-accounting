@@ -4,6 +4,9 @@ import type { ActorContext } from "../../platform/actor-context.js";
 import { IdempotentCommandExecutor } from "../../platform/idempotent-command-executor.js";
 import { TransactionExecutor } from "../../platform/transaction-executor.js";
 import { normalizeBarcodeLookup } from "../barcode-codec.js";
+import { appendAudit } from "../../audit/prisma-audit-append-adapter.js";
+import { lineAwaitsRecount, lineNeedsRecount, parseRecountThreshold, pendingRecountSql } from "./count-recount.js";
+import { resolveCountBinLocation } from "../bin-locations/bin-location-rules.js";
 
 export type InventoryCountErrorReason =
   | "NOT_FOUND"
@@ -18,7 +21,12 @@ export type InventoryCountErrorReason =
   | "DUPLICATE_LINE"
   | "IDEMPOTENCY_MISMATCH"
   | "IDEMPOTENCY_IN_PROGRESS"
-  | "ENTRY_ALREADY_REVERSED";
+  | "ENTRY_ALREADY_REVERSED"
+  | "INVALID_THRESHOLD"
+  | "INVALID_REOPEN_REASON"
+  | "APPROVAL_PENDING"
+  | "RECOUNT_REQUIRED"
+  | "SAME_COUNTER";
 
 export class InventoryCountError extends Error {
   constructor(public readonly reason: InventoryCountErrorReason) {
@@ -64,6 +72,8 @@ export type InventoryCountSummary = {
   shortage: number;
   conflicts: number;
   countedCopies: string;
+  /** ADR-044: counted lines above the recount threshold without a matching second count. */
+  recountPending: number;
 };
 
 const trimmed = (value: string | null | undefined, max: number) => {
@@ -134,6 +144,8 @@ const sessionSelect = {
   surplusMovementId: true,
   shortageMovementId: true,
   settledAt: true,
+  approvalVarianceValueBase: true,
+  approvalSnapshotHashSha256: true,
 } satisfies Prisma.StockCountSessionSelect;
 
 const toSessionDto = (session: Prisma.StockCountSessionGetPayload<{ select: typeof sessionSelect }>) => ({
@@ -162,6 +174,11 @@ const toSessionDto = (session: Prisma.StockCountSessionGetPayload<{ select: type
     surplusMovementId: session.surplusMovementId?.toString() ?? null,
     shortageMovementId: session.shortageMovementId?.toString() ?? null,
   } : null,
+  // ADR-042: an approval-engine request pins the variances on a submitted session.
+  varianceApproval: session.approvalSnapshotHashSha256 ? {
+    valueBase: session.approvalVarianceValueBase!.toFixed(4),
+    pending: session.status === "SUBMITTED",
+  } : null,
 });
 
 const countEntryInclude = {
@@ -184,13 +201,60 @@ function countEntryWhere(context: ActorContext, sessionId: bigint, input: { line
   };
 }
 
+export type CommitteeApprovalGate = (
+  tx: Prisma.TransactionClient,
+  companyId: bigint,
+  sessionId: bigint,
+) => Promise<void>;
+
 export class InventoryCountService {
   private readonly transactions: TransactionExecutor;
   private readonly idempotency: IdempotentCommandExecutor;
 
-  constructor(private readonly prisma: PrismaClient) {
+  constructor(
+    private readonly prisma: PrismaClient,
+    /** ADR-042: refuses the committee approval when the variances need the approval engine. */
+    private readonly committeeApprovalGate: CommitteeApprovalGate = async () => undefined,
+  ) {
     this.transactions = new TransactionExecutor(prisma);
     this.idempotency = new IdempotentCommandExecutor(prisma, this.transactions);
+  }
+
+  // ADR-045: tell whoever records a movement that an item is inside an open
+  // (unsettled) count in that warehouse, and whether this movement would be
+  // a late movement there: dated before the count day while the line is
+  // already counted (ADR-036), which can show up as a false variance.
+  async openCountLines(context: ActorContext, input: { itemIds: bigint[]; warehouseIds: bigint[]; movementDate: string | null }) {
+    if (input.itemIds.length === 0 || input.warehouseIds.length === 0) return { data: [] };
+    const sessions = await this.prisma.stockCountSession.findMany({
+      where: { companyId: context.companyId, warehouseId: { in: input.warehouseIds }, status: { in: ["DRAFT", "SUBMITTED", "APPROVED"] } },
+      select: { id: true, warehouseId: true, status: true, countDate: true },
+      orderBy: [{ countDate: "asc" }, { id: "asc" }],
+      take: 50,
+    });
+    if (sessions.length === 0) return { data: [] };
+    const byId = new Map(sessions.map((session) => [session.id.toString(), session]));
+    const lines = await this.prisma.stockCountLine.findMany({
+      where: { companyId: context.companyId, sessionId: { in: sessions.map((session) => session.id) }, inventoryItemId: { in: input.itemIds } },
+      select: { sessionId: true, inventoryItemId: true, countedQuantity: true },
+      orderBy: [{ sessionId: "asc" }, { inventoryItemId: "asc" }],
+    });
+    return {
+      data: lines.map((line) => {
+        const session = byId.get(line.sessionId.toString())!;
+        const countDate = session.countDate.toISOString().slice(0, 10);
+        const counted = line.countedQuantity !== null;
+        return {
+          inventoryItemId: line.inventoryItemId.toString(),
+          warehouseId: session.warehouseId.toString(),
+          sessionId: session.id.toString(),
+          sessionStatus: session.status,
+          countDate,
+          counted,
+          late: counted && input.movementDate !== null && input.movementDate < countDate,
+        };
+      }),
+    };
   }
 
   async listSessions(
@@ -340,6 +404,12 @@ export class InventoryCountService {
           orderBy: { inventoryItemId: "asc" },
         });
         const balancesByItemId = new Map(balances.map((balance) => [balance.inventoryItemId.toString(), balance]));
+        // ADR-063: default bin locations fill lines the request left blank.
+        const binLocations = await tx.inventoryBinLocation.findMany({
+          where: { companyId: context.companyId, warehouseId: input.warehouseId },
+          select: { inventoryItemId: true, location: true, shelf: true },
+        });
+        const binLocationByItemId = new Map(binLocations.map((row) => [row.inventoryItemId.toString(), row]));
         const unknownLocation = [...locations.keys()].some(
           (itemId) => !items.some((item) => item.id.toString() === itemId),
         );
@@ -378,13 +448,14 @@ export class InventoryCountService {
               create: items.map((item) => {
                 const balance = balancesByItemId.get(item.id.toString());
                 const location = locations.get(item.id.toString());
+                const resolved = resolveCountBinLocation(location, binLocationByItemId.get(item.id.toString()), warehouse.address);
                 return {
                   inventoryItemId: item.id,
                   itemCodeSnapshot: item.code,
                   itemTitleSnapshot: item.nameAr,
                   unitCodeSnapshot: item.unitOfMeasure.code,
-                  locationSnapshot: location?.location ?? warehouse.address,
-                  shelfSnapshot: location?.shelf ?? null,
+                  locationSnapshot: resolved.location,
+                  shelfSnapshot: resolved.shelf,
                   bookQuantity: balance?.onHand ?? new Prisma.Decimal(0),
                   bookUnitCostBase: balance?.averageUnitCostBase ?? new Prisma.Decimal(0),
                   bookValueBase: balance?.inventoryValueBase ?? new Prisma.Decimal(0),
@@ -407,6 +478,7 @@ export class InventoryCountService {
   ) {
     const session = await this.prisma.stockCountSession.findFirst({ where: { id: sessionId, companyId: context.companyId }, select: { id: true } });
     if (!session) throw new InventoryCountError("NOT_FOUND");
+    const recountThreshold = await this.recountThreshold(this.prisma, context.companyId);
     const where: Prisma.StockCountLineWhereInput = {
       companyId: context.companyId,
       sessionId,
@@ -422,7 +494,8 @@ export class InventoryCountService {
       this.prisma.stockCountLine.findMany({
         where,
         include: { inventoryItem: { select: { barcodes: { where: { isActive: true }, orderBy: [{ isPrimary: "desc" }, { id: "asc" }], take: 1, select: { value: true } } } } },
-        orderBy: [{ itemTitleSnapshot: "asc" }, { id: "asc" }],
+        // ADR-063: walk the warehouse by location, then shelf, then item code.
+        orderBy: [{ locationSnapshot: { sort: "asc", nulls: "last" } }, { shelfSnapshot: { sort: "asc", nulls: "last" } }, { itemCodeSnapshot: "asc" }, { id: "asc" }],
         skip: (input.page - 1) * input.pageSize,
         take: input.pageSize,
       }),
@@ -440,8 +513,17 @@ export class InventoryCountService {
         bookQuantity: line.bookQuantity.toString(), bookUnitCostBase: line.bookUnitCostBase.toString(), bookValueBase: line.bookValueBase.toString(),
         countedQuantity: line.countedQuantity?.toString() ?? null, varianceQuantity: line.varianceQuantity?.toString() ?? null,
         varianceReason: line.varianceReason, countedByName: line.countedByNameSnapshot, countedAt: line.countedAt?.toISOString() ?? null, version: line.version,
+        recountRequired: lineNeedsRecount(recountThreshold, line),
+        recountPending: lineAwaitsRecount(recountThreshold, line),
+        recountQuantity: line.recountQuantity?.toString() ?? null,
+        recountByName: line.recountByNameSnapshot,
+        recountAt: line.recountAt?.toISOString() ?? null,
       })),
-      summary: { total, counted, remaining: total - counted, surplus, shortage, conflicts: 0, countedCopies: copies._sum.countedQuantity?.toString() ?? "0" } satisfies InventoryCountSummary,
+      summary: {
+        total, counted, remaining: total - counted, surplus, shortage, conflicts: 0,
+        countedCopies: copies._sum.countedQuantity?.toString() ?? "0",
+        recountPending: await this.pendingRecounts(this.prisma, context.companyId, sessionId, recountThreshold),
+      } satisfies InventoryCountSummary,
     };
   }
 
@@ -695,7 +777,8 @@ export class InventoryCountService {
     const [lines, summary] = await Promise.all([this.prisma.stockCountLine.findMany({
       where: { companyId: context.companyId, sessionId, countedQuantity: selection === "counted" ? { not: null } : null },
       include: { inventoryItem: { select: { publicationIdentifier: true, barcodes: { where: { isActive: true }, orderBy: [{ isPrimary: "desc" }, { id: "asc" }], take: 1, select: { value: true } } } } },
-      orderBy: [{ itemTitleSnapshot: "asc" }, { id: "asc" }],
+      // ADR-063: count sheets follow the same location/shelf/code order as the lines list.
+      orderBy: [{ locationSnapshot: { sort: "asc", nulls: "last" } }, { shelfSnapshot: { sort: "asc", nulls: "last" } }, { itemCodeSnapshot: "asc" }, { id: "asc" }],
     }), this.summary(context, sessionId, 0)]);
     const notes = selection === "counted" && lines.length ? await this.prisma.stockCountEntry.findMany({
       where: { companyId: context.companyId, sessionId, reversedAt: null, note: { not: null }, lineId: { in: lines.map((line) => line.id) } },
@@ -736,10 +819,91 @@ export class InventoryCountService {
     };
   }
 
+  /** ADR-042: the company's variance approval threshold; null means the control is off. */
+  async getSettings(context: ActorContext) {
+    const settings = await this.prisma.inventoryCountSettings.findFirst({
+      where: { companyId: context.companyId },
+      select: { varianceApprovalThresholdBase: true, recountVarianceQuantity: true, version: true, updatedAt: true },
+    });
+    return {
+      varianceApprovalThresholdBase: settings?.varianceApprovalThresholdBase?.toFixed(4) ?? null,
+      recountVarianceQuantity: settings?.recountVarianceQuantity?.toFixed(6) ?? null,
+      version: settings?.version ?? 0,
+      updatedAt: settings?.updatedAt.toISOString() ?? null,
+    };
+  }
+
+  async updateSettings(
+    context: ActorContext,
+    input: { expectedVersion: number; varianceApprovalThresholdBase: string | null; recountVarianceQuantity?: string | null | undefined },
+  ) {
+    let threshold: Prisma.Decimal | null = null;
+    if (input.varianceApprovalThresholdBase !== null) {
+      if (!/^\d{1,15}(\.\d{1,4})?$/.test(input.varianceApprovalThresholdBase)) throw new InventoryCountError("INVALID_THRESHOLD");
+      threshold = new Prisma.Decimal(input.varianceApprovalThresholdBase);
+      if (threshold.lte(0)) throw new InventoryCountError("INVALID_THRESHOLD");
+    }
+    // ADR-044: absent keeps the current recount threshold, null turns it off.
+    const recount = input.recountVarianceQuantity === undefined ? undefined : parseRecountThreshold(input.recountVarianceQuantity);
+    if (recount === "INVALID") throw new InventoryCountError("INVALID_THRESHOLD");
+    return this.transactions.execute({ operation: "UPDATE_INVENTORY_COUNT_SETTINGS", companyId: context.companyId }, async (tx) => {
+      const current = await tx.inventoryCountSettings.findFirst({
+        where: { companyId: context.companyId },
+        select: { version: true, varianceApprovalThresholdBase: true, recountVarianceQuantity: true },
+      });
+      if ((current?.version ?? 0) !== input.expectedVersion) throw new InventoryCountError("VERSION_CONFLICT");
+      if (current) {
+        const changed = await tx.inventoryCountSettings.updateMany({
+          where: { companyId: context.companyId, version: input.expectedVersion },
+          data: {
+            varianceApprovalThresholdBase: threshold,
+            ...(recount === undefined ? {} : { recountVarianceQuantity: recount }),
+            updatedById: context.userId,
+            version: { increment: 1 },
+          },
+        });
+        if (changed.count !== 1) throw new InventoryCountError("VERSION_CONFLICT");
+      } else {
+        await tx.inventoryCountSettings.create({
+          data: { companyId: context.companyId, varianceApprovalThresholdBase: threshold, recountVarianceQuantity: recount ?? null, updatedById: context.userId, version: 1 },
+        }).catch((error: unknown) => {
+          if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+            throw new InventoryCountError("VERSION_CONFLICT");
+          }
+          throw error;
+        });
+      }
+      await appendAudit(tx, { data: {
+        companyId: context.companyId, actorUserId: context.userId, action: "INVENTORY_COUNT_SETTINGS_UPDATED",
+        entityType: "INVENTORY_COUNT_SETTINGS", entityId: context.companyId.toString(),
+        details: {
+          previousThresholdBase: current?.varianceApprovalThresholdBase?.toFixed(4) ?? null,
+          thresholdBase: threshold?.toFixed(4) ?? null,
+          previousRecountVarianceQuantity: current?.recountVarianceQuantity?.toFixed(6) ?? null,
+          recountVarianceQuantity: recount === undefined
+            ? current?.recountVarianceQuantity?.toFixed(6) ?? null
+            : recount?.toFixed(6) ?? null,
+        },
+      } });
+      const saved = await tx.inventoryCountSettings.findFirst({
+        where: { companyId: context.companyId },
+        select: { varianceApprovalThresholdBase: true, recountVarianceQuantity: true, version: true, updatedAt: true },
+      });
+      return {
+        varianceApprovalThresholdBase: saved!.varianceApprovalThresholdBase?.toFixed(4) ?? null,
+        recountVarianceQuantity: saved!.recountVarianceQuantity?.toFixed(6) ?? null,
+        version: saved!.version,
+        updatedAt: saved!.updatedAt.toISOString(),
+      };
+    });
+  }
+
   async submit(context: ActorContext, sessionId: bigint, expectedVersion: number) {
     return this.transition(context, sessionId, expectedVersion, "DRAFT", async (tx, now) => {
       const remaining = await tx.stockCountLine.count({ where: { companyId: context.companyId, sessionId, countedQuantity: null } });
       if (remaining !== 0) throw new InventoryCountError("INCOMPLETE_COUNT");
+      const threshold = await this.recountThreshold(tx, context.companyId);
+      if (await this.pendingRecounts(tx, context.companyId, sessionId, threshold) !== 0) throw new InventoryCountError("RECOUNT_REQUIRED");
       return { status: "SUBMITTED" as const, submittedById: context.userId, submittedAt: now };
     });
   }
@@ -748,7 +912,108 @@ export class InventoryCountService {
     const name = trimmed(approverName, 160);
     if (!name) throw new InventoryCountError("INVALID_COMMITTEE");
     return this.transition(context, sessionId, expectedVersion, "SUBMITTED", async (tx, now) => {
+      await this.committeeApprovalGate(tx, context.companyId, sessionId);
       return { status: "APPROVED" as const, approvedById: context.userId, approvedByName: name, approvedAt: now };
+    });
+  }
+
+  // ADR-044: a second person counts a line again. The recount is kept even
+  // when it differs, so the committee sees both figures; it confirms the line
+  // only while it equals the counted quantity and comes from someone else.
+  async recountLine(context: ActorContext, sessionId: bigint, lineId: bigint, quantityInput: string) {
+    const quantity = parseQuantity(quantityInput);
+    return this.transactions.execute({ operation: "RECOUNT_STOCK_COUNT_LINE", companyId: context.companyId }, async (tx) => {
+      await tx.$queryRaw(Prisma.sql`SELECT id FROM stock_count_sessions WHERE id = ${sessionId} AND company_id = ${context.companyId} FOR UPDATE`);
+      const session = await tx.stockCountSession.findFirst({ where: { id: sessionId, companyId: context.companyId }, select: { status: true } });
+      if (!session) throw new InventoryCountError("NOT_FOUND");
+      if (session.status !== "DRAFT") throw new InventoryCountError("INVALID_STATE");
+      const line = await tx.stockCountLine.findFirst({
+        where: { id: lineId, companyId: context.companyId, sessionId },
+        select: { countedQuantity: true, countedById: true, recountQuantity: true },
+      });
+      if (!line) throw new InventoryCountError("NOT_FOUND");
+      if (line.countedQuantity === null) throw new InventoryCountError("INVALID_STATE");
+      if (line.countedById === context.userId) throw new InventoryCountError("SAME_COUNTER");
+      const recounterName = await this.resolveCounterName(tx, context.userId);
+      await tx.stockCountLine.update({
+        where: { id: lineId },
+        data: { recountQuantity: quantity, recountById: context.userId, recountByNameSnapshot: recounterName, recountAt: new Date() },
+      });
+      await appendAudit(tx, { data: {
+        companyId: context.companyId, actorUserId: context.userId, action: "STOCK_COUNT_LINE_RECOUNTED",
+        entityType: "STOCK_COUNT_LINE", entityId: lineId.toString(),
+        details: {
+          sessionId: sessionId.toString(),
+          countedQuantity: line.countedQuantity.toString(),
+          recountQuantity: quantity.toString(),
+          previousRecountQuantity: line.recountQuantity?.toString() ?? null,
+          matches: quantity.eq(line.countedQuantity),
+        },
+      } });
+      const threshold = await this.recountThreshold(tx, context.companyId);
+      const saved = await tx.stockCountLine.findFirstOrThrow({ where: { id: lineId, companyId: context.companyId } });
+      return {
+        lineId: lineId.toString(),
+        countedQuantity: saved.countedQuantity?.toString() ?? null,
+        recountQuantity: saved.recountQuantity?.toString() ?? null,
+        recountByName: saved.recountByNameSnapshot,
+        recountAt: saved.recountAt?.toISOString() ?? null,
+        matches: quantity.eq(line.countedQuantity),
+        recountRequired: lineNeedsRecount(threshold, saved),
+        recountPending: lineAwaitsRecount(threshold, saved),
+        summary: await this.summaryInTransaction(tx, context, sessionId, 0),
+      };
+    });
+  }
+
+  // ADR-043: a submitted or approved count goes back to DRAFT so the
+  // committee can correct it. Settled counts are posted and stay closed; a
+  // submitted count waiting on the approval engine must be decided there first.
+  async reopen(context: ActorContext, sessionId: bigint, expectedVersion: number, reason: string) {
+    const why = trimmed(reason, 500);
+    if (!why) throw new InventoryCountError("INVALID_REOPEN_REASON");
+    return this.transactions.execute({ operation: "STOCK_COUNT_REOPEN", companyId: context.companyId }, async (tx) => {
+      await tx.$queryRaw(Prisma.sql`SELECT id FROM stock_count_sessions WHERE id = ${sessionId} AND company_id = ${context.companyId} FOR UPDATE`);
+      const session = await tx.stockCountSession.findFirst({
+        where: { id: sessionId, companyId: context.companyId },
+        select: {
+          status: true, version: true, approvedByName: true, approvedAt: true,
+          approvalSnapshotHashSha256: true, approvalVarianceValueBase: true,
+        },
+      });
+      if (!session) throw new InventoryCountError("NOT_FOUND");
+      if (session.status !== "SUBMITTED" && session.status !== "APPROVED") throw new InventoryCountError("INVALID_STATE");
+      if (session.version !== expectedVersion) throw new InventoryCountError("VERSION_CONFLICT");
+      if (session.status === "SUBMITTED" && session.approvalSnapshotHashSha256) throw new InventoryCountError("APPROVAL_PENDING");
+      const updated = await tx.stockCountSession.updateMany({
+        where: { id: sessionId, companyId: context.companyId, version: expectedVersion, status: session.status },
+        data: {
+          status: "DRAFT",
+          submittedById: null,
+          submittedAt: null,
+          approvedById: null,
+          approvedByName: null,
+          approvedAt: null,
+          approvalSnapshotHashSha256: null,
+          approvalVarianceValueBase: null,
+          version: { increment: 1 },
+        },
+      });
+      if (updated.count !== 1) throw new InventoryCountError("VERSION_CONFLICT");
+      await appendAudit(tx, { data: {
+        companyId: context.companyId, actorUserId: context.userId, action: "STOCK_COUNT_REOPENED",
+        entityType: "STOCK_COUNT_SESSION", entityId: sessionId.toString(),
+        details: {
+          previousStatus: session.status,
+          previousVersion: session.version,
+          reason: why,
+          previousApproverName: session.approvedByName,
+          previousApprovedAt: session.approvedAt?.toISOString() ?? null,
+          approvedThroughEngine: session.status === "APPROVED" && session.approvalSnapshotHashSha256 !== null,
+          approvedVarianceValueBase: session.approvalVarianceValueBase?.toFixed(4) ?? null,
+        },
+      } });
+      return toSessionDto((await tx.stockCountSession.findFirst({ where: { id: sessionId, companyId: context.companyId }, select: sessionSelect }))!);
     });
   }
 
@@ -805,6 +1070,18 @@ export class InventoryCountService {
       tx.stockCountLine.count({ where: { ...where, varianceQuantity: { lt: 0 } } }),
       tx.stockCountLine.aggregate({ where: { ...where, countedQuantity: { not: null } }, _sum: { countedQuantity: true } }),
     ]);
-    return { total, counted, remaining: total - counted, surplus, shortage, conflicts, countedCopies: copies._sum.countedQuantity?.toString() ?? "0" };
+    const recountPending = await this.pendingRecounts(tx, context.companyId, sessionId, await this.recountThreshold(tx, context.companyId));
+    return { total, counted, remaining: total - counted, surplus, shortage, conflicts, countedCopies: copies._sum.countedQuantity?.toString() ?? "0", recountPending };
+  }
+
+  private async recountThreshold(client: Prisma.TransactionClient | PrismaClient, companyId: bigint) {
+    const settings = await client.inventoryCountSettings.findFirst({ where: { companyId }, select: { recountVarianceQuantity: true } });
+    return settings?.recountVarianceQuantity ?? null;
+  }
+
+  private async pendingRecounts(client: Prisma.TransactionClient | PrismaClient, companyId: bigint, sessionId: bigint, threshold: Prisma.Decimal | null) {
+    if (threshold === null) return 0;
+    const [row] = await client.$queryRaw<Array<{ pending: bigint | number }>>(pendingRecountSql(companyId, sessionId, threshold));
+    return Number(row?.pending ?? 0);
   }
 }

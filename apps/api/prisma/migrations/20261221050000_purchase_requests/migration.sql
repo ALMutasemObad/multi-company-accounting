@@ -1,5 +1,5 @@
 -- ADR-092: purchase requests approved through the shared approval engine before a purchase order.
-ALTER TABLE `approval_requests` MODIFY `subject_type` ENUM('FINANCIAL_CLOSE_RUN','PROFESSIONAL_TIMESHEET','EMPLOYEE_EXPENSE_CLAIM','PAYROLL_RUN','PURCHASE_REQUEST') NOT NULL;
+ALTER TABLE `approval_requests` MODIFY `subject_type` ENUM('FINANCIAL_CLOSE_RUN','PROFESSIONAL_TIMESHEET','EMPLOYEE_EXPENSE_CLAIM','PAYROLL_RUN','STOCK_COUNT_SESSION','FIXED_ASSET_DISPOSAL', 'PURCHASE_REQUEST') NOT NULL;
 
 -- CreateTable
 CREATE TABLE `purchase_requests` (

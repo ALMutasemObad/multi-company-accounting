@@ -18,6 +18,11 @@ export interface ProfessionalCustomerPort {
     companyId: bigint,
     input: { ids?: bigint[] | undefined; search?: string | undefined; limit: number },
   ): Promise<ProfessionalCustomerReference[]>;
+  /** ADR-081: every customer name in id order, one page at a time, for the conflict search. */
+  scanNamesInCompany(
+    companyId: bigint,
+    input: { afterId: bigint | null; limit: number },
+  ): Promise<Array<{ id: bigint; nameAr: string; nameEn: string | null }>>;
 }
 
 export type ProfessionalPersonReference = {

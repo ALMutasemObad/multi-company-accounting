@@ -415,7 +415,7 @@ export type FinancialCloseRun = {
 
 export type ApprovalRequest = {
   id: string;
-  subjectType: "FINANCIAL_CLOSE_RUN" | "PROFESSIONAL_TIMESHEET" | "EMPLOYEE_EXPENSE_CLAIM" | "PAYROLL_RUN" | "PURCHASE_REQUEST";
+  subjectType: "FINANCIAL_CLOSE_RUN" | "PROFESSIONAL_TIMESHEET" | "EMPLOYEE_EXPENSE_CLAIM" | "PAYROLL_RUN" | "STOCK_COUNT_SESSION" | "FIXED_ASSET_DISPOSAL" | "PURCHASE_REQUEST";
   subjectId: string;
   subjectVersion: number;
   subjectSnapshotHashSha256: string;
@@ -448,6 +448,8 @@ export type CashBankAccount = {
   isActive: boolean;
   version: number;
   branchId?: string | null;
+  /** ADR-071: the account holds post-dated cheques until they clear. */
+  holdsCheques?: boolean;
 };
 
 export type BankReconciliationRolloutStage = "OFF" | "SHADOW" | "REVIEW" | "CLOSE";
@@ -591,9 +593,25 @@ export type BankReconciliationSession = {
   closingExplanation: string | null;
   createdAt: string;
 };
+// ADR-077: one approved many-to-many match inside a session.
+export type BankReconciliationGroup = {
+  id: string;
+  currency: string;
+  totalAmount: string;
+  note: string | null;
+  status: "APPROVED" | "RELEASED";
+  version: number;
+  bankStatementLineIds: string[];
+  bookMovements: BankReconciliationBookMovement[];
+  approvedAt: string;
+  releasedAt: string | null;
+  releaseReason: string | null;
+  createdAt: string;
+};
 export type BankReconciliationSessionDetail = BankReconciliationSession & {
   lines: BankStatementLine[];
   matches: BankReconciliationMatch[];
+  groups: BankReconciliationGroup[];
 };
 
 // ADR-035: an operating branch inside the selected company.
@@ -609,6 +627,177 @@ export type Branch = {
 };
 
 export type BranchSummary = Pick<Branch, "id" | "code" | "nameAr" | "nameEn" | "isHeadOffice">;
+
+// ADR-037: the light fixed-asset register.
+export type FixedAssetStatus = "IN_USE" | "IN_STORAGE" | "UNDER_MAINTENANCE" | "VOIDED" | "DISPOSED";
+export type FixedAssetReference = { id: string; code: string; nameAr: string; nameEn: string | null };
+
+export type FixedAssetCategory = {
+  id: string;
+  code: string;
+  nameAr: string;
+  nameEn: string | null;
+  assetAccount: FixedAssetReference;
+  accumulatedDepreciationAccount: FixedAssetReference | null;
+  depreciationExpenseAccount: FixedAssetReference | null;
+  usefulLifeMonths: number | null;
+  isActive: boolean;
+  version: number;
+};
+
+export type FixedAsset = {
+  id: string;
+  code: string;
+  branch: FixedAssetReference;
+  category: FixedAssetReference;
+  nameAr: string;
+  nameEn: string | null;
+  description: string | null;
+  serialNumber: string | null;
+  acquisitionDate: string;
+  acquisitionCost: string;
+  // ADR-046: the asset's own depreciation figures.
+  depreciationStartDate: string | null;
+  usefulLifeMonths: number | null;
+  residualValue: string;
+  openingAccumulatedDepreciation: string;
+  location: string | null;
+  custodianName: string | null;
+  status: FixedAssetStatus;
+  voidReason: string | null;
+  // ADR-048: the posted purchase invoice line the card was made from.
+  acquisitionSource: FixedAssetAcquisitionSource | null;
+  version: number;
+};
+
+export type FixedAssetAcquisitionSource = {
+  purchaseInvoiceId: string;
+  documentNumber: string;
+  purchaseInvoiceLineId: string;
+  lineNumber: number;
+  unitNumber: number;
+  unitCount: number;
+};
+
+// ADR-048: a posted purchase invoice line that can become asset cards.
+export type FixedAssetPurchaseLine = {
+  id: string;
+  purchaseInvoiceId: string;
+  documentNumber: string;
+  documentDate: string;
+  supplierName: string;
+  lineNumber: number;
+  description: string;
+  quantity: string;
+  baseCost: string;
+  account: FixedAssetReference;
+  categories: FixedAssetReference[];
+  liveCards: Array<{ id: string; code: string; unitNumber: number; unitCount: number }>;
+};
+
+// ADR-047: disposal and sale of a fixed asset.
+export type FixedAssetDisposal = {
+  id: string;
+  fixedAsset: FixedAssetReference;
+  disposalKind: "SALE" | "WRITE_OFF";
+  proceeds: string;
+  proceedsAccount: FixedAssetReference | null;
+  gainLossAccount: FixedAssetReference;
+  cost: string;
+  accumulatedDepreciation: string;
+  netBookValue: string;
+  gainLoss: string;
+  approvalStatus: "NOT_REQUESTED" | "PENDING" | "APPROVED" | "REJECTED";
+  rejectionReason: string | null;
+  notes: string | null;
+  document: FixedAssetDepreciationDocument;
+};
+
+// ADR-046: monthly depreciation runs.
+export type FixedAssetDepreciationSkipReason = "NO_USEFUL_LIFE" | "NO_DEPRECIATION_ACCOUNTS" | "NOT_STARTED" | "FULLY_DEPRECIATED";
+export type FixedAssetDepreciationDocument = {
+  id: string;
+  documentNumber: string;
+  documentDate: string;
+  status: "DRAFT" | "POSTED" | "CANCELLED" | "REVERSED";
+  version: number;
+};
+export type FixedAssetDepreciationRun = {
+  id: string;
+  month: string;
+  assetCount: number;
+  totalAmount: string;
+  document: FixedAssetDepreciationDocument;
+};
+export type FixedAssetDepreciationLine = {
+  fixedAsset: FixedAssetReference;
+  amount: string;
+  accumulatedBefore: string;
+  remainingMonthsBefore: number;
+};
+export type FixedAssetDepreciationRunDetail = FixedAssetDepreciationRun & {
+  lines: Array<FixedAssetDepreciationLine & { branch: FixedAssetReference; expenseAccount: FixedAssetReference; accumulatedAccount: FixedAssetReference }>;
+};
+export type FixedAssetDepreciationPreview = {
+  month: string;
+  documentDate: string;
+  assetCount: number;
+  totalAmount: string;
+  lines: FixedAssetDepreciationLine[];
+  skipped: Array<{ fixedAsset: FixedAssetReference; reason: FixedAssetDepreciationSkipReason }>;
+};
+export type FixedAssetDepreciationSummary = {
+  fixedAssetId: string;
+  depreciationStartDate: string;
+  usefulLifeMonths: number | null;
+  acquisitionCost: string;
+  residualValue: string;
+  depreciableAmount: string;
+  openingAccumulatedDepreciation: string;
+  postedDepreciation: string;
+  accumulatedDepreciation: string;
+  netBookValue: string;
+  lines: Array<{ runId: string; month: string; documentNumber: string; status: FixedAssetDepreciationDocument["status"]; amount: string }>;
+};
+
+// ADR-038: field counts of fixed-asset cards.
+export type FixedAssetCountStatus = "OPEN" | "COMPLETED" | "CANCELLED";
+export type FixedAssetCountResult = "PENDING" | "FOUND" | "FOUND_ELSEWHERE" | "MISSING" | "UNREGISTERED";
+export type FixedAssetCountSummary = Record<"expected" | "pending" | "found" | "foundElsewhere" | "missing" | "unregistered" | "outOfScope", number>;
+
+export type FixedAssetCount = {
+  id: string;
+  code: string;
+  branch: FixedAssetReference;
+  category: FixedAssetReference | null;
+  locationFilter: string | null;
+  notes: string | null;
+  status: FixedAssetCountStatus;
+  applyMoves: boolean;
+  cancelReason: string | null;
+  openedAt: string;
+  completedAt: string | null;
+  version: number;
+  summary: FixedAssetCountSummary;
+};
+
+export type FixedAssetCountLine = {
+  id: string;
+  asset: (FixedAssetReference & { serialNumber: string | null; status: FixedAssetStatus }) | null;
+  inScope: boolean;
+  expectedLocation: string | null;
+  expectedCustodian: string | null;
+  result: FixedAssetCountResult;
+  observedLocation: string | null;
+  observedCustodian: string | null;
+  unregisteredDescription: string | null;
+  unregisteredSerial: string | null;
+  note: string | null;
+  scannedAt: string | null;
+};
+
+export type FixedAssetCountDetail = FixedAssetCount & { lines: FixedAssetCountLine[] };
+export type FixedAssetCountCompletion = FixedAssetCountDetail & { moved: string[]; skipped: string[] };
 
 export type BranchContext = {
   allBranches: boolean;
@@ -1584,6 +1773,57 @@ export type EmploymentContract = {
   version: number;
   createdAt: string;
   updatedAt: string;
+};
+
+export type HrLeaveCountMode = "WORKING_DAYS" | "CALENDAR_DAYS";
+export type HrLeaveMovementType = "GRANT" | "DEDUCT" | "REVERSAL" | "CARRY_OVER" | "EXPIRY" | "ADJUSTMENT";
+export type HrLeaveType = {
+  id: string;
+  code: string;
+  nameAr: string;
+  nameEn: string | null;
+  description: string | null;
+  isActive: boolean;
+  countMode: HrLeaveCountMode;
+  annualEntitlementDays: number;
+  longServiceEntitlementDays: number;
+  longServiceYears: number;
+  carryOverCapDays: number | null;
+  effectiveCarryOverCapDays: number;
+  allowNegativeBalance: boolean;
+  negativeBalanceLimitDays: number;
+  allowHalfDay: boolean;
+  setsOnLeaveStatus: boolean;
+  deductsBalance: boolean;
+  statutoryWarnings: string[];
+  version: number;
+  createdAt: string;
+  updatedAt: string;
+};
+export type HrLeaveSettings = { leaveYearStartMonth: number; weekendDays: number[]; timezone: string };
+export type HrLeaveBalance = {
+  id: string;
+  employee: EmployeeReference;
+  leaveType: { id: string; code: string; nameAr: string; nameEn: string | null };
+  leaveYear: number;
+  periodStart: string;
+  periodEndExclusive: string;
+  entitlementDays: number;
+  currentBalanceDays: number;
+  version: number;
+  createdAt: string;
+  updatedAt: string;
+};
+export type HrLeaveBalanceMovement = {
+  id: string;
+  movementType: HrLeaveMovementType;
+  grantKind: "INITIAL" | "LONG_SERVICE" | null;
+  amountDays: number;
+  effectiveDate: string;
+  reason: string | null;
+  sourceType: string | null;
+  sourceId: string | null;
+  createdAt: string;
 };
 
 export type EmployeeExpenseClaimStatus = "DRAFT" | "AWAITING_APPROVAL" | "READY_FOR_PAYMENT" | "POSTED";

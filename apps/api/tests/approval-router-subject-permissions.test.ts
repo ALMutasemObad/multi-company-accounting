@@ -83,6 +83,42 @@ describe("approval subject owner permissions", () => {
       .post("/approval-requests")
       .set("Cookie", "sid=test-session")
       .set("X-CSRF-Token", "csrf")
+      .set("Idempotency-Key", "stock-count-submit-key")
+      .send({
+        subjectType: "STOCK_COUNT_SESSION",
+        subjectId: "90",
+        subjectVersion: 3,
+      })
+      .expect(201);
+
+    expect(authorize).toHaveBeenLastCalledWith(expect.objectContaining({
+      permission: "inventory_counts.manage",
+      requireCsrf: true,
+    }));
+
+    // ADR-047: a fixed-asset disposal is put up for approval by whoever may dispose of assets.
+    await request(app)
+      .post("/approval-requests")
+      .set("Cookie", "sid=test-session")
+      .set("X-CSRF-Token", "csrf")
+      .set("Idempotency-Key", "asset-disposal-submit-key")
+      .send({
+        subjectType: "FIXED_ASSET_DISPOSAL",
+        subjectId: "41",
+        subjectVersion: 1,
+      })
+      .expect(201);
+
+    expect(authorize).toHaveBeenLastCalledWith(expect.objectContaining({
+      permission: "fixed_assets.dispose",
+      requireCsrf: true,
+    }));
+
+    // ADR-092: a purchase request is sent for approval by whoever may manage purchase requests.
+    await request(app)
+      .post("/approval-requests")
+      .set("Cookie", "sid=test-session")
+      .set("X-CSRF-Token", "csrf")
       .set("Idempotency-Key", "purchase-request-submit-key")
       .send({
         subjectType: "PURCHASE_REQUEST",
@@ -95,5 +131,17 @@ describe("approval subject owner permissions", () => {
       permission: "purchase_requests.manage",
       requireCsrf: true,
     }));
+
+    await request(app)
+      .post("/approval-requests")
+      .set("Cookie", "sid=test-session")
+      .set("X-CSRF-Token", "csrf")
+      .set("Idempotency-Key", "bad-subject-id-key")
+      .send({
+        subjectType: "STOCK_COUNT_SESSION",
+        subjectId: "0; DROP",
+        subjectVersion: 3,
+      })
+      .expect(400);
   });
 });

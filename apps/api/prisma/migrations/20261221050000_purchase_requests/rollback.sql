@@ -1,4 +1,4 @@
--- Rollback for 20261218120000_purchase_requests (ADR-092).
+-- Rollback for 20261221050000_purchase_requests (ADR-092).
 -- Refuses while any purchase request or purchase-request approval exists, so no history is lost.
 SET @purchase_requests = (SELECT COUNT(*) FROM `purchase_requests`)
   + (SELECT COUNT(*) FROM `approval_requests` WHERE `subject_type` = 'PURCHASE_REQUEST');
@@ -18,4 +18,4 @@ DROP TABLE `purchase_request_lines`;
 DROP TABLE `purchase_requests`;
 DELETE FROM `master_data_code_sequences` WHERE `entity_type` = 'PURCHASE_REQUEST';
 
-ALTER TABLE `approval_requests` MODIFY `subject_type` ENUM('FINANCIAL_CLOSE_RUN','PROFESSIONAL_TIMESHEET','EMPLOYEE_EXPENSE_CLAIM','PAYROLL_RUN') NOT NULL;
+ALTER TABLE `approval_requests` MODIFY `subject_type` ENUM('FINANCIAL_CLOSE_RUN','PROFESSIONAL_TIMESHEET','EMPLOYEE_EXPENSE_CLAIM','PAYROLL_RUN','STOCK_COUNT_SESSION','FIXED_ASSET_DISPOSAL') NOT NULL;
