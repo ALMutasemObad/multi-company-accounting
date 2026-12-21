@@ -60,6 +60,11 @@ export type FixedAssetErrorReason =
   // ADR-064: fixed-asset movements.
   | "INVALID_MOVEMENT"
   | "INVALID_MOVEMENT_DATE"
+  // ADR-065: fixed-asset maintenance.
+  | "MAINTENANCE_ALREADY_OPEN"
+  | "MAINTENANCE_NOT_OPEN"
+  | "MAINTENANCE_OPEN"
+  | "INVALID_MAINTENANCE_DATE"
   // ADR-038: fixed-asset counts.
   | "COUNT_NOT_OPEN"
   | "COUNT_ALREADY_OPEN"
@@ -440,6 +445,11 @@ export class FixedAssetService {
         { operation: "UPDATE_FIXED_ASSET", companyId: context.companyId },
         async (tx) => {
           const current = await this.lockedAsset(tx, context, id, input.version);
+          // ADR-065: while a maintenance record is open the status belongs
+          // to it; returning or cancelling restores the previous status.
+          if (input.status !== undefined && input.status !== current.status) {
+            await this.assertNoOpenMaintenance(tx, context.companyId, id);
+          }
           const categoryId = input.categoryId ?? current.categoryId;
           if (categoryId !== current.categoryId) await this.activeCategory(tx, context.companyId, categoryId);
           const serialNumber = nullableTrimmed(input.serialNumber);
@@ -492,6 +502,8 @@ export class FixedAssetService {
       { operation: "VOID_FIXED_ASSET", companyId: context.companyId },
       async (tx) => {
         await this.lockedAsset(tx, context, id, input.version);
+        // ADR-065: a card out for maintenance is returned or cancelled first.
+        await this.assertNoOpenMaintenance(tx, context.companyId, id);
         // ADR-046: a card with live depreciation is disposed of, not voided.
         const live = await tx.fixedAssetDepreciationLine.count({
           where: {
@@ -595,6 +607,14 @@ export class FixedAssetService {
     if (current.status === "DISPOSED") throw new FixedAssetError("ASSET_DISPOSED");
     if (current.version !== version) throw new FixedAssetError("VERSION_CONFLICT");
     return current;
+  }
+
+  /** ADR-065: the status hook; one open maintenance record owns the status. */
+  private async assertNoOpenMaintenance(tx: Prisma.TransactionClient, companyId: bigint, assetId: bigint) {
+    const open = await tx.fixedAssetMaintenanceRecord.count({
+      where: { companyId, activeFixedAssetId: assetId },
+    });
+    if (open > 0) throw new FixedAssetError("MAINTENANCE_OPEN");
   }
 
   private async activeCategory(tx: Prisma.TransactionClient, companyId: bigint, categoryId: bigint) {
