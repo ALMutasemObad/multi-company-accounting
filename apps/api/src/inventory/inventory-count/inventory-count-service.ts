@@ -6,6 +6,7 @@ import { TransactionExecutor } from "../../platform/transaction-executor.js";
 import { normalizeBarcodeLookup } from "../barcode-codec.js";
 import { appendAudit } from "../../audit/prisma-audit-append-adapter.js";
 import { lineAwaitsRecount, lineNeedsRecount, parseRecountThreshold, pendingRecountSql } from "./count-recount.js";
+import { resolveCountBinLocation } from "../bin-locations/bin-location-rules.js";
 
 export type InventoryCountErrorReason =
   | "NOT_FOUND"
@@ -403,6 +404,12 @@ export class InventoryCountService {
           orderBy: { inventoryItemId: "asc" },
         });
         const balancesByItemId = new Map(balances.map((balance) => [balance.inventoryItemId.toString(), balance]));
+        // ADR-063: default bin locations fill lines the request left blank.
+        const binLocations = await tx.inventoryBinLocation.findMany({
+          where: { companyId: context.companyId, warehouseId: input.warehouseId },
+          select: { inventoryItemId: true, location: true, shelf: true },
+        });
+        const binLocationByItemId = new Map(binLocations.map((row) => [row.inventoryItemId.toString(), row]));
         const unknownLocation = [...locations.keys()].some(
           (itemId) => !items.some((item) => item.id.toString() === itemId),
         );
@@ -441,13 +448,14 @@ export class InventoryCountService {
               create: items.map((item) => {
                 const balance = balancesByItemId.get(item.id.toString());
                 const location = locations.get(item.id.toString());
+                const resolved = resolveCountBinLocation(location, binLocationByItemId.get(item.id.toString()), warehouse.address);
                 return {
                   inventoryItemId: item.id,
                   itemCodeSnapshot: item.code,
                   itemTitleSnapshot: item.nameAr,
                   unitCodeSnapshot: item.unitOfMeasure.code,
-                  locationSnapshot: location?.location ?? warehouse.address,
-                  shelfSnapshot: location?.shelf ?? null,
+                  locationSnapshot: resolved.location,
+                  shelfSnapshot: resolved.shelf,
                   bookQuantity: balance?.onHand ?? new Prisma.Decimal(0),
                   bookUnitCostBase: balance?.averageUnitCostBase ?? new Prisma.Decimal(0),
                   bookValueBase: balance?.inventoryValueBase ?? new Prisma.Decimal(0),
@@ -486,7 +494,8 @@ export class InventoryCountService {
       this.prisma.stockCountLine.findMany({
         where,
         include: { inventoryItem: { select: { barcodes: { where: { isActive: true }, orderBy: [{ isPrimary: "desc" }, { id: "asc" }], take: 1, select: { value: true } } } } },
-        orderBy: [{ itemTitleSnapshot: "asc" }, { id: "asc" }],
+        // ADR-063: walk the warehouse by location, then shelf, then item code.
+        orderBy: [{ locationSnapshot: { sort: "asc", nulls: "last" } }, { shelfSnapshot: { sort: "asc", nulls: "last" } }, { itemCodeSnapshot: "asc" }, { id: "asc" }],
         skip: (input.page - 1) * input.pageSize,
         take: input.pageSize,
       }),
@@ -768,7 +777,8 @@ export class InventoryCountService {
     const [lines, summary] = await Promise.all([this.prisma.stockCountLine.findMany({
       where: { companyId: context.companyId, sessionId, countedQuantity: selection === "counted" ? { not: null } : null },
       include: { inventoryItem: { select: { publicationIdentifier: true, barcodes: { where: { isActive: true }, orderBy: [{ isPrimary: "desc" }, { id: "asc" }], take: 1, select: { value: true } } } } },
-      orderBy: [{ itemTitleSnapshot: "asc" }, { id: "asc" }],
+      // ADR-063: count sheets follow the same location/shelf/code order as the lines list.
+      orderBy: [{ locationSnapshot: { sort: "asc", nulls: "last" } }, { shelfSnapshot: { sort: "asc", nulls: "last" } }, { itemCodeSnapshot: "asc" }, { id: "asc" }],
     }), this.summary(context, sessionId, 0)]);
     const notes = selection === "counted" && lines.length ? await this.prisma.stockCountEntry.findMany({
       where: { companyId: context.companyId, sessionId, reversedAt: null, note: { not: null }, lineId: { in: lines.map((line) => line.id) } },
