@@ -10,6 +10,7 @@ import { FixedAssetImportModal } from "./FixedAssetImportModal";
 import { FixedAssetDepreciationSection, useDepreciationCopy } from "./FixedAssetDepreciationSection";
 import { FixedAssetDisposalForm, FixedAssetDisposalSection, fixedAssetDisposalAccess, useDisposalCopy } from "./FixedAssetDisposalSection";
 import { FixedAssetRegisterReportSection, useRegisterReportCopy } from "./FixedAssetRegisterReportSection";
+import { FixedAssetMaintenanceSection, useMaintenanceCopy } from "./FixedAssetMaintenanceSection";
 import { FixedAssetMoveForm, FixedAssetMovementsSection, useMovementsCopy } from "./FixedAssetMovementsSection";
 import { FixedAssetAcquisitionSection, fixedAssetAcquisitionAccess, useAcquisitionCopy } from "./FixedAssetAcquisitionSection";
 import { moneyText } from "./money";
@@ -153,6 +154,8 @@ function AssetsSection({ copy, canManage, canPrint, canDispose, categories, noti
   const [reloadKey, setReloadKey] = useState(0);
   const [importing, setImporting] = useState(false);
   const [disposing, setDisposing] = useState<FixedAsset | null>(null);
+  const [maintenanceAsset, setMaintenanceAsset] = useState<FixedAsset | null>(null);
+  const maintenanceCopy = useMaintenanceCopy();
   const [moving, setMoving] = useState<FixedAsset | null>(null);
   const [historyAsset, setHistoryAsset] = useState<FixedAsset | null>(null);
   const movementsCopy = useMovementsCopy();
@@ -232,6 +235,7 @@ function AssetsSection({ copy, canManage, canPrint, canDispose, categories, noti
           <td dir="ltr">{money(asset.acquisitionCost)}</td>
           <td><span className={`status-chip ${asset.status === "VOIDED" || asset.status === "DISPOSED" ? "inactive" : "active"}`}>{copy[asset.status]}</span>{asset.voidReason && <small>{asset.voidReason}</small>}</td>
           <td><div className="inline-actions">
+            <Button variant="ghost" icon="settings" onClick={() => setMaintenanceAsset(asset)}>{maintenanceCopy.view}</Button>
             <Button variant="ghost" icon="history" onClick={() => setHistoryAsset(asset)}>{movementsCopy.view}</Button>
             {(canManage || canPrint || canDispose) && asset.status !== "VOIDED" && asset.status !== "DISPOSED" && <>
             {canManage && <Button variant="ghost" icon="edit" onClick={() => setForm(asset)}>{copy.edit}</Button>}
@@ -245,6 +249,9 @@ function AssetsSection({ copy, canManage, canPrint, canDispose, categories, noti
       </table>
     </div>}
     <Pagination {...meta} page={page} onChange={(next) => { setPage(next); setLoading(true); }} />
+    {maintenanceAsset && <FixedAssetMaintenanceSection key={`${maintenanceAsset.id}-${reloadKey}`}
+      asset={rows.find((row) => row.id === maintenanceAsset.id) ?? maintenanceAsset}
+      canManage={canManage} notify={notify} onChanged={reload} />}
     {historyAsset && <FixedAssetMovementsSection key={`${historyAsset.id}-${reloadKey}`} asset={historyAsset} reloadKey={reloadKey} />}
     {form && canManage && <AssetForm copy={copy} asset={form === "new" ? null : form} categories={categories} branches={branches}
       onClose={() => setForm(null)} onSaved={() => { const created = form === "new"; setForm(null); notify(created ? copy.assetCreated : copy.assetUpdated); reload(); }} />}

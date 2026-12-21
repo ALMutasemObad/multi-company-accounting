@@ -8,9 +8,15 @@ import { Button, PageHeader, Pagination, Spinner, TableRegion } from "./ui";
 type Props = { companyId: string; userId: string; permissions: string[]; notify: (message: string, tone?: "success" | "error") => void };
 type Capabilities = { canReadPrivate: boolean; currencyCode: string; currencyDecimals: number };
 type Employee = { id: string; employeeNumber: string; nameAr: string };
-type Agreement = Employee & { employeeId: string; startsOn: string; endsBefore: string | null; version: number; basicSalary: string; fixedAllowance: string | null };
+type Agreement = Employee & { employeeId: string; startsOn: string; endsBefore: string | null; version: number; basicSalary: string; fixedAllowance: string | null; fixedDeduction: string | null };
 type Run = { id: string; periodStart: string; periodEndExclusive: string; status: "DRAFT" | "CALCULATED" | "AWAITING_APPROVAL" | "APPROVED" | "POSTED"; version: number; employeeCount: number; makerUserId: string; approvedByUserId: string | null };
-type Detail = { run: Run; financial: SourceFinancialState; details: null | { schemaVersion: 1; currencyCode: string; grossEarnings: string; netPayable: string; employees: (Employee & { employeeId: string; agreementId: string; agreementVersion: number; basicSalary: string; fixedAllowance: string | null; netPayable: string })[] } };
+type AdjustmentCategory = "BONUS" | "OVERTIME" | "OTHER_EARNING" | "ABSENCE" | "PENALTY" | "WITHHOLDING";
+type Adjustment = { id: string; employeeId: string; employeeNumber: string; nameAr: string; category: AdjustmentCategory; amount: string; note: string | null };
+type DetailEmployee = Employee & { employeeId: string; agreementId: string; agreementVersion: number; basicSalary: string; fixedAllowance: string | null;
+  fixedDeduction?: string | null; grossEarnings?: string; totalDeductions?: string; netPayable: string };
+type Detail = { run: Run; financial: SourceFinancialState; adjustments?: Adjustment[] | null; details: null | { schemaVersion: 1 | 2; currencyCode: string; grossEarnings: string;
+  expenseReductions?: string; withholdings?: string; totalDeductions?: string; netPayable: string; employees: DetailEmployee[] } };
+const ADJUSTMENT_CATEGORIES: AdjustmentCategory[] = ["BONUS", "OVERTIME", "OTHER_EARNING", "ABSENCE", "PENALTY", "WITHHOLDING"];
 type Approval = { id: string; subjectId: string; subjectVersion: number; status: string; version: number; requestedBy: { id: string } };
 type List<T> = { data: T[]; meta: { page: number; pageSize: number; total: number; totalPages: number } };
 type Command = { path: string; body: string; key: string; kind: "agreement" | "run" | "action" };
@@ -56,6 +62,7 @@ function PayrollWorkspace({ userId, permissions, notify }: Props) {
   const [endsBefore, setEndsBefore] = useState("");
   const [basicSalary, setBasicSalary] = useState("");
   const [fixedAllowance, setFixedAllowance] = useState("");
+  const [fixedDeduction, setFixedDeduction] = useState("");
   const [pending, setPending] = useState<Command | null>(null);
   const pendingRef = useRef<Command | null>(null);
   const busyRef = useRef(false);
@@ -99,7 +106,7 @@ function PayrollWorkspace({ userId, permissions, notify }: Props) {
       const result = await api<{ id?: string }>(command.path, { method: "POST", body: command.body, idempotencyKey: command.key, signal: controller.signal });
       if (controller.signal.aborted) return;
       pendingRef.current = null; setPending(null);
-      if (command.kind === "agreement") { setBasicSalary(""); setFixedAllowance(""); setEmployee(null); setStartsOn(""); setEndsBefore(""); }
+      if (command.kind === "agreement") { setBasicSalary(""); setFixedAllowance(""); setFixedDeduction(""); setEmployee(null); setStartsOn(""); setEndsBefore(""); }
       if (command.kind === "run" && result.id) { setSelectedId(result.id); setMonth(""); setPage(1); }
       reload(); notify(t("payroll.saved"), "success");
     } catch (cause) {
@@ -124,9 +131,9 @@ function PayrollWorkspace({ userId, permissions, notify }: Props) {
     const decimals = capability.data!.currencyDecimals;
     const validMoney = (value: string) => /^\d+(?:\.\d+)?$/.test(value) && (value.split(".")[1]?.length ?? 0) <= decimals;
     if (!startsOn || (endsBefore && endsBefore <= startsOn) || !validMoney(basicSalary) || !/[1-9]/.test(basicSalary)
-      || (fixedAllowance && !validMoney(fixedAllowance))) { setWriteError(t("payroll.invalid")); return; }
+      || (fixedAllowance && !validMoney(fixedAllowance)) || (fixedDeduction && !validMoney(fixedDeduction))) { setWriteError(t("payroll.invalid")); return; }
     send("/payroll/agreements", { employeeId: employee.id, startsOn, ...(endsBefore ? { endsBefore } : {}), basicSalary,
-      ...(fixedAllowance ? { fixedAllowance } : {}) }, "agreement");
+      ...(fixedAllowance ? { fixedAllowance } : {}), ...(fixedDeduction ? { fixedDeduction } : {}) }, "agreement");
   }
   function createRun(event: FormEvent) {
     event.preventDefault();
@@ -174,6 +181,8 @@ function PayrollWorkspace({ userId, permissions, notify }: Props) {
           <label>{t("payroll.endsBefore")}<input type="date" min={startsOn} value={endsBefore} onChange={event => setEndsBefore(event.target.value)} /></label>
           <label>{t("payroll.basicSalary")} ({capability.data.currencyCode})<input required inputMode="decimal" autoComplete="off" maxLength={24} value={basicSalary} onChange={event => setBasicSalary(event.target.value)} /></label>
           <label>{t("payroll.fixedAllowance")}<input inputMode="decimal" autoComplete="off" maxLength={24} value={fixedAllowance} onChange={event => setFixedAllowance(event.target.value)} /></label>
+          <label>{t("payroll.fixedDeduction")}<input inputMode="decimal" autoComplete="off" maxLength={24} value={fixedDeduction} onChange={event => setFixedDeduction(event.target.value)} /></label>
+          <p>{t("payroll.fixedDeductionHint")}</p>
           <Button type="submit">{t("payroll.save")}</Button>
         </fieldset></form>
       </section>}
@@ -181,8 +190,8 @@ function PayrollWorkspace({ userId, permissions, notify }: Props) {
         <h2 id="payroll-agreements-title">{t("payroll.agreements")}</h2>
         {canSaveAgreement && <p>{t("payroll.agreementChangeHint" as TranslationKey)}</p>}
         {agreements.loading ? <Spinner /> : agreements.data && <TableRegion label={t("payroll.agreements")}><table className="data-table">
-          <thead><tr>{["employee", "startsOn", "endsBefore", "basicSalary", "fixedAllowance"].map(key => <th scope="col" key={key}>{t(`payroll.${key}` as PayrollKey)}</th>)}{canSaveAgreement && <th scope="col">{t("payroll.endAgreement" as TranslationKey)}</th>}</tr></thead>
-          <tbody>{agreements.data.data.map(row => <tr key={row.id}><th scope="row">{row.employeeNumber} — {row.nameAr}</th><td>{row.startsOn.slice(0, 10)}</td><td>{row.endsBefore?.slice(0, 10) ?? "—"}</td><td>{money(row.basicSalary)}</td><td>{money(row.fixedAllowance ?? "0")}</td>
+          <thead><tr>{["employee", "startsOn", "endsBefore", "basicSalary", "fixedAllowance", "fixedDeduction"].map(key => <th scope="col" key={key}>{t(`payroll.${key}` as PayrollKey)}</th>)}{canSaveAgreement && <th scope="col">{t("payroll.endAgreement" as TranslationKey)}</th>}</tr></thead>
+          <tbody>{agreements.data.data.map(row => <tr key={row.id}><th scope="row">{row.employeeNumber} — {row.nameAr}</th><td>{row.startsOn.slice(0, 10)}</td><td>{row.endsBefore?.slice(0, 10) ?? "—"}</td><td>{money(row.basicSalary)}</td><td>{money(row.fixedAllowance ?? "0")}</td><td>{money(row.fixedDeduction ?? "0")}</td>
             {canSaveAgreement && <td><EndAgreementForm key={`${row.id}:${row.version}`} agreement={row} locked={locked} onSave={date => endAgreement(row, date)} /></td>}
           </tr>)}</tbody>
         </table></TableRegion>}
@@ -209,12 +218,14 @@ function PayrollWorkspace({ userId, permissions, notify }: Props) {
           {canManage && maker && (run.status === "DRAFT" || run.status === "CALCULATED") && <Button disabled={locked} onClick={() => send(`/payroll/runs/${run.id}/calculate`, { expectedVersion: run.version })}>{t("payroll.calculate")}</Button>}
           {canManage && maker && run.status === "CALCULATED" && <Button disabled={locked} onClick={() => send("/approval-requests", { subjectType: "PAYROLL_RUN", subjectId: run.id, subjectVersion: run.version })}>{t("payroll.submit")}</Button>}
         </div>
-        {owner && detail.data?.details && <>
-          <p>{t("payroll.gross")}: {money(detail.data.details.grossEarnings, detail.data.details.currencyCode)}</p><p>{t("payroll.net")}: {money(detail.data.details.netPayable, detail.data.details.currencyCode)}</p>
-          <TableRegion label={t("payroll.runs")}><table className="data-table"><thead><tr><th scope="col">{t("payroll.employee")}</th><th scope="col">{t("payroll.basicSalary")}</th><th scope="col">{t("payroll.fixedAllowance")}</th><th scope="col">{t("payroll.net")}</th></tr></thead>
-            <tbody>{detail.data.details.employees.map(row => <tr key={row.employeeId}><th scope="row">{row.employeeNumber} — {row.nameAr}</th><td>{money(row.basicSalary, detail.data!.details!.currencyCode)}</td><td>{money(row.fixedAllowance ?? "0", detail.data!.details!.currencyCode)}</td><td>{money(row.netPayable, detail.data!.details!.currencyCode)}</td></tr>)}</tbody>
-          </table></TableRegion>
-        </>}
+        {owner && detail.data?.details && <RunTotals details={detail.data.details} money={money} />}
+        {owner && canManage && detail.data?.adjustments && (run.status === "DRAFT" || run.status === "CALCULATED") && <AdjustmentsEditor
+          key={`${run.id}:${run.version}`} saved={detail.data.adjustments} locked={locked} decimals={capability.data.currencyDecimals}
+          choices={[...(employees.data?.data ?? []), ...(detail.data.details?.employees ?? [])]}
+          onInvalid={() => setWriteError(t("payroll.invalid"))}
+          onSave={adjustments => send(`/payroll/runs/${run.id}/adjustments`, { expectedVersion: run.version, adjustments })} />}
+        {owner && detail.data?.adjustments && !(canManage && (run.status === "DRAFT" || run.status === "CALCULATED")) && detail.data.adjustments.length > 0
+          && <SavedAdjustments rows={detail.data.adjustments} money={money} />}
         {owner && canManage && (run.status === "APPROVED" || run.status === "POSTED") && <SourceFinancePanel id={`payroll-${run.id}`}
           financial={detail.data?.financial} canPost={run.status === "APPROVED"} canFulfill={run.status === "POSTED"} askPostDate={false}
           canViewTreasury={permissions.includes("cash_bank_accounts.view")} locked={locked} postHint={t("sourceFinance.payrollPostHint")}
@@ -248,4 +259,78 @@ function EndAgreementForm({ agreement, locked, onSave }: { agreement: Agreement;
       <Button type="submit" disabled={!date || date <= agreement.startsOn.slice(0, 10) || Boolean(agreement.endsBefore && date >= agreement.endsBefore.slice(0, 10))}>{t("payroll.saveEnd" as TranslationKey)}</Button>
     </fieldset>
   </form>;
+}
+
+type Money = (value: string, currency?: string) => string;
+
+function RunTotals({ details, money }: { details: NonNullable<Detail["details"]>; money: Money }) {
+  const { t } = useI18n();
+  const currency = details.currencyCode;
+  const withDeductions = details.schemaVersion === 2;
+  return <>
+    <p>{t("payroll.gross")}: {money(details.grossEarnings, currency)}</p>
+    {withDeductions && <>
+      <p>{t("payroll.expenseReductions")}: {money(details.expenseReductions ?? "0", currency)}</p>
+      <p>{t("payroll.withholdings")}: {money(details.withholdings ?? "0", currency)}</p>
+      <p>{t("payroll.totalDeductions")}: {money(details.totalDeductions ?? "0", currency)}</p>
+    </>}
+    <p>{t("payroll.net")}: {money(details.netPayable, currency)}</p>
+    <TableRegion label={t("payroll.runs")}><table className="data-table"><thead><tr><th scope="col">{t("payroll.employee")}</th><th scope="col">{t("payroll.basicSalary")}</th><th scope="col">{t("payroll.fixedAllowance")}</th>
+      {withDeductions && <><th scope="col">{t("payroll.gross")}</th><th scope="col">{t("payroll.totalDeductions")}</th></>}<th scope="col">{t("payroll.net")}</th></tr></thead>
+      <tbody>{details.employees.map(row => <tr key={row.employeeId}><th scope="row">{row.employeeNumber} — {row.nameAr}</th><td>{money(row.basicSalary, currency)}</td><td>{money(row.fixedAllowance ?? "0", currency)}</td>
+        {withDeductions && <><td>{money(row.grossEarnings ?? "0", currency)}</td><td>{money(row.totalDeductions ?? "0", currency)}</td></>}<td>{money(row.netPayable, currency)}</td></tr>)}</tbody>
+    </table></TableRegion>
+  </>;
+}
+
+function SavedAdjustments({ rows, money }: { rows: Adjustment[]; money: Money }) {
+  const { t } = useI18n();
+  return <TableRegion label={t("payroll.adjustments")}><table className="data-table">
+    <caption>{t("payroll.adjustments")}</caption>
+    <thead><tr><th scope="col">{t("payroll.employee")}</th><th scope="col">{t("payroll.category")}</th><th scope="col">{t("payroll.amount")}</th><th scope="col">{t("payroll.note")}</th></tr></thead>
+    <tbody>{rows.map(row => <tr key={row.id}><th scope="row">{row.employeeNumber} — {row.nameAr}</th><td>{t(`payroll.category.${row.category}`)}</td><td>{money(row.amount)}</td><td>{row.note ?? "—"}</td></tr>)}</tbody>
+  </table></TableRegion>;
+}
+
+type DraftAdjustment = { key: string; employeeId: string; category: AdjustmentCategory; amount: string; note: string };
+
+function AdjustmentsEditor({ saved, choices, locked, decimals, onSave, onInvalid }: { saved: Adjustment[]; choices: (Employee | DetailEmployee)[]; locked: boolean;
+  decimals: number; onSave: (rows: { employeeId: string; category: AdjustmentCategory; amount: string; note?: string }[]) => void; onInvalid: () => void }) {
+  const { t } = useI18n();
+  const initial = saved.map(row => ({ key: row.id, employeeId: row.employeeId, category: row.category, amount: row.amount, note: row.note ?? "" }));
+  const [rows, setRows] = useState<DraftAdjustment[]>(initial);
+  const options = new Map<string, string>();
+  for (const row of saved) options.set(row.employeeId, `${row.employeeNumber} — ${row.nameAr}`);
+  for (const row of choices) options.set("employeeId" in row ? row.employeeId : row.id, `${row.employeeNumber} — ${row.nameAr}`);
+  const dirty = JSON.stringify(rows.map(({ key: _key, ...row }) => row)) !== JSON.stringify(initial.map(({ key: _key, ...row }) => row));
+  const update = (key: string, change: Partial<DraftAdjustment>) => setRows(current => current.map(row => row.key === key ? { ...row, ...change } : row));
+  const validMoney = (value: string) => /^\d+(?:\.\d+)?$/.test(value) && /[1-9]/.test(value) && (value.split(".")[1]?.length ?? 0) <= decimals;
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    if (locked) return;
+    if (rows.some(row => !row.employeeId || !validMoney(row.amount.trim()) || row.note.trim().length > 200)) { onInvalid(); return; }
+    onSave(rows.map(row => ({ employeeId: row.employeeId, category: row.category, amount: row.amount.trim(), ...(row.note.trim() ? { note: row.note.trim() } : {}) })));
+  }
+  return <form onSubmit={submit} aria-labelledby="payroll-adjustments-title"><fieldset disabled={locked}>
+    <legend id="payroll-adjustments-title">{t("payroll.adjustments")}</legend>
+    <p>{t("payroll.adjustmentsHint")}</p>
+    {rows.map((row, index) => <fieldset key={row.key} className="form-grid">
+      <legend>{t("payroll.adjustments")} {index + 1}</legend>
+      <label>{t("payroll.employee")}<select required value={row.employeeId} onChange={event => update(row.key, { employeeId: event.target.value })}>
+        <option value="">{t("payroll.choose")}</option>
+        {[...options].map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+      </select></label>
+      <label>{t("payroll.category")}<select value={row.category} onChange={event => update(row.key, { category: event.target.value as AdjustmentCategory })}>
+        {ADJUSTMENT_CATEGORIES.map(category => <option key={category} value={category}>{t(`payroll.category.${category}`)}</option>)}
+      </select></label>
+      <label>{t("payroll.amount")}<input required inputMode="decimal" autoComplete="off" maxLength={24} value={row.amount} onChange={event => update(row.key, { amount: event.target.value })} /></label>
+      <label>{t("payroll.note")}<input maxLength={200} value={row.note} onChange={event => update(row.key, { note: event.target.value })} /></label>
+      <Button type="button" variant="secondary" onClick={() => setRows(current => current.filter(item => item.key !== row.key))}>{t("payroll.removeAdjustment")}</Button>
+    </fieldset>)}
+    <div className="toolbar">
+      <Button type="button" variant="secondary" disabled={rows.length >= 400} onClick={() => setRows(current => [...current, { key: crypto.randomUUID(), employeeId: "", category: "BONUS", amount: "", note: "" }])}>{t("payroll.addAdjustment")}</Button>
+      <Button type="submit" disabled={!dirty}>{t("payroll.saveAdjustments")}</Button>
+    </div>
+    {dirty && <p role="status">{t("payroll.unsavedAdjustments")}</p>}
+  </fieldset></form>;
 }
