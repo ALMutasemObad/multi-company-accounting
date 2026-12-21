@@ -61,6 +61,7 @@ import { InventoryAgingReportService } from './inventory/inventory-aging-report/
 import { PrismaInventoryAgingReportPort } from './inventory/inventory-aging-report/prisma-inventory-aging-report-port.js';
 import { InventoryBinLocationService } from './inventory/bin-locations/bin-location-service.js';
 import { InventoryReorderLevelService } from './inventory/reorder-levels/reorder-level-service.js';
+import { InventoryStockCardService } from './inventory/stock-card/stock-card-service.js';
 import { BankStatementParser } from './treasury/reconciliation/bank-statement-parser.js';
 import { PrismaReconciliationLedgerQueryAdapter } from './treasury/reconciliation/adapters/prisma-reconciliation-ledger-query-adapter.js';
 import { BankReconciliationService } from './treasury/reconciliation/reconciliation-service.js';
@@ -512,6 +513,7 @@ async function startServer() {
     inventoryAgingReport,
     inventoryBinLocations: new InventoryBinLocationService(database),
     inventoryReorderLevels: new InventoryReorderLevelService(database),
+    inventoryStockCard: new InventoryStockCardService(database),
     receipts,
     suppliers,
     payments,
