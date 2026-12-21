@@ -13,8 +13,12 @@ const validDate = (value: string): boolean => /^\d{4}-\d{2}-\d{2}$/.test(value)
   && !Number.isNaN(Date.parse(`${value}T00:00:00.000Z`))
   && new Date(`${value}T00:00:00.000Z`).toISOString().slice(0, 10) === value;
 
-/** Conservative earnings-only preview; it does not approve, post, pay, or establish Saudi legal compliance. */
-export function calculateEarningsOnlyPayrollPreview(
+/**
+ * Whole-period payroll preview over trusted coverage. ADR-090 enables fixed
+ * deductions; net payable may not go below zero. It does not approve, post,
+ * pay, or establish Saudi legal compliance.
+ */
+export function calculateCoveredPayrollPreview(
   input: PayrollCalculationInput,
   coverage: readonly PayrollCoverage[],
 ): PayrollCalculation {
@@ -39,7 +43,6 @@ export function calculateEarningsOnlyPayrollPreview(
     }
     byEmployee.set(record.employeeId, record);
   }
-  const kinds = new Map(input.components.map(component => [component.code, component.kind]));
   for (const employee of input.employees) {
     const record = byEmployee.get(employee.employeeId);
     if (!record) throw new PayrollCalculationError("COVERAGE_REQUIRED");
@@ -48,11 +51,6 @@ export function calculateEarningsOnlyPayrollPreview(
         || record.agreementStart > input.periodStart
         || (record.agreementEndExclusive !== null && record.agreementEndExclusive < input.periodEndExclusive)) {
       throw new PayrollCalculationError("PARTIAL_PERIOD_UNSUPPORTED");
-    }
-    for (const line of employee.lines) {
-      if (kinds.get(line.componentCode) === "DEDUCTION") {
-        throw new PayrollCalculationError("DEDUCTIONS_NOT_ENABLED");
-      }
     }
   }
   return calculatePayroll(input);

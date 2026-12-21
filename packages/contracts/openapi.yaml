@@ -2,7 +2,7 @@ openapi: 3.1.0
 jsonSchemaDialect: https://json-schema.org/draft/2020-12/schema
 info:
   title: Core Accounting MVP API
-  version: 1.76.0
+  version: 1.80.0
   description: 'مواصفات REST API للنواة المحاسبية القابلة للتوسع.
 
 
@@ -356,6 +356,32 @@ paths:
       requestBody:
         required: true
         content: { application/json: { schema: { $ref: '#/components/schemas/CalculatePayrollRun' } } }
+      responses:
+        '200':
+          description: Successful response
+          content: { application/json: { schema: { $ref: '#/components/schemas/PayrollCommandResult' } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+        '503': { $ref: '#/components/responses/ConcurrencyRetryExhausted' }
+        '504': { $ref: '#/components/responses/RequestDeadlineExceeded' }
+  /payroll/runs/{runId}/adjustments:
+    post:
+      tags: [Payroll]
+      operationId: setPayrollRunAdjustments
+      summary: Replace the one-off earnings and deductions of a draft or calculated run (owner only, ADR-090)
+      x-permission: payroll.runs.manage
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      - { name: runId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/SetPayrollRunAdjustments' } } }
       responses:
         '200':
           description: Successful response
@@ -6387,6 +6413,7 @@ paths:
         PAYROLL_RUN: payroll.runs.manage
         STOCK_COUNT_SESSION: inventory_counts.manage
         FIXED_ASSET_DISPOSAL: fixed_assets.dispose
+        PURCHASE_REQUEST: purchase_requests.manage
       security: [{ SessionCookie: [], CsrfToken: [] }]
       x-idempotency-scope: user + company + operation + key
   /approval-requests/{approvalRequestId}:
@@ -8743,6 +8770,200 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/FixedAssetMovement'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/BusinessRuleViolation'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      x-permission: fixed_assets.manage
+      security:
+      - SessionCookie: []
+        CsrfToken: []
+  /fixed-assets/{assetId}/maintenance:
+    get:
+      tags:
+      - Fixed Assets
+      summary: سجل صيانة أصل ثابت
+      description: سجلات صيانة الأصل، الأحدث إرسالًا أولًا (ADR-065).
+      operationId: listFixedAssetMaintenance
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - name: assetId
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[1-9][0-9]*$
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: قائمة سجلات الصيانة
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/FixedAssetMaintenanceRecord'
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      x-permission: fixed_assets.view
+      security:
+      - SessionCookie: []
+    post:
+      tags:
+      - Fixed Assets
+      summary: إرسال أصل ثابت للصيانة
+      description: يفتح سجل صيانة ويضع البطاقة تحت الصيانة حافظًا حالتها السابقة. التكلفة معلومة مرجعية فقط؛ لا قيد ولا ذمة مورد (ADR-065).
+      operationId: openFixedAssetMaintenance
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - name: assetId
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[1-9][0-9]*$
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FixedAssetMaintenanceOpenRequest'
+      responses:
+        '201':
+          description: تم فتح سجل الصيانة
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FixedAssetMaintenanceRecord'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/BusinessRuleViolation'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      x-permission: fixed_assets.manage
+      security:
+      - SessionCookie: []
+        CsrfToken: []
+  /fixed-assets/{assetId}/maintenance/{recordId}/return:
+    post:
+      tags:
+      - Fixed Assets
+      summary: إرجاع أصل ثابت من الصيانة
+      description: يغلق السجل ويعيد البطاقة إلى حالتها قبل الصيانة (ADR-065).
+      operationId: returnFixedAssetMaintenance
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - name: assetId
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[1-9][0-9]*$
+      - name: recordId
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[1-9][0-9]*$
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FixedAssetMaintenanceReturnRequest'
+      responses:
+        '200':
+          description: تم إرجاع الأصل من الصيانة
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FixedAssetMaintenanceRecord'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/BusinessRuleViolation'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      x-permission: fixed_assets.manage
+      security:
+      - SessionCookie: []
+        CsrfToken: []
+  /fixed-assets/{assetId}/maintenance/{recordId}/cancel:
+    post:
+      tags:
+      - Fixed Assets
+      summary: إلغاء سجل صيانة أصل ثابت
+      description: يغلق السجل ملغيًا ويعيد البطاقة إلى حالتها قبل الصيانة (ADR-065).
+      operationId: cancelFixedAssetMaintenance
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - name: assetId
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[1-9][0-9]*$
+      - name: recordId
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[1-9][0-9]*$
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FixedAssetMaintenanceCancelRequest'
+      responses:
+        '200':
+          description: تم إلغاء سجل الصيانة
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FixedAssetMaintenanceRecord'
         '400':
           $ref: '#/components/responses/ValidationError'
         '401':
@@ -14904,7 +15125,7 @@ paths:
     post:
       tags: [Point of Sale]
       summary: إغلاق الوردية بالنقد المعدود وتسجيل الفرق
-      description: ADR-032. Freezes the Z report; a non-zero variance requires a note. No cash movement is written.
+      description: ADR-032 and ADR-091. Freezes the Z report; a non-zero variance requires a note and is posted as a POS_CASH_VARIANCE journal through PostingEngine (shortage debits POS_CASH_OVER_SHORT, overage credits it). If the journal cannot be posted the shift stays open.
       operationId: closePosShift
       parameters:
       - $ref: '#/components/parameters/PosExpectedUserId'
@@ -15291,6 +15512,106 @@ paths:
         '504': { $ref: '#/components/responses/RequestDeadlineExceeded' }
       x-permission: sales_invoices.print
       security: [{ SessionCookie: [] }]
+  /purchase-requests:
+    get:
+      tags: [Purchase Invoices]
+      summary: قائمة طلبات الشراء
+      description: ADR-092.
+      operationId: listPurchaseRequests
+      parameters:
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PageSize'
+      - { name: status, in: query, schema: { $ref: '#/components/schemas/PurchaseRequestStatus' } }
+      - { name: search, in: query, schema: { type: string, minLength: 1, maxLength: 100 } }
+      responses:
+        '200': { description: قائمة طلبات الشراء, content: { application/json: { schema: { type: object, required: [data, meta], properties: { data: { type: array, items: { $ref: '#/components/schemas/PurchaseRequest' } }, meta: { $ref: '#/components/schemas/PaginationMeta' } } } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+      x-permission: purchase_requests.view
+      security: [{ SessionCookie: [] }]
+    post:
+      tags: [Purchase Invoices]
+      summary: إنشاء مسودة طلب شراء
+      description: ADR-092. No ledger, stock or supplier effect. Send it for approval through POST /approval-requests with subjectType PURCHASE_REQUEST and the request publicId as subjectId.
+      operationId: createPurchaseRequest
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/PurchaseRequestRequest' } } } }
+      responses:
+        '201': { description: تم الإنشاء, content: { application/json: { schema: { $ref: '#/components/schemas/PurchaseRequest' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+      x-permission: purchase_requests.manage
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+  /purchase-requests/{requestId}:
+    get:
+      tags: [Purchase Invoices]
+      summary: عرض طلب شراء
+      operationId: getPurchaseRequest
+      parameters:
+      - { name: requestId, in: path, required: true, schema: { type: string, pattern: '^[1-9][0-9]*$' } }
+      responses:
+        '200': { description: نجاح, content: { application/json: { schema: { $ref: '#/components/schemas/PurchaseRequest' } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+      x-permission: purchase_requests.view
+      security: [{ SessionCookie: [] }]
+    patch:
+      tags: [Purchase Invoices]
+      summary: تعديل مسودة طلب شراء
+      operationId: updatePurchaseRequest
+      parameters:
+      - { name: requestId, in: path, required: true, schema: { type: string, pattern: '^[1-9][0-9]*$' } }
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/PurchaseRequestUpdateRequest' } } } }
+      responses:
+        '200': { description: نجاح, content: { application/json: { schema: { $ref: '#/components/schemas/PurchaseRequest' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+      x-permission: purchase_requests.manage
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+  /purchase-requests/{requestId}/cancel:
+    post:
+      tags: [Purchase Invoices]
+      summary: إلغاء طلب شراء مسودة أو معتمد لم يتحول لأمر
+      operationId: cancelPurchaseRequest
+      parameters:
+      - { name: requestId, in: path, required: true, schema: { type: string, pattern: '^[1-9][0-9]*$' } }
+      requestBody: { required: true, content: { application/json: { schema: { type: object, additionalProperties: false, required: [version, reason], properties: { version: { type: integer, minimum: 1 }, reason: { type: string, x-trim: true, minLength: 3, maxLength: 500 } } } } } }
+      responses:
+        '200': { description: نجاح, content: { application/json: { schema: { $ref: '#/components/schemas/PurchaseRequest' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+      x-permission: purchase_requests.manage
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+  /purchase-requests/{requestId}/purchase-order:
+    post:
+      tags: [Purchase Invoices]
+      summary: تحويل طلب شراء معتمد إلى مسودة أمر شراء
+      description: ADR-092. Requires purchase_requests.view as well. Every request line is ordered once with its quantity; the buyer supplies supplier, currency, prices and accounts.
+      operationId: createPurchaseRequestOrder
+      parameters:
+      - { name: requestId, in: path, required: true, schema: { type: string, pattern: '^[1-9][0-9]*$' } }
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/PurchaseRequestOrderRequest' } } } }
+      responses:
+        '201':
+          description: أُنشئت مسودة أمر الشراء
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [purchaseOrderId, request]
+                properties:
+                  purchaseOrderId: { type: string }
+                  request: { $ref: '#/components/schemas/PurchaseRequest' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+        '503': { $ref: '#/components/responses/ConcurrencyRetryExhausted' }
+        '504': { $ref: '#/components/responses/RequestDeadlineExceeded' }
+      x-permission: purchase_orders.manage
+      security: [{ SessionCookie: [], CsrfToken: [] }]
   /purchase-orders:
     get:
       tags: [Purchase Invoices]
@@ -19327,17 +19648,21 @@ components:
     PayrollEmployeeOption: {"type":"object","additionalProperties":false,"required":["id","employeeNumber","nameAr"],"properties":{"id":{"type":"string","format":"uuid"},"employeeNumber":{"type":"string"},"nameAr":{"type":"string"}}}
     PayrollEmployeeOptions: {"type":"object","additionalProperties":false,"required":["data"],"properties":{"data":{"type":"array","items":{"$ref":"#/components/schemas/PayrollEmployeeOption"}}}}
     PayrollCommandResult: {"type":"object","additionalProperties":false,"required":["id","version"],"properties":{"id":{"type":"string","format":"uuid"},"version":{"type":"integer","minimum":0}}}
-    CreatePayrollAgreement: {"type":"object","additionalProperties":false,"required":["employeeId","startsOn","basicSalary"],"properties":{"employeeId":{"type":"string","format":"uuid"},"startsOn":{"type":"string","format":"date"},"endsBefore":{"type":["string","null"],"format":"date"},"basicSalary":{"type":"string","pattern":"^(?:0|[1-9][0-9]{0,18})(?:\\.[0-9]{1,8})?$"},"fixedAllowance":{"type":["string","null"],"pattern":"^(?:0|[1-9][0-9]{0,18})(?:\\.[0-9]{1,8})?$"}}}
-    PayrollAgreement: {"type":"object","additionalProperties":false,"required":["id","employeeId","employeeNumber","nameAr","startsOn","endsBefore","version","basicSalary","fixedAllowance"],"properties":{"id":{"type":"string","format":"uuid"},"employeeId":{"type":"string","format":"uuid"},"employeeNumber":{"type":"string"},"nameAr":{"type":"string"},"startsOn":{"type":"string","format":"date"},"endsBefore":{"type":["string","null"],"format":"date"},"version":{"type":"integer","minimum":0},"basicSalary":{"type":"string","pattern":"^(?:0|[1-9][0-9]{0,18})(?:\\.[0-9]{1,8})?$"},"fixedAllowance":{"type":["string","null"],"pattern":"^(?:0|[1-9][0-9]{0,18})(?:\\.[0-9]{1,8})?$"}}}
+    CreatePayrollAgreement: {"type":"object","additionalProperties":false,"required":["employeeId","startsOn","basicSalary"],"properties":{"employeeId":{"type":"string","format":"uuid"},"startsOn":{"type":"string","format":"date"},"endsBefore":{"type":["string","null"],"format":"date"},"basicSalary":{"type":"string","pattern":"^(?:0|[1-9][0-9]{0,18})(?:\\.[0-9]{1,8})?$"},"fixedAllowance":{"type":["string","null"],"pattern":"^(?:0|[1-9][0-9]{0,18})(?:\\.[0-9]{1,8})?$"},"fixedDeduction":{"type":["string","null"],"pattern":"^(?:0|[1-9][0-9]{0,18})(?:\\.[0-9]{1,8})?$"}}}
+    PayrollAgreement: {"type":"object","additionalProperties":false,"required":["id","employeeId","employeeNumber","nameAr","startsOn","endsBefore","version","basicSalary","fixedAllowance","fixedDeduction"],"properties":{"id":{"type":"string","format":"uuid"},"employeeId":{"type":"string","format":"uuid"},"employeeNumber":{"type":"string"},"nameAr":{"type":"string"},"startsOn":{"type":"string","format":"date"},"endsBefore":{"type":["string","null"],"format":"date"},"version":{"type":"integer","minimum":0},"basicSalary":{"type":"string","pattern":"^(?:0|[1-9][0-9]{0,18})(?:\\.[0-9]{1,8})?$"},"fixedAllowance":{"type":["string","null"],"pattern":"^(?:0|[1-9][0-9]{0,18})(?:\\.[0-9]{1,8})?$"},"fixedDeduction":{"type":["string","null"],"pattern":"^(?:0|[1-9][0-9]{0,18})(?:\\.[0-9]{1,8})?$"}}}
     PayrollAgreementList: {"type":"object","additionalProperties":false,"required":["data","meta"],"properties":{"data":{"type":"array","items":{"$ref":"#/components/schemas/PayrollAgreement"}},"meta":{"$ref":"#/components/schemas/PaginationMeta"}}}
     CreatePayrollRun: {"type":"object","additionalProperties":false,"required":["periodStart","periodEndExclusive"],"properties":{"periodStart":{"type":"string","format":"date"},"periodEndExclusive":{"type":"string","format":"date"}}}
     CalculatePayrollRun: {"type":"object","additionalProperties":false,"required":["expectedVersion"],"properties":{"expectedVersion":{"type":"integer","minimum":0}}}
+    PayrollSnapshotAdjustment: {"type":"object","additionalProperties":false,"required":["category","kind","amount","note"],"properties":{"category":{"type":"string","enum":["BONUS","OVERTIME","OTHER_EARNING","ABSENCE","PENALTY","WITHHOLDING"]},"kind":{"type":"string","enum":["EARNING","DEDUCTION"]},"amount":{"type":"string","pattern":"^(?:0|[1-9][0-9]{0,18})(?:\\.[0-9]{1,8})?$"},"note":{"type":["string","null"],"maxLength":200}}}
+    PayrollRunAdjustment: {"type":"object","additionalProperties":false,"required":["id","employeeId","employeeNumber","nameAr","category","amount","note"],"properties":{"id":{"type":"string","format":"uuid"},"employeeId":{"type":"string","format":"uuid"},"employeeNumber":{"type":"string"},"nameAr":{"type":"string"},"category":{"type":"string","enum":["BONUS","OVERTIME","OTHER_EARNING","ABSENCE","PENALTY","WITHHOLDING"]},"amount":{"type":"string","pattern":"^(?:0|[1-9][0-9]{0,18})(?:\\.[0-9]{1,8})?$"},"note":{"type":["string","null"],"maxLength":200}}}
+    PayrollRunAdjustmentInput: {"type":"object","additionalProperties":false,"required":["employeeId","category","amount"],"properties":{"employeeId":{"type":"string","format":"uuid"},"category":{"type":"string","enum":["BONUS","OVERTIME","OTHER_EARNING","ABSENCE","PENALTY","WITHHOLDING"]},"amount":{"type":"string","pattern":"^(?:0|[1-9][0-9]{0,18})(?:\\.[0-9]{1,8})?$"},"note":{"type":["string","null"],"maxLength":200}}}
+    SetPayrollRunAdjustments: {"type":"object","additionalProperties":false,"required":["expectedVersion","adjustments"],"properties":{"expectedVersion":{"type":"integer","minimum":0},"adjustments":{"type":"array","maxItems":400,"items":{"$ref":"#/components/schemas/PayrollRunAdjustmentInput"}}}}
     EndPayrollAgreement: {"type":"object","additionalProperties":false,"required":["expectedVersion","endsBefore"],"properties":{"expectedVersion":{"type":"integer","minimum":0},"endsBefore":{"type":"string","format":"date"}}}
     PayrollRun: {"type":"object","additionalProperties":false,"required":["id","periodStart","periodEndExclusive","status","version","employeeCount","makerUserId","approvedByUserId"],"properties":{"id":{"type":"string","format":"uuid"},"periodStart":{"type":"string","format":"date"},"periodEndExclusive":{"type":"string","format":"date"},"status":{"type":"string","enum":["DRAFT","CALCULATED","AWAITING_APPROVAL","APPROVED","POSTED"]},"version":{"type":"integer","minimum":0},"employeeCount":{"type":"integer","minimum":0},"makerUserId":{"type":"string"},"approvedByUserId":{"type":["string","null"]}}}
     PayrollRunList: {"type":"object","additionalProperties":false,"required":["data","meta"],"properties":{"data":{"type":"array","items":{"$ref":"#/components/schemas/PayrollRun"}},"meta":{"$ref":"#/components/schemas/PaginationMeta"}}}
-    PayrollPrivateEmployee: {"type":"object","additionalProperties":false,"required":["employeeId","employeeNumber","nameAr","agreementId","agreementVersion","basicSalary","fixedAllowance","netPayable"],"properties":{"employeeId":{"type":"string","format":"uuid"},"employeeNumber":{"type":"string"},"nameAr":{"type":"string"},"agreementId":{"type":"string","format":"uuid"},"agreementVersion":{"type":"integer","minimum":0},"basicSalary":{"type":"string","pattern":"^(?:0|[1-9][0-9]{0,18})(?:\\.[0-9]{1,8})?$"},"fixedAllowance":{"type":["string","null"],"pattern":"^(?:0|[1-9][0-9]{0,18})(?:\\.[0-9]{1,8})?$"},"netPayable":{"type":"string","pattern":"^(?:0|[1-9][0-9]{0,18})(?:\\.[0-9]{1,8})?$"}}}
-    PayrollPrivateSnapshot: {"type":"object","additionalProperties":false,"required":["schemaVersion","currencyCode","grossEarnings","netPayable","employees"],"properties":{"schemaVersion":{"type":"integer","const":1},"currencyCode":{"type":"string"},"grossEarnings":{"type":"string","pattern":"^(?:0|[1-9][0-9]{0,18})(?:\\.[0-9]{1,8})?$"},"netPayable":{"type":"string","pattern":"^(?:0|[1-9][0-9]{0,18})(?:\\.[0-9]{1,8})?$"},"employees":{"type":"array","items":{"$ref":"#/components/schemas/PayrollPrivateEmployee"}}}}
-    PayrollRunDetail: {"type":"object","additionalProperties":false,"required":["run","details","financial"],"properties":{"run":{"$ref":"#/components/schemas/PayrollRun"},"details":{"oneOf":[{"$ref":"#/components/schemas/PayrollPrivateSnapshot"},{"type":"null"}]},"financial":{"$ref":"#/components/schemas/SourceFinancialState"}}}
+    PayrollPrivateEmployee: {"type":"object","additionalProperties":false,"required":["employeeId","employeeNumber","nameAr","agreementId","agreementVersion","basicSalary","fixedAllowance","netPayable"],"properties":{"employeeId":{"type":"string","format":"uuid"},"employeeNumber":{"type":"string"},"nameAr":{"type":"string"},"agreementId":{"type":"string","format":"uuid"},"agreementVersion":{"type":"integer","minimum":0},"basicSalary":{"type":"string","pattern":"^(?:0|[1-9][0-9]{0,18})(?:\\.[0-9]{1,8})?$"},"fixedAllowance":{"type":["string","null"],"pattern":"^(?:0|[1-9][0-9]{0,18})(?:\\.[0-9]{1,8})?$"},"netPayable":{"type":"string","pattern":"^(?:0|[1-9][0-9]{0,18})(?:\\.[0-9]{1,8})?$"},"fixedDeduction":{"type":["string","null"],"pattern":"^(?:0|[1-9][0-9]{0,18})(?:\\.[0-9]{1,8})?$"},"grossEarnings":{"type":"string","pattern":"^(?:0|[1-9][0-9]{0,18})(?:\\.[0-9]{1,8})?$"},"totalDeductions":{"type":"string","pattern":"^(?:0|[1-9][0-9]{0,18})(?:\\.[0-9]{1,8})?$"},"adjustments":{"type":"array","items":{"$ref":"#/components/schemas/PayrollSnapshotAdjustment"}}}}
+    PayrollPrivateSnapshot: {"type":"object","additionalProperties":false,"required":["schemaVersion","currencyCode","grossEarnings","netPayable","employees"],"properties":{"schemaVersion":{"type":"integer","enum":[1,2]},"currencyCode":{"type":"string"},"grossEarnings":{"type":"string","pattern":"^(?:0|[1-9][0-9]{0,18})(?:\\.[0-9]{1,8})?$"},"netPayable":{"type":"string","pattern":"^(?:0|[1-9][0-9]{0,18})(?:\\.[0-9]{1,8})?$"},"employees":{"type":"array","items":{"$ref":"#/components/schemas/PayrollPrivateEmployee"}},"expenseReductions":{"type":"string","pattern":"^(?:0|[1-9][0-9]{0,18})(?:\\.[0-9]{1,8})?$"},"withholdings":{"type":"string","pattern":"^(?:0|[1-9][0-9]{0,18})(?:\\.[0-9]{1,8})?$"},"totalDeductions":{"type":"string","pattern":"^(?:0|[1-9][0-9]{0,18})(?:\\.[0-9]{1,8})?$"}}}
+    PayrollRunDetail: {"type":"object","additionalProperties":false,"required":["run","details","financial"],"properties":{"run":{"$ref":"#/components/schemas/PayrollRun"},"details":{"oneOf":[{"$ref":"#/components/schemas/PayrollPrivateSnapshot"},{"type":"null"}]},"financial":{"$ref":"#/components/schemas/SourceFinancialState"},"adjustments":{"oneOf":[{"type":"array","items":{"$ref":"#/components/schemas/PayrollRunAdjustment"}},{"type":"null"}]}}}
     PostPayrollRun: {"type":"object","additionalProperties":false,"required":["expectedVersion"],"properties":{"expectedVersion":{"type":"integer","minimum":0}}}
     ReversePayrollRun: {"type":"object","additionalProperties":false,"required":["expectedVersion","reversalDate"],"properties":{"expectedVersion":{"type":"integer","minimum":0},"reversalDate":{"type":"string","format":"date"}}}
     PrepareSourcePayment: {"type":"object","additionalProperties":false,"required":["expectedVersion","documentDate","cashBankAccountId","paymentMethodId"],"properties":{"expectedVersion":{"type":"integer","minimum":0},"documentDate":{"type":"string","format":"date"},"cashBankAccountId":{"type":"string","pattern":"^[1-9][0-9]*$"},"paymentMethodId":{"type":"string","pattern":"^[1-9][0-9]*$"},"referenceNumber":{"type":["string","null"],"maxLength":100}}}
@@ -22701,7 +23026,7 @@ components:
           items: { $ref: '#/components/schemas/EmployeeExpenseCostCenter' }
     ApprovalSubjectType:
       type: string
-      enum: [FINANCIAL_CLOSE_RUN, PROFESSIONAL_TIMESHEET, EMPLOYEE_EXPENSE_CLAIM, PAYROLL_RUN, STOCK_COUNT_SESSION, FIXED_ASSET_DISPOSAL]
+      enum: [FINANCIAL_CLOSE_RUN, PROFESSIONAL_TIMESHEET, EMPLOYEE_EXPENSE_CLAIM, PAYROLL_RUN, STOCK_COUNT_SESSION, FIXED_ASSET_DISPOSAL, PURCHASE_REQUEST]
     ApprovalRequestStatus:
       type: string
       enum: [PENDING, APPROVED, REJECTED, CANCELLED]
@@ -24205,6 +24530,132 @@ components:
           type: integer
           minimum: 0
           description: نسخة البطاقة بعد النقل.
+        createdAt:
+          type: string
+          format: date-time
+    FixedAssetMaintenanceStatus:
+      type: string
+      enum: [OPEN, RETURNED, CANCELLED]
+    FixedAssetMaintenanceOpenRequest:
+      type: object
+      additionalProperties: false
+      required: [version, sentDate, vendorName, description]
+      properties:
+        version:
+          type: integer
+          minimum: 0
+        sentDate:
+          type: string
+          format: date
+          description: تاريخ الإرسال؛ لا يسبق الاقتناء ولا يتجاوز اليوم.
+        expectedReturnDate:
+          type: [string, 'null']
+          format: date
+          description: العودة المتوقعة؛ لا تسبق الإرسال.
+        vendorName:
+          type: string
+          x-trim: true
+          minLength: 1
+          maxLength: 160
+        description:
+          type: string
+          x-trim: true
+          minLength: 3
+          maxLength: 500
+        cost:
+          oneOf:
+          - $ref: '#/components/schemas/Money'
+          - type: 'null'
+          description: تكلفة معلوماتية فقط؛ لا تنشئ قيدًا ولا ذمة.
+    FixedAssetMaintenanceReturnRequest:
+      type: object
+      additionalProperties: false
+      required: [version, returnedDate]
+      properties:
+        version:
+          type: integer
+          minimum: 0
+        returnedDate:
+          type: string
+          format: date
+        cost:
+          oneOf:
+          - $ref: '#/components/schemas/Money'
+          - type: 'null'
+          description: التكلفة الفعلية المعلوماتية عند العودة؛ الغائب يبقي تكلفة الفتح.
+    FixedAssetMaintenanceCancelRequest:
+      type: object
+      additionalProperties: false
+      required: [version, reason]
+      properties:
+        version:
+          type: integer
+          minimum: 0
+        reason:
+          type: string
+          x-trim: true
+          minLength: 3
+          maxLength: 500
+    FixedAssetMaintenanceRecord:
+      type: object
+      required: [id, fixedAssetId, sentDate, expectedReturnDate, returnedDate, vendorName, description, cost, status, previousStatus, cancelReason, openedBy, closedBy, assetVersion, version, createdAt]
+      properties:
+        id:
+          type: string
+          pattern: ^[1-9][0-9]*$
+        fixedAssetId:
+          type: string
+          pattern: ^[1-9][0-9]*$
+        sentDate:
+          type: string
+          format: date
+        expectedReturnDate:
+          type: [string, 'null']
+          format: date
+        returnedDate:
+          type: [string, 'null']
+          format: date
+        vendorName:
+          type: string
+        description:
+          type: string
+        cost:
+          oneOf:
+          - $ref: '#/components/schemas/Money'
+          - type: 'null'
+        status:
+          $ref: '#/components/schemas/FixedAssetMaintenanceStatus'
+        previousStatus:
+          $ref: '#/components/schemas/FixedAssetActiveStatus'
+        cancelReason:
+          type: [string, 'null']
+        openedBy:
+          type: object
+          required: [id, name]
+          properties:
+            id:
+              type: string
+              pattern: ^[1-9][0-9]*$
+            name:
+              type: string
+        closedBy:
+          oneOf:
+          - type: 'null'
+          - type: object
+            required: [id, name]
+            properties:
+              id:
+                type: string
+                pattern: ^[1-9][0-9]*$
+              name:
+                type: string
+        assetVersion:
+          type: integer
+          minimum: 0
+          description: نسخة البطاقة بعد آخر خطوة على هذا السجل.
+        version:
+          type: integer
+          minimum: 0
         createdAt:
           type: string
           format: date-time
@@ -27673,6 +28124,107 @@ components:
             displayName: { type: string, maxLength: 160 }
         invoice: { $ref: '#/components/schemas/PosSaleInvoiceSummary' }
         receipt: { $ref: '#/components/schemas/PosSaleDocumentSummary' }
+    PurchaseRequestStatus:
+      type: string
+      enum: [DRAFT, AWAITING_APPROVAL, APPROVED, ORDERED, CANCELLED]
+    PurchaseRequestLineRequest:
+      type: object
+      additionalProperties: false
+      required: [description, quantity, estimatedUnitPrice]
+      properties:
+        inventoryItemId: { type: [string, 'null'], pattern: '^[1-9][0-9]*$' }
+        description: { type: string, x-trim: true, minLength: 1, maxLength: 500 }
+        quantity: { type: string, pattern: '^(0|[1-9][0-9]{0,12})(\.[0-9]{1,6})?$' }
+        estimatedUnitPrice: { type: string, pattern: '^(0|[1-9][0-9]{0,14})(\.[0-9]{1,4})?$' }
+        costCenterId: { type: [string, 'null'], pattern: '^[1-9][0-9]*$' }
+    PurchaseRequestRequest:
+      type: object
+      additionalProperties: false
+      required: [requestDate, purpose, lines]
+      properties:
+        requestDate: { type: string, format: date }
+        neededBy: { type: [string, 'null'], format: date }
+        warehouseId: { type: [string, 'null'], pattern: '^[1-9][0-9]*$' }
+        suggestedSupplierId: { type: [string, 'null'], pattern: '^[1-9][0-9]*$' }
+        purpose: { type: string, x-trim: true, minLength: 3, maxLength: 1000 }
+        lines: { type: array, minItems: 1, maxItems: 200, items: { $ref: '#/components/schemas/PurchaseRequestLineRequest' } }
+    PurchaseRequestUpdateRequest:
+      type: object
+      additionalProperties: false
+      required: [version, requestDate, purpose, lines]
+      properties:
+        version: { type: integer, minimum: 1 }
+        requestDate: { type: string, format: date }
+        neededBy: { type: [string, 'null'], format: date }
+        warehouseId: { type: [string, 'null'], pattern: '^[1-9][0-9]*$' }
+        suggestedSupplierId: { type: [string, 'null'], pattern: '^[1-9][0-9]*$' }
+        purpose: { type: string, x-trim: true, minLength: 3, maxLength: 1000 }
+        lines: { type: array, minItems: 1, maxItems: 200, items: { $ref: '#/components/schemas/PurchaseRequestLineRequest' } }
+    PurchaseRequestOrderRequest:
+      type: object
+      additionalProperties: false
+      required: [version, supplierId, currencyId, orderDate, lines]
+      properties:
+        version: { type: integer, minimum: 1 }
+        supplierId: { type: string, pattern: '^[1-9][0-9]*$' }
+        currencyId: { type: string, pattern: '^[1-9][0-9]*$' }
+        orderDate: { type: string, format: date }
+        expectedDate: { type: [string, 'null'], format: date }
+        notes: { type: [string, 'null'], x-trim: true, maxLength: 1000 }
+        lines:
+          type: array
+          minItems: 1
+          maxItems: 200
+          items:
+            type: object
+            additionalProperties: false
+            required: [lineNumber, unitPrice, discountAmount, debitAccountId]
+            properties:
+              lineNumber: { type: integer, minimum: 1, maximum: 200 }
+              unitPrice: { type: string, pattern: '^(0|[1-9][0-9]{0,14})(\.[0-9]{1,4})?$' }
+              discountAmount: { type: string, pattern: '^(0|[1-9][0-9]{0,14})(\.[0-9]{1,4})?$' }
+              debitAccountId: { type: string, pattern: '^[1-9][0-9]*$' }
+              costCenterId: { type: [string, 'null'], pattern: '^[1-9][0-9]*$' }
+              taxRateId: { type: [string, 'null'], pattern: '^[1-9][0-9]*$' }
+    PurchaseRequest:
+      type: object
+      additionalProperties: false
+      required: [id, publicId, code, status, requestDate, neededBy, warehouse, suggestedSupplier, purpose, estimatedTotal, requestedBy, submittedAt, approvedBy, approvedAt, lastRejectionReason, purchaseOrder, orderedAt, cancelledAt, cancelReason, version, lines]
+      properties:
+        id: { type: string }
+        publicId: { type: string, format: uuid, description: Use as subjectId when sending the request for approval. }
+        code: { type: string }
+        status: { $ref: '#/components/schemas/PurchaseRequestStatus' }
+        requestDate: { type: string, format: date }
+        neededBy: { type: [string, 'null'], format: date }
+        warehouse: { type: [object, 'null'], additionalProperties: false, required: [id, code, nameAr], properties: { id: { type: string }, code: { type: string }, nameAr: { type: string } } }
+        suggestedSupplier: { type: [object, 'null'], additionalProperties: false, required: [id, code, nameAr], properties: { id: { type: string }, code: { type: string }, nameAr: { type: string } } }
+        purpose: { type: string }
+        estimatedTotal: { type: string }
+        requestedBy: { type: object, additionalProperties: false, required: [id, displayName], properties: { id: { type: string }, displayName: { type: string } } }
+        submittedAt: { type: [string, 'null'], format: date-time }
+        approvedBy: { type: [object, 'null'], additionalProperties: false, required: [id, displayName], properties: { id: { type: string }, displayName: { type: string } } }
+        approvedAt: { type: [string, 'null'], format: date-time }
+        lastRejectionReason: { type: [string, 'null'] }
+        purchaseOrder: { type: [object, 'null'], additionalProperties: false, required: [id, code, status], properties: { id: { type: string }, code: { type: string }, status: { type: string, enum: [DRAFT, APPROVED, CLOSED, CANCELLED] } } }
+        orderedAt: { type: [string, 'null'], format: date-time }
+        cancelledAt: { type: [string, 'null'], format: date-time }
+        cancelReason: { type: [string, 'null'] }
+        version: { type: integer }
+        lines:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [lineNumber, inventoryItemId, description, quantity, estimatedUnitPrice, estimatedAmount, costCenterId]
+            properties:
+              lineNumber: { type: integer }
+              inventoryItemId: { type: [string, 'null'] }
+              description: { type: string }
+              quantity: { type: string }
+              estimatedUnitPrice: { type: string }
+              estimatedAmount: { type: string }
+              costCenterId: { type: [string, 'null'] }
     PurchaseOrderLineRequest:
       type: object
       additionalProperties: false
@@ -28002,9 +28554,13 @@ components:
       properties:
         countedCash: { type: string, pattern: '^(0|[1-9][0-9]{0,14})(\.[0-9]{1,4})?$' }
         closingNote: { type: [string, 'null'], x-trim: true, maxLength: 500 }
+        documentDate:
+          type: [string, 'null']
+          format: date
+          description: ADR-091. Business date of the over/short journal. Defaults to today in the company time zone.
     PosShift:
       type: object
-      required: [id, status, cashBankAccount, openedBy, openedAt, openingFloat, closedBy, closedAt, salesCount, salesTotal, returnsCount, refundsTotal, expectedCash, countedCash, variance, closingNote, version]
+      required: [id, status, cashBankAccount, openedBy, openedAt, openingFloat, closedBy, closedAt, salesCount, salesTotal, returnsCount, refundsTotal, expectedCash, countedCash, variance, closingNote, varianceJournal, version]
       properties:
         id: { type: string }
         status: { type: string, enum: [OPEN, CLOSED] }
@@ -28039,6 +28595,18 @@ components:
         countedCash: { type: [string, 'null'] }
         variance: { type: [string, 'null'] }
         closingNote: { type: [string, 'null'] }
+        varianceJournal:
+          description: ADR-091. The over/short journal posted at close; null when there was no variance or the shift closed before ADR-091.
+          oneOf:
+          - type: 'null'
+          - type: object
+            additionalProperties: false
+            required: [documentId, documentNumber, documentDate, status]
+            properties:
+              documentId: { type: string }
+              documentNumber: { type: string }
+              documentDate: { type: string, format: date }
+              status: { type: string, enum: [DRAFT, POSTED, REVERSED, CANCELLED] }
         version: { type: integer, minimum: 1 }
     PosReturnRequest:
       type: object

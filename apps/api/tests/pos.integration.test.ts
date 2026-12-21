@@ -1,3 +1,4 @@
+import type { AccountingDefaultMappingSource } from "@prisma/client";
 import { verify } from "argon2";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -17,6 +18,8 @@ import { PosService } from "../src/pos/pos-service.js";
 import { PosRecoveryService } from "../src/pos/recovery-service.js";
 import { PosShiftService } from "../src/pos/shift-service.js";
 import { PrismaPosShiftTreasuryAdapter } from "../src/pos/adapters/prisma-pos-shift-treasury-adapter.js";
+import { SourceAccrualPosVarianceAdapter } from "../src/pos/adapters/source-accrual-pos-variance-adapter.js";
+import { SourceAccrualPostingService } from "../src/core-accounting/source-accruals/source-accrual-posting.js";
 import { PrismaPosRecoveryQueryAdapter } from "../src/platform/prisma-pos-recovery-query-adapter.js";
 import { TaxService } from "../src/tax/tax-service.js";
 import { PrismaAccountReferenceLockAdapter } from "../src/accounts/prisma-account-reference-lock-adapter.js";
@@ -85,10 +88,20 @@ describe.runIf(enabled)("POS cash-sale vertical slice with MariaDB", () => {
     await prisma!.salesInvoice.deleteMany({ where: { ...invoiceWhere, sourceInvoiceId: { not: null } } });
     await prisma!.salesInvoice.deleteMany({ where: invoiceWhere });
     await prisma!.documentPrintArchive.deleteMany({ where: { companyId, accountingDocument: { fiscalPeriod: { fiscalYearId: id } } } });
+    await prisma!.posShift.updateMany({ where: { companyId, varianceDocument: { fiscalPeriod: { fiscalYearId: id } } }, data: { varianceDocumentId: null } });
     await prisma!.accountingDocument.deleteMany({ where: documentWhere });
     await prisma!.documentSequence.deleteMany({ where: { companyId, fiscalYearId: id } });
     await prisma!.fiscalPeriod.deleteMany({ where: { companyId, fiscalYearId: id } });
     await prisma!.fiscalYear.deleteMany({ where: { companyId, id } });
+  }
+
+  // ADR-091: the shift tests point POS_CASH_OVER_SHORT at their own account and restore the company's mapping afterwards.
+  let savedOverShort: { accountId: bigint; source: AccountingDefaultMappingSource } | null | undefined;
+  async function restoreOverShortMapping() {
+    if (savedOverShort === undefined) return;
+    await prisma!.companyAccountingDefaultMapping.deleteMany({ where: { companyId, key: "POS_CASH_OVER_SHORT" } });
+    if (savedOverShort) await prisma!.companyAccountingDefaultMapping.create({ data: { companyId, key: "POS_CASH_OVER_SHORT", ...savedOverShort } });
+    savedOverShort = undefined;
   }
 
   beforeAll(async () => {
@@ -114,6 +127,7 @@ describe.runIf(enabled)("POS cash-sale vertical slice with MariaDB", () => {
     await prisma!.posOpenShift.deleteMany({ where: { companyId, cashBankAccount: { code: "IT-POS-CASH" } } });
     await prisma!.posShift.deleteMany({ where: { companyId, cashBankAccount: { code: "IT-POS-CASH" } } });
     await prisma!.cashBankAccount.deleteMany({ where: { companyId, code: "IT-POS-CASH" } });
+    await prisma!.companyAccountingDefaultMapping.deleteMany({ where: { companyId, account: { code: { startsWith: "IT-POS-" } } } });
     await prisma!.account.deleteMany({ where: { companyId, code: { startsWith: "IT-POS-" } } });
 
     const accountTypes = Object.fromEntries((await prisma!.accountType.findMany()).map((value) => [value.class, value.id]));
@@ -167,11 +181,12 @@ describe.runIf(enabled)("POS cash-sale vertical slice with MariaDB", () => {
       SESSION_TTL_HOURS: 12,
       DATABASE_URL: databaseUrl,
     }, { auth, pos, posRecovery: new PosRecoveryService(new PrismaPosRecoveryQueryAdapter(prisma!)),
-      posShifts: new PosShiftService(prisma!, new PrismaPosShiftTreasuryAdapter()), sellingProfiles: createSellingProfileService(prisma!) });
+      posShifts: new PosShiftService(prisma!, new PrismaPosShiftTreasuryAdapter(), new SourceAccrualPosVarianceAdapter(new SourceAccrualPostingService())), sellingProfiles: createSellingProfileService(prisma!) });
   });
 
   afterAll(async () => {
     if (!prisma) return;
+    await restoreOverShortMapping();
     await prisma.idempotencyRecord.deleteMany({ where: { companyId, operation: { in: ["COMPLETE_POS_CHECKOUT", "COMPLETE_POS_RETURN", "OPEN_POS_SHIFT", "CLOSE_POS_SHIFT"] } } });
     await prisma.auditLog.deleteMany({ where: { companyId, entityType: { in: ["POS_SALE", "POS_RETURN", "CUSTOMER_REFUND", "POS_SHIFT", "SALES_INVOICE", "RECEIPT", "INVENTORY_MOVEMENT"] } } });
     if (yearId) await removeYear(yearId);
@@ -449,10 +464,28 @@ describe.runIf(enabled)("POS cash-sale vertical slice with MariaDB", () => {
     expect(live.body).toMatchObject({ status: "OPEN", salesCount: 1, salesTotal: "50.0000", returnsCount: 1, refundsTotal: "25.0000", expectedCash: "125.0000", countedCash: null });
     await post(`/pos/shifts/${shiftId}/close`, "150e8400-e29b-41d4-a716-446655440001", { countedCash: "124.0000" })
       .expect(422).expect(({ body }) => expect(body.reason).toBe("SHIFT_VARIANCE_NOTE_REQUIRED"));
-    const closeBody = { countedCash: "124.0000", closingNote: "نقص عملة معدنية" };
+    const closeBody = { countedCash: "124.0000", closingNote: "نقص عملة معدنية", documentDate: "2048-08-29" };
+
+    // ADR-091: without an over/short account the journal cannot post, so the shift stays open.
+    const previous = await prisma!.companyAccountingDefaultMapping.findUnique({ where: { companyId_key: { companyId, key: "POS_CASH_OVER_SHORT" } } });
+    savedOverShort = previous ? { accountId: previous.accountId, source: previous.source } : null;
+    await prisma!.companyAccountingDefaultMapping.deleteMany({ where: { companyId, key: "POS_CASH_OVER_SHORT" } });
+    await post(`/pos/shifts/${shiftId}/close`, "050e8400-e29b-41d4-a716-446655440009", closeBody)
+      .expect(422).expect(({ body }) => expect(body.reason).toBe("SHIFT_VARIANCE_ACCOUNTING_DEFAULT_MAPPING_REQUIRED"));
+    expect((await prisma!.posShift.findUniqueOrThrow({ where: { id: BigInt(shiftId) } })).status).toBe("OPEN");
+    const accountTypes = Object.fromEntries((await prisma!.accountType.findMany()).map((value) => [value.class, value.id]));
+    const overShort = await prisma!.account.create({ data: { companyId, accountTypeId: accountTypes.EXPENSE!, code: "IT-POS-OVER-SHORT", nameAr: "عجز وزيادة صندوق اختباري", level: 1, allowsPosting: true } });
+    accountIds.push(overShort.id);
+    await prisma!.companyAccountingDefaultMapping.create({ data: { companyId, key: "POS_CASH_OVER_SHORT", accountId: overShort.id, source: "MANUAL" } });
+
     const closed = await post(`/pos/shifts/${shiftId}/close`, "250e8400-e29b-41d4-a716-446655440001", closeBody).expect(200);
     expect(closed.body).toMatchObject({ status: "CLOSED", salesTotal: "50.0000", refundsTotal: "25.0000", expectedCash: "125.0000",
-      countedCash: "124.0000", variance: "-1.0000", closingNote: "نقص عملة معدنية", version: 2 });
+      countedCash: "124.0000", variance: "-1.0000", closingNote: "نقص عملة معدنية", version: 2,
+      varianceJournal: { documentDate: "2048-08-29", status: "POSTED" } });
+    const shortage = await prisma!.journalLine.findMany({ where: { companyId, journalEntry: { accountingDocumentId: BigInt(closed.body.varianceJournal.documentId) } }, orderBy: { lineNumber: "asc" } });
+    expect(shortage.map((line) => [line.accountId, line.debitAmount.toFixed(4), line.creditAmount.toFixed(4)]))
+      .toEqual([[overShort.id, "1.0000", "0.0000"], [accountIds[1]!, "0.0000", "1.0000"]]);
+    expect((await prisma!.accountingDocument.findUniqueOrThrow({ where: { id: BigInt(closed.body.varianceJournal.documentId) } })).documentType).toBe("POS_CASH_VARIANCE");
     const replay = await post(`/pos/shifts/${shiftId}/close`, "250e8400-e29b-41d4-a716-446655440001", closeBody).expect(200);
     expect(replay.body).toEqual(closed.body);
     await post(`/pos/shifts/${shiftId}/close`, "350e8400-e29b-41d4-a716-446655440001", closeBody)
@@ -469,5 +502,18 @@ describe.runIf(enabled)("POS cash-sale vertical slice with MariaDB", () => {
     expect(frozen.body).toMatchObject({ refundsTotal: "25.0000", expectedCash: "125.0000" });
     const listed = await agent.get("/api/v1/pos/shifts?status=CLOSED&page=1&pageSize=5").set(posHeaders).expect(200);
     expect(listed.body.data.map((row: { id: string }) => row.id)).toContain(shiftId);
+
+    // An overage debits the cash ledger and credits over/short; a matching count posts nothing.
+    const second = await post("/pos/shifts", "c60e8400-e29b-41d4-a716-446655440000", openBody).expect(201);
+    const over = await post(`/pos/shifts/${second.body.id}/close`, "260e8400-e29b-41d4-a716-446655440001",
+      { countedCash: "102.5000", closingNote: "زيادة غير مفسرة", documentDate: "2048-08-30" }).expect(200);
+    expect(over.body).toMatchObject({ variance: "2.5000", varianceJournal: { documentDate: "2048-08-30", status: "POSTED" } });
+    const overage = await prisma!.journalLine.findMany({ where: { companyId, journalEntry: { accountingDocumentId: BigInt(over.body.varianceJournal.documentId) } }, orderBy: { lineNumber: "asc" } });
+    expect(overage.map((line) => [line.accountId, line.debitAmount.toFixed(4), line.creditAmount.toFixed(4)]))
+      .toEqual([[accountIds[1]!, "2.5000", "0.0000"], [overShort.id, "0.0000", "2.5000"]]);
+    const third = await post("/pos/shifts", "c70e8400-e29b-41d4-a716-446655440000", openBody).expect(201);
+    const even = await post(`/pos/shifts/${third.body.id}/close`, "270e8400-e29b-41d4-a716-446655440001", { countedCash: "100.0000" }).expect(200);
+    expect(even.body).toMatchObject({ variance: "0.0000", varianceJournal: null });
+    await restoreOverShortMapping();
   }, 30_000);
 });
