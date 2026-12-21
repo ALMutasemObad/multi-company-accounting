@@ -5,7 +5,7 @@
   "packageManager": "npm@12.0.2",
   "engines": { "node": ">=22" },
   "dependencies": { "prisma": "7.10.1" },
-  "overrides": { "mysql2": "3.24.4", "deepmerge-ts": "8.0.2", "effect": "3.22.6" },
+  "overrides": { "mysql2": "3.25.0", "deepmerge-ts": "8.0.2", "effect": "3.22.6" },
   "allowScripts": {
     "@prisma/engines@7.10.1": true,
     "prisma@7.10.1": true
