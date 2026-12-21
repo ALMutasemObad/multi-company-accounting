@@ -322,12 +322,13 @@
         "apps/api/src/treasury/cash-transfer-service.ts",
         "apps/api/src/budgets/budget-service.ts",
         "apps/api/src/inventory/reorder-levels/reorder-level-service.ts",
-        "apps/api/src/inventory/bin-locations/bin-location-service.ts"
+        "apps/api/src/inventory/bin-locations/bin-location-service.ts",
+        "apps/api/src/inventory/stock-card/stock-card-service.ts"
       ],
       "toPaths": ["apps/api/src/branches/branch-reference.ts"],
       "typeOnly": false,
       "status": "implemented",
-      "reason": "ADR-035: tenant provisioning creates the head office, Inventory/Treasury validate the branch their own rows link to, the posting engine resolves a document's default branch, and reports apply the user's branch scope, and source documents, internal transfers (ADR-070) included, resolve the branch they are filed under (phase 3a). The fixed-asset register (ADR-037) files each asset under a branch the user may work in, and asset counts (ADR-038) run per branch and may move a found asset to the counted branch, and asset labels (ADR-039) print only cards in the user's branches; the opening asset import (ADR-040) creates cards only in the user's branches. Depreciation runs (ADR-046) file under the head office and need a user with no branch limit. Cards made from a purchase invoice line (ADR-048) take the invoice's branch and list only lines in the user's branches. Budgets (ADR-074) check the branch they are filed under and the user's branch scope. Reorder levels (ADR-062) apply the user's branch scope to the warehouse a level belongs to. Bin locations (ADR-063) apply the user's branch scope to the warehouse a location belongs to. Only branch-reference.ts writes or reads branches for them."
+      "reason": "ADR-035: tenant provisioning creates the head office, Inventory/Treasury validate the branch their own rows link to, the posting engine resolves a document's default branch, and reports apply the user's branch scope, and source documents, internal transfers (ADR-070) included, resolve the branch they are filed under (phase 3a). The fixed-asset register (ADR-037) files each asset under a branch the user may work in, and asset counts (ADR-038) run per branch and may move a found asset to the counted branch, and asset labels (ADR-039) print only cards in the user's branches; the opening asset import (ADR-040) creates cards only in the user's branches. Depreciation runs (ADR-046) file under the head office and need a user with no branch limit. Cards made from a purchase invoice line (ADR-048) take the invoice's branch and list only lines in the user's branches. Budgets (ADR-074) check the branch they are filed under and the user's branch scope. Reorder levels (ADR-062) apply the user's branch scope to the warehouse a level belongs to. Bin locations (ADR-063) apply the user's branch scope to the warehouse a location belongs to. The item stock card (ADR-100) applies the user's branch scope to the warehouses whose movement faces it shows. Only branch-reference.ts writes or reads branches for them."
     }
   ],
   "forbiddenImports": [

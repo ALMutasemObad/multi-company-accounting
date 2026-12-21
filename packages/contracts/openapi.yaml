@@ -2,7 +2,7 @@ openapi: 3.1.0
 jsonSchemaDialect: https://json-schema.org/draft/2020-12/schema
 info:
   title: Core Accounting MVP API
-  version: 1.76.0
+  version: 1.77.0
   description: 'مواصفات REST API للنواة المحاسبية القابلة للتوسع.
 
 
@@ -11405,6 +11405,79 @@ paths:
         '400': { $ref: '#/components/responses/ValidationError' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/InternalError' }
+      x-permission: inventory_movements.view
+      security: [{ SessionCookie: [] }]
+  /reports/inventory-stock-card:
+    get:
+      tags: [Reports]
+      summary: بطاقة صنف برصيد جارٍ بين تاريخين
+      description: ADR-100. للقراءة فقط، من أسطر الحركات المرحّلة؛ الحركة المعكوسة وعكسها يظهران معًا، والتحويل بين مستودعين داخل النطاق يظهر سطر خروج وسطر دخول عند غياب warehouseId. نطاق فروع المستخدم يصفّي المستودعات.
+      operationId: getInventoryStockCard
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - name: inventoryItemId
+        in: query
+        required: true
+        schema: { type: string, pattern: '^[1-9][0-9]*$' }
+      - name: warehouseId
+        in: query
+        schema: { type: string, pattern: '^[1-9][0-9]*$' }
+      - name: from
+        in: query
+        required: true
+        schema: { type: string, format: date }
+      - name: to
+        in: query
+        required: true
+        schema: { type: string, format: date }
+      responses:
+        '200':
+          description: بطاقة الصنف برصيد افتتاحي وأسطر ورصيد ختامي
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/InventoryStockCard' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+        '500': { $ref: '#/components/responses/InternalError' }
+      x-permission: inventory_movements.view
+      security: [{ SessionCookie: [] }]
+  /reports/inventory-stock-card.xlsx:
+    get:
+      tags: [Reports]
+      summary: تنزيل بطاقة الصنف بصيغة Excel
+      operationId: exportInventoryStockCardXlsx
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - name: inventoryItemId
+        in: query
+        required: true
+        schema: { type: string, pattern: '^[1-9][0-9]*$' }
+      - name: warehouseId
+        in: query
+        schema: { type: string, pattern: '^[1-9][0-9]*$' }
+      - name: from
+        in: query
+        required: true
+        schema: { type: string, format: date }
+      - name: to
+        in: query
+        required: true
+        schema: { type: string, format: date }
+      responses:
+        '200':
+          description: ملف Excel لبطاقة الصنف
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema: { type: string, format: binary }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
         '500': { $ref: '#/components/responses/InternalError' }
       x-permission: inventory_movements.view
       security: [{ SessionCookie: [] }]
@@ -25741,6 +25814,65 @@ components:
           properties:
             rowCount: { type: integer, minimum: 0, maximum: 5000 }
             warehouseCount: { type: integer, minimum: 0, maximum: 5000 }
+    InventoryStockCardBalance:
+      type: object
+      additionalProperties: false
+      required: [quantity, valueBase]
+      properties:
+        quantity: { type: string, pattern: '^-?[0-9]{1,13}\.[0-9]{6}$' }
+        valueBase: { type: string, pattern: '^-?[0-9]{1,15}\.[0-9]{4}$' }
+    InventoryStockCardRow:
+      type: object
+      additionalProperties: false
+      required: [date, movementId, movementNumber, movementType, status, sourceType, sourceDocumentNumber, warehouse, direction, quantityIn, quantityOut, unitCostBase, valueBase, isCostInitialized, runningQuantity, runningValueBase]
+      properties:
+        date: { type: string, format: date }
+        movementId: { type: string, pattern: '^[1-9][0-9]*$' }
+        movementNumber: { type: string, maxLength: 40 }
+        movementType: { $ref: '#/components/schemas/InventoryMovementType' }
+        status: { type: string, enum: [POSTED, REVERSED] }
+        sourceType:
+          oneOf:
+          - { type: string, enum: [SALES_INVOICE, SALES_CREDIT_NOTE, PURCHASE_INVOICE, PURCHASE_DEBIT_NOTE] }
+          - { type: 'null' }
+        sourceDocumentNumber: { type: [string, 'null'], maxLength: 40 }
+        warehouse: { $ref: '#/components/schemas/InventoryWarehouseReference' }
+        direction: { type: string, enum: [IN, OUT] }
+        quantityIn: { type: string, pattern: '^[0-9]{1,13}\.[0-9]{6}$' }
+        quantityOut: { type: string, pattern: '^[0-9]{1,13}\.[0-9]{6}$' }
+        unitCostBase: { type: string, pattern: '^[0-9]{1,11}\.[0-9]{8}$' }
+        valueBase: { type: string, pattern: '^-?[0-9]{1,15}\.[0-9]{4}$' }
+        isCostInitialized: { type: boolean }
+        runningQuantity: { type: string, pattern: '^-?[0-9]{1,13}\.[0-9]{6}$' }
+        runningValueBase: { type: string, pattern: '^-?[0-9]{1,15}\.[0-9]{4}$' }
+    InventoryStockCard:
+      type: object
+      additionalProperties: false
+      required: [inventoryItem, warehouse, from, to, opening, rows, closing, totals]
+      properties:
+        inventoryItem: { $ref: '#/components/schemas/InventoryItemReference' }
+        warehouse:
+          oneOf:
+          - { $ref: '#/components/schemas/InventoryWarehouseReference' }
+          - { type: 'null' }
+        from: { type: string, format: date }
+        to: { type: string, format: date }
+        opening: { $ref: '#/components/schemas/InventoryStockCardBalance' }
+        rows:
+          type: array
+          maxItems: 20000
+          items: { $ref: '#/components/schemas/InventoryStockCardRow' }
+        closing: { $ref: '#/components/schemas/InventoryStockCardBalance' }
+        totals:
+          type: object
+          additionalProperties: false
+          required: [rowCount, quantityIn, quantityOut, valueInBase, valueOutBase]
+          properties:
+            rowCount: { type: integer, minimum: 0, maximum: 20000 }
+            quantityIn: { type: string, pattern: '^[0-9]{1,13}\.[0-9]{6}$' }
+            quantityOut: { type: string, pattern: '^[0-9]{1,13}\.[0-9]{6}$' }
+            valueInBase: { type: string, pattern: '^[0-9]{1,15}\.[0-9]{4}$' }
+            valueOutBase: { type: string, pattern: '^[0-9]{1,15}\.[0-9]{4}$' }
     InventoryBinLocationSetRequest:
       type: object
       additionalProperties: false
