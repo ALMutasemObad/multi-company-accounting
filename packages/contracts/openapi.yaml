@@ -2,7 +2,7 @@ openapi: 3.1.0
 jsonSchemaDialect: https://json-schema.org/draft/2020-12/schema
 info:
   title: Core Accounting MVP API
-  version: 1.79.0
+  version: 1.80.0
   description: 'مواصفات REST API للنواة المحاسبية القابلة للتوسع.
 
 
@@ -18604,6 +18604,26 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
         '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+  /crm/leads/{leadId}/disqualify:
+    post:
+      tags: [CRM]
+      summary: استبعاد عميل محتمل مع السبب
+      description: ADR-086. من الحالتين جديد وتم التواصل فقط، والسبب إلزامي ويُحفظ. العميل المحتمل المؤهل تُغلق فرصته بالخسارة بدلًا من ذلك.
+      operationId: disqualifyCrmLead
+      x-permission: crm.manage
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+      parameters:
+      - { name: leadId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { $ref: '#/components/parameters/IdempotencyKey' }
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/CrmReasonRequest' } } } }
+      responses:
+        '200': { description: تم, content: { application/json: { schema: { $ref: '#/components/schemas/CrmLeadResponse' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
   /crm/leads/{leadId}/qualify:
     post:
       tags: [CRM]
@@ -18659,6 +18679,44 @@ paths:
         '200': { description: القائمة, content: { application/json: { schema: { $ref: '#/components/schemas/CrmOpportunityListResponse' } } } }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [CRM]
+      summary: إنشاء فرصة مباشرة لعميل حالي
+      description: ADR-086. فرصة لعميل موجود ونشط دون عميل محتمل، بنفس قواعد المبلغ والعملة والاحتمال في التأهيل.
+      operationId: createCrmOpportunity
+      x-permission: crm.manage
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+      parameters:
+      - { $ref: '#/components/parameters/IdempotencyKey' }
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/CrmOpportunityCreateRequest' } } } }
+      responses:
+        '201': { description: أُنشئت الفرصة, content: { application/json: { schema: { $ref: '#/components/schemas/CrmOpportunityResponse' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+  /crm/opportunities/{opportunityId}:
+    patch:
+      tags: [CRM]
+      summary: تعديل فرصة مفتوحة
+      description: ADR-086. العنوان والمالك وتاريخ الإغلاق المتوقع والمبلغ وعملته، في المراحل المفتوحة فقط. المبلغ وعملته معًا أو لا شيء.
+      operationId: updateCrmOpportunity
+      x-permission: crm.manage
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+      parameters:
+      - { name: opportunityId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { $ref: '#/components/parameters/IdempotencyKey' }
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/CrmOpportunityUpdateRequest' } } } }
+      responses:
+        '200': { description: تم, content: { application/json: { schema: { $ref: '#/components/schemas/CrmOpportunityResponse' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
   /crm/opportunities/{opportunityId}/stage:
     post:
       tags: [CRM]
@@ -18774,6 +18832,26 @@ paths:
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/CrmActivityCreateRequest' } } } }
       responses:
         '201': { description: تم الإنشاء, content: { application/json: { schema: { $ref: '#/components/schemas/CrmActivityResponse' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+  /crm/activities/{activityId}/cancel:
+    post:
+      tags: [CRM]
+      summary: إلغاء نشاط مفتوح مع السبب
+      description: ADR-086. لا حذف للنشاط؛ التصحيح بإلغاء مسبب ونشاط جديد.
+      operationId: cancelCrmActivity
+      x-permission: crm.activities.manage
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+      parameters:
+      - { name: activityId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { $ref: '#/components/parameters/IdempotencyKey' }
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/CrmReasonRequest' } } } }
+      responses:
+        '200': { description: تم, content: { application/json: { schema: { $ref: '#/components/schemas/CrmActivityResponse' } } } }
         '400': { $ref: '#/components/responses/ValidationError' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -34010,6 +34088,37 @@ components:
       properties:
         id: { type: string, format: uuid }
         code: { type: string }
+    CrmReasonRequest:
+      type: object
+      additionalProperties: false
+      required: [version, reason]
+      properties:
+        version: { type: integer, minimum: 0 }
+        reason: { type: string, minLength: 1, maxLength: 500, pattern: '\S' }
+    CrmOpportunityCreateRequest:
+      type: object
+      additionalProperties: false
+      required: [customerId, title, ownerEmployeeId, probabilityBps]
+      properties:
+        customerId: { type: string, pattern: '^[1-9][0-9]*$' }
+        title: { type: string, x-trim: true, minLength: 1, maxLength: 200 }
+        ownerEmployeeId: { type: string, format: uuid }
+        expectedCloseDate: { type: [string, 'null'], format: date }
+        estimatedAmount: { type: [string, 'null'], pattern: '^(0|[1-9][0-9]{0,14})(\.[0-9]{1,4})?$' }
+        currencyId: { type: [string, 'null'], pattern: '^[1-9][0-9]*$' }
+        probabilityBps: { type: integer, minimum: 0, maximum: 10000 }
+    CrmOpportunityUpdateRequest:
+      type: object
+      additionalProperties: false
+      required: [version]
+      minProperties: 2
+      properties:
+        version: { type: integer, minimum: 0 }
+        title: { type: string, x-trim: true, minLength: 1, maxLength: 200 }
+        ownerEmployeeId: { type: string, format: uuid }
+        expectedCloseDate: { type: [string, 'null'], format: date }
+        estimatedAmount: { type: [string, 'null'], pattern: '^(0|[1-9][0-9]{0,14})(\.[0-9]{1,4})?$' }
+        currencyId: { type: [string, 'null'], pattern: '^[1-9][0-9]*$' }
     CrmActivityCreateRequest:
       type: object
       additionalProperties: false
