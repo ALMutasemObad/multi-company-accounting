@@ -5527,6 +5527,8 @@ model PurchaseRequestLine {
   @@index([inventoryItemId, companyId])
   @@index([costCenterId, companyId])
   @@map("purchase_request_lines")
+}
+
 // ADR-072: in-app notifications. Written by the outbox handler, never inside
 // the business transaction, and read only by their recipient.
 enum NotificationKind {
