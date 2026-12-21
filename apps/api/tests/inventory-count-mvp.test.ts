@@ -135,6 +135,9 @@ describe("inventory count MVP", () => {
     const create = vi.fn(async ({ data }: { data: { lines: { create: unknown[] } } }) => {
       expect(data.lines.create).toHaveLength(300);
       expect(data.lines.create[0]).toMatchObject({ shelfSnapshot: "A-01", locationSnapshot: "قاعة الكتب" });
+      // ADR-063: a line the request left blank takes the bin location.
+      expect(data.lines.create[1]).toMatchObject({ shelfSnapshot: "B-07", locationSnapshot: "قاعة الرفوف" });
+      expect(data.lines.create[2]).toMatchObject({ shelfSnapshot: null, locationSnapshot: "المكتبة العامة" });
       expect(data.lines.create[0]).not.toHaveProperty("companyId");
       return {
         id: 90n, warehouseId: 3n, countDate: new Date("2026-09-24"), snapshotAt: new Date("2026-09-21T10:00:00Z"),
@@ -149,6 +152,7 @@ describe("inventory count MVP", () => {
       warehouse: { findFirst: vi.fn().mockResolvedValue({ id: 3n, isActive: true, address: "المكتبة العامة" }) },
       inventoryItem: { findMany: vi.fn().mockResolvedValue(items) },
       inventoryBalance: { findMany: vi.fn().mockResolvedValue(balances) },
+      inventoryBinLocation: { findMany: vi.fn().mockResolvedValue([{ inventoryItemId: 2n, location: "قاعة الرفوف", shelf: "B-07" }]) },
       inventoryMovement: { findFirst: movementFindFirst },
       stockCountSession: { create },
     });
@@ -187,6 +191,7 @@ describe("inventory count MVP", () => {
       warehouse: { findFirst: vi.fn().mockResolvedValue({ id: 3n, isActive: true, address: "المكتبة العامة" }) },
       inventoryItem: { findMany: vi.fn().mockResolvedValue([{ id: 1n, code: "BOOK-001", nameAr: "كتاب تجريبي", unitOfMeasure: { code: "COPY" } }]) },
       inventoryBalance: { findMany: vi.fn().mockResolvedValue([]) },
+      inventoryBinLocation: { findMany: vi.fn().mockResolvedValue([]) },
       inventoryMovement: { findFirst: vi.fn().mockResolvedValue(null) },
       stockCountSession: { create },
     });
