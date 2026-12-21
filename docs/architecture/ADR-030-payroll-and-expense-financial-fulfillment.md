@@ -28,6 +28,8 @@ related:
    - مسير الرواتب `PAYROLL_ACCRUAL`: مدين `PAYROLL_EXPENSE` بإجمالي الاستحقاق،
      ودائن `PAYROLL_PAYABLE` بصافي المستحق. الإصدار الحالي بلا خصومات، فالإجمالي
      يساوي الصافي، والخطة تبقى متوازنة عند إضافة الخصومات لاحقًا بحسابات التزام أخرى.
+     (أضاف ADR-090 الاستقطاعات: الصافي يبقى في السطر 2، والاستقطاعات لجهات أخرى
+     على `PAYROLL_DEDUCTIONS_PAYABLE`.)
    - مطالبة المصروف `EMPLOYEE_EXPENSE_ACCRUAL`: سطر مدين لكل بند على
      `EMPLOYEE_EXPENSE_DEFAULT` بمركز تكلفة البند، ودائن واحد على
      `EMPLOYEE_REIMBURSEMENT_PAYABLE` بإجمالي المطالبة.
