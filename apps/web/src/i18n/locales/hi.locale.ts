@@ -4772,6 +4772,8 @@ export const localeDictionary = {
   "errors.INVALID_INPUT": "इनपुट अमान्य है।",
   "errors.INVALID_JSON": "अनुरोध बॉडी वैध JSON होनी चाहिए।",
   "errors.INVALID_MAPPING": "मैपिंग अमान्य है।",
+  "errors.INVALID_MOVEMENT": "स्थानांतरण से शाखा, स्थान या अभिरक्षक में कोई बदलाव नहीं होता।",
+  "errors.INVALID_MOVEMENT_DATE": "स्थानांतरण प्रभावी तिथि अमान्य है; अधिग्रहण से पहले या आज के बाद नहीं हो सकती।",
   "errors.INVALID_MFA_CODE": "दो-चरण सत्यापन कोड गलत है।",
   "errors.INVALID_MODULE": "चुना गया मॉड्यूल अमान्य है।",
   "errors.INVALID_OPTION": "चुना गया विकल्प अमान्य है।",
@@ -4984,7 +4986,14 @@ export const localeDictionary = {
   "errors.WEBHOOK_REPLAY_MISMATCH": "वेबहुक रिप्ले मूल से मेल नहीं खाता।",
   "errors.WEBHOOK_VERIFICATION_FAILED": "वेबहुक सत्यापन विफल रहा।",
   "errors.WRONG_ENVIRONMENT": "यह कार्य इस परिवेश में अनुमत नहीं है।",
-  "errors.YEMEN_POLICY_EXCLUSION": "यह वस्तु यमन नीति के तहत लागू नहीं होती।"
+  "errors.YEMEN_POLICY_EXCLUSION": "यह वस्तु यमन नीति के तहत लागू नहीं होती।",
+  "errors.ADJUSTMENT_EMPLOYEE_NOT_IN_RUN": "समायोजन कर्मचारी इस वेतन रन में नहीं है।",
+  "errors.INVALID_ADJUSTMENT": "वेतन समायोजन अमान्य है।",
+  "errors.NOTHING_TO_PAY": "भुगतान के लिए कुछ नहीं है।",
+  "errors.INVALID_MAINTENANCE_DATE": "रखरखाव तिथि अमान्य है।",
+  "errors.MAINTENANCE_ALREADY_OPEN": "इस परिसंपत्ति के लिए खुला रखरखाव रिकॉर्ड पहले से है।",
+  "errors.MAINTENANCE_NOT_OPEN": "रखरखाव रिकॉर्ड खुला नहीं है।",
+  "errors.MAINTENANCE_OPEN": "परिसंपत्ति का खुला रखरखाव रिकॉर्ड इस क्रिया को रोकता है।"
 } as const;
 
 const locale = { metadata: localeMetadata, dictionary: localeDictionary } satisfies LocaleDefinition;

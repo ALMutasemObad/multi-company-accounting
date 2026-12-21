@@ -4772,6 +4772,8 @@ export const localeDictionary = {
   "errors.INVALID_INPUT": "المدخلات غير صالحة.",
   "errors.INVALID_JSON": "يجب أن يكون جسم الطلب JSON صالحًا.",
   "errors.INVALID_MAPPING": "الربط غير صالح.",
+  "errors.INVALID_MOVEMENT": "النقل بلا تغيير في الفرع أو الموقع أو العهدة.",
+  "errors.INVALID_MOVEMENT_DATE": "تاريخ فعالية النقل غير صالح؛ لا يسبق الاقتناء ولا يتجاوز اليوم.",
   "errors.INVALID_MFA_CODE": "رمز التحقق بخطوتين غير صحيح.",
   "errors.INVALID_MODULE": "الوحدة المختارة غير صالحة.",
   "errors.INVALID_OPTION": "الخيار المختار غير صالح.",
@@ -4984,7 +4986,14 @@ export const localeDictionary = {
   "errors.WEBHOOK_REPLAY_MISMATCH": "إعادة إرسال الويب هوك لا تطابق الأصل.",
   "errors.WEBHOOK_VERIFICATION_FAILED": "فشل التحقق من الويب هوك.",
   "errors.WRONG_ENVIRONMENT": "العملية غير مسموحة في هذه البيئة.",
-  "errors.YEMEN_POLICY_EXCLUSION": "هذا البند غير منطبق وفق سياسة اليمن."
+  "errors.YEMEN_POLICY_EXCLUSION": "هذا البند غير منطبق وفق سياسة اليمن.",
+  "errors.ADJUSTMENT_EMPLOYEE_NOT_IN_RUN": "موظف التعديل ليس ضمن مسير الرواتب هذا.",
+  "errors.INVALID_ADJUSTMENT": "تعديل الرواتب غير صالح.",
+  "errors.NOTHING_TO_PAY": "لا يوجد مبلغ مستحق للدفع.",
+  "errors.INVALID_MAINTENANCE_DATE": "تاريخ الصيانة غير صالح.",
+  "errors.MAINTENANCE_ALREADY_OPEN": "يوجد سجل صيانة مفتوح لهذا الأصل من قبل.",
+  "errors.MAINTENANCE_NOT_OPEN": "سجل الصيانة ليس مفتوحًا.",
+  "errors.MAINTENANCE_OPEN": "للأصل سجل صيانة مفتوح يمنع هذا الإجراء."
 } as const;
 
 const locale = { metadata: localeMetadata, dictionary: localeDictionary } satisfies LocaleDefinition;

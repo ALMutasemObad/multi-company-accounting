@@ -4772,6 +4772,8 @@ export const localeDictionary = {
   "errors.INVALID_INPUT": "اندراج درست نہیں ہے۔",
   "errors.INVALID_JSON": "درخواست باڈی درست JSON ہونی چاہیے۔",
   "errors.INVALID_MAPPING": "میپنگ درست نہیں ہے۔",
+  "errors.INVALID_MOVEMENT": "منتقلی سے شاخ، مقام یا نگران میں کوئی تبدیلی نہیں ہوتی۔",
+  "errors.INVALID_MOVEMENT_DATE": "منتقلی نفاذ تاریخ درست نہیں ہے؛ حصول سے پہلے یا آج کے بعد نہیں ہو سکتی۔",
   "errors.INVALID_MFA_CODE": "دو مرحلہ تصدیقی کوڈ غلط ہے۔",
   "errors.INVALID_MODULE": "منتخب ماڈیول درست نہیں ہے۔",
   "errors.INVALID_OPTION": "منتخب اختیار درست نہیں ہے۔",
@@ -4984,7 +4986,14 @@ export const localeDictionary = {
   "errors.WEBHOOK_REPLAY_MISMATCH": "ویب ہک ری پلے اصل سے مطابقت نہیں رکھتا۔",
   "errors.WEBHOOK_VERIFICATION_FAILED": "ویب ہک تصدیق ناکام ہو گئی۔",
   "errors.WRONG_ENVIRONMENT": "یہ عمل اس ماحول میں جائز نہیں ہے۔",
-  "errors.YEMEN_POLICY_EXCLUSION": "یہ شے یمن پالیسی کے تحت لاگو نہیں ہوتی۔"
+  "errors.YEMEN_POLICY_EXCLUSION": "یہ شے یمن پالیسی کے تحت لاگو نہیں ہوتی۔",
+  "errors.ADJUSTMENT_EMPLOYEE_NOT_IN_RUN": "ایڈجسٹمنٹ ملازم اس تنخواہ رن میں نہیں ہے۔",
+  "errors.INVALID_ADJUSTMENT": "تنخواہ ایڈجسٹمنٹ درست نہیں ہے۔",
+  "errors.NOTHING_TO_PAY": "ادائیگی کے لیے کچھ نہیں ہے۔",
+  "errors.INVALID_MAINTENANCE_DATE": "دیکھ بھال تاریخ درست نہیں ہے۔",
+  "errors.MAINTENANCE_ALREADY_OPEN": "اس اثاثے کے لیے کھلا دیکھ بھال ریکارڈ پہلے سے ہے۔",
+  "errors.MAINTENANCE_NOT_OPEN": "دیکھ بھال ریکارڈ کھلا نہیں ہے۔",
+  "errors.MAINTENANCE_OPEN": "اثاثے کا کھلا دیکھ بھال ریکارڈ اس عمل کو روکتا ہے۔"
 } as const;
 
 const locale = { metadata: localeMetadata, dictionary: localeDictionary } satisfies LocaleDefinition;

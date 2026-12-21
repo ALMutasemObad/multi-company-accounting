@@ -4772,6 +4772,8 @@ export const localeDictionary = {
   "errors.INVALID_INPUT": "The input is invalid.",
   "errors.INVALID_JSON": "The request body must be valid JSON.",
   "errors.INVALID_MAPPING": "The mapping is invalid.",
+  "errors.INVALID_MOVEMENT": "The movement changes neither branch, location, nor custodian.",
+  "errors.INVALID_MOVEMENT_DATE": "The movement effective date is invalid; it cannot precede acquisition or be after today.",
   "errors.INVALID_MFA_CODE": "The two-step verification code is incorrect.",
   "errors.INVALID_MODULE": "The selected module is invalid.",
   "errors.INVALID_OPTION": "The selected option is invalid.",
@@ -4984,7 +4986,14 @@ export const localeDictionary = {
   "errors.WEBHOOK_REPLAY_MISMATCH": "The webhook replay does not match the original.",
   "errors.WEBHOOK_VERIFICATION_FAILED": "Webhook verification failed.",
   "errors.WRONG_ENVIRONMENT": "This operation is not allowed in this environment.",
-  "errors.YEMEN_POLICY_EXCLUSION": "This item does not apply under the Yemen policy."
+  "errors.YEMEN_POLICY_EXCLUSION": "This item does not apply under the Yemen policy.",
+  "errors.ADJUSTMENT_EMPLOYEE_NOT_IN_RUN": "The adjustment employee is not in this payroll run.",
+  "errors.INVALID_ADJUSTMENT": "The payroll adjustment is invalid.",
+  "errors.NOTHING_TO_PAY": "There is nothing to pay.",
+  "errors.INVALID_MAINTENANCE_DATE": "The maintenance date is invalid.",
+  "errors.MAINTENANCE_ALREADY_OPEN": "An open maintenance record already exists for this asset.",
+  "errors.MAINTENANCE_NOT_OPEN": "The maintenance record is not open.",
+  "errors.MAINTENANCE_OPEN": "The asset has an open maintenance record that blocks this action."
 } as const;
 
 const locale = { metadata: localeMetadata, dictionary: localeDictionary } satisfies LocaleDefinition;
