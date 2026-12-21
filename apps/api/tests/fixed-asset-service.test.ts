@@ -111,6 +111,9 @@ function setup(options: {
     fixedAssetDepreciationLine: {
       count: vi.fn().mockResolvedValue(options.liveDepreciation ?? 0),
     },
+    fixedAssetMaintenanceRecord: {
+      count: vi.fn().mockResolvedValue(0),
+    },
     auditLog: { create: audit },
     organizationAuditLog: { create: vi.fn() },
   };

@@ -10,6 +10,7 @@ import { FixedAssetImportModal } from "./FixedAssetImportModal";
 import { FixedAssetDepreciationSection, useDepreciationCopy } from "./FixedAssetDepreciationSection";
 import { FixedAssetDisposalForm, FixedAssetDisposalSection, fixedAssetDisposalAccess, useDisposalCopy } from "./FixedAssetDisposalSection";
 import { FixedAssetRegisterReportSection, useRegisterReportCopy } from "./FixedAssetRegisterReportSection";
+import { FixedAssetMaintenanceSection, useMaintenanceCopy } from "./FixedAssetMaintenanceSection";
 import { FixedAssetAcquisitionSection, fixedAssetAcquisitionAccess, useAcquisitionCopy } from "./FixedAssetAcquisitionSection";
 import { moneyText } from "./money";
 
@@ -152,6 +153,8 @@ function AssetsSection({ copy, canManage, canPrint, canDispose, categories, noti
   const [reloadKey, setReloadKey] = useState(0);
   const [importing, setImporting] = useState(false);
   const [disposing, setDisposing] = useState<FixedAsset | null>(null);
+  const [maintenanceAsset, setMaintenanceAsset] = useState<FixedAsset | null>(null);
+  const maintenanceCopy = useMaintenanceCopy();
   const { locale } = useI18n();
   const importCopy = localizedCopyFor(fixedAssetImportCopy, locale, "ar");
   const depreciationCopy = useDepreciationCopy();
@@ -227,16 +230,22 @@ function AssetsSection({ copy, canManage, canPrint, canDispose, categories, noti
           <td>{asset.custodianName || "—"}</td>
           <td dir="ltr">{money(asset.acquisitionCost)}</td>
           <td><span className={`status-chip ${asset.status === "VOIDED" || asset.status === "DISPOSED" ? "inactive" : "active"}`}>{copy[asset.status]}</span>{asset.voidReason && <small>{asset.voidReason}</small>}</td>
-          <td>{(canManage || canPrint || canDispose) && asset.status !== "VOIDED" && asset.status !== "DISPOSED" && <div className="inline-actions">
+          <td><div className="inline-actions">
+            <Button variant="ghost" icon="settings" onClick={() => setMaintenanceAsset(asset)}>{maintenanceCopy.view}</Button>
+            {(canManage || canPrint || canDispose) && asset.status !== "VOIDED" && asset.status !== "DISPOSED" && <>
             {canManage && <Button variant="ghost" icon="edit" onClick={() => setForm(asset)}>{copy.edit}</Button>}
             {canPrint && <Button variant="ghost" icon="print" disabled={printing} onClick={() => void printLabels([asset.id])}>{copy.printLabel}</Button>}
             {canDispose && <Button variant="ghost" icon="trash" onClick={() => setDisposing(asset)}>{disposalCopy.dispose}</Button>}
             {canManage && <Button variant="ghost" icon="ban" onClick={() => void voidCard(asset)}>{copy.void}</Button>}
-          </div>}</td>
+            </>}
+          </div></td>
         </tr>)}</tbody>
       </table>
     </div>}
     <Pagination {...meta} page={page} onChange={(next) => { setPage(next); setLoading(true); }} />
+    {maintenanceAsset && <FixedAssetMaintenanceSection key={`${maintenanceAsset.id}-${reloadKey}`}
+      asset={rows.find((row) => row.id === maintenanceAsset.id) ?? maintenanceAsset}
+      canManage={canManage} notify={notify} onChanged={reload} />}
     {form && canManage && <AssetForm copy={copy} asset={form === "new" ? null : form} categories={categories} branches={branches}
       onClose={() => setForm(null)} onSaved={() => { const created = form === "new"; setForm(null); notify(created ? copy.assetCreated : copy.assetUpdated); reload(); }} />}
     {disposing && canDispose && <FixedAssetDisposalForm asset={disposing} onClose={() => setDisposing(null)}

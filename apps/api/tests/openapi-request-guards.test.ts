@@ -53,7 +53,7 @@ describe('generated OpenAPI request guards', () => {
   });
 
   it('exposes the guarded operation inventory', () => {
-    expect(openApiContractCoverage).toEqual({ operations: 624, requestBodies: 333, responseBodies: 4167 });
+    expect(openApiContractCoverage).toEqual({ operations: 628, requestBodies: 336, responseBodies: 4197 });
     expect(openApiOperationRoutes).toMatchObject({
       'GET /service-catalog/selection-options': 'listServiceSelectionOptions',
       'GET /service-catalog/reference-options/revenue-accounts': 'listServiceRevenueAccountOptions',
@@ -61,6 +61,10 @@ describe('generated OpenAPI request guards', () => {
       'GET /general-projects': 'listGeneralProjects',
       'GET /fixed-assets': 'listFixedAssets',
       'POST /fixed-assets/{assetId}/void': 'voidFixedAsset',
+      'GET /fixed-assets/{assetId}/maintenance': 'listFixedAssetMaintenance',
+      'POST /fixed-assets/{assetId}/maintenance': 'openFixedAssetMaintenance',
+      'POST /fixed-assets/{assetId}/maintenance/{recordId}/return': 'returnFixedAssetMaintenance',
+      'POST /fixed-assets/{assetId}/maintenance/{recordId}/cancel': 'cancelFixedAssetMaintenance',
       'PATCH /fixed-asset-categories/{categoryId}': 'updateFixedAssetCategory',
       'POST /fixed-asset-counts/{countId}/scans': 'scanFixedAssetCount',
       'POST /fixed-asset-counts/{countId}/lines/{lineId}/reset': 'resetFixedAssetCountLine',
@@ -124,7 +128,7 @@ describe('generated OpenAPI request guards', () => {
       'PUT /budgets/{budgetId}/lines': 'replaceBudgetLines',
       'GET /budgets/{budgetId}/variance': 'getBudgetVariance',
     });
-    expect(guardedOpenApiOperations).toHaveLength(333);
+    expect(guardedOpenApiOperations).toHaveLength(336);
     expect(guardedOpenApiOperations).toEqual(expect.arrayContaining([
       'updateInventoryBarcodeSettings', 'previewInventoryCatalogImport', 'commitInventoryCatalogImport',
     ]));
