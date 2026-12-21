@@ -2,7 +2,7 @@ openapi: 3.1.0
 jsonSchemaDialect: https://json-schema.org/draft/2020-12/schema
 info:
   title: Core Accounting MVP API
-  version: 1.78.0
+  version: 1.79.0
   description: 'مواصفات REST API للنواة المحاسبية القابلة للتوسع.
 
 
@@ -8769,6 +8769,200 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/FixedAssetMovement'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/BusinessRuleViolation'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      x-permission: fixed_assets.manage
+      security:
+      - SessionCookie: []
+        CsrfToken: []
+  /fixed-assets/{assetId}/maintenance:
+    get:
+      tags:
+      - Fixed Assets
+      summary: سجل صيانة أصل ثابت
+      description: سجلات صيانة الأصل، الأحدث إرسالًا أولًا (ADR-065).
+      operationId: listFixedAssetMaintenance
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - name: assetId
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[1-9][0-9]*$
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: قائمة سجلات الصيانة
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/FixedAssetMaintenanceRecord'
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      x-permission: fixed_assets.view
+      security:
+      - SessionCookie: []
+    post:
+      tags:
+      - Fixed Assets
+      summary: إرسال أصل ثابت للصيانة
+      description: يفتح سجل صيانة ويضع البطاقة تحت الصيانة حافظًا حالتها السابقة. التكلفة معلومة مرجعية فقط؛ لا قيد ولا ذمة مورد (ADR-065).
+      operationId: openFixedAssetMaintenance
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - name: assetId
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[1-9][0-9]*$
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FixedAssetMaintenanceOpenRequest'
+      responses:
+        '201':
+          description: تم فتح سجل الصيانة
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FixedAssetMaintenanceRecord'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/BusinessRuleViolation'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      x-permission: fixed_assets.manage
+      security:
+      - SessionCookie: []
+        CsrfToken: []
+  /fixed-assets/{assetId}/maintenance/{recordId}/return:
+    post:
+      tags:
+      - Fixed Assets
+      summary: إرجاع أصل ثابت من الصيانة
+      description: يغلق السجل ويعيد البطاقة إلى حالتها قبل الصيانة (ADR-065).
+      operationId: returnFixedAssetMaintenance
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - name: assetId
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[1-9][0-9]*$
+      - name: recordId
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[1-9][0-9]*$
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FixedAssetMaintenanceReturnRequest'
+      responses:
+        '200':
+          description: تم إرجاع الأصل من الصيانة
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FixedAssetMaintenanceRecord'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/BusinessRuleViolation'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      x-permission: fixed_assets.manage
+      security:
+      - SessionCookie: []
+        CsrfToken: []
+  /fixed-assets/{assetId}/maintenance/{recordId}/cancel:
+    post:
+      tags:
+      - Fixed Assets
+      summary: إلغاء سجل صيانة أصل ثابت
+      description: يغلق السجل ملغيًا ويعيد البطاقة إلى حالتها قبل الصيانة (ADR-065).
+      operationId: cancelFixedAssetMaintenance
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - name: assetId
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[1-9][0-9]*$
+      - name: recordId
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[1-9][0-9]*$
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FixedAssetMaintenanceCancelRequest'
+      responses:
+        '200':
+          description: تم إلغاء سجل الصيانة
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FixedAssetMaintenanceRecord'
         '400':
           $ref: '#/components/responses/ValidationError'
         '401':
@@ -24235,6 +24429,132 @@ components:
           type: integer
           minimum: 0
           description: نسخة البطاقة بعد النقل.
+        createdAt:
+          type: string
+          format: date-time
+    FixedAssetMaintenanceStatus:
+      type: string
+      enum: [OPEN, RETURNED, CANCELLED]
+    FixedAssetMaintenanceOpenRequest:
+      type: object
+      additionalProperties: false
+      required: [version, sentDate, vendorName, description]
+      properties:
+        version:
+          type: integer
+          minimum: 0
+        sentDate:
+          type: string
+          format: date
+          description: تاريخ الإرسال؛ لا يسبق الاقتناء ولا يتجاوز اليوم.
+        expectedReturnDate:
+          type: [string, 'null']
+          format: date
+          description: العودة المتوقعة؛ لا تسبق الإرسال.
+        vendorName:
+          type: string
+          x-trim: true
+          minLength: 1
+          maxLength: 160
+        description:
+          type: string
+          x-trim: true
+          minLength: 3
+          maxLength: 500
+        cost:
+          oneOf:
+          - $ref: '#/components/schemas/Money'
+          - type: 'null'
+          description: تكلفة معلوماتية فقط؛ لا تنشئ قيدًا ولا ذمة.
+    FixedAssetMaintenanceReturnRequest:
+      type: object
+      additionalProperties: false
+      required: [version, returnedDate]
+      properties:
+        version:
+          type: integer
+          minimum: 0
+        returnedDate:
+          type: string
+          format: date
+        cost:
+          oneOf:
+          - $ref: '#/components/schemas/Money'
+          - type: 'null'
+          description: التكلفة الفعلية المعلوماتية عند العودة؛ الغائب يبقي تكلفة الفتح.
+    FixedAssetMaintenanceCancelRequest:
+      type: object
+      additionalProperties: false
+      required: [version, reason]
+      properties:
+        version:
+          type: integer
+          minimum: 0
+        reason:
+          type: string
+          x-trim: true
+          minLength: 3
+          maxLength: 500
+    FixedAssetMaintenanceRecord:
+      type: object
+      required: [id, fixedAssetId, sentDate, expectedReturnDate, returnedDate, vendorName, description, cost, status, previousStatus, cancelReason, openedBy, closedBy, assetVersion, version, createdAt]
+      properties:
+        id:
+          type: string
+          pattern: ^[1-9][0-9]*$
+        fixedAssetId:
+          type: string
+          pattern: ^[1-9][0-9]*$
+        sentDate:
+          type: string
+          format: date
+        expectedReturnDate:
+          type: [string, 'null']
+          format: date
+        returnedDate:
+          type: [string, 'null']
+          format: date
+        vendorName:
+          type: string
+        description:
+          type: string
+        cost:
+          oneOf:
+          - $ref: '#/components/schemas/Money'
+          - type: 'null'
+        status:
+          $ref: '#/components/schemas/FixedAssetMaintenanceStatus'
+        previousStatus:
+          $ref: '#/components/schemas/FixedAssetActiveStatus'
+        cancelReason:
+          type: [string, 'null']
+        openedBy:
+          type: object
+          required: [id, name]
+          properties:
+            id:
+              type: string
+              pattern: ^[1-9][0-9]*$
+            name:
+              type: string
+        closedBy:
+          oneOf:
+          - type: 'null'
+          - type: object
+            required: [id, name]
+            properties:
+              id:
+                type: string
+                pattern: ^[1-9][0-9]*$
+              name:
+                type: string
+        assetVersion:
+          type: integer
+          minimum: 0
+          description: نسخة البطاقة بعد آخر خطوة على هذا السجل.
+        version:
+          type: integer
+          minimum: 0
         createdAt:
           type: string
           format: date-time
