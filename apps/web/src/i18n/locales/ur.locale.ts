@@ -4323,7 +4323,6 @@ export const localeDictionary = {
   "purchaseRequests.submit": "منظوری کے لیے بھیجیں",
   "purchaseRequests.cancel": "درخواست منسوخ کریں",
   "errors.ORDER_LINES_MISMATCH": "آرڈر میں تبدیل کرتے وقت درخواست کی ہر سطر کی قیمت ایک بار دیں۔",
-  "errors.INVALID_DATE": "تاریخ غلط ہے یا درخواست کی تاریخ سے پہلے ہے۔",
   "errors.REQUEST_EMPTY": "بغیر سطروں والی خریداری کی درخواست منظوری کے لیے نہیں بھیجی جا سکتی۔",
   "errors.REQUEST_CHANGED": "منظوری کے لیے بھیجنے کے بعد درخواست بدل گئی۔ دوبارہ بھیجیں۔",
   "branches.loadError": "شاخیں لوڈ نہیں ہو سکیں۔",

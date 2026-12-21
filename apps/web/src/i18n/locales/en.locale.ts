@@ -4323,7 +4323,6 @@ export const localeDictionary = {
   "purchaseRequests.submit": "Send for approval",
   "purchaseRequests.cancel": "Cancel request",
   "errors.ORDER_LINES_MISMATCH": "Price every request line exactly once when converting it to a purchase order.",
-  "errors.INVALID_DATE": "The date is invalid or earlier than the request date.",
   "errors.REQUEST_EMPTY": "A purchase request with no lines cannot be sent for approval.",
   "errors.REQUEST_CHANGED": "The purchase request changed after it was sent for approval. Send it again.",
   "branches.loadError": "Could not load branches.",

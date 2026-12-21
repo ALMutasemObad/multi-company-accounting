@@ -4323,7 +4323,6 @@ export const localeDictionary = {
   "purchaseRequests.submit": "إرسال للاعتماد",
   "purchaseRequests.cancel": "إلغاء الطلب",
   "errors.ORDER_LINES_MISMATCH": "يجب تسعير كل بنود الطلب مرة واحدة عند تحويله إلى أمر شراء.",
-  "errors.INVALID_DATE": "التاريخ غير صالح أو يسبق تاريخ الطلب.",
   "errors.REQUEST_EMPTY": "لا يمكن إرسال طلب شراء بلا بنود للاعتماد.",
   "errors.REQUEST_CHANGED": "تغير طلب الشراء بعد إرساله للاعتماد. أعد إرساله.",
   "branches.loadError": "تعذر تحميل الفروع.",
