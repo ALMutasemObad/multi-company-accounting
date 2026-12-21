@@ -257,7 +257,7 @@ describe.runIf(enabled)("Fixed-asset disposals", () => {
 
     const card = (await agent.get(`/api/v1/fixed-assets/${assetIds[0]}`).expect(200)).body;
     expect(card.status).toBe("DISPOSED");
-    const edit = await agent.patch(`/api/v1/fixed-assets/${assetIds[0]}`).set("X-CSRF-Token", csrf).send({ version: card.version, location: "x" }).expect(422);
+    const edit = await agent.patch(`/api/v1/fixed-assets/${assetIds[0]}`).set("X-CSRF-Token", csrf).send({ version: card.version, description: "x" }).expect(422);
     expect(edit.body.reason).toBe("ASSET_DISPOSED");
   });
 
@@ -272,7 +272,7 @@ describe.runIf(enabled)("Fixed-asset disposals", () => {
     const pending = await approve(created);
 
     const card = (await agent.get(`/api/v1/fixed-assets/${assetIds[1]}`).expect(200)).body;
-    await agent.patch(`/api/v1/fixed-assets/${assetIds[1]}`).set("X-CSRF-Token", csrf).send({ version: card.version, location: "مستودع" }).expect(200);
+    await agent.patch(`/api/v1/fixed-assets/${assetIds[1]}`).set("X-CSRF-Token", csrf).send({ version: card.version, description: "تغيّر بعد الطلب" }).expect(200);
     await expect(approvals.approve({ companyId, userId: deciderId }, pending.id, { version: pending.version, idempotencyKey: key() }))
       .rejects.toMatchObject({ reason: "SUBJECT_CHANGED" });
 
