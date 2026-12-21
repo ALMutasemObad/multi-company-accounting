@@ -87,7 +87,10 @@ describe.runIf(enabled)("inventory stock card (ADR-100) with MariaDB", () => {
           movementDate: new Date(`${input.date}T00:00:00.000Z`),
           description: "حركة بطاقة صنف للاختبار",
           status: input.status ?? "POSTED",
+          // The source columns are all set or all null (CHECK constraint).
           sourceType: input.sourceType ?? null,
+          sourceId: input.sourceType ? 990_001n : null,
+          sourceEvent: input.sourceType ? "POST" : null,
           sourceDocumentNumberSnapshot: input.sourceDocumentNumber ?? null,
           createdById: userId,
         },
