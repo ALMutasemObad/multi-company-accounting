@@ -58,9 +58,11 @@ export function StockCardModal({ item, warehouse, notify, onClose }: {
 }) {
   const { locale } = useI18n();
   const copy = localizedCopyFor(inventoryStockCardCopy, locale, "ar");
-  const today = new Date();
-  const [from, setFrom] = useState(day(new Date(today.getFullYear(), today.getMonth(), 1)));
-  const [to, setTo] = useState(day(today));
+  const [from, setFrom] = useState(() => {
+    const today = new Date();
+    return day(new Date(today.getFullYear(), today.getMonth(), 1));
+  });
+  const [to, setTo] = useState(() => day(new Date()));
   const [warehouseId, setWarehouseId] = useState(warehouse.id);
   const [card, setCard] = useState<StockCard | null>(null);
   const [loading, setLoading] = useState(true);
@@ -70,18 +72,37 @@ export function StockCardModal({ item, warehouse, notify, onClose }: {
     () => stockCardQuery({ inventoryItemId: item.id, warehouseId, from, to }),
     [from, item.id, to, warehouseId],
   );
+  const fetchCard = useCallback(
+    () => api<StockCard>(`/reports/inventory-stock-card?${query()}`),
+    [query],
+  );
   const load = useCallback(async () => {
     setLoading(true);
     setError("");
     try {
-      setCard(await api<StockCard>(`/reports/inventory-stock-card?${query()}`));
+      setCard(await fetchCard());
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : copy.loadError);
     } finally {
       setLoading(false);
     }
-  }, [copy.loadError, query]);
-  useEffect(() => { void load(); }, [load]);
+  }, [copy.loadError, fetchCard]);
+  useEffect(() => {
+    let cancelled = false;
+    fetchCard()
+      .then((value) => {
+        if (cancelled) return;
+        setCard(value);
+        setError("");
+      })
+      .catch((cause: unknown) => {
+        if (!cancelled) setError(cause instanceof Error ? cause.message : copy.loadError);
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => { cancelled = true; };
+  }, [copy.loadError, fetchCard]);
 
   const download = async () => {
     try {
