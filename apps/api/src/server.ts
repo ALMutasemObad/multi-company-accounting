@@ -137,6 +137,7 @@ import { ReportingAccountUsageQueryAdapter } from './reports/reporting-account-u
 import { FixedAssetAccountUsageQueryAdapter } from './fixed-assets/fixed-asset-account-usage-query-adapter.js';
 import { FixedAssetService } from './fixed-assets/fixed-asset-service.js';
 import { FixedAssetCountService } from './fixed-assets/fixed-asset-count-service.js';
+import { FixedAssetCountReportService } from './fixed-assets/fixed-asset-count-report-service.js';
 import { FixedAssetDepreciationService } from './fixed-assets/fixed-asset-depreciation-service.js';
 import { FixedAssetAcquisitionService } from './fixed-assets/fixed-asset-acquisition-service.js';
 import { FixedAssetDisposalService } from './fixed-assets/fixed-asset-disposal-service.js';
@@ -531,6 +532,7 @@ async function startServer() {
     fixedAssets: new FixedAssetService(database, accountReferenceLocks, accountQueries),
     fixedAssetAcquisitions: new FixedAssetAcquisitionService(database),
     fixedAssetCounts: new FixedAssetCountService(database),
+    fixedAssetCountReport: new FixedAssetCountReportService(database),
     fixedAssetLabels: createFixedAssetLabelService(database),
     fixedAssetImport: createFixedAssetImportService(database),
     fixedAssetDepreciation: new FixedAssetDepreciationService(database),

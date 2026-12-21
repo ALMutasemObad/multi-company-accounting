@@ -2,7 +2,7 @@ openapi: 3.1.0
 jsonSchemaDialect: https://json-schema.org/draft/2020-12/schema
 info:
   title: Core Accounting MVP API
-  version: 1.76.0
+  version: 1.78.0
   description: 'مواصفات REST API للنواة المحاسبية القابلة للتوسع.
 
 
@@ -9565,6 +9565,81 @@ paths:
       x-permission: fixed_assets.view
       security:
       - SessionCookie: []
+  /fixed-asset-counts/{countId}/report:
+    get:
+      tags: [Fixed Assets]
+      summary: تقرير جرد أصول بصافي القيم الدفترية
+      description: ADR-101. للقراءة فقط، على جرد مفتوح أو مقفل أو ملغى. ملخص بالنتائج وسطور مجمعة بالموقع المتوقع وصافي القيمة الدفترية كما في تاريخ فتح الجرد بمنطق تقرير السجل ADR-049، وإجماليا المفقود وفي غير مكانه. نطاق الفرع من فرع الجرد.
+      operationId: getFixedAssetCountReport
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - name: countId
+        in: path
+        required: true
+        schema: { type: string, pattern: '^[1-9][0-9]*$' }
+      responses:
+        '200':
+          description: تقرير الجرد
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FixedAssetCountReport' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+      x-permission: fixed_assets.view
+      security: [{ SessionCookie: [] }]
+  /fixed-asset-counts/{countId}/report.xlsx:
+    get:
+      tags: [Fixed Assets]
+      summary: تنزيل تقرير جرد الأصول بصيغة Excel
+      description: ADR-101. التقرير نفسه ملف Excel.
+      operationId: exportFixedAssetCountReportXlsx
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - name: countId
+        in: path
+        required: true
+        schema: { type: string, pattern: '^[1-9][0-9]*$' }
+      responses:
+        '200':
+          description: تقرير الجرد
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema: { type: string, format: binary }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+      x-permission: fixed_assets.view
+      security: [{ SessionCookie: [] }]
+  /fixed-asset-counts/{countId}/report.pdf:
+    get:
+      tags: [Fixed Assets]
+      summary: تنزيل تقرير جرد الأصول بصيغة PDF
+      description: ADR-101. التقرير نفسه ملف PDF للطباعة.
+      operationId: exportFixedAssetCountReportPdf
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - name: countId
+        in: path
+        required: true
+        schema: { type: string, pattern: '^[1-9][0-9]*$' }
+      responses:
+        '200':
+          description: تقرير الجرد
+          content:
+            application/pdf:
+              schema: { type: string, format: binary }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+      x-permission: fixed_assets.view
+      security: [{ SessionCookie: [] }]
   /fixed-asset-counts/{countId}/scans:
     post:
       tags:
@@ -24774,6 +24849,92 @@ components:
         scannedAt:
           type: [string, 'null']
           format: date-time
+    FixedAssetCountReportLine:
+      type: object
+      additionalProperties: false
+      required: [id, result, inScope, asset, expectedLocation, expectedCustodian, observedLocation, observedCustodian, netBookValue, unregistered, note]
+      properties:
+        id: { type: string, pattern: '^[1-9][0-9]*$' }
+        result: { $ref: '#/components/schemas/FixedAssetCountResult' }
+        inScope: { type: boolean }
+        asset:
+          oneOf:
+          - type: object
+            additionalProperties: false
+            required: [id, code, nameAr, nameEn, serialNumber]
+            properties:
+              id: { type: string, pattern: '^[1-9][0-9]*$' }
+              code: { type: string, maxLength: 40 }
+              nameAr: { type: string, maxLength: 200 }
+              nameEn: { type: [string, 'null'], maxLength: 200 }
+              serialNumber: { type: [string, 'null'], maxLength: 120 }
+          - { type: 'null' }
+        expectedLocation: { type: [string, 'null'], maxLength: 200 }
+        expectedCustodian: { type: [string, 'null'], maxLength: 160 }
+        observedLocation: { type: [string, 'null'], maxLength: 200 }
+        observedCustodian: { type: [string, 'null'], maxLength: 160 }
+        netBookValue: { type: [string, 'null'], pattern: '^-?[0-9]{1,15}\.[0-9]{4}$' }
+        unregistered:
+          oneOf:
+          - type: object
+            additionalProperties: false
+            required: [description, serialNumber]
+            properties:
+              description: { type: [string, 'null'], maxLength: 300 }
+              serialNumber: { type: [string, 'null'], maxLength: 120 }
+          - { type: 'null' }
+        note: { type: [string, 'null'], maxLength: 500 }
+    FixedAssetCountReport:
+      type: object
+      additionalProperties: false
+      required: [count, asOf, summary, groups, totals]
+      properties:
+        count:
+          type: object
+          additionalProperties: false
+          required: [id, code, branch, category, locationFilter, status, openedAt, completedAt, cancelReason]
+          properties:
+            id: { type: string, pattern: '^[1-9][0-9]*$' }
+            code: { type: string, maxLength: 40 }
+            branch: { $ref: '#/components/schemas/FixedAssetReference' }
+            category:
+              oneOf:
+              - { $ref: '#/components/schemas/FixedAssetReference' }
+              - { type: 'null' }
+            locationFilter: { type: [string, 'null'], maxLength: 200 }
+            status: { $ref: '#/components/schemas/FixedAssetCountStatus' }
+            openedAt: { type: string, format: date-time }
+            completedAt: { type: [string, 'null'], format: date-time }
+            cancelReason: { type: [string, 'null'], maxLength: 500 }
+        asOf: { type: string, format: date }
+        summary:
+          type: object
+          additionalProperties: false
+          required: [found, foundElsewhere, missing, unregistered, pending]
+          properties:
+            found: { type: integer, minimum: 0 }
+            foundElsewhere: { type: integer, minimum: 0 }
+            missing: { type: integer, minimum: 0 }
+            unregistered: { type: integer, minimum: 0 }
+            pending: { type: integer, minimum: 0 }
+        groups:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [expectedLocation, lines]
+            properties:
+              expectedLocation: { type: [string, 'null'], maxLength: 200 }
+              lines:
+                type: array
+                items: { $ref: '#/components/schemas/FixedAssetCountReportLine' }
+        totals:
+          type: object
+          additionalProperties: false
+          required: [missingNetBookValue, foundElsewhereNetBookValue]
+          properties:
+            missingNetBookValue: { type: string, pattern: '^-?[0-9]{1,15}\.[0-9]{4}$' }
+            foundElsewhereNetBookValue: { type: string, pattern: '^-?[0-9]{1,15}\.[0-9]{4}$' }
     FixedAssetCountOpenRequest:
       type: object
       additionalProperties: false
