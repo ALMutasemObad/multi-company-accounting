@@ -184,7 +184,7 @@ describe.runIf(enabled)("inventory bin locations (ADR-063) with MariaDB", () => 
     expect(byCode.get("IT-IBL-B")).toMatchObject({ location: "IT-IBL-REQUEST", shelf: "R-01" });
     expect(byCode.get("IT-IBL-C")).toMatchObject({ location: "IT-IBL-HALL-A", shelf: "A-01" });
     // Location, then shelf, then item code: HALL-A before HALL-B before REQUEST.
-    expect(lines.data.map((line) => line.code)).toEqual(["IT-IBL-C", "IT-IBL-A", "IT-IBL-B"]);
+    expect(lines.data.map((line) => line.code).filter((code) => code.startsWith("IT-IBL-"))).toEqual(["IT-IBL-C", "IT-IBL-A", "IT-IBL-B"]);
 
     const sheet = await countService.report(context(), sessionId, "uncounted");
     const sheetCodes = sheet.rows

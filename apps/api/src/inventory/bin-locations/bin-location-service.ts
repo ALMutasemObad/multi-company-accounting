@@ -180,7 +180,7 @@ export class InventoryBinLocationService {
     if (!item.isActive) throw new BinLocationError("ITEM_INACTIVE");
   }
 
-  setBinLocation(
+  async setBinLocation(
     context: ActorContext,
     warehouseId: bigint,
     inventoryItemId: bigint,
