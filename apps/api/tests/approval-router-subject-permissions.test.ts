@@ -114,6 +114,24 @@ describe("approval subject owner permissions", () => {
       requireCsrf: true,
     }));
 
+    // ADR-092: a purchase request is sent for approval by whoever may manage purchase requests.
+    await request(app)
+      .post("/approval-requests")
+      .set("Cookie", "sid=test-session")
+      .set("X-CSRF-Token", "csrf")
+      .set("Idempotency-Key", "purchase-request-submit-key")
+      .send({
+        subjectType: "PURCHASE_REQUEST",
+        subjectId: approvalRequest.subjectId,
+        subjectVersion: 1,
+      })
+      .expect(201);
+
+    expect(authorize).toHaveBeenLastCalledWith(expect.objectContaining({
+      permission: "purchase_requests.manage",
+      requireCsrf: true,
+    }));
+
     await request(app)
       .post("/approval-requests")
       .set("Cookie", "sid=test-session")

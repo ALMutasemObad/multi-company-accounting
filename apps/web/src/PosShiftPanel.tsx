@@ -20,6 +20,8 @@ export type PosShift = {
   countedCash: string | null;
   variance: string | null;
   closingNote: string | null;
+  /** ADR-091: the cash over/short journal posted when the shift closed with a difference. */
+  varianceJournal?: { documentId: string; documentNumber: string; documentDate: string; status: string } | null;
 };
 
 /** Normalises a typed cash amount to the contract's four decimals, or null. */
@@ -114,6 +116,7 @@ export function PosShiftPanel({ request, cashBankAccountId, cashBankAccountLabel
     {value.countedCash !== null && <><dt>{t("posShift.counted")}</dt><dd><bdi>{value.countedCash}</bdi></dd></>}
     {value.variance !== null && <><dt>{t("posShift.variance")}</dt><dd><bdi>{value.variance}</bdi></dd></>}
     {value.closingNote && <><dt>{t("posShift.note")}</dt><dd>{value.closingNote}</dd></>}
+    {value.varianceJournal && <><dt>{t("posShift.varianceJournal")}</dt><dd><bdi>{value.varianceJournal.documentNumber}</bdi> · <bdi>{value.varianceJournal.documentDate}</bdi></dd></>}
   </dl>;
 
   const current = loaded === cashBankAccountId ? shift : null;
@@ -134,6 +137,7 @@ export function PosShiftPanel({ request, cashBankAccountId, cashBankAccountLabel
             <label><span>{t("posShift.counted")}</span><input inputMode="decimal" value={amount} onChange={(event) => setAmount(event.target.value)} /></label>
             <label><span>{t("posShift.note")}</span><input maxLength={500} value={note} onChange={(event) => setNote(event.target.value)} /></label>
             <p>{t("posShift.noteHint")}</p>
+            <p>{t("posShift.varianceHint")}</p>
             <div className="form-actions"><Button type="button" onClick={() => void close()}>{busy ? t("common.saving") : t("posShift.close")}</Button></div>
           </fieldset>}
         </> : <>
