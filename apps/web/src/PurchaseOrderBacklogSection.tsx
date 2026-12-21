@@ -55,20 +55,20 @@ export function PurchaseOrderBacklogSection({ notify }: { notify: Notice }) {
   const [supplierId, setSupplierId] = useState("");
   const [branchId, setBranchId] = useState("");
   const [report, setReport] = useState<PurchaseOrderBacklog | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loadedQuery, setLoadedQuery] = useState<string | null>(null);
   const [error, setError] = useState("");
 
   const filters = { asOf, supplierId, branchId };
+  const query = purchaseOrderBacklogQuery({ asOf, supplierId, branchId });
+  const loading = loadedQuery !== query;
   useEffect(() => {
     let active = true;
-    setLoading(true);
-    const query = purchaseOrderBacklogQuery({ asOf, supplierId, branchId });
     api<PurchaseOrderBacklog>(`/reports/purchase-order-backlog${query ? `?${query}` : ""}`)
       .then((value) => { if (active) { setReport(value); setError(""); } })
       .catch((cause: unknown) => { if (active) setError(cause instanceof Error ? cause.message : copy.loadError); })
-      .finally(() => { if (active) setLoading(false); });
+      .finally(() => { if (active) setLoadedQuery(query); });
     return () => { active = false; };
-  }, [asOf, supplierId, branchId, copy.loadError]);
+  }, [asOf, supplierId, branchId, copy.loadError, query]);
 
   const download = async (format: "csv" | "xlsx" | "pdf") => {
     try {
