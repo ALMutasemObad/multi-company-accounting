@@ -8583,7 +8583,8 @@ paths:
     patch:
       tags:
       - Fixed Assets
-      summary: تعديل بطاقة أصل أو نقلها إلى فرع أو موقع أو عهدة أخرى
+      summary: تعديل بطاقة أصل دون نقلها
+      description: الفرع والموقع والعهدة لا تتغير هنا؛ النقل يمر بحركة أصل مسجلة (ADR-064) عبر POST /fixed-assets/{assetId}/movements.
       operationId: updateFixedAsset
       parameters:
       - $ref: '#/components/parameters/RequestId'
@@ -8670,6 +8671,97 @@ paths:
       security:
       - SessionCookie: []
         CsrfToken: []
+  /fixed-assets/{assetId}/movements:
+    get:
+      tags:
+      - Fixed Assets
+      summary: سجل حركات أصل ثابت
+      description: حركات النقل المسجلة للأصل، الأحدث فعالية أولًا (ADR-064).
+      operationId: listFixedAssetMovements
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - name: assetId
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[1-9][0-9]*$
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: قائمة الحركات
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/FixedAssetMovement'
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      x-permission: fixed_assets.view
+      security:
+      - SessionCookie: []
+    post:
+      tags:
+      - Fixed Assets
+      summary: نقل أصل ثابت إلى فرع أو موقع أو عهدة أخرى
+      description: يغيّر بطاقة الأصل ويكتب صف الحركة في معاملة واحدة، بفحص نسخة البطاقة ووصول المستخدم إلى الفرعين الحالي والهدف. لا يكتب أي قيد محاسبي؛ تحويل دفتر الفروع مؤجل (ADR-064).
+      operationId: moveFixedAsset
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - name: assetId
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[1-9][0-9]*$
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FixedAssetMoveRequest'
+      responses:
+        '201':
+          description: تم نقل الأصل وتسجيل الحركة
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FixedAssetMovement'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/BusinessRuleViolation'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      x-permission: fixed_assets.manage
+      security:
+      - SessionCookie: []
+        CsrfToken: []
+
   /fixed-asset-depreciation-runs:
     get:
       tags:
@@ -24052,9 +24144,6 @@ components:
         categoryId:
           type: string
           pattern: ^[1-9][0-9]*$
-        branchId:
-          type: string
-          pattern: ^[1-9][0-9]*$
         nameAr:
           type: string
           x-trim: true
@@ -24087,12 +24176,6 @@ components:
           $ref: '#/components/schemas/Money'
         openingAccumulatedDepreciation:
           $ref: '#/components/schemas/Money'
-        location:
-          type: [string, 'null']
-          maxLength: 200
-        custodianName:
-          type: [string, 'null']
-          maxLength: 160
         status:
           $ref: '#/components/schemas/FixedAssetActiveStatus'
     FixedAssetVoidRequest:
@@ -24110,6 +24193,82 @@ components:
           x-trim: true
           minLength: 3
           maxLength: 500
+    FixedAssetMoveRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - version
+      - effectiveDate
+      - reason
+      properties:
+        version:
+          type: integer
+          minimum: 0
+        effectiveDate:
+          type: string
+          format: date
+          description: تاريخ فعالية النقل؛ لا يسبق تاريخ الاقتناء ولا يتجاوز اليوم.
+        toBranchId:
+          type: string
+          pattern: ^[1-9][0-9]*$
+          description: الفرع الهدف؛ الغائب يبقي الفرع الحالي.
+        toLocation:
+          type: [string, 'null']
+          maxLength: 200
+          description: الموقع الهدف؛ الغائب يبقي الحالي وnull يمسحه.
+        toCustodianName:
+          type: [string, 'null']
+          maxLength: 160
+          description: العهدة الهدف؛ الغائب يبقي الحالية وnull يمسحها.
+        reason:
+          type: string
+          x-trim: true
+          minLength: 3
+          maxLength: 500
+    FixedAssetMovement:
+      type: object
+      required: [id, fixedAssetId, effectiveDate, fromBranch, toBranch, fromLocation, toLocation, fromCustodianName, toCustodianName, reason, actor, assetVersion, createdAt]
+      properties:
+        id:
+          type: string
+          pattern: ^[1-9][0-9]*$
+        fixedAssetId:
+          type: string
+          pattern: ^[1-9][0-9]*$
+        effectiveDate:
+          type: string
+          format: date
+        fromBranch:
+          $ref: '#/components/schemas/FixedAssetReference'
+        toBranch:
+          $ref: '#/components/schemas/FixedAssetReference'
+        fromLocation:
+          type: [string, 'null']
+        toLocation:
+          type: [string, 'null']
+        fromCustodianName:
+          type: [string, 'null']
+        toCustodianName:
+          type: [string, 'null']
+        reason:
+          type: string
+        actor:
+          type: object
+          required: [id, name]
+          properties:
+            id:
+              type: string
+              pattern: ^[1-9][0-9]*$
+            name:
+              type: string
+        assetVersion:
+          type: integer
+          minimum: 0
+          description: نسخة البطاقة بعد النقل.
+        createdAt:
+          type: string
+          format: date-time
+
     FixedAssetDepreciationRunCreateRequest:
       type: object
       additionalProperties: false
