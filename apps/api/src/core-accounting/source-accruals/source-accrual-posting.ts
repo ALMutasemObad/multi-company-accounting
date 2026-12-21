@@ -146,18 +146,22 @@ export class SourceAccrualPostingService implements SourceAccrualPort {
     };
   }
 
-  async find(tx: Prisma.TransactionClient, companyId: bigint, documentId: bigint): Promise<SourceAccrualDocument | null> {
+  async find(tx: Prisma.TransactionClient, companyId: bigint, documentId: bigint,
+    options: { settlementLineNumber?: number } = {}): Promise<SourceAccrualDocument | null> {
     const document = await tx.accountingDocument.findFirst({
       where: { id: documentId, companyId, documentType: { in: ["PAYROLL_ACCRUAL", "EMPLOYEE_EXPENSE_ACCRUAL"] } },
       include: {
         journalEntries: {
           where: { reversalOfJournalEntryId: null },
-          include: { lines: { where: { creditAmount: { gt: 0 } }, select: { accountId: true } } },
+          include: { lines: { where: { creditAmount: { gt: 0 } }, select: { accountId: true, lineNumber: true } } },
         },
       },
     });
     if (!document) return null;
-    const creditAccounts = [...new Set(document.journalEntries.flatMap((entry) => entry.lines.map((line) => line.accountId.toString())))];
+    const creditLines = document.journalEntries.flatMap((entry) => entry.lines);
+    const creditAccounts = options.settlementLineNumber === undefined
+      ? [...new Set(creditLines.map((line) => line.accountId.toString()))]
+      : creditLines.filter((line) => line.lineNumber === options.settlementLineNumber).map((line) => line.accountId.toString());
     return {
       documentId: document.id,
       documentNumber: document.documentNumber,

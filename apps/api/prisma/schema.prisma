@@ -148,6 +148,7 @@ enum AccountingDefaultMappingKey {
   PAYROLL_PAYABLE
   EMPLOYEE_EXPENSE_DEFAULT
   EMPLOYEE_REIMBURSEMENT_PAYABLE
+  PAYROLL_DEDUCTIONS_PAYABLE
 }
 
 enum AccountingDefaultMappingSource {
@@ -762,6 +763,7 @@ model Company {
   fixedAssetDepreciationLines       FixedAssetDepreciationLine[]
   fixedAssetDisposals               FixedAssetDisposal[]
   fixedAssetCountLines              FixedAssetCountLine[]
+  fixedAssetMaintenanceRecords      FixedAssetMaintenanceRecord[]
   fixedAssetMovements               FixedAssetMovement[]
   warehouses                        Warehouse[]
   unitsOfMeasure                    UnitOfMeasure[]
@@ -1161,6 +1163,8 @@ model User {
   fixedAssetCountsOpened    FixedAssetCount[]     @relation("FixedAssetCountOpenedBy")
   fixedAssetCountsCompleted FixedAssetCount[]     @relation("FixedAssetCountCompletedBy")
   fixedAssetCountScans      FixedAssetCountLine[] @relation("FixedAssetCountScannedBy")
+  fixedAssetMaintenanceOpened FixedAssetMaintenanceRecord[] @relation("FixedAssetMaintenanceOpenedBy")
+  fixedAssetMaintenanceClosed FixedAssetMaintenanceRecord[] @relation("FixedAssetMaintenanceClosedBy")
   fixedAssetMovements       FixedAssetMovement[]  @relation("FixedAssetMovementActor")
 
   @@map("users")
@@ -3049,6 +3053,8 @@ model PayrollRun {
   employeeCount      Int                  @default(0) @map("employee_count") @db.UnsignedInt
   encryptedSnapshot  Json?                @map("encrypted_snapshot")
   snapshotHash       String?              @map("snapshot_hash") @db.Char(64)
+  /// ADR-090: one-off earnings and deductions of this run, sealed by PayrollVault.
+  encryptedAdjustments Json?              @map("encrypted_adjustments")
   approvedByUserId   BigInt?              @map("approved_by_user_id") @db.UnsignedBigInt
   accrualDocumentId  BigInt?              @map("accrual_document_id") @db.UnsignedBigInt
   paymentId          BigInt?              @map("payment_id") @db.UnsignedBigInt
@@ -5548,6 +5554,7 @@ model FixedAsset {
   countLines      FixedAssetCountLine[]
   depreciationLines FixedAssetDepreciationLine[]
   disposals         FixedAssetDisposal[]
+  maintenanceRecords FixedAssetMaintenanceRecord[]
   movements         FixedAssetMovement[]
   purchaseInvoiceLine PurchaseInvoiceLine? @relation(fields: [purchaseInvoiceLineId], references: [id], onDelete: Restrict, onUpdate: Restrict)
 
@@ -5562,6 +5569,50 @@ model FixedAsset {
   @@index([categoryId, companyId])
   @@index([companyId, nameAr])
   @@map("fixed_assets")
+}
+
+enum FixedAssetMaintenanceStatus {
+  OPEN
+  RETURNED
+  CANCELLED
+}
+
+/// ADR-065: one maintenance visit of a card. Opening sets the card
+/// UNDER_MAINTENANCE and remembers its previous status; returning or
+/// cancelling restores it. The cost is information only: no journal and no
+/// payable is written. activeFixedAssetId holds the asset while the record
+/// is open, so the unique key allows one open record per asset.
+model FixedAssetMaintenanceRecord {
+  id                  BigInt                        @id @default(autoincrement()) @db.UnsignedBigInt
+  companyId           BigInt                        @map("company_id") @db.UnsignedBigInt
+  fixedAssetId        BigInt                        @map("fixed_asset_id") @db.UnsignedBigInt
+  activeFixedAssetId  BigInt?                       @map("active_fixed_asset_id") @db.UnsignedBigInt
+  sentDate            DateTime                      @map("sent_date") @db.Date
+  expectedReturnDate  DateTime?                     @map("expected_return_date") @db.Date
+  returnedDate        DateTime?                     @map("returned_date") @db.Date
+  vendorName          String                        @map("vendor_name") @db.VarChar(160)
+  description         String                        @db.VarChar(500)
+  cost                Decimal?                      @db.Decimal(19, 4)
+  status              FixedAssetMaintenanceStatus   @default(OPEN)
+  previousStatus      FixedAssetStatus              @map("previous_status")
+  cancelReason        String?                       @map("cancel_reason") @db.VarChar(500)
+  assetVersion        Int                           @map("asset_version") @db.UnsignedInt
+  openedById          BigInt                        @map("opened_by_id") @db.UnsignedBigInt
+  closedById          BigInt?                       @map("closed_by_id") @db.UnsignedBigInt
+  version             Int                           @default(0) @db.UnsignedInt
+  createdAt           DateTime                      @default(now()) @map("created_at")
+  updatedAt           DateTime                      @updatedAt @map("updated_at")
+  company             Company                       @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  fixedAsset          FixedAsset                    @relation(fields: [fixedAssetId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  openedBy            User                          @relation("FixedAssetMaintenanceOpenedBy", fields: [openedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  closedBy            User?                         @relation("FixedAssetMaintenanceClosedBy", fields: [closedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([id, companyId])
+  @@unique([companyId, activeFixedAssetId], map: "fixed_asset_maintenance_active_asset_key")
+  @@index([companyId, fixedAssetId, sentDate, id], map: "fixed_asset_maintenance_company_asset_date_idx")
+  @@index([openedById], map: "fixed_asset_maintenance_opened_by_idx")
+  @@index([closedById], map: "fixed_asset_maintenance_closed_by_idx")
+  @@map("fixed_asset_maintenance_records")
 }
 
 /// ADR-064: one recorded move of a card between branches, locations or
