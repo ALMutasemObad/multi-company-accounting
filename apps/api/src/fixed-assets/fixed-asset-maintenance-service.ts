@@ -217,7 +217,7 @@ export class FixedAssetMaintenanceService {
         });
         if (changed.count !== 1) throw new FixedAssetError("VERSION_CONFLICT");
         const closed = await tx.fixedAssetMaintenanceRecord.update({
-          where: { id: recordId },
+          where: { id_companyId: { id: recordId, companyId: context.companyId } },
           data: {
             status: closing.status,
             activeFixedAssetId: null,
