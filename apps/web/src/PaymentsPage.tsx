@@ -1,3 +1,5 @@
+import { useActiveBranches } from "./BranchesPanel";
+import { DocumentBranchTag } from "./DocumentBranchTag";
 import {
   localizedReferenceName,
   activeIntlLocale,
@@ -73,6 +75,7 @@ const emptyReferences: References = {
 };
 
 export function PaymentsPage({ notify }: { notify: Notice }) {
+  const branches = useActiveBranches();
   const { permissionSet, selectedCompany } = useAuthorization();
   const permissions = actionPermissionPolicies.payments;
   const [items, setItems] = useState<Payment[]>([]);
@@ -260,7 +263,7 @@ export function PaymentsPage({ notify }: { notify: Notice }) {
               <tbody>
                 {items.map((payment) => (
                   <tr key={payment.id}>
-                    <td><button className="text-link strong" dir="ltr" onClick={() => void openDetails(payment.id)}>{payment.document.documentNumber}</button></td>
+                    <td><button className="text-link strong" dir="ltr" onClick={() => void openDetails(payment.id)}>{payment.document.documentNumber}</button><DocumentBranchTag branchId={payment.document.branchId} branches={branches} /></td>
                     <td>{new Date(payment.document.documentDate).toLocaleDateString(activeIntlLocale())}</td>
                     <td>{payment.counterpartyNameSnapshot}</td>
                     <td className="description-cell">{payment.document.description}</td>
@@ -324,7 +327,7 @@ function PaymentForm({
   const [exchangeRate, setExchangeRate] = useState(payment?.exchangeRate ?? "1.00000000");
   const [methodId, setMethodId] = useState(payment?.paymentMethodId ?? "");
   const [currencyId, setCurrencyId] = useState(payment?.currencyId ?? "");
-  const [documentDate, setDocumentDate] = useState(payment?.document.documentDate ?? new Date().toISOString().slice(0, 10));
+  const [documentDate, setDocumentDate] = useState(() => payment?.document.documentDate ?? new Date().toISOString().slice(0, 10));
   const [counterpartyName, setCounterpartyName] = useState(
     payment?.counterpartyNameSnapshot ?? "",
   );
@@ -336,12 +339,10 @@ function PaymentForm({
   const allocationTotal = useMemo(() => allocationsTotal(allocations), [allocations]);
   const openInvoices = references.purchaseInvoices.filter((invoice) => invoice.supplierId === supplierId && invoice.currencyId === currencyId);
 
-  useEffect(() => {
-    if (!currencyId && references.currencies[0]) {
-      setCurrencyId(references.currencies[0].id);
-      setExchangeRate(exchangeRateForCurrency(references.currencies[0]));
-    }
-  }, [currencyId, references.currencies]);
+  if (!currencyId && references.currencies[0]) {
+    setCurrencyId(references.currencies[0].id);
+    setExchangeRate(exchangeRateForCurrency(references.currencies[0]));
+  }
 
   async function selectCurrency(id: string, date = documentDate) {
     const selected = references.currencies.find((item) => item.id === id);

@@ -1,3 +1,4 @@
+import { ensureHeadOfficeBranch } from "../src/branches/branch-reference.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createDatabase } from "../src/database.js";
 import { parseOpenApiResponseBody } from "../src/generated/openapi-request-guards.js";
@@ -34,7 +35,7 @@ describe.runIf(enabled)("indirect cash-flow report with MariaDB", () => {
     await prisma!.companyAccountingDefaultMapping.deleteMany({ where: { companyId: targetCompanyId } });
     await prisma!.account.deleteMany({ where: { companyId: targetCompanyId } });
     await prisma!.companyCurrency.deleteMany({ where: { companyId: targetCompanyId } });
-    await prisma!.company.delete({ where: { id: targetCompanyId } });
+    await prisma!.branch.deleteMany({ where: { companyId: targetCompanyId } }); await prisma!.masterDataCodeSequence.deleteMany({ where: { companyId: targetCompanyId } }); await prisma!.company.delete({ where: { id: targetCompanyId } });
   }
 
   async function createPostedDocument(
@@ -43,7 +44,7 @@ describe.runIf(enabled)("indirect cash-flow report with MariaDB", () => {
     lines: Array<{ accountId: bigint; debit: string; credit: string }>,
   ) {
     const document = await prisma!.accountingDocument.create({
-      data: {
+      data: { branchId: await ensureHeadOfficeBranch(prisma!, companyId),
         companyId,
         fiscalPeriodId: periodId,
         documentType: "MANUAL_JOURNAL",

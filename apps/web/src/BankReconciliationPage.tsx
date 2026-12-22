@@ -32,6 +32,7 @@ import type {
   NormalizedBankStatementPreview,
 } from "./types";
 import { Button, EmptyState, Icon, Modal, Pagination, Spinner } from "./ui";
+import { useOnChange } from "./use-on-change";
 
 type Notice = (message: string, tone?: "success" | "error") => void;
 type WorkspaceTab = "new" | "history";
@@ -207,7 +208,7 @@ function StatementImportBuilder({ accounts, canImport, onCommitted }: { accounts
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
-  useEffect(() => { if (!cashBankAccountId && accounts[0]) setCashBankAccountId(accounts[0].id); }, [accounts, cashBankAccountId]);
+  if (!cashBankAccountId && accounts[0]) setCashBankAccountId(accounts[0].id);
 
   function request(): BankStatementFileRequest {
     return {
@@ -334,7 +335,7 @@ function ReconciliationSessionView({ sessionId, capabilities, notify, onBack }: 
   const totalPages = Math.max(1, Math.ceil(filteredLines.length / pageSize));
   const visibleLines = filteredLines.slice((linePage - 1) * pageSize, linePage * pageSize);
 
-  useEffect(() => { setLinePage(1); }, [lineFilter, amountFilter, dateFrom, dateTo]);
+  useOnChange(JSON.stringify([lineFilter, amountFilter, dateFrom, dateTo]), () => setLinePage(1));
 
   async function write(action: BankReconciliationWriteAction, path: string, operation: string, body: Record<string, unknown>, success: string) {
     if (!canWriteBankReconciliation(capabilities, action)) return;

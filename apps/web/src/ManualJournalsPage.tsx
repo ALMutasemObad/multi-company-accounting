@@ -1,3 +1,5 @@
+import { useActiveBranches } from "./BranchesPanel";
+import { DocumentBranchTag } from "./DocumentBranchTag";
 import {
   localizedReferenceName,
   activeIntlLocale,
@@ -92,6 +94,7 @@ const entry = (number: number, currencyId = "", exchangeRate = "1.00000000", ent
 });
 
 export function ManualJournalsPage({ notify }: { notify: Notice }) {
+  const branches = useActiveBranches();
   const { permissionSet, selectedCompany } = useAuthorization();
   const permissions = actionPermissionPolicies.manualJournals;
   const [items, setItems] = useState<ManualJournal[]>([]);
@@ -335,6 +338,7 @@ export function ManualJournalsPage({ notify }: { notify: Notice }) {
                         >
                           {item.document.documentNumber}
                         </button>
+                        <DocumentBranchTag branchId={item.document.branchId} branches={branches} />
                       </td>
                       <td>
                         {new Date(

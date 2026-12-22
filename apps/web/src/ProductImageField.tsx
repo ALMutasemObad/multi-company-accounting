@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useI18n } from "./i18n";
 import { Button } from "./ui";
 import "./product-image-styles.css";
+import { useOnChange } from "./use-on-change";
 
 const ACCEPTED_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
 const MAX_BYTES = 5 * 1024 * 1024;
@@ -18,7 +19,7 @@ export function ProductImageField({ value, onUpload, onRemove, disabled = false 
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
-  useEffect(() => setPreview(value ?? null), [value]);
+  useOnChange(value, () => setPreview(value ?? null));
   useEffect(() => () => { if (preview?.startsWith("blob:")) URL.revokeObjectURL(preview); }, [preview]);
 
   async function choose(file: File | undefined) {

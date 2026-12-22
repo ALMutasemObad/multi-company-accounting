@@ -1,3 +1,5 @@
+import { useActiveBranches } from "./BranchesPanel";
+import { DocumentBranchTag } from "./DocumentBranchTag";
 import {
   localizedReferenceName,
   translate as t } from "./i18n";
@@ -75,6 +77,7 @@ type References = { periods: FiscalPeriod[]; currencies: Currency[] };
 const emptyReferences: References = { periods: [], currencies: [] };
 
 export function PurchaseInvoicesPage({ notify }: { notify: Notice }) {
+  const branches = useActiveBranches();
   const { permissionSet, selectedCompany } = useAuthorization();
   const permissions = actionPermissionPolicies.purchaseInvoices;
   const [ordersRevision, setOrdersRevision] = useState(0);
@@ -123,9 +126,7 @@ export function PurchaseInvoicesPage({ notify }: { notify: Notice }) {
 
   useEffect(() => { void load(); }, [load]);
   useEffect(() => { void loadReferences(); }, [loadReferences]);
-  useEffect(() => {
-    if (section !== activeSection) setSection(activeSection);
-  }, [activeSection, section]);
+  if (section !== activeSection) setSection(activeSection);
 
   function selectSection(next: Section) {
     if (availableSections.includes(next)) setSection(next);
@@ -167,7 +168,7 @@ export function PurchaseInvoicesPage({ notify }: { notify: Notice }) {
     <div id={documentPanelId("purchases")} role="tabpanel" aria-labelledby={documentTabId("purchases", activeSection)}>
     {activeSection === "invoices" && <>
       <div className="toolbar sales-filters"><form className="search-box" onSubmit={(event) => { event.preventDefault(); setPage(1); setSubmittedSearch(search.trim()); }}><input aria-label={t("pages.purchase-invoices.020")} value={search} onChange={(event) => setSearch(event.target.value)} placeholder={t("pages.purchase-invoices.021")} /><button type="submit">{t("pages.accounts.026")}</button></form><select aria-label={t("pages.purchase-invoices.023")} value={documentType} onChange={(event) => { setPage(1); setDocumentType(event.target.value); }}><option value="">{t("pages.purchase-invoices.024")}</option><option value="PURCHASE_INVOICE">{t("pages.purchase-invoices.025")}</option><option value="PURCHASE_DEBIT_NOTE">{t("pages.purchase-invoices.015")}</option></select><select aria-label={t("pages.purchase-invoices.026")} value={status} onChange={(event) => { setPage(1); setStatus(event.target.value); }}><option value="">{t("pages.accounts.027")}</option><option value="DRAFT">{t("pages.dashboard.044")}</option><option value="POSTED">{t("pages.dashboard.045")}</option><option value="CANCELLED">{t("pages.dashboard.046")}</option><option value="REVERSED">{t("pages.dashboard.047")}</option></select></div>
-      {error ? <div className="error-panel" role="alert"><p>{error}</p><Button variant="secondary" onClick={() => void load()}>{t("pages.accounts.030")}</Button></div> : loading ? <Spinner label={t("pages.purchase-invoices.033")} /> : !items.length ? <EmptyState title={t("pages.purchase-invoices.034")} description={t("pages.purchase-invoices.035")} action={<Can policy={permissions.create}><Button icon="plus" onClick={() => setForm({ type: "PURCHASE_INVOICE", invoice: null })}>{t("pages.purchase-invoices.036")}</Button></Can>} /> : <><div className="data-table-wrap" role="region" tabIndex={0} aria-label={t("common.scrollableTable")}><table className="data-table sales-invoices-table"><thead><tr><th>{t("pages.purchase-invoices.037")}</th><th>{t("pages.accounts.040")}</th><th>{t("pages.purchase-invoices.039")}</th><th>{t("pages.purchase-invoices.040")}</th><th>{t("pages.purchase-invoices.041")}</th><th>{t("pages.purchase-invoices.042")}</th><th>{t("pages.accounts.043")}</th><th></th></tr></thead><tbody>{items.map((invoice) => <tr key={invoice.id}><td><button className="text-link strong" dir="ltr" onClick={() => void openDetails(invoice.id)}>{invoice.document.documentNumber}</button></td><td>{invoice.document.documentType === "PURCHASE_INVOICE" ? t("pages.purchase-invoices.044") : t("pages.purchase-invoices.015")}</td><td>{invoice.supplierNameSnapshot}</td><td>{invoice.document.documentDate}<small>{t("pages.purchase-invoices.045")}{invoice.dueDate}</small></td><td className="money-cell">{formatMoney(invoice.total)}</td><td className="money-cell">{invoice.document.documentType === "PURCHASE_INVOICE" ? formatMoney(invoice.outstandingAmount) : "—"}</td><td><span className={`status-chip ${invoice.document.status.toLowerCase()}`}>{statusLabel(invoice.document.status)}</span>{invoice.document.status === "POSTED" && invoice.document.documentType === "PURCHASE_INVOICE" && <small>{settlementLabel(invoice.settlementStatus)}</small>}</td><td><Button variant="ghost" onClick={() => void openDetails(invoice.id)}>{t("pages.payments.040")}</Button></td></tr>)}</tbody></table></div><Pagination {...meta} page={page} onChange={setPage} /></>}
+      {error ? <div className="error-panel" role="alert"><p>{error}</p><Button variant="secondary" onClick={() => void load()}>{t("pages.accounts.030")}</Button></div> : loading ? <Spinner label={t("pages.purchase-invoices.033")} /> : !items.length ? <EmptyState title={t("pages.purchase-invoices.034")} description={t("pages.purchase-invoices.035")} action={<Can policy={permissions.create}><Button icon="plus" onClick={() => setForm({ type: "PURCHASE_INVOICE", invoice: null })}>{t("pages.purchase-invoices.036")}</Button></Can>} /> : <><div className="data-table-wrap" role="region" tabIndex={0} aria-label={t("common.scrollableTable")}><table className="data-table sales-invoices-table"><thead><tr><th>{t("pages.purchase-invoices.037")}</th><th>{t("pages.accounts.040")}</th><th>{t("pages.purchase-invoices.039")}</th><th>{t("pages.purchase-invoices.040")}</th><th>{t("pages.purchase-invoices.041")}</th><th>{t("pages.purchase-invoices.042")}</th><th>{t("pages.accounts.043")}</th><th></th></tr></thead><tbody>{items.map((invoice) => <tr key={invoice.id}><td><button className="text-link strong" dir="ltr" onClick={() => void openDetails(invoice.id)}>{invoice.document.documentNumber}</button><DocumentBranchTag branchId={invoice.document.branchId} branches={branches} /></td><td>{invoice.document.documentType === "PURCHASE_INVOICE" ? t("pages.purchase-invoices.044") : t("pages.purchase-invoices.015")}</td><td>{invoice.supplierNameSnapshot}</td><td>{invoice.document.documentDate}<small>{t("pages.purchase-invoices.045")}{invoice.dueDate}</small></td><td className="money-cell">{formatMoney(invoice.total)}</td><td className="money-cell">{invoice.document.documentType === "PURCHASE_INVOICE" ? formatMoney(invoice.outstandingAmount) : "—"}</td><td><span className={`status-chip ${invoice.document.status.toLowerCase()}`}>{statusLabel(invoice.document.status)}</span>{invoice.document.status === "POSTED" && invoice.document.documentType === "PURCHASE_INVOICE" && <small>{settlementLabel(invoice.settlementStatus)}</small>}</td><td><Button variant="ghost" onClick={() => void openDetails(invoice.id)}>{t("pages.payments.040")}</Button></td></tr>)}</tbody></table></div><Pagination {...meta} page={page} onChange={setPage} /></>}
     </>}
     {activeSection === "invoices" && permissionSet.has("purchase_requests.view") && <PurchaseRequestsPanel currencies={references.currencies} notify={notify} onOrderCreated={() => setOrdersRevision((value) => value + 1)} />}
     {activeSection === "invoices" && permissionSet.has("purchase_orders.view") && <PurchaseOrdersPanel key={ordersRevision} periods={references.periods} currencies={references.currencies} notify={notify} onInvoiceCreated={() => void load()} />}
@@ -220,7 +221,7 @@ function InvoiceForm({ type, invoice, references, onClose, onSaved }: { type: In
   const [errors, setErrors] = useState<string[]>([]);
   const totals = useMemo(() => lines.reduce((value, line) => { const gross = Number(line.quantity || 0) * Number(line.unitPrice || 0); const discount = Number(line.discountAmount || 0); const net = Math.max(0, gross - discount); const tax = net * Number(line.taxRateRate || 0) / 100; return { subtotal: value.subtotal + gross, discount: value.discount + discount, tax: value.tax + tax, total: value.total + net + tax }; }, { subtotal: 0, discount: 0, tax: 0, total: 0 }), [lines]);
 
-  useEffect(() => { if (!currencyId && references.currencies[0]) { setCurrencyId(references.currencies[0].id); setExchangeRate(exchangeRateForCurrency(references.currencies[0])); } }, [currencyId, references.currencies]);
+  if (!currencyId && references.currencies[0]) { setCurrencyId(references.currencies[0].id); setExchangeRate(exchangeRateForCurrency(references.currencies[0])); }
   useEffect(() => {
     if (periodDefaultsAppliedRef.current) return;
     const defaults = pendingCreationDateDefaults(references.periods, today, {
@@ -311,7 +312,7 @@ function InvoiceDetails({ invoice, onClose, onEdit, onCommand, onPrint }: { invo
 }
 
 function AgingReport() {
-  const [asOf, setAsOf] = useState(new Date().toISOString().slice(0, 10)); const [supplierId, setSupplierId] = useState(""); const [report, setReport] = useState<PayablesAgingReport | null>(null); const [loading, setLoading] = useState(false); const [error, setError] = useState("");
+  const [asOf, setAsOf] = useState(() => new Date().toISOString().slice(0, 10)); const [supplierId, setSupplierId] = useState(""); const [report, setReport] = useState<PayablesAgingReport | null>(null); const [loading, setLoading] = useState(false); const [error, setError] = useState("");
   const [applied, setApplied] = useState({ asOf, supplierId });
   const load = useCallback(async () => { setLoading(true); setError(""); try { setReport(await api<PayablesAgingReport>(`/reports/payables-aging?asOf=${asOf}${supplierId ? `&supplierId=${supplierId}` : ""}`)); setApplied({ asOf, supplierId }); } catch (cause) { setError(cause instanceof Error ? cause.message : t("pages.purchase-invoices.109")); } finally { setLoading(false); } }, [asOf, supplierId]);
   const exportAging = (format: "csv" | "xlsx" | "pdf") => void downloadFile(`/reports/payables-aging/export/${format}?asOf=${applied.asOf}${applied.supplierId ? `&supplierId=${applied.supplierId}` : ""}`, `payables-aging-${applied.asOf}.${format}`);

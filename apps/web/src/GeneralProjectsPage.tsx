@@ -1,5 +1,6 @@
-import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
+import { type FormEvent, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { api as requestApi, ApiError, idempotencyKey } from "./api";
+import { useOnChange } from "./use-on-change";
 import { useAuthorization } from "./authorization-context";
 import { useI18n } from "./i18n";
 import { Button, EmptyState, PageHeader, Pagination, Spinner, TableRegion } from "./ui";
@@ -88,7 +89,8 @@ function GeneralProjectsWorkspace({ notify }: { notify: Notice }) {
   const [newTaskTitle, setNewTaskTitle] = useState("");
   const [selectedTaskId, setSelectedTaskId] = useState("");
   const currentSelection = useRef("");
-  currentSelection.current = JSON.stringify([selectedId, selectedPhaseId, selectedTaskId]);
+  const selection = JSON.stringify([selectedId, selectedPhaseId, selectedTaskId]);
+  useLayoutEffect(() => { currentSelection.current = selection; }, [selection]);
   const [taskDraft, setTaskDraft] = useState({ title: "", description: "", priority: "NORMAL" as Priority,
     plannedStartDate: "", dueDate: "" });
   const [dependencies, setDependencies] = useState<(DependencyList & { projectId: string }) | null>(null);
@@ -126,6 +128,18 @@ function GeneralProjectsWorkspace({ notify }: { notify: Notice }) {
   const [working, setWorking] = useState(false);
   const [error, setError] = useState("");
 
+  useOnChange(selectedId, () => {
+    setPhases(null); setPhasePage(1); setSelectedPhaseId(""); setTasks(null);
+    setDependencies(null); setDependencyPage(1); setPredecessorTaskId(""); setTaskOptions([]);
+    setComments(null); setCommentPage(1); setCommentBody(""); setCommentTargetTaskId("");
+  });
+  useOnChange(selectedPhaseId, () => { setTasks(null); setTaskPage(1); setSelectedTaskId(""); setTaskAssignments(null); });
+  useOnChange(selectedTaskId, () => {
+    setTaskAssignments(null); setAssignmentPage(1); setCommentTargetTaskId("");
+    setDependencies(null); setDependencyPage(1); setPredecessorTaskId("");
+  });
+  useOnChange(selection, () => setConflict(""));
+
   const load = useCallback(async () => {
     setLoading(true);
     try {
@@ -138,7 +152,7 @@ function GeneralProjectsWorkspace({ notify }: { notify: Notice }) {
       setError("");
     } catch (cause) { setError(cause instanceof Error ? cause.message : t("generalProjects.loadingError")); }
     finally { setLoading(false); }
-  }, [page, search, status, scope, t]);
+  }, [api, page, search, status, scope, t]);
 
   const loadDetail = useCallback(async () => {
     const sequence = ++detailRequestSequence.current;
@@ -148,7 +162,7 @@ function GeneralProjectsWorkspace({ notify }: { notify: Notice }) {
       if (sequence === detailRequestSequence.current) setDetail(result);
     }
     catch (cause) { notify(cause instanceof Error ? cause.message : t("generalProjects.loadingError"), "error"); }
-  }, [selectedId, notify, t]);
+  }, [api, selectedId, notify, t]);
 
   const loadPhases = useCallback(async () => {
     const sequence = ++phaseRequestSequence.current;
@@ -161,7 +175,7 @@ function GeneralProjectsWorkspace({ notify }: { notify: Notice }) {
         setPhases(null); notify(cause instanceof Error ? cause.message : t("generalProjects.loadingError"), "error");
       }
     }
-  }, [selectedId, phasePage, notify, t]);
+  }, [api, selectedId, phasePage, notify, t]);
   const loadTasks = useCallback(async () => {
     const sequence = ++taskRequestSequence.current;
     if (!selectedId || !selectedPhaseId) { setTasks(null); return; }
@@ -173,7 +187,7 @@ function GeneralProjectsWorkspace({ notify }: { notify: Notice }) {
         setTasks(null); notify(cause instanceof Error ? cause.message : t("generalProjects.loadingError"), "error");
       }
     }
-  }, [selectedId, selectedPhaseId, taskPage, notify, t]);
+  }, [api, selectedId, selectedPhaseId, taskPage, notify, t]);
   const loadTaskAssignments = useCallback(async () => {
     const sequence = ++assignmentRequestSequence.current;
     if (!selectedId || !selectedTaskId) { setTaskAssignments(null); return; }
@@ -185,7 +199,7 @@ function GeneralProjectsWorkspace({ notify }: { notify: Notice }) {
         setTaskAssignments(null); notify(cause instanceof Error ? cause.message : t("generalProjects.loadingError"), "error");
       }
     }
-  }, [selectedId, selectedTaskId, assignmentPage, notify, t]);
+  }, [api, selectedId, selectedTaskId, assignmentPage, notify, t]);
   const loadDependencies = useCallback(async () => {
     const sequence = ++dependencyRequestSequence.current;
     if (!selectedId) { setDependencies(null); return; }
@@ -199,7 +213,7 @@ function GeneralProjectsWorkspace({ notify }: { notify: Notice }) {
         setDependencies(null); notify(cause instanceof Error ? cause.message : t("generalProjects.loadingError"), "error");
       }
     }
-  }, [selectedId, selectedTaskId, dependencyPage, notify, t]);
+  }, [api, selectedId, selectedTaskId, dependencyPage, notify, t]);
   const loadComments = useCallback(async () => {
     const sequence = ++commentRequestSequence.current;
     if (!selectedId) { setComments(null); return; }
@@ -211,16 +225,12 @@ function GeneralProjectsWorkspace({ notify }: { notify: Notice }) {
         setComments(null); notify(cause instanceof Error ? cause.message : t("generalProjects.loadingError"), "error");
       }
     }
-  }, [selectedId, commentPage, notify, t]);
+  }, [api, selectedId, commentPage, notify, t]);
 
   useEffect(() => { void load(); }, [load]);
   useEffect(() => { void loadDetail(); }, [loadDetail]);
-  useEffect(() => { preserveDrafts.current = false; setConflict(""); }, [selectedId, selectedPhaseId, selectedTaskId]);
-  useEffect(() => { setPhases(null); setPhasePage(1); setSelectedPhaseId(""); setTasks(null);
-    setDependencies(null); setDependencyPage(1); setPredecessorTaskId(""); setTaskOptions([]);
-    setComments(null); setCommentPage(1); setCommentBody(""); setCommentTargetTaskId(""); }, [selectedId]);
+  useEffect(() => { preserveDrafts.current = false; }, [selection]);
   useEffect(() => { void loadPhases(); }, [loadPhases]);
-  useEffect(() => { setTasks(null); setTaskPage(1); setSelectedTaskId(""); setTaskAssignments(null); }, [selectedPhaseId]);
   useEffect(() => {
     const phase = phases?.data.find(row => row.id === selectedPhaseId);
     if (phase && !preserveDrafts.current) setPhaseDraft({ title: phase.title, description: phase.description ?? "",
@@ -232,9 +242,6 @@ function GeneralProjectsWorkspace({ notify }: { notify: Notice }) {
     if (task && !preserveDrafts.current) setTaskDraft({ title: task.title, description: task.description ?? "", priority: task.priority,
       plannedStartDate: task.plannedStartDate ?? "", dueDate: task.dueDate ?? "" });
   }, [selectedTaskId, tasks]);
-  useEffect(() => { setTaskAssignments(null); setAssignmentPage(1); }, [selectedTaskId]);
-  useEffect(() => { setCommentTargetTaskId(""); }, [selectedTaskId]);
-  useEffect(() => { setDependencies(null); setDependencyPage(1); setPredecessorTaskId(""); }, [selectedTaskId]);
   useEffect(() => { void loadTaskAssignments(); }, [loadTaskAssignments]);
   useEffect(() => { void loadDependencies(); }, [loadDependencies]);
   useEffect(() => { void loadComments(); }, [loadComments]);
@@ -248,7 +255,7 @@ function GeneralProjectsWorkspace({ notify }: { notify: Notice }) {
         .catch(cause => { if (!controller.signal.aborted) notify(cause instanceof Error ? cause.message : t("generalProjects.loadingError"), "error"); });
     }, 250);
     return () => { clearTimeout(timer); controller.abort(); };
-  }, [selectedId, canManage, taskOptionSearch, notify, t]);
+  }, [api, selectedId, canManage, taskOptionSearch, notify, t]);
   useEffect(() => {
     if (preserveDrafts.current) return;
     setEditName(detail?.project.nameAr ?? "");
@@ -265,7 +272,7 @@ function GeneralProjectsWorkspace({ notify }: { notify: Notice }) {
         .catch(cause => { if (!controller.signal.aborted) notify(cause instanceof Error ? cause.message : t("generalProjects.loadingError"), "error"); });
     }, 250);
     return () => { clearTimeout(timer); controller.abort(); };
-  }, [canManage, employeeSearch, notify, t]);
+  }, [api, canManage, employeeSearch, notify, t]);
   useEffect(() => {
     if (!canManage || !canReadCustomers) { setCustomers([]); return; }
     const controller = new AbortController();
@@ -276,7 +283,7 @@ function GeneralProjectsWorkspace({ notify }: { notify: Notice }) {
         .catch(cause => { if (!controller.signal.aborted) notify(cause instanceof Error ? cause.message : t("generalProjects.loadingError"), "error"); });
     }, 250);
     return () => { clearTimeout(timer); controller.abort(); };
-  }, [canManage, canReadCustomers, customerSearch, notify, t]);
+  }, [api, canManage, canReadCustomers, customerSearch, notify, t]);
 
   const employeeOptions = [...pickedEmployees, ...employees].filter((employee, index, all) => all.findIndex(candidate => candidate.id === employee.id) === index);
   const customerOptions = [...pickedCustomers, ...customers].filter((customer, index, all) => all.findIndex(candidate => candidate.id === customer.id) === index);
@@ -292,7 +299,7 @@ function GeneralProjectsWorkspace({ notify }: { notify: Notice }) {
   };
 
   const refreshConflict = async () => {
-    const selection = currentSelection.current;
+    const requested = currentSelection.current;
     const sequence = ++detailRequestSequence.current;
     ++phaseRequestSequence.current; ++taskRequestSequence.current;
     ++assignmentRequestSequence.current; ++dependencyRequestSequence.current;
@@ -306,7 +313,7 @@ function GeneralProjectsWorkspace({ notify }: { notify: Notice }) {
         selectedTaskId ? api<TaskAssignmentList>(`/general-projects/${selectedId}/tasks/${selectedTaskId}/assignments?page=${assignmentPage}&pageSize=10`) : null,
         api<DependencyList>(`/general-projects/${selectedId}/task-dependencies?page=${dependencyPage}&pageSize=10${selectedTaskId ? `&taskId=${selectedTaskId}` : ""}`),
       ]);
-      if (selection !== currentSelection.current || sequence !== detailRequestSequence.current) return;
+      if (requested !== currentSelection.current || sequence !== detailRequestSequence.current) return;
       setDetail(freshDetail);
       setPhases({ ...freshPhases, projectId: selectedId });
       if (freshTasks) setTasks({ ...freshTasks, projectId: selectedId, phaseId: selectedPhaseId });
