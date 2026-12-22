@@ -70,6 +70,8 @@ describe.runIf(enabled)("private payroll persistence", () => {
     const agreement = await service.createAgreement(owner(), input);
     expect(await service.createAgreement(owner(), input)).toEqual(agreement);
     await expect(service.listAgreements(preparer(), 1, 25)).rejects.toMatchObject({ reason: "OWNER_REQUIRED" });
+    // Approved leave keeps its pay (ADR-050): this employee stays on leave through calculation and approval.
+    await db!.employee.update({ where: { publicId: employeeId }, data: { status: "ON_LEAVE" } });
     const run = await service.createRun(preparer(), { periodStart: "2026-09-01", periodEndExclusive: "2026-10-01", idempotencyKey: key() });
     runId = run.id;
     await service.calculateRun(preparer(), runId, { expectedVersion: 0, idempotencyKey: key() });

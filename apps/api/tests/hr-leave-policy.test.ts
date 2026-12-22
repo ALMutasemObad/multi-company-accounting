@@ -94,10 +94,11 @@ describe("HR leave policy (ADR-050)", () => {
     expect(ceilToHalfDay(10.5)).toBe(10.5);
   });
 
-  it("registers hr.leave.view and hr.leave.manage only (no approve permission)", () => {
+  it("registers the leave permissions (no approve permission)", () => {
     const codes = permissionDefinitions.map(([code]) => code);
     expect(codes).toContain("hr.leave.view");
     expect(codes).toContain("hr.leave.manage");
+    expect(codes).toContain("hr.leave.request");
     expect(codes).not.toContain("hr.leave.approve");
   });
 });
