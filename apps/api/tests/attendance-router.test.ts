@@ -10,7 +10,7 @@ const entry = { employeeId: id, version: null, status: "PRESENT", checkIn: "08:0
 
 function testApp() {
   const authorize = vi.fn().mockResolvedValue(context);
-  const service = { day: vi.fn().mockResolvedValue({}), month: vi.fn().mockResolvedValue({}), monthReport: vi.fn().mockResolvedValue({ month: "2026-11", through: "2026-11-10", data: [] }), saveDay: vi.fn().mockResolvedValue({ date: "2026-11-01", saved: 1 }) };
+  const service = { day: vi.fn().mockResolvedValue({}), month: vi.fn().mockResolvedValue({}), monthReport: vi.fn().mockResolvedValue({ month: "2026-11", through: "2026-11-10", data: [] }), closeMonth: vi.fn().mockResolvedValue({ month: "2026-10", closed: true }), reopenMonth: vi.fn().mockResolvedValue({ month: "2026-10", closed: false }), saveDay: vi.fn().mockResolvedValue({ date: "2026-11-01", saved: 1 }) };
   const app = express();
   app.use(express.json());
   app.use(createAttendanceRouter({ authorize } as never, service as never));
@@ -55,6 +55,18 @@ describe("attendance routes (ADR-051)", () => {
     expect(service.monthReport).toHaveBeenCalledWith(context, { month: "2026-11", search: undefined });
     service.monthReport.mockRejectedValue(new AttendanceError("ATTENDANCE_REPORT_TOO_LARGE"));
     await request(app).get("/attendance/month.xlsx").expect(422);
+  });
+
+  it("closes and reopens a month with its own permission, and reopens only with a reason (ADR-110)", async () => {
+    const { app, authorize, service } = testApp();
+    const post = (action: string, body: object) => request(app).post(`/attendance/month/${action}`).set("Idempotency-Key", "attendance-key-0002").send(body);
+    await request(app).post("/attendance/month/close").send({ month: "2026-10" }).expect(400);
+    await post("close", { month: "2026-10" }).expect(200);
+    await post("reopen", { month: "2026-10" }).expect(400);
+    await post("reopen", { month: "2026-10", reason: "تصحيح يوم" }).expect(200);
+    expect(service.closeMonth).toHaveBeenCalledExactlyOnceWith(context, { month: "2026-10", idempotencyKey: "attendance-key-0002" });
+    expect(service.reopenMonth).toHaveBeenCalledExactlyOnceWith(context, { month: "2026-10", reason: "تصحيح يوم", idempotencyKey: "attendance-key-0002" });
+    expect(authorize).toHaveBeenCalledWith(expect.objectContaining({ permission: "attendance.close", requireCsrf: true }));
   });
 
   it.each([["ATTENDANCE_EMPLOYEE_NOT_FOUND", 404], ["VERSION_CONFLICT", 409], ["ATTENDANCE_OWN_RECORD", 422]] as const)("maps %s to %d", async (reason, status) => {

@@ -4,7 +4,7 @@ import { allows } from "./authorization";
 import { useAuthorization } from "./authorization-context";
 import { localizedReferenceName, useI18n } from "./i18n";
 import type { ListResponse } from "./types";
-import { Button, EmptyState, PageHeader, Pagination, Spinner, TableRegion } from "./ui";
+import { Button, EmptyState, Modal, PageHeader, Pagination, Spinner, TableRegion } from "./ui";
 import "./attendance.css";
 
 type Notice = (message: string, tone?: "success" | "error") => void;
@@ -12,9 +12,9 @@ type Status = "PRESENT" | "LATE" | "ABSENT";
 type Employee = { id: string; employeeNumber: string; nameAr: string; nameEn: string | null };
 type DayRecord = { status: Status; checkIn: string | null; checkOut: string | null; note: string | null; workedMinutes: number | null; version: number };
 export type AttendanceRow = { employee: Employee; own: boolean; leaveShare: number; record: DayRecord | null };
-type DaySheet = ListResponse<AttendanceRow> & { date: string; today: string; dayType: "WORKDAY" | "WEEKEND" | "HOLIDAY"; holidayName: string | null };
+type DaySheet = ListResponse<AttendanceRow> & { date: string; today: string; dayType: "WORKDAY" | "WEEKEND" | "HOLIDAY"; holidayName: string | null; closed: boolean };
 type MonthRow = { employee: Employee; workdays: number; presentDays: number; lateDays: number; absentDays: number; leaveDays: number; unrecordedDays: number; workedMinutes: number };
-type MonthSheet = ListResponse<MonthRow> & { month: string; through: string | null };
+type MonthSheet = ListResponse<MonthRow> & { month: string; through: string | null; closable: boolean; closure: { closedAt: string; closedBy: string } | null };
 export type AttendanceDraft = { status: Status | ""; checkIn: string; checkOut: string; note: string };
 
 const STATUSES: Status[] = ["PRESENT", "LATE", "ABSENT"];
@@ -117,7 +117,7 @@ function DayPanel({ notify }: { notify: Notice }) {
   const valueOf = (row: AttendanceRow) => drafts[row.employee.id] ?? draftOf(row);
   const changed = rows.filter((row) => isChanged(row, valueOf(row)));
   const markable = rows.filter((row) => canMarkPresent(row, valueOf(row)));
-  const editable = canManage && sheet !== null && sheet.date <= sheet.today;
+  const editable = canManage && sheet !== null && !sheet.closed && sheet.date <= sheet.today;
   const dirty = changed.length > 0;
   const edit = (row: AttendanceRow, change: Partial<AttendanceDraft>) =>
     setDrafts((current) => ({ ...current, [row.employee.id]: editDraft(current[row.employee.id] ?? draftOf(row), change) }));
@@ -156,6 +156,7 @@ function DayPanel({ notify }: { notify: Notice }) {
         onChange={(event) => { if (event.target.value) setQuery({ ...query, date: event.target.value, page: 1 }); }} /></label>
       <SearchForm disabled={dirty} onSearch={(search) => setQuery({ ...query, search, page: 1 })} />
       {sheet && sheet.dayType !== "WORKDAY" && <span className="status-chip pending">{t(`attendance.dayType.${sheet.dayType}`)}{sheet.holidayName && `: ${sheet.holidayName}`}</span>}
+      {sheet?.closed && <span className="status-chip approved">{t("attendance.dayClosed")}</span>}
     </div>
     {error ? <div className="error-panel" role="alert"><p>{error}</p><Button variant="secondary" onClick={reload}>{t("attendance.retry")}</Button></div>
       : !sheet ? <Spinner label={t("attendance.loading")} />
@@ -197,8 +198,47 @@ function DayPanel({ notify }: { notify: Notice }) {
   </>;
 }
 
+/** Closing freezes the month's days and totals; reopening asks for a reason that stays in the audit log. */
+function MonthStateForm({ month, action, onClose, onDone }: { month: string; action: "close" | "reopen"; onClose: () => void; onDone: () => void }) {
+  const { t } = useI18n();
+  const [reason, setReason] = useState("");
+  const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
+  const attempt = useRef<{ payload: string; key: string } | null>(null);
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (saving) return;
+    const payload = JSON.stringify(action === "close" ? { month } : { month, reason: reason.trim() });
+    if (attempt.current?.payload !== payload) attempt.current = { payload, key: idempotencyKey("attendance-month", crypto.randomUUID()) };
+    setSaving(true);
+    setError("");
+    try {
+      await api(`/attendance/month/${action}`, { method: "POST", body: payload, idempotencyKey: attempt.current.key });
+      onDone();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : t("attendance.error"));
+      setSaving(false);
+    }
+  }
+
+  return <Modal title={t(`attendance.${action}Title`, { month })} description={t(`attendance.${action}Hint`)} onClose={onClose}>
+    <form className="document-form" onSubmit={(event) => void submit(event)}>
+      {error && <div className="form-error" role="alert">{error}</div>}
+      {action === "reopen" && <label><span>{t("attendance.reopenReason")}</span><input required minLength={3} maxLength={500} value={reason} onChange={(event) => setReason(event.target.value)} /></label>}
+      <div className="form-actions">
+        <Button type="button" variant="ghost" onClick={onClose}>{t("attendance.cancel")}</Button>
+        <Button type="submit" disabled={saving}>{t(`attendance.${action}Month`)}</Button>
+      </div>
+    </form>
+  </Modal>;
+}
+
 function MonthPanel({ notify }: { notify: Notice }) {
-  const { t, formatNumber } = useI18n();
+  const { t, formatNumber, formatDateTime } = useI18n();
+  const { permissionSet } = useAuthorization();
+  const canClose = allows(permissionSet, { permission: "attendance.close" });
+  const [action, setAction] = useState<"close" | "reopen" | null>(null);
   const [query, setQuery] = useState({ month: "", search: "", page: 1 });
   const { sheet, error, reload } = useSheet<MonthSheet>(pathOf("month", { month: query.month, search: query.search, page: String(query.page) }), t("attendance.error"));
   const download = async () => {
@@ -216,7 +256,12 @@ function MonthPanel({ notify }: { notify: Notice }) {
       <SearchForm onSearch={(search) => setQuery({ ...query, search, page: 1 })} />
       {sheet?.through && <span>{t("attendance.through", { date: sheet.through })}</span>}
       <Button variant="secondary" icon="document" disabled={!sheet} onClick={() => void download()}>{t("attendance.download")}</Button>
+      {canClose && sheet?.closable && <Button variant="secondary" onClick={() => setAction("close")}>{t("attendance.closeMonth")}</Button>}
+      {canClose && sheet?.closure && <Button variant="secondary" onClick={() => setAction("reopen")}>{t("attendance.reopenMonth")}</Button>}
     </div>
+    {sheet?.closure && <p className="inline-notice neutral">{t("attendance.monthClosed", { date: formatDateTime(sheet.closure.closedAt), name: sheet.closure.closedBy })}</p>}
+    {sheet && action && <MonthStateForm month={sheet.month} action={action} onClose={() => setAction(null)}
+      onDone={() => { setAction(null); reload(); notify(t(action === "close" ? "attendance.monthClosedNotice" : "attendance.monthReopenedNotice")); }} />}
     {error ? <div className="error-panel" role="alert"><p>{error}</p><Button variant="secondary" onClick={reload}>{t("attendance.retry")}</Button></div>
       : !sheet ? <Spinner label={t("attendance.loading")} />
       : sheet.data.length === 0 ? <EmptyState title={t("attendance.empty")} description={t("attendance.emptyHint")} />

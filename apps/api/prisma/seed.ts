@@ -141,6 +141,7 @@ try {
     ['employee_advances.post', 'employee_advances', 'صرف السلف والعهد وتسويتها وعكسها'],
     ['attendance.view', 'attendance', 'عرض كشف الحضور اليومي وملخص الشهر'],
     ['attendance.manage', 'attendance', 'تسجيل حضور الموظفين وتعديله'],
+    ['attendance.close', 'attendance', 'إقفال شهر الحضور وإعادة فتحه'],
     ['fiscal_periods.reopen', 'fiscal', 'إعادة فتح فترة مالية'],
     ['accounts.view', 'accounts', 'عرض دليل الحسابات'],
     ['accounts.create', 'accounts', 'إنشاء حساب'],

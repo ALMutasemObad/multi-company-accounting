@@ -923,6 +923,7 @@ model Company {
 
   customerCollectionFollowUps CustomerCollectionFollowUp[]
   attendanceRecords                  AttendanceRecord[]
+  attendanceMonthClosures            AttendanceMonthClosure[]
 
   @@unique([organizationId, code])
   @@index([organizationId])
@@ -1220,6 +1221,7 @@ model User {
   fixedAssetMovements       FixedAssetMovement[]  @relation("FixedAssetMovementActor")
   attendanceCreated AttendanceRecord[] @relation("AttendanceCreatedBy")
   attendanceUpdated AttendanceRecord[] @relation("AttendanceUpdatedBy")
+  attendanceMonthClosures AttendanceMonthClosure[]
 
   @@map("users")
 }
@@ -3186,6 +3188,7 @@ model Employee {
   leaveBalances             HrLeaveBalance[]
   leaveRequests             HrLeaveRequest[]
   attendanceRecords         AttendanceRecord[]
+  attendanceMonthClosureRows AttendanceMonthClosureRow[]
   expenseClaims             EmployeeExpenseClaim[]
   advances                  EmployeeAdvance[]
   generalProjectMemberships GeneralProjectMember[]
@@ -3375,6 +3378,47 @@ model AttendanceRecord {
   @@unique([employeeId, companyId, workDate])
   @@index([companyId, workDate])
   @@map("attendance_records")
+}
+
+/// ADR-110: the row exists while the month is closed; reopening deletes it and leaves an audit entry.
+model AttendanceMonthClosure {
+  id         BigInt                      @id @default(autoincrement()) @db.UnsignedBigInt
+  companyId  BigInt                      @map("company_id") @db.UnsignedBigInt
+  month      String                      @db.Char(7)
+  closedById BigInt                      @map("closed_by_id") @db.UnsignedBigInt
+  closedAt   DateTime                    @default(now()) @map("closed_at")
+  company    Company                     @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  closedBy   User                        @relation(fields: [closedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  rows       AttendanceMonthClosureRow[]
+
+  @@unique([companyId, month])
+  @@unique([id, companyId])
+  @@map("attendance_month_closures")
+}
+
+/// ADR-110: one employee's totals and name as they were when the month was closed.
+model AttendanceMonthClosureRow {
+  id               BigInt                 @id @default(autoincrement()) @db.UnsignedBigInt
+  companyId        BigInt                 @map("company_id") @db.UnsignedBigInt
+  closureId        BigInt                 @map("closure_id") @db.UnsignedBigInt
+  employeeId       BigInt                 @map("employee_id") @db.UnsignedBigInt
+  employeePublicId String                 @map("employee_public_id") @db.Char(36)
+  employeeNumber   String                 @map("employee_number") @db.VarChar(40)
+  nameAr           String                 @map("name_ar") @db.VarChar(160)
+  nameEn           String?                @map("name_en") @db.VarChar(160)
+  workdays         Int                    @db.UnsignedInt
+  presentDays      Int                    @map("present_days") @db.UnsignedInt
+  lateDays         Int                    @map("late_days") @db.UnsignedInt
+  absentDays       Decimal                @map("absent_days") @db.Decimal(4, 1)
+  leaveDays        Decimal                @map("leave_days") @db.Decimal(4, 1)
+  unrecordedDays   Int                    @map("unrecorded_days") @db.UnsignedInt
+  workedMinutes    Int                    @map("worked_minutes") @db.UnsignedInt
+  closure          AttendanceMonthClosure @relation(fields: [closureId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  employee         Employee               @relation(fields: [employeeId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([closureId, companyId, employeeId], map: "attendance_month_closure_rows_closure_employee_key")
+  @@index([employeeId, companyId])
+  @@map("attendance_month_closure_rows")
 }
 
 /// ADR-050: a planned absence. Days and counting parameters are frozen when it is sent for approval.
