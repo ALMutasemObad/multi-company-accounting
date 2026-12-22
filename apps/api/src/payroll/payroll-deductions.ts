@@ -81,7 +81,9 @@ export function payrollPostingTotals(calculation: PayrollCalculation) {
 }
 
 export type PayrollAccrualTotals = { grossEarnings: string; expenseReductions: string; withholdings: string; netPayable: string };
-export type PayrollAccrualLine = { key: "PAYROLL_EXPENSE" | "PAYROLL_PAYABLE" | "PAYROLL_DEDUCTIONS_PAYABLE"; side: "DEBIT" | "CREDIT"; amount: string };
+export type PayrollAccrualLine = { key: "PAYROLL_EXPENSE" | "PAYROLL_PAYABLE" | "PAYROLL_DEDUCTIONS_PAYABLE"; side: "DEBIT" | "CREDIT"; amount: string;
+  /** ADR-035 phase 3b-3: the branch an expense line is charged to; absent means the document's branch (head office). */
+  branchId?: bigint };
 
 /** Settlement line of the accrual: payments settle PAYROLL_PAYABLE, always line 2 when net payable is positive. */
 export const PAYROLL_PAYABLE_LINE_NUMBER = 2;
@@ -94,13 +96,70 @@ const subtract = (left: string, right: string) => {
   return format(result, decimals);
 };
 
-/** ADR-090 accrual plan. Debit equals credit because gross - reductions = net + withholdings. */
-export function payrollAccrualLines(totals: PayrollAccrualTotals): PayrollAccrualLine[] {
+/** Fewest employees a branch needs in a run before its salary cost is shown apart (ADR-035 phase 3b-3). */
+export const PAYROLL_BRANCH_MINIMUM_EMPLOYEES = 2;
+
+export type PayrollBranchEmployee = { branchId: bigint | null; expense: string };
+
+/** One employee's salary expense: gross earnings less the expense-reduction adjustments (ADR-090). */
+export function payrollEmployeeExpense(grossEarnings: string, adjustments: readonly { category: string; amount: string }[]) {
+  let expense = grossEarnings;
+  for (const adjustment of adjustments) {
+    if (reductionCodes.has(adjustment.category)) expense = subtract(expense, adjustment.amount);
+  }
+  return expense;
+}
+
+/**
+ * ADR-035 phase 3b-3: the salary expense of each branch other than the head
+ * office. A branch with fewer than PAYROLL_BRANCH_MINIMUM_EMPLOYEES employees
+ * in the run stays in the head office, so no posted line shows one person's pay.
+ * For the same reason, when that would leave exactly one employee in the head
+ * office, nothing is allocated and the whole expense stays in the head office.
+ */
+export function payrollBranchAllocations(employees: readonly PayrollBranchEmployee[]) {
+  const decimals = Math.max(0, ...employees.map(row => row.expense.split(".")[1]?.length ?? 0));
+  const groups = new Map<bigint, { count: number; amount: bigint }>();
+  for (const row of employees) {
+    if (row.branchId === null) continue;
+    const group = groups.get(row.branchId) ?? { count: 0, amount: 0n };
+    group.count += 1;
+    group.amount += minor(row.expense, decimals);
+    groups.set(row.branchId, group);
+  }
+  const allocated = [...groups.entries()]
+    .filter(([, group]) => group.count >= PAYROLL_BRANCH_MINIMUM_EMPLOYEES && group.amount > 0n)
+    .sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0);
+  const headOfficeCount = employees.length - allocated.reduce((sum, [, group]) => sum + group.count, 0);
+  if (headOfficeCount > 0 && headOfficeCount < PAYROLL_BRANCH_MINIMUM_EMPLOYEES) return [];
+  return allocated.map(([branchId, group]) => ({ branchId, amount: format(group.amount, decimals) }));
+}
+
+/**
+ * ADR-090 accrual plan. Debit equals credit because gross - reductions = net + withholdings.
+ * ADR-035 phase 3b-3: the expense is split by branch allocation; the head office
+ * keeps the remainder. The payable stays line 2 (PAYROLL_PAYABLE_LINE_NUMBER), so
+ * expense lines after the first follow the credit lines.
+ */
+export function payrollAccrualLines(totals: PayrollAccrualTotals,
+  allocations: readonly { branchId: bigint; amount: string }[] = []): PayrollAccrualLine[] {
   const expense = subtract(totals.grossEarnings, totals.expenseReductions);
   if (!positive(expense)) return [];
+  let remainder = expense;
+  const branchLines: PayrollAccrualLine[] = [];
+  for (const allocation of allocations) {
+    remainder = subtract(remainder, allocation.amount);
+    branchLines.push({ key: "PAYROLL_EXPENSE", side: "DEBIT", amount: allocation.amount, branchId: allocation.branchId });
+  }
+  const expenseLines: PayrollAccrualLine[] = [
+    ...(positive(remainder) ? [{ key: "PAYROLL_EXPENSE" as const, side: "DEBIT" as const, amount: remainder }] : []),
+    ...branchLines,
+  ];
+  const [first, ...rest] = expenseLines;
   return [
-    { key: "PAYROLL_EXPENSE", side: "DEBIT", amount: expense },
+    first!,
     ...(positive(totals.netPayable) ? [{ key: "PAYROLL_PAYABLE" as const, side: "CREDIT" as const, amount: totals.netPayable }] : []),
     ...(positive(totals.withholdings) ? [{ key: "PAYROLL_DEDUCTIONS_PAYABLE" as const, side: "CREDIT" as const, amount: totals.withholdings }] : []),
+    ...rest,
   ];
 }

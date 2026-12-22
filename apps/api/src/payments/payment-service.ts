@@ -87,6 +87,7 @@ const date = (v: string) => new Date(`${v}T00:00:00.000Z`);
 const last4 = (v?: string | null) =>
   v ? v.replace(/\s/g, "").slice(-4) : null;
 const documentJson = (v: AccountingDocument) => ({
+  branchId: v.branchId?.toString() ?? null,
   id: v.id.toString(),
   documentType: v.documentType,
   documentNumber: v.documentNumber,

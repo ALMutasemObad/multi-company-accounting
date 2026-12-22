@@ -1,3 +1,4 @@
+import { ensureHeadOfficeBranch } from "../src/branches/branch-reference.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createDatabase } from "../src/database.js";
 import {
@@ -55,10 +56,10 @@ describe.runIf(enabled)("inventory movements export (IT-IME) with MariaDB", () =
       data: { companyId, code: "IT-IME-U", nameAr: "حبة تصدير الحركات" },
     })).id;
     warehouseId = (await prisma!.warehouse.create({
-      data: { companyId, code: "IT-IME-W1", nameAr: "مستودع التصدير الأول" },
+      data: { branchId: await ensureHeadOfficeBranch(prisma!, companyId), companyId, code: "IT-IME-W1", nameAr: "مستودع التصدير الأول" },
     })).id;
     otherWarehouseId = (await prisma!.warehouse.create({
-      data: { companyId, code: "IT-IME-W2", nameAr: "مستودع التصدير الثاني" },
+      data: { branchId: await ensureHeadOfficeBranch(prisma!, companyId), companyId, code: "IT-IME-W2", nameAr: "مستودع التصدير الثاني" },
     })).id;
     for (const code of ["A1", "A2"]) {
       const item = await prisma!.inventoryItem.create({

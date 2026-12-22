@@ -2033,6 +2033,7 @@ export const localeDictionary = {
   "hr.hireDate": "Hire date",
   "hr.manager": "Line manager",
   "hr.workLocation": "Work location",
+  "hr.branch": "Branch",
   "hr.linkedUser": "Login account",
   "hr.notLinked": "Not linked",
   "hr.notAssigned": "Not assigned",
