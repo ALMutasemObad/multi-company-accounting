@@ -228,7 +228,7 @@ export const localeDictionary = {
   "crm.kicker": "CRM and business development",
   "crm.title": "Opportunity pipeline",
   "crm.description": "Move a lead from first contact to an opportunity and next action, then safely convert it into a Sales customer.",
-  "crm.legalBlocked": "A legal matter opens from CRM only after the opportunity is won and its customer has a cleared F2 conflict check. The ethical-wall gate is not built yet.",
+  "crm.legalBlocked": "A legal matter opens from CRM once the opportunity is won; linking a cleared F2 conflict check for its customer is optional for now. The ethical-wall gate is not built yet.",
   "crm.newLead": "New lead",
   "crm.search": "Search by code or name",
   "crm.searchAction": "Search",
