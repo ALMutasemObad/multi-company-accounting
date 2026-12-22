@@ -55,20 +55,24 @@ export function SalesOrderBacklogSection({ notify }: { notify: Notice }) {
   const [customerId, setCustomerId] = useState("");
   const [branchId, setBranchId] = useState("");
   const [report, setReport] = useState<SalesOrderBacklog | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loadedQuery, setLoadedQuery] = useState<string | null>(null);
   const [error, setError] = useState("");
 
   const filters = { asOf, customerId, branchId };
+  const query = salesOrderBacklogQuery(filters);
+  // Loading until the answer for the current filters arrives, so the effect
+  // sets no state before its request.
+  const loading = loadedQuery !== query;
   useEffect(() => {
     let active = true;
-    setLoading(true);
-    const query = salesOrderBacklogQuery({ asOf, customerId, branchId });
     api<SalesOrderBacklog>(`/reports/sales-order-backlog${query ? `?${query}` : ""}`)
       .then((value) => { if (active) { setReport(value); setError(""); } })
       .catch((cause: unknown) => { if (active) setError(cause instanceof Error ? cause.message : copy.loadError); })
-      .finally(() => { if (active) setLoading(false); });
+      .finally(() => { if (active) setLoadedQuery(query); });
     return () => { active = false; };
-  }, [asOf, customerId, branchId, copy.loadError]);
+  }, [query, copy.loadError]);
+  const rows = report?.rows ?? [];
+  const totals = report?.totalsByCurrency ?? [];
 
   const download = async (format: "csv" | "xlsx" | "pdf") => {
     try {
@@ -98,18 +102,18 @@ export function SalesOrderBacklogSection({ notify }: { notify: Notice }) {
     {error ? <div className="form-error" role="alert">{error}</div>
       : loading ? <Spinner label={copy.loading} />
       : report && <>
-        {report.totalsByCurrency.length > 0 && <div className="metric-grid statement-metrics">
-          {report.totalsByCurrency.map((total) => <article className="metric-card" key={total.currencyCode}>
+        {totals.length > 0 && <div className="metric-grid statement-metrics">
+          {totals.map((total) => <article className="metric-card" key={total.currencyCode}>
             <span>{copy.remainingValue} — {total.currencyCode}</span>
             <strong dir="ltr">{formatMoney(total.remainingValue)}</strong>
             <small>{copy.remainingDeliveryValue}: <span dir="ltr">{formatMoney(total.remainingDeliveryValue)}</span> · {total.orderCount} {copy.orders} / {total.lineCount} {copy.lines}</small>
           </article>)}
         </div>}
-        {!report.rows.length ? <EmptyState title={copy.empty} description={copy.description} />
+        {!rows.length ? <EmptyState title={copy.empty} description={copy.description} />
           : <div className="data-table-wrap flat" role="region" tabIndex={0} aria-label={copy.title}>
             <table className="data-table">
               <thead><tr><th>{copy.order}</th><th>{copy.customer}</th><th>{copy.branch}</th><th>{copy.date}</th><th>{copy.line}</th><th>{copy.descriptionColumn}</th><th>{copy.currency}</th><th>{copy.ordered}</th><th>{copy.delivered}</th><th>{copy.invoiced}</th><th>{copy.remainingDelivery}</th><th>{copy.remainingInvoice}</th><th>{copy.unitPrice}</th><th>{copy.netAmount}</th><th>{copy.remainingDeliveryValue}</th><th>{copy.remainingValue}</th></tr></thead>
-              <tbody>{report.rows.map((row) => <tr key={`${row.orderId}-${row.lineNumber}`}>
+              <tbody>{rows.map((row) => <tr key={`${row.orderId}-${row.lineNumber}`}>
                 <td><bdi>{row.orderCode ?? row.quotationCode}</bdi></td>
                 <td>{row.customerName}</td>
                 <td>{row.branch ? branchLabel({ ...row.branch, isHeadOffice: false }) : ""}</td>
@@ -127,7 +131,7 @@ export function SalesOrderBacklogSection({ notify }: { notify: Notice }) {
                 <td><bdi>{formatMoney(row.remainingDeliveryValue)}</bdi></td>
                 <td><bdi>{formatMoney(row.remainingValue)}</bdi></td>
               </tr>)}</tbody>
-              <tfoot>{report.totalsByCurrency.map((total) => <tr key={total.currencyCode}>
+              <tfoot>{totals.map((total) => <tr key={total.currencyCode}>
                 <td colSpan={14}><strong>{copy.total} ({total.currencyCode})</strong></td>
                 <td><bdi>{formatMoney(total.remainingDeliveryValue)}</bdi></td>
                 <td><bdi>{formatMoney(total.remainingValue)}</bdi></td>
