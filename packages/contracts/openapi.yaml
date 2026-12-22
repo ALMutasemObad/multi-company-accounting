@@ -2,7 +2,7 @@ openapi: 3.1.0
 jsonSchemaDialect: https://json-schema.org/draft/2020-12/schema
 info:
   title: Core Accounting MVP API
-  version: 1.83.0
+  version: 1.84.0
   description: 'مواصفات REST API للنواة المحاسبية القابلة للتوسع.
 
 
@@ -19379,6 +19379,31 @@ paths:
         '500': { $ref: '#/components/responses/InternalError' }
       x-permission: budgets.approve
       security: [{ SessionCookie: [], CsrfToken: [] }]
+  /budgets/{budgetId}/copy:
+    post:
+      tags: [Fiscal]
+      summary: نسخ موازنة معتمدة إلى سنة مالية أخرى
+      description: ADR-085. ينشئ مسودة جديدة في السنة الهدف بنفس البنود مرتبة برقم الفترة ونفس نطاق الفرع، مع نسبة تعديل اختيارية تُقرّب مبالغها إلى 4 منازل. يُرفض اختلاف عدد الفترات، والنسخ إلى السنة نفسها، ووجود موازنة بالاسم والنطاق نفسيهما في السنة الهدف. التكرار بنفس مفتاح العملية يعيد النسخة نفسها.
+      operationId: copyBudget
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/BudgetId'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/BudgetCopyRequest' } } }
+      responses:
+        '201': { description: أُنشئت النسخة مسودة, content: { application/json: { schema: { $ref: '#/components/schemas/Budget' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+      x-permission: budgets.manage
+      security: [{ SessionCookie: [], CsrfToken: [] }]
   /budgets/{budgetId}/variance:
     get:
       tags: [Fiscal]
@@ -19685,6 +19710,17 @@ components:
       properties:
         version: { type: integer, minimum: 0 }
         reason: { type: string, x-trim: true, minLength: 3, maxLength: 500 }
+    BudgetCopyRequest:
+      type: object
+      additionalProperties: false
+      required: [targetFiscalYearId]
+      properties:
+        targetFiscalYearId: { $ref: '#/components/schemas/BudgetBigIntId' }
+        name: { type: string, x-trim: true, minLength: 1, maxLength: 120 }
+        adjustmentPercent:
+          type: string
+          pattern: '^-?[0-9]{1,4}(\.[0-9]{1,4})?$'
+          description: نسبة تعديل عشرية من -100 إلى 1000؛ الافتراضي صفر.
     BudgetLinesReplaceRequest:
       type: object
       additionalProperties: false
