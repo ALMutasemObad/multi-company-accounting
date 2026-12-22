@@ -13,6 +13,7 @@ beforeAll(async () => { for (const locale of ["ar", "en", "hi", "ur"] as const) 
 
 const closed: PosShift = {
   id: "7", status: "CLOSED", cashBankAccount: { id: "3", code: "CB-000003", nameAr: "صندوق المحل", nameEn: "Shop drawer" },
+  terminal: { id: "4", code: "POS-000004", nameAr: "كاشير ٤", nameEn: "Till 4" },
   openedBy: { id: "2", displayName: "Cashier One" }, openedAt: "2026-12-22T06:00:00.000Z", openingFloat: "100.0000",
   closedBy: { id: "1", displayName: "Supervisor Two" }, closedAt: "2026-12-22T14:00:00.000Z",
   salesCount: 4, salesTotal: "250.0000", returnsCount: 1, refundsTotal: "25.0000", expectedCash: "325.0000",
@@ -24,7 +25,7 @@ describe("POS shift Z report (ADR-105)", () => {
   it.each(["ar", "en", "hi", "ur"] as const)("prints frozen figures and both people in %s", (locale) => {
     state.locale = locale;
     const html = renderToStaticMarkup(<PosShiftPrintSheet shift={closed} companyName="Shop & Co" />);
-    for (const value of ["Cashier One", "Supervisor Two", "Shop &amp; Co", "CB-000003", "325.0000", "320.0000", "-5.0000", "Cashier left", "JV-9"]) expect(html).toContain(value);
+    for (const value of ["Cashier One", "Supervisor Two", "Shop &amp; Co", "CB-000003", "POS-000004", "325.0000", "320.0000", "-5.0000", "Cashier left", "JV-9"]) expect(html).toContain(value);
     expect(html).toContain(`dir="${localeDetails[locale].dir}"`);
     expect(html).not.toContain("posShift.");
   });

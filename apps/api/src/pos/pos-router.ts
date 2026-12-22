@@ -9,6 +9,8 @@ import { PosError, PosService } from "./pos-service.js";
 import type { PosRecoveryService } from "./recovery-service.js";
 import type { PosShiftService } from "./shift-service.js";
 import type { PosSettingsService } from "./pos-settings-service.js";
+import type { PosTerminalService } from "./pos-terminal-service.js";
+import type { PosShiftSummaryService } from "./pos-shift-summary-service.js";
 import { IdempotentCommandRejection } from "../platform/idempotent-command-executor.js";
 import { readPosCheckoutRejection } from "./checkout-rejection.js";
 import { bindPosRequestContext, readWithPosContext } from "../platform/pos-request-context.js";
@@ -27,7 +29,8 @@ function sid(request: Request) {
   ).sid;
 }
 
-export function createPosRouter(auth: AuthService, service: PosService, recovery?: PosRecoveryService, shifts?: PosShiftService, settings?: PosSettingsService) {
+export function createPosRouter(auth: AuthService, service: PosService, recovery?: PosRecoveryService, shifts?: PosShiftService, settings?: PosSettingsService,
+  terminals?: PosTerminalService, shiftSummary?: PosShiftSummaryService) {
   const router = Router();
   const authorize = (request: Request, permission: string, csrf: boolean) =>
     auth.authorize({
@@ -115,6 +118,14 @@ export function createPosRouter(auth: AuthService, service: PosService, recovery
     });
   }
 
+  if (shiftSummary) {
+    const period = z.object({ from: z.iso.date(), to: z.iso.date() });
+    router.get("/pos/shift-summary", async (request, response) => {
+      response.json(await readWithPosContext(request, () => authorize(request, "pos.view", false), async context =>
+        shiftSummary.summary(context, period.parse(request.query)), true));
+    });
+  }
+
   if (settings) {
     router.get("/pos/settings", async (request, response) => {
       response.json(await readWithPosContext(request, () => authorize(request, "pos.view", false), context => settings.get(context), true));
@@ -125,6 +136,39 @@ export function createPosRouter(auth: AuthService, service: PosService, recovery
       const context = await binding.authorize();
       const key = z.string().min(8).max(200).parse(request.header("Idempotency-Key"));
       const result = await settings.update(context, bodies.updatePosSettings.parse(request.body), key);
+      await binding.authorize();
+      response.json(binding.response(result));
+    });
+  }
+
+  if (terminals) {
+    const terminalId = (request: Request) => z.string().regex(/^[1-9][0-9]*$/).transform(BigInt).parse(request.params.terminalId);
+    const activeOnly = z.object({ active: z.enum(["true"]).optional() });
+    const input = (body: { nameAr: string; nameEn?: string | null | undefined; warehouseId: bigint; cashBankAccountId: bigint }) => ({
+      nameAr: body.nameAr, nameEn: body.nameEn ?? null, warehouseId: body.warehouseId, cashBankAccountId: body.cashBankAccountId,
+    });
+
+    router.get("/pos/terminals", async (request, response) => {
+      response.json(await readWithPosContext(request, () => authorize(request, "pos.view", false), async context =>
+        ({ data: await terminals.list(context, activeOnly.parse(request.query).active === "true") }), true));
+    });
+
+    router.post("/pos/terminals", async (request, response) => {
+      const binding = bindPosRequestContext(request, () => authorize(request, "pos.terminals.manage", true), true);
+      const context = await binding.authorize();
+      const key = z.string().min(8).max(200).parse(request.header("Idempotency-Key"));
+      const result = await terminals.create(context, input(bodies.createPosTerminal.parse(request.body)), key);
+      await binding.authorize();
+      response.status(201).json(binding.response(result));
+    });
+
+    router.put("/pos/terminals/:terminalId", async (request, response) => {
+      const binding = bindPosRequestContext(request, () => authorize(request, "pos.terminals.manage", true), true);
+      const context = await binding.authorize();
+      const id = terminalId(request);
+      const key = z.string().min(8).max(200).parse(request.header("Idempotency-Key"));
+      const body = bodies.updatePosTerminal.parse(request.body);
+      const result = await terminals.update(context, id, { ...input(body), isActive: body.isActive, version: body.version }, key);
       await binding.authorize();
       response.json(binding.response(result));
     });
@@ -168,7 +212,7 @@ export function createPosRouter(auth: AuthService, service: PosService, recovery
       const reason = error.reason;
       const status = reason === "NOT_FOUND"
         ? 404
-        : ["VERSION_CONFLICT", "IDEMPOTENCY_MISMATCH", "IDEMPOTENCY_IN_PROGRESS", "SHIFT_ALREADY_OPEN"].includes(reason)
+        : ["VERSION_CONFLICT", "IDEMPOTENCY_MISMATCH", "IDEMPOTENCY_IN_PROGRESS", "SHIFT_ALREADY_OPEN", "TERMINAL_DRAWER_TAKEN", "TERMINAL_SHIFT_OPEN"].includes(reason)
           ? 409
           : 422;
       response.status(status).json({ status, code: "BUSINESS_RULE_VIOLATION", reason });
@@ -176,7 +220,8 @@ export function createPosRouter(auth: AuthService, service: PosService, recovery
     }
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
       const target = JSON.stringify(error.meta ?? {});
-      const reason = target.includes("pos_open_shifts") ? "SHIFT_ALREADY_OPEN" : "DUPLICATE_VALUE";
+      const reason = target.includes("pos_open_shifts") ? "SHIFT_ALREADY_OPEN"
+        : target.includes("pos_terminals") ? "TERMINAL_DRAWER_TAKEN" : "DUPLICATE_VALUE";
       response.status(409).json({ status: 409, code: reason === "DUPLICATE_VALUE" ? "CONFLICT" : "BUSINESS_RULE_VIOLATION", reason });
       return;
     }

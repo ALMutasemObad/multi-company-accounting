@@ -32,9 +32,9 @@ const attendanceDay = [null, { status: "LATE", checkIn: "08:20", checkOut: "16:3
 const attendanceMonth = [{ employee: staffMember, workdays: 3, presentDays: 2, lateDays: 1, absentDays: 0.5, leaveDays: 0.5, unrecordedDays: 0, workedMinutes: 970 }];
 const employeeAdvances = ["DRAFT", "PAID"].map((status, index) => ({
   id: `advance-${index}`, employee: staffMember, kind: index ? "ADVANCE" : "CUSTODY", status, currency: { code: "SAR", decimals: 2 }, amount: "1000.0000",
-  settledAmount: index ? "400.0000" : "0.0000", outstandingAmount: index ? "600.0000" : "0.0000", purpose: "مصروفات تشغيلية للفرع", dueOn: "2026-01-31",
+  installmentAmount: index ? "400.0000" : null, settledAmount: index ? "400.0000" : "0.0000", outstandingAmount: index ? "600.0000" : "0.0000", purpose: "مصروفات تشغيلية للفرع", dueOn: "2026-01-31",
   paidOn: index ? "2026-01-01" : null, documentNumber: index ? "20260101-20261231-000001" : null, cancelReason: null, version: index, createdAt: "2026-01-01T08:00:00.000Z",
-  settlements: index ? [{ id: "settlement-1", kind: "SALARY_DEDUCTION", amount: "400.0000", settledOn: "2026-01-15", description: "راتب يناير", documentNumber: "20260101-20261231-000002", reversedOn: null }] : [],
+  settlements: index ? [{ id: "settlement-1", kind: "SALARY_DEDUCTION", amount: "400.0000", settledOn: "2026-01-15", description: "راتب يناير", documentNumber: "20260101-20261231-000002", reversedOn: null, fromPayroll: true }] : [],
 }));
 const visualQaPermissions = [
   "accounts.view",
@@ -590,6 +590,15 @@ export function responseFor(url, method, headers = {}) {
     if (referenceMatch && method === "GET") {
       const value = options[referenceMatch[1]];
       return response({ status: referenceMatch[2] === value.id ? "available" : "unavailable", ...(referenceMatch[2] === value.id ? { reference: { id: value.id, label: `${value.code} — ${value.nameAr}`, revision: "1", ...(value.requiresReference === undefined ? {} : { requiresReference: value.requiresReference }), ...(value.isBase === undefined ? {} : { isBase: value.isBase }), code: value.code, nameAr: value.nameAr, nameEn: value.nameEn } } : {}) });
+    }
+    if (pathname === "/pos/shift-summary" && method === "GET") {
+      const figures = { shiftsCount: 0, salesCount: 0, salesTotal: "0.0000", returnsCount: 0, refundsTotal: "0.0000", netTotal: "0.0000", variance: "0.0000" };
+      return response({ from: url.searchParams.get("from"), to: url.searchParams.get("to"), data: [], total: figures });
+    }
+    if (pathname === "/pos/terminals" && method === "GET") {
+      const reference = ({ id, code, nameAr, nameEn }) => ({ id, code, nameAr, nameEn });
+      return response({ data: [{ id: "105", code: "POS-000001", nameAr: "كاشير المدخل", nameEn: "Front till", branch: { id: "106", code: "BR-000001", nameAr: "الفرع الرئيسي", nameEn: "Head office" },
+        warehouse: reference(options.warehouseId), cashBankAccount: reference(options.cashBankAccountId), isActive: true, version: 1 }] });
     }
     if (pathname === "/pos/sales" && method === "GET") return response(posList([]));
     return { status: 405, code: "VISUAL_QA_POS_WRITE_DISABLED" };

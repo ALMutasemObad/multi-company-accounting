@@ -5,6 +5,7 @@ import { IdempotentCommandExecutor } from "../platform/idempotent-command-execut
 import type { ActorContext } from "../platform/actor-context.js";
 import { reserveMasterDataCode } from "../platform/master-data-code-service.js";
 import type { PurchaseOrderService } from "./purchase-order-service.js";
+import type { PurchaseReplenishmentPort } from "./purchase-replenishment-port.js";
 
 /**
  * ADR-092: a purchase request is an internal ask to buy. It has no ledger, stock or
@@ -25,6 +26,7 @@ export type PurchaseRequestErrorReason =
   | "REQUEST_EMPTY"
   | "REQUEST_CHANGED"
   | "ORDER_LINES_MISMATCH"
+  | "NOTHING_TO_REORDER"
   | "IDEMPOTENCY_MISMATCH"
   | "IDEMPOTENCY_IN_PROGRESS";
 
@@ -65,6 +67,16 @@ export type PurchaseRequestOrderInput = {
     taxRateId?: bigint | null | undefined;
   }>;
 };
+
+export type PurchaseReplenishmentInput = {
+  warehouseId: bigint;
+  requestDate: string;
+  neededBy?: string | null | undefined;
+  purpose: string;
+};
+
+/** The line limit of one purchase request; a longer replenishment is split over several. */
+const MAX_REQUEST_LINES = 200;
 
 const decimal = (value: Prisma.Decimal.Value) => new Prisma.Decimal(value);
 const money = (value: Prisma.Decimal.Value) => decimal(value).toDecimalPlaces(4, Prisma.Decimal.ROUND_HALF_UP);
@@ -109,7 +121,7 @@ function snapshot(request: RequestRecord) {
 export class PurchaseRequestService {
   private readonly commands: IdempotentCommandExecutor;
 
-  constructor(private readonly prisma: PrismaClient, private readonly orders: PurchaseOrderService) {
+  constructor(private readonly prisma: PrismaClient, private readonly orders: PurchaseOrderService, private readonly replenishment?: PurchaseReplenishmentPort) {
     this.commands = new IdempotentCommandExecutor(prisma);
   }
 
@@ -142,13 +154,104 @@ export class PurchaseRequestService {
     return this.prisma.$transaction(async (tx) => {
       const prepared = await this.prepare(tx, context.companyId, input);
       const code = await reserveMasterDataCode(tx, context.companyId, "PURCHASE_REQUEST");
-      const created = await tx.purchaseRequest.create({
-        data: { companyId: context.companyId, code, ...prepared.header, requestedById: context.userId },
-      });
-      await tx.purchaseRequestLine.createMany({ data: prepared.lines.map((line) => ({ ...line, companyId: context.companyId, purchaseRequestId: created.id })) });
-      await this.audit(tx, context, "PURCHASE_REQUEST_CREATED", created.id, { code, estimatedTotal: prepared.header.estimatedTotal.toFixed(4) });
-      return PurchaseRequestService.json(await this.load(tx, context.companyId, created.id));
+      return this.insertDraft(tx, context, code, prepared);
     });
+  }
+
+  /**
+   * ADR-106: one draft request with everything a warehouse is short of, less what is
+   * already requested or ordered. The code sequence row is locked before anything is
+   * read, so two people pressing the button together cannot ask for the same items twice.
+   */
+  createFromReorderReport(context: ActorContext, input: PurchaseReplenishmentInput, idempotencyKey: string) {
+    const { replenishment } = this;
+    if (!replenishment) throw new Error("PURCHASE_REPLENISHMENT_NOT_CONFIGURED");
+    const deadlineAt = Date.now() + 15_000;
+    return this.commands.execute(
+      {
+        context,
+        operation: "CREATE_REPLENISHMENT_PURCHASE_REQUEST",
+        key: idempotencyKey,
+        fingerprint: JSON.stringify({ ...input, warehouseId: input.warehouseId.toString(), neededBy: input.neededBy ?? null }),
+        errors: {
+          mismatch: () => new PurchaseRequestError("IDEMPOTENCY_MISMATCH"),
+          inProgress: () => new PurchaseRequestError("IDEMPOTENCY_IN_PROGRESS"),
+        },
+        responseStatus: 201,
+        transaction: { deadlineAt, maxWaitMs: 2_000, timeoutMs: 12_000 },
+      },
+      async (tx) => {
+        const code = await reserveMasterDataCode(tx, context.companyId, "PURCHASE_REQUEST");
+        const incoming = await this.incomingQuantities(tx, context.companyId, input.warehouseId);
+        const short = await replenishment.shortItems(tx, context, input.warehouseId, incoming);
+        if (!short) throw new PurchaseRequestError("INVALID_WAREHOUSE");
+        if (short.items.length === 0) throw new PurchaseRequestError("NOTHING_TO_REORDER");
+        const prepared = await this.prepare(tx, context.companyId, {
+          ...input,
+          lines: short.items.slice(0, MAX_REQUEST_LINES).map((item) => ({
+            inventoryItemId: item.inventoryItemId,
+            description: item.description,
+            quantity: item.quantity.toFixed(6),
+            estimatedUnitPrice: "0",
+          })),
+        });
+        return {
+          request: await this.insertDraft(tx, context, code, prepared, { source: "REORDER_REPORT" }),
+          coveredItemCount: short.coveredItemCount,
+          remainingItemCount: short.items.length - prepared.lines.length,
+        };
+      },
+    );
+  }
+
+  /**
+   * Quantities on their way to a warehouse: open requests, plus draft and approved
+   * orders less what posted invoices already brought into stock (ADR-034: a goods
+   * receipt alone does not move stock). An ordered request counts through its order.
+   */
+  private async incomingQuantities(tx: Prisma.TransactionClient, companyId: bigint, warehouseId: bigint) {
+    const requested = await tx.purchaseRequestLine.findMany({
+      where: {
+        companyId,
+        inventoryItemId: { not: null },
+        purchaseRequest: { warehouseId, status: { in: ["DRAFT", "AWAITING_APPROVAL", "APPROVED"] } },
+      },
+      select: { inventoryItemId: true, quantity: true },
+    });
+    const ordered = await tx.purchaseOrderLine.findMany({
+      where: {
+        companyId,
+        inventoryItemId: { not: null },
+        purchaseOrder: { warehouseId, status: { in: ["DRAFT", "APPROVED"] } },
+      },
+      select: {
+        inventoryItemId: true,
+        quantity: true,
+        invoiceLines: {
+          where: { orderInvoice: { purchaseInvoice: { accountingDocument: { status: "POSTED" } } } },
+          select: { quantity: true },
+        },
+      },
+    });
+    const incoming = new Map<bigint, Prisma.Decimal>();
+    const add = (itemId: bigint | null, quantity: Prisma.Decimal) => {
+      if (itemId !== null) incoming.set(itemId, (incoming.get(itemId) ?? decimal(0)).add(quantity));
+    };
+    for (const line of requested) add(line.inventoryItemId, line.quantity);
+    for (const line of ordered) {
+      const stocked = line.invoiceLines.reduce((sum, invoiced) => sum.add(invoiced.quantity), decimal(0));
+      add(line.inventoryItemId, Prisma.Decimal.max(line.quantity.minus(stocked), 0));
+    }
+    return incoming;
+  }
+
+  private async insertDraft(tx: Prisma.TransactionClient, context: ActorContext, code: string, prepared: Awaited<ReturnType<PurchaseRequestService["prepare"]>>, details: Prisma.InputJsonObject = {}) {
+    const created = await tx.purchaseRequest.create({
+      data: { companyId: context.companyId, code, ...prepared.header, requestedById: context.userId },
+    });
+    await tx.purchaseRequestLine.createMany({ data: prepared.lines.map((line) => ({ ...line, companyId: context.companyId, purchaseRequestId: created.id })) });
+    await this.audit(tx, context, "PURCHASE_REQUEST_CREATED", created.id, { code, estimatedTotal: prepared.header.estimatedTotal.toFixed(4), ...details });
+    return PurchaseRequestService.json(await this.load(tx, context.companyId, created.id));
   }
 
   async update(context: ActorContext, id: bigint, version: number, input: PurchaseRequestInput) {
@@ -306,7 +409,7 @@ export class PurchaseRequestService {
       throw new PurchaseRequestError("INVALID_DATE");
     }
     if (input.lines.length === 0) throw new PurchaseRequestError("REQUEST_EMPTY");
-    if (input.lines.length > 200 || !input.purpose.trim()) throw new PurchaseRequestError("INVALID_LINE");
+    if (input.lines.length > MAX_REQUEST_LINES || !input.purpose.trim()) throw new PurchaseRequestError("INVALID_LINE");
     const warehouseId = input.warehouseId ?? null;
     if (warehouseId && !(await tx.warehouse.findFirst({ where: { id: warehouseId, companyId, isActive: true }, select: { id: true } }))) {
       throw new PurchaseRequestError("INVALID_WAREHOUSE");

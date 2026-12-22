@@ -34,6 +34,9 @@ import type { RetailSetupTarget } from "./retail-onboarding-model";
 import { isPosSessionDetailsComplete, posSessionCopy, PosSessionWizard } from "./PosSessionWizard";
 import { PosReturnPanel } from "./PosReturnPanel";
 import { PosShiftPanel } from "./PosShiftPanel";
+import { PosShiftSummary } from "./PosShiftSummary";
+import { PosTerminalAdmin } from "./PosTerminalAdmin";
+import { PosTerminalPicker, type PosTerminal } from "./PosTerminalPicker";
 import "./pos-experience-styles.css";
 
 type Notice = (message: string, tone?: "success" | "error") => void;
@@ -146,6 +149,10 @@ function PosExperience({ notify, onOpenSetupTarget }: { notify: Notice; onOpenSe
       : state === "pending" || state === "checking" || transitioning.current ? "checkout-pending"
       : barcodePendingRef.current > 0 || scanner.current?.hasPending() || profileRequests.current.size > 0 ? "scan-pending" : null);
   }
+  const selectTerminal = useCallback((terminal: PosTerminal) => {
+    void cashier.select("warehouseId", terminal.warehouse.id);
+    void cashier.select("cashBankAccountId", terminal.cashBankAccount.id);
+  }, [cashier]);
   function invalidateProfile(key: string) {
     profileRequests.current.get(key)?.abort(); profileRequests.current.delete(key); setProfilePending(profileRequests.current.size); syncCashierLock();
   }
@@ -381,7 +388,8 @@ function PosExperience({ notify, onOpenSetupTarget }: { notify: Notice; onOpenSe
       {sessionWizardOpen && recoveryState.status === "ready" && !result && <PosSessionWizard locale={copyLocale} snapshot={cashierState} value={context} blocked={blocked} onClose={() => setSessionWizardOpen(false)}
         onReview={(rememberForNextSale) => { if (!canEdit() || !isPosSessionDetailsComplete(cashierState, context)) return false;
           const reviewed = cashier.review(rememberForNextSale); if (!reviewed) return false; applyReviewed(reviewed); return true; }}
-        sessionContext={<CashierContextPanel compact controller={cashier} currentScopeKey={currentCashierKey} locale={copyLocale} onReviewed={applyReviewed} blocked={blocked} canInteract={canEdit}
+        sessionContext={<>{canHistory && <PosTerminalPicker request={scopeGate.request} userId={user.id} companyId={selectedCompany?.id ?? ""} snapshot={cashierState} blocked={blocked} onSelect={selectTerminal} />}
+          <CashierContextPanel compact controller={cashier} currentScopeKey={currentCashierKey} locale={copyLocale} onReviewed={applyReviewed} blocked={blocked} canInteract={canEdit}
             readiness={readiness} setupAccess={navigationAccess} onOpenSetupTarget={onOpenSetupTarget}
             onRetryReadiness={() => { setReadinessRevision((value) => value + 1); void cashier.refresh(); }}
             onDateChange={(documentDate) => patchContext({ documentDate, periodId: "" })}
@@ -389,7 +397,7 @@ function PosExperience({ notify, onOpenSetupTarget }: { notify: Notice; onOpenSe
               value={picker.id ?? ""} selectedLabel={picker.label} disabled={picker.disabled || blocked}
               optionLabel={(row) => row.label} optionDisabled={(row) => row.isAvailable !== true}
               onChange={(row) => { if (canEdit() && (!row || row.isAvailable === true)) picker.onSelect(row?.id ?? null); }}
-              placeholder={cashierContextDictionaries[copyLocale][picker.field]} searchLabel={cashierContextDictionaries[copyLocale][picker.field]} />} />}
+              placeholder={cashierContextDictionaries[copyLocale][picker.field]} searchLabel={cashierContextDictionaries[copyLocale][picker.field]} />} /></>}
         saleDetails={<PosOperatingContext value={context} blocked={blocked} onChange={patchContext} reader={scopeGate.request} />} />}
       {sessionSummary}
       <div className="pos-experience-workspace">
@@ -414,6 +422,8 @@ function PosExperience({ notify, onOpenSetupTarget }: { notify: Notice; onOpenSe
       cashBankAccountLabel={context.cashAccountLabel} userId={user.id} canManage={canShift}
       canSupervise={allows(permissionSet, posPermissionPolicies.supervise)} companyName={selectedCompany?.name ?? ""}
       revision={`${historyRevision}:${result?.id ?? ""}`} notify={(message) => notify(message)} />}
+    {canCheckout && canHistory && allows(permissionSet, posPermissionPolicies.terminals) && <PosTerminalAdmin request={scopeGate.request} notify={(message) => notify(message)} />}
+    {canHistory && <PosShiftSummary request={scopeGate.request} today={today(selectedCompany?.timezone ?? "Asia/Riyadh")} />}
     {!canCheckout && historyPanel}
   </section>;
 }

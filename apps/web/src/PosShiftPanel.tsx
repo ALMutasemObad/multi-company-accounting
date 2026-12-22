@@ -11,6 +11,8 @@ export type PosShift = {
   id: string;
   status: "OPEN" | "CLOSED";
   cashBankAccount: { id: string; code: string; nameAr: string; nameEn: string | null };
+  /** ADR-107: the terminal that owned the drawer at opening. */
+  terminal?: { id: string; code: string; nameAr: string; nameEn: string | null } | null;
   openedBy: { id: string; displayName: string };
   openedAt: string;
   openingFloat: string;

@@ -189,6 +189,7 @@ try {
     ['pos.returns', 'pos', 'تنفيذ مرتجع نقدي لبيع نقاط البيع'],
     ['pos.shifts', 'pos', 'فتح وإغلاق وردية صندوق نقاط البيع'],
     ['pos.shifts.manage', 'pos', 'إغلاق وردية كاشير آخر وإعداد إلزام الوردية في نقاط البيع'],
+    ['pos.terminals.manage', 'pos', 'إضافة محطات نقاط البيع وتعديلها وإيقافها'],
     ['sales_catalog.view', 'sales_catalog', 'عرض كتالوج البيع وملفات بيع الأصناف'],
     ['sales_catalog.manage', 'sales_catalog', 'إدارة السعر والعملة والحساب والضريبة الافتراضية للصنف'],
     ['inventory_movements.view', 'inventory', 'عرض أرصدة وحركات المخزون'],

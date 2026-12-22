@@ -8,6 +8,7 @@ export function PosShiftReport({ shift }: { shift: PosShift }) {
   const { t } = useI18n();
   const moment = (value: string) => new Date(value).toLocaleString(activeIntlLocale());
   return <dl className="pos-shift-report">
+    {shift.terminal && <><dt>{t("posTerminal.pick")}</dt><dd><bdi>{shift.terminal.code}</bdi> {localizedReferenceName(shift.terminal)}</dd></>}
     <dt>{t("posShift.openedBy")}</dt><dd>{shift.openedBy.displayName} · {moment(shift.openedAt)}</dd>
     {shift.closedBy && shift.closedAt && <><dt>{t("posShift.closedBy")}</dt><dd>{shift.closedBy.displayName} · {moment(shift.closedAt)}</dd></>}
     <dt>{t("posShift.openingFloat")}</dt><dd><bdi>{shift.openingFloat}</bdi></dd>

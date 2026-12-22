@@ -1153,6 +1153,7 @@ h1, h2, h3, .brand strong { font-family: "Cairo", "Noto Sans Devanagari", Tahoma
   .close-run-badge { text-align: start; }
   .close-actions .button { width: 100%; }
   .detail-actions, .detail-grid, .document-summary, .subsection-heading, .address-list, .allocation-detail-list { padding-inline: 18px; }
+  .subsection-heading, .subsection-heading .inline-actions { flex-wrap: wrap; gap: 10px; }
   .detail-actions { flex-wrap: wrap; }
   .period-editor, .journal-entries, .journal-detail-entry { padding-inline: 18px; }
   .journal-balance { margin-inline: 18px; }

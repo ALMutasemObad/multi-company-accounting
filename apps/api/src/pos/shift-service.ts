@@ -3,6 +3,7 @@ import { appendAudit } from "../audit/prisma-audit-append-adapter.js";
 import { IdempotentCommandExecutor } from "../platform/idempotent-command-executor.js";
 import type { ActorContext } from "../platform/actor-context.js";
 import { PosError } from "./pos-service.js";
+import { posShiftBranchScope } from "./pos-shift-summary-service.js";
 
 /**
  * ADR-032: cashier shifts. A shift belongs to one cash account and one cashier.
@@ -61,6 +62,7 @@ type ShiftRow = Prisma.PosShiftGetPayload<{
     openedBy: { select: { id: true; displayName: true } };
     closedBy: { select: { id: true; displayName: true } };
     varianceDocument: { select: { id: true; documentNumber: true; documentDate: true; status: true } };
+    terminal: { select: { id: true; code: true; nameAr: true; nameEn: true } };
   };
 }>;
 
@@ -69,6 +71,7 @@ const include = {
   openedBy: { select: { id: true, displayName: true } },
   closedBy: { select: { id: true, displayName: true } },
   varianceDocument: { select: { id: true, documentNumber: true, documentDate: true, status: true } },
+  terminal: { select: { id: true, code: true, nameAr: true, nameEn: true } },
 } as const;
 
 export class PosShiftService {
@@ -81,7 +84,8 @@ export class PosShiftService {
 
   async list(context: ActorContext, input: { page: number; pageSize: number; status?: "OPEN" | "CLOSED" | undefined; cashBankAccountId?: bigint | undefined }) {
     const where = { companyId: context.companyId, ...(input.status ? { status: input.status } : {}),
-      ...(input.cashBankAccountId ? { cashBankAccountId: input.cashBankAccountId } : {}) };
+      ...(input.cashBankAccountId ? { cashBankAccountId: input.cashBankAccountId } : {}),
+      ...await posShiftBranchScope(this.prisma, context) };
     const [rows, total] = await this.prisma.$transaction([
       this.prisma.posShift.findMany({
         where,
@@ -98,7 +102,7 @@ export class PosShiftService {
   /** The Z report: live totals for an open shift, frozen totals for a closed one. */
   async get(context: ActorContext, shiftId: bigint) {
     return this.prisma.$transaction(async (tx) => {
-      const row = await tx.posShift.findFirst({ where: { id: shiftId, companyId: context.companyId }, include });
+      const row = await tx.posShift.findFirst({ where: { id: shiftId, companyId: context.companyId, ...await posShiftBranchScope(tx, context) }, include });
       if (!row) throw new PosError("NOT_FOUND");
       const live = row.status === "OPEN" ? await this.treasury.totals(tx, context.companyId, row.id) : null;
       return PosShiftService.json(row, live);
@@ -136,6 +140,11 @@ export class PosShiftService {
         });
         // The primary key on the cash account makes a racing second open fail with P2002.
         await tx.posOpenShift.create({ data: { cashBankAccountId: account.id, companyId: context.companyId, shiftId: shift.id } });
+        // ADR-107: read after taking the slot, which a drawer change also locks, so the link is the current terminal.
+        const [terminal] = await tx.$queryRaw<Array<{ id: bigint }>>(
+          Prisma.sql`SELECT id FROM pos_terminals WHERE cash_bank_account_id=${account.id} AND company_id=${context.companyId} AND is_active=TRUE LOCK IN SHARE MODE`,
+        );
+        if (terminal) await tx.posShift.update({ where: { id_companyId: { id: shift.id, companyId: context.companyId } }, data: { terminalId: terminal.id } });
         await appendAudit(tx, {
           data: {
             companyId: context.companyId,
@@ -182,7 +191,7 @@ export class PosShiftService {
         responseStatus: 200,
       },
       async (tx) => {
-        const shift = await tx.posShift.findFirst({ where: { id: shiftId, companyId: context.companyId } });
+        const shift = await tx.posShift.findFirst({ where: { id: shiftId, companyId: context.companyId, ...await posShiftBranchScope(tx, context) } });
         if (!shift) throw new PosError("NOT_FOUND");
         // Waits for checkouts and returns that hold the slot in share mode, so totals are final.
         const slot = await tx.$queryRaw<Array<{ shift_id: bigint }>>(
@@ -271,6 +280,7 @@ export class PosShiftService {
         nameAr: row.cashBankAccount.nameAr,
         nameEn: row.cashBankAccount.nameEn,
       },
+      terminal: row.terminal ? { id: row.terminal.id.toString(), code: row.terminal.code, nameAr: row.terminal.nameAr, nameEn: row.terminal.nameEn } : null,
       openedBy: { id: row.openedBy.id.toString(), displayName: row.openedBy.displayName },
       openedAt: row.openedAt.toISOString(),
       openingFloat: row.openingFloat.toFixed(4),

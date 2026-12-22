@@ -45,6 +45,9 @@ export function createPayrollRouter(auth: AuthService, payroll: PayrollService) 
   router.get("/payroll/runs/:runId", async (request, response) => {
     response.json(await payroll.getRun(await authorize(request, "payroll.view"), id.parse(request.params.runId)));
   });
+  router.get("/payroll/runs/:runId/open-advances", async (request, response) => {
+    response.json(await payroll.openAdvances(await authorize(request, "payroll.runs.manage"), id.parse(request.params.runId)));
+  });
   router.post("/payroll/runs/:runId/calculate", async (request, response) => {
     const context = await authorize(request, "payroll.runs.manage", true);
     response.json(await payroll.calculateRun(context, id.parse(request.params.runId), { ...bodies.calculatePayrollRun.parse(request.body), idempotencyKey: key(request) }));
@@ -70,7 +73,7 @@ export function createPayrollRouter(auth: AuthService, payroll: PayrollService) 
     if (error instanceof PayrollError || error instanceof PayrollCalculationError) {
       const reason = error instanceof PayrollError ? error.reason : error.code;
       const status = reason === "OWNER_REQUIRED" ? 403 : reason.endsWith("NOT_FOUND") ? 404
-        : ["VERSION_CONFLICT", "IDEMPOTENCY_MISMATCH", "IDEMPOTENCY_IN_PROGRESS", "RUN_OVERLAP", "AGREEMENT_OVERLAP", "PAYMENT_EXISTS", "ACCOUNTING_DEFAULT_MAPPING_CHANGED"].includes(reason) ? 409 : 422;
+        : ["VERSION_CONFLICT", "IDEMPOTENCY_MISMATCH", "IDEMPOTENCY_IN_PROGRESS", "RUN_OVERLAP", "AGREEMENT_OVERLAP", "PAYMENT_EXISTS", "ACCOUNTING_DEFAULT_MAPPING_CHANGED", "ADVANCE_BALANCE_CHANGED"].includes(reason) ? 409 : 422;
       response.status(status).json({ status, code: "BUSINESS_RULE_VIOLATION", reason }); return;
     }
     next(error);

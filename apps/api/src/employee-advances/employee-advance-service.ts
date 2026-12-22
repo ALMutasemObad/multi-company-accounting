@@ -30,6 +30,8 @@ export type EmployeeAdvanceFailureReason =
   | "SETTLEMENT_EXCEEDS_BALANCE"
   | "SETTLEMENT_BEFORE_PAYMENT"
   | "SETTLEMENTS_EXIST"
+  | "SETTLEMENT_FROM_PAYROLL"
+  | "INVALID_INSTALLMENT_AMOUNT"
   | "REVERSAL_BEFORE_DOCUMENT"
   | "IDEMPOTENCY_MISMATCH"
   | "IDEMPOTENCY_IN_PROGRESS"
@@ -70,6 +72,7 @@ function advanceJson(row: AdvanceRow) {
     status: row.status,
     currency: { code: row.currencyCode, decimals: row.currencyDecimals },
     amount: row.amount.toFixed(4),
+    installmentAmount: row.installmentAmount?.toFixed(4) ?? null,
     settledAmount: row.settledAmount.toFixed(4),
     // Only money that left the cash account is owed back.
     outstandingAmount: (row.status === "PAID" ? row.amount.sub(row.settledAmount) : new Prisma.Decimal(0)).toFixed(4),
@@ -88,6 +91,7 @@ function advanceJson(row: AdvanceRow) {
       description: item.description,
       documentNumber: item.document.documentNumber,
       reversedOn: item.reversedOn ? dateString(item.reversedOn) : null,
+      fromPayroll: item.payrollRunPublicId !== null,
     })),
   };
 }
@@ -248,6 +252,7 @@ export class EmployeeAdvanceService {
     amount: string;
     purpose: string;
     dueOn?: string | null | undefined;
+    installmentAmount?: string | null | undefined;
     idempotencyKey: string;
   }) {
     return this.execute(context, "CREATE_EMPLOYEE_ADVANCE", input, 201, async (tx) => {
@@ -257,6 +262,9 @@ export class EmployeeAdvanceService {
       const currency = await this.currencies.findBaseCurrency(tx, context.companyId);
       if (!currency) throw new EmployeeAdvanceError("BASE_CURRENCY_NOT_FOUND");
       const amount = this.amount(input.amount, currency.decimals);
+      const installmentAmount = input.installmentAmount ? this.amount(input.installmentAmount, currency.decimals) : null;
+      // Payroll recovers advances only; custody is accounted for by spending or returning it.
+      if (installmentAmount && (input.kind !== "ADVANCE" || installmentAmount.gt(amount))) throw new EmployeeAdvanceError("INVALID_INSTALLMENT_AMOUNT");
       const row = await tx.employeeAdvance.create({
         data: {
           companyId: context.companyId,
@@ -267,6 +275,7 @@ export class EmployeeAdvanceService {
           currencyCode: currency.code,
           currencyDecimals: currency.decimals,
           amount,
+          installmentAmount,
           purpose: input.purpose,
           dueOn: input.dueOn ? dateValue(input.dueOn) : null,
           createdById: context.userId,
@@ -331,43 +340,97 @@ export class EmployeeAdvanceService {
   settle(context: ActorContext, publicId: string, input: EmployeeAdvanceSettlementInput) {
     return this.execute(context, "SETTLE_EMPLOYEE_ADVANCE", { publicId, ...input }, 200, async (tx) => {
       const row = await this.lock(tx, context, publicId, input.version);
-      if (row.status !== "PAID" || !row.paidOn) throw new EmployeeAdvanceError("ADVANCE_INVALID_STATE");
-      await this.assertCurrency(tx, context, row);
-      const amount = this.amount(input.amount, row.currencyDecimals);
-      if (row.settledAmount.add(amount).gt(row.amount)) throw new EmployeeAdvanceError("SETTLEMENT_EXCEEDS_BALANCE");
-      if (dateValue(input.settledOn) < row.paidOn) throw new EmployeeAdvanceError("SETTLEMENT_BEFORE_PAYMENT");
-      const cash = input.kind === "CASH_RETURN" ? await this.cashAccount(tx, context, input.cashBankAccountId) : null;
-      const costCenterId = input.kind === "EXPENSE" ? input.costCenterId ?? null : null;
-      const value = amount.toFixed(4);
-      const debit: SourceAccrualLine = cash
-        ? { accountId: cash.ledgerAccountId, side: "DEBIT", amount: value }
-        : input.kind === "SALARY_DEDUCTION"
-          ? { key: "PAYROLL_DEDUCTIONS_PAYABLE", side: "DEBIT", amount: value }
-          : { key: "EMPLOYEE_EXPENSE_DEFAULT", side: "DEBIT", amount: value, costCenterId, description: input.description };
-      const document = await this.post(tx, context, {
-        documentDate: input.settledOn,
-        // The payment's branch carries the balance, so non-cash settlements clear it there.
-        branchId: cash?.branchId ?? await this.paymentBranch(tx, context, row),
-        description: `Employee advance ${row.employeeNumberSnapshot} settlement`,
-        lines: [debit, { key: "EMPLOYEE_ADVANCES", side: "CREDIT", amount: value }],
-      });
-      const settlement = await tx.employeeAdvanceSettlement.create({
-        data: {
-          companyId: context.companyId,
-          advanceId: row.id,
-          kind: input.kind,
-          amount,
-          settledOn: dateValue(input.settledOn),
-          description: input.description,
-          cashBankAccountId: cash?.id ?? null,
-          costCenterId,
-          documentId: document.documentId,
-          createdById: context.userId,
-        },
-      });
-      return this.save(tx, context, row, "EMPLOYEE_ADVANCE_SETTLED", { settledAmount: row.settledAmount.add(amount) },
-        { settlementId: settlement.publicId, kind: input.kind, amount: value, documentNumber: document.documentNumber });
+      return this.settleLocked(tx, context, row, input);
     });
+  }
+
+  /** ADR-109: paid advances with a balance, for the payroll run to withhold from. */
+  async openForPayroll(tx: Prisma.TransactionClient, companyId: bigint, paidOnOrBefore: Date) {
+    const rows = await tx.employeeAdvance.findMany({
+      where: { companyId, kind: "ADVANCE", status: "PAID", paidOn: { lte: paidOnOrBefore }, amount: { gt: this.prisma.employeeAdvance.fields.settledAmount } },
+      orderBy: [{ paidOn: "asc" }, { id: "asc" }],
+    });
+    const employees = new Map((await this.employees.byIds(tx, companyId, [...new Set(rows.map((row) => row.employeeId))]))
+      .map((employee) => [employee.id, employee.publicId]));
+    return rows.map((row) => ({
+      advanceId: row.publicId,
+      employeeId: employees.get(row.employeeId)!,
+      currencyCode: row.currencyCode,
+      purpose: row.purpose,
+      dueOn: row.dueOn ? dateString(row.dueOn) : null,
+      outstandingAmount: row.amount.sub(row.settledAmount).toFixed(row.currencyDecimals),
+      installmentAmount: row.installmentAmount?.toFixed(row.currencyDecimals) ?? null,
+    }));
+  }
+
+  /** ADR-109: one SALARY_DEDUCTION settlement per advance, in the transaction that posts the payroll run. */
+  async recoverFromPayroll(tx: Prisma.TransactionClient, context: ActorContext, input: {
+    payrollRunId: string; settledOn: Date; description: string; recoveries: readonly { advanceId: string; employeeId: string; amount: string }[];
+  }) {
+    const rows = await this.lockAll(tx, context, input.recoveries.map((item) => item.advanceId));
+    const employees = new Map((await this.employees.byIds(tx, context.companyId, rows.map((row) => row.employeeId)))
+      .map((employee) => [employee.id, employee.publicId]));
+    for (const row of rows) {
+      const recovery = input.recoveries.find((item) => item.advanceId === row.publicId)!;
+      if (row.kind !== "ADVANCE" || employees.get(row.employeeId) !== recovery.employeeId) throw new EmployeeAdvanceError("ADVANCE_INVALID_STATE");
+      await this.settleLocked(tx, context, row, {
+        kind: "SALARY_DEDUCTION", amount: recovery.amount, settledOn: dateString(input.settledOn), description: input.description,
+      }, input.payrollRunId);
+    }
+  }
+
+  /** ADR-109: reverses what a payroll run recovered, with the run's own reversal. */
+  async undoPayrollRecovery(tx: Prisma.TransactionClient, context: ActorContext, input: { payrollRunId: string; reversalDate: Date }) {
+    const linked = await tx.employeeAdvance.findMany({
+      where: { companyId: context.companyId, settlements: { some: { payrollRunPublicId: input.payrollRunId, reversedOn: null } } },
+      select: { publicId: true },
+    });
+    for (const row of await this.lockAll(tx, context, linked.map((item) => item.publicId))) {
+      const settlement = row.settlements.find((item) => item.payrollRunPublicId === input.payrollRunId && !item.reversedOn);
+      if (settlement) await this.reverseSettlementLocked(tx, context, row, settlement, dateString(input.reversalDate));
+    }
+  }
+
+  private async settleLocked(tx: Prisma.TransactionClient, context: ActorContext, row: AdvanceRow,
+    input: Omit<EmployeeAdvanceSettlementInput, keyof Command>, payrollRunPublicId: string | null = null) {
+    if (row.status !== "PAID" || !row.paidOn) throw new EmployeeAdvanceError("ADVANCE_INVALID_STATE");
+    await this.assertCurrency(tx, context, row);
+    const amount = this.amount(input.amount, row.currencyDecimals);
+    if (row.settledAmount.add(amount).gt(row.amount)) throw new EmployeeAdvanceError("SETTLEMENT_EXCEEDS_BALANCE");
+    if (dateValue(input.settledOn) < row.paidOn) throw new EmployeeAdvanceError("SETTLEMENT_BEFORE_PAYMENT");
+    const cash = input.kind === "CASH_RETURN" ? await this.cashAccount(tx, context, input.cashBankAccountId) : null;
+    const costCenterId = input.kind === "EXPENSE" ? input.costCenterId ?? null : null;
+    const value = amount.toFixed(4);
+    const debit: SourceAccrualLine = cash
+      ? { accountId: cash.ledgerAccountId, side: "DEBIT", amount: value }
+      : input.kind === "SALARY_DEDUCTION"
+        ? { key: "PAYROLL_DEDUCTIONS_PAYABLE", side: "DEBIT", amount: value }
+        : { key: "EMPLOYEE_EXPENSE_DEFAULT", side: "DEBIT", amount: value, costCenterId, description: input.description };
+    const document = await this.post(tx, context, {
+      documentDate: input.settledOn,
+      // The payment's branch carries the balance, so non-cash settlements clear it there.
+      branchId: cash?.branchId ?? await this.paymentBranch(tx, context, row),
+      description: `Employee advance ${row.employeeNumberSnapshot} settlement`,
+      lines: [debit, { key: "EMPLOYEE_ADVANCES", side: "CREDIT", amount: value }],
+    });
+    const settlement = await tx.employeeAdvanceSettlement.create({
+      data: {
+        companyId: context.companyId,
+        advanceId: row.id,
+        kind: input.kind,
+        amount,
+        settledOn: dateValue(input.settledOn),
+        description: input.description,
+        cashBankAccountId: cash?.id ?? null,
+        costCenterId,
+        payrollRunPublicId,
+        documentId: document.documentId,
+        createdById: context.userId,
+      },
+    });
+    return this.save(tx, context, row, "EMPLOYEE_ADVANCE_SETTLED", { settledAmount: row.settledAmount.add(amount) },
+      { settlementId: settlement.publicId, kind: input.kind, amount: value, documentNumber: document.documentNumber,
+        ...(payrollRunPublicId ? { payrollRunId: payrollRunPublicId } : {}) });
   }
 
   reverseSettlement(context: ActorContext, publicId: string, settlementId: string, input: Command & { reversalDate: string }) {
@@ -375,16 +438,23 @@ export class EmployeeAdvanceService {
       const row = await this.lock(tx, context, publicId, input.version);
       const settlement = row.settlements.find((item) => item.publicId === settlementId);
       if (!settlement) throw new EmployeeAdvanceError("SETTLEMENT_NOT_FOUND");
-      if (row.status !== "PAID" || settlement.reversedOn) throw new EmployeeAdvanceError("ADVANCE_INVALID_STATE");
-      const reversal = await this.reverseDocument(tx, context, settlement.documentId, settlement.settledOn, input.reversalDate,
-        `Employee advance ${row.employeeNumberSnapshot} settlement reversal`);
-      await tx.employeeAdvanceSettlement.updateMany({
-        where: { id: settlement.id, companyId: context.companyId, reversedOn: null },
-        data: { reversedOn: dateValue(input.reversalDate) },
-      });
-      return this.save(tx, context, row, "EMPLOYEE_ADVANCE_SETTLEMENT_REVERSED", { settledAmount: row.settledAmount.sub(settlement.amount) },
-        { settlementId, amount: settlement.amount.toFixed(4), documentNumber: reversal.reversalDocumentNumber });
+      // The payroll run withheld this money: undoing only this half would leave the withholding unsettled.
+      if (settlement.payrollRunPublicId) throw new EmployeeAdvanceError("SETTLEMENT_FROM_PAYROLL");
+      return this.reverseSettlementLocked(tx, context, row, settlement, input.reversalDate);
     });
+  }
+
+  private async reverseSettlementLocked(tx: Prisma.TransactionClient, context: ActorContext, row: AdvanceRow,
+    settlement: AdvanceRow["settlements"][number], reversalDate: string) {
+    if (row.status !== "PAID" || settlement.reversedOn) throw new EmployeeAdvanceError("ADVANCE_INVALID_STATE");
+    const reversal = await this.reverseDocument(tx, context, settlement.documentId, settlement.settledOn, reversalDate,
+      `Employee advance ${row.employeeNumberSnapshot} settlement reversal`);
+    await tx.employeeAdvanceSettlement.updateMany({
+      where: { id: settlement.id, companyId: context.companyId, reversedOn: null },
+      data: { reversedOn: dateValue(reversalDate) },
+    });
+    return this.save(tx, context, row, "EMPLOYEE_ADVANCE_SETTLEMENT_REVERSED", { settledAmount: row.settledAmount.sub(settlement.amount) },
+      { settlementId: settlement.publicId, amount: settlement.amount.toFixed(4), documentNumber: reversal.reversalDocumentNumber });
   }
 
   private amount(value: string, decimals: number) {
@@ -454,6 +524,21 @@ export class EmployeeAdvanceService {
     });
     if (row.version !== version) throw new EmployeeAdvanceError("VERSION_CONFLICT");
     return row;
+  }
+
+  /** Locks several advances in id order, so two payroll commands cannot wait on each other. */
+  private async lockAll(tx: Prisma.TransactionClient, context: ActorContext, publicIds: readonly string[]): Promise<AdvanceRow[]> {
+    if (!publicIds.length) return [];
+    const locked = await tx.$queryRaw<Array<{ id: bigint }>>(Prisma.sql`
+      SELECT id FROM employee_advances
+      WHERE public_id IN (${Prisma.join([...publicIds])}) AND company_id = ${context.companyId}
+      ORDER BY id FOR UPDATE`);
+    if (locked.length !== new Set(publicIds).size) throw new EmployeeAdvanceError("ADVANCE_NOT_FOUND");
+    return tx.employeeAdvance.findMany({
+      where: { companyId: context.companyId, id: { in: locked.map((row) => row.id) } },
+      include: advanceInclude,
+      orderBy: { id: "asc" },
+    });
   }
 
   private async save(
