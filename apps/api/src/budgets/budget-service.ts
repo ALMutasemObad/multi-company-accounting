@@ -2,6 +2,7 @@ import { Prisma, type PrismaClient } from "@prisma/client";
 import { appendAudit } from "../audit/prisma-audit-append-adapter.js";
 import { branchesBelongToCompany, userBranchScope } from "../branches/branch-reference.js";
 import type { ActorContext } from "../platform/actor-context.js";
+import { IdempotentCommandExecutor } from "../platform/idempotent-command-executor.js";
 import { tableToCsv, tableToPdf, tableToXlsx } from "../reports/financial-statement-exporter.js";
 
 /**
@@ -22,7 +23,11 @@ export type BudgetErrorReason =
   | "INVALID_BRANCH"
   | "BRANCH_ACCESS_DENIED"
   | "TOO_MANY_LINES"
-  | "EMPTY_BUDGET";
+  | "EMPTY_BUDGET"
+  | "BUDGET_PERIODS_MISMATCH"
+  | "BUDGET_SAME_FISCAL_YEAR"
+  | "IDEMPOTENCY_MISMATCH"
+  | "IDEMPOTENCY_IN_PROGRESS";
 
 export class BudgetError extends Error {
   constructor(public readonly reason: BudgetErrorReason) {
@@ -48,6 +53,28 @@ export type BudgetHeaderUpdate = {
   branchId?: bigint | null | undefined;
 };
 export type BudgetLineInput = { accountId: bigint; fiscalPeriodId: bigint; amount: string };
+export type BudgetCopyInput = {
+  targetFiscalYearId: bigint;
+  name?: string | undefined;
+  adjustmentPercent?: string | undefined;
+};
+
+const PERCENT_PATTERN = /^-?\d{1,4}(\.\d{1,4})?$/;
+
+/**
+ * ADR-085: one copied amount. The adjustment percent is a decimal string from
+ * -100 to 1000; the result is rounded half-up to four decimals. Returns null
+ * when the percent is out of range or the result exceeds the amount ceiling.
+ */
+export function adjustBudgetAmount(amount: Prisma.Decimal.Value, adjustmentPercent: string) {
+  if (!PERCENT_PATTERN.test(adjustmentPercent)) return null;
+  const percent = new Prisma.Decimal(adjustmentPercent);
+  if (percent.lessThan(-100) || percent.greaterThan(1000)) return null;
+  const adjusted = new Prisma.Decimal(amount)
+    .times(new Prisma.Decimal(1).plus(percent.dividedBy(100)))
+    .toDecimalPlaces(4, Prisma.Decimal.ROUND_HALF_UP);
+  return adjusted.greaterThan(MAX_AMOUNT) ? null : adjusted;
+}
 
 const budgetInclude = {
   fiscalYear: { select: { id: true, name: true } },
@@ -70,7 +97,11 @@ const unique = (error: unknown) =>
   error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002";
 
 export class BudgetService {
-  constructor(private readonly prisma: PrismaClient) {}
+  private readonly commands: IdempotentCommandExecutor;
+
+  constructor(private readonly prisma: PrismaClient) {
+    this.commands = new IdempotentCommandExecutor(prisma);
+  }
 
   static json(value: BudgetRecord) {
     return {
@@ -299,6 +330,119 @@ export class BudgetService {
       await this.audit(tx, context, "BUDGET_REOPENED", id, { reason: reason.trim() });
       return tx.budget.findUniqueOrThrow({ where: { id, companyId: context.companyId }, include: budgetInclude });
     });
+  }
+
+  /**
+   * ADR-085: copies an approved budget into another fiscal year of the same
+   * company as a new draft, lines mapped by period number and scaled by an
+   * optional adjustment percent. Idempotent on the caller's key.
+   */
+  async copy(context: ActorContext, id: bigint, input: BudgetCopyInput, idempotencyKey: string) {
+    const name = input.name?.trim() || undefined;
+    const adjustmentPercent = input.adjustmentPercent ?? "0";
+    if (adjustBudgetAmount(ZERO, adjustmentPercent) === null) throw new BudgetError("INVALID_AMOUNT");
+    const deadlineAt = Date.now() + 30_000;
+    return this.commands.execute(
+      {
+        context,
+        operation: "COPY_BUDGET",
+        key: idempotencyKey,
+        fingerprint: JSON.stringify({
+          id: id.toString(),
+          targetFiscalYearId: input.targetFiscalYearId.toString(),
+          name: name ?? null,
+          adjustmentPercent,
+        }),
+        errors: {
+          mismatch: () => new BudgetError("IDEMPOTENCY_MISMATCH"),
+          inProgress: () => new BudgetError("IDEMPOTENCY_IN_PROGRESS"),
+        },
+        responseStatus: 201,
+        transaction: { deadlineAt, maxWaitMs: 2_000, timeoutMs: 25_000 },
+      },
+      async (tx) => {
+        const source = await this.visible(tx, context, id);
+        if (source.status !== "APPROVED") throw new BudgetError("INVALID_STATE");
+        if (input.targetFiscalYearId === source.fiscalYearId) throw new BudgetError("BUDGET_SAME_FISCAL_YEAR");
+        const targetYear = await tx.fiscalYear.findFirst({
+          where: { id: input.targetFiscalYearId, companyId: context.companyId },
+          select: { id: true },
+        });
+        if (!targetYear) throw new BudgetError("NOT_FOUND");
+        const [sourcePeriods, targetPeriods] = await Promise.all([
+          tx.fiscalPeriod.findMany({
+            where: { companyId: context.companyId, fiscalYearId: source.fiscalYearId },
+            select: { id: true, periodNumber: true },
+            orderBy: { periodNumber: "asc" },
+          }),
+          tx.fiscalPeriod.findMany({
+            where: { companyId: context.companyId, fiscalYearId: input.targetFiscalYearId },
+            select: { id: true, periodNumber: true },
+            orderBy: { periodNumber: "asc" },
+          }),
+        ]);
+        if (sourcePeriods.length !== targetPeriods.length) throw new BudgetError("BUDGET_PERIODS_MISMATCH");
+        const targetPeriodByNumber = new Map(targetPeriods.map((period) => [period.periodNumber, period.id]));
+        const sourcePeriodNumber = new Map(sourcePeriods.map((period) => [period.id, period.periodNumber]));
+        const copyName = name ?? source.name;
+        const duplicate = await tx.budget.findFirst({
+          where: {
+            companyId: context.companyId,
+            fiscalYearId: input.targetFiscalYearId,
+            name: copyName,
+            branchId: source.branchId,
+          },
+          select: { id: true },
+        });
+        if (duplicate) throw new BudgetError("DUPLICATE_NAME");
+        const lines = await tx.budgetLine.findMany({
+          where: { budgetId: id, companyId: context.companyId },
+          select: { accountId: true, fiscalPeriodId: true, amount: true },
+        });
+        const copiedLines = lines.flatMap((line) => {
+          const adjusted = adjustBudgetAmount(line.amount, adjustmentPercent);
+          if (adjusted === null) throw new BudgetError("INVALID_AMOUNT");
+          if (adjusted.isZero()) return [];
+          const periodNumber = sourcePeriodNumber.get(line.fiscalPeriodId);
+          const fiscalPeriodId = periodNumber === undefined ? undefined : targetPeriodByNumber.get(periodNumber);
+          if (fiscalPeriodId === undefined) throw new BudgetError("BUDGET_PERIODS_MISMATCH");
+          return [{ companyId: context.companyId, accountId: line.accountId, fiscalPeriodId, amount: adjusted }];
+        });
+        let budget;
+        try {
+          budget = await tx.budget.create({
+            data: {
+              companyId: context.companyId,
+              fiscalYearId: input.targetFiscalYearId,
+              branchId: source.branchId,
+              name: copyName,
+              notes: source.notes,
+              createdBy: context.userId,
+            },
+            include: budgetInclude,
+          });
+        } catch (error) {
+          if (unique(error)) throw new BudgetError("DUPLICATE_NAME");
+          throw error;
+        }
+        if (copiedLines.length > 0) {
+          await tx.budgetLine.createMany({ data: copiedLines.map((line) => ({ ...line, budgetId: budget.id })) });
+        }
+        await this.audit(tx, context, "BUDGET_COPIED", budget.id, {
+          sourceBudgetId: id.toString(),
+          sourceFiscalYearId: source.fiscalYearId.toString(),
+          targetFiscalYearId: input.targetFiscalYearId.toString(),
+          adjustmentPercent,
+          lineCount: copiedLines.length,
+        });
+        const created = await tx.budget.findUniqueOrThrow({
+          where: { id: budget.id, companyId: context.companyId },
+          include: budgetInclude,
+        });
+        // The idempotent result is stored as JSON, so return the wire shape.
+        return BudgetService.json(created);
+      },
+    );
   }
 
   async remove(context: ActorContext, id: bigint, version: number) {
