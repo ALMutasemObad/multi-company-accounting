@@ -9,7 +9,7 @@ import type { PayrollCalculation, PayrollComponentDefinition, PayrollInputLine }
  *   so the posted salary expense is gross earnings minus these deductions;
  * - withholdings (the agreement's fixed deduction, other withholdings): the
  *   company owes the amount to a third party, credited to PAYROLL_DEDUCTIONS_PAYABLE.
- * - advance recovery (ADR-107): withheld like the others, and settled against the
+ * - advance recovery (ADR-108): withheld like the others, and settled against the
  *   employee's advance when the run is posted.
  */
 export const payrollEarningCategories = ["BONUS", "OVERTIME", "OTHER_EARNING"] as const;
@@ -28,7 +28,7 @@ export const payrollAdjustmentSchema = z.object({
   category: z.enum(payrollAdjustmentCategories),
   amount,
   note: z.string().max(200).nullable(),
-  /** ADR-107: the advance an ADVANCE_RECOVERY settles; absent for every other category. */
+  /** ADR-108: the advance an ADVANCE_RECOVERY settles; absent for every other category. */
   advanceId: z.string().uuid().optional(),
 }).strict();
 export const payrollAdjustmentsSchema = z.array(payrollAdjustmentSchema).max(MAX_PAYROLL_ADJUSTMENTS);

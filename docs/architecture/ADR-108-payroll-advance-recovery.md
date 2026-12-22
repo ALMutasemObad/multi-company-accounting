@@ -1,5 +1,5 @@
 ---
-title: "ADR-107 — Advances recovered through the payroll run"
+title: "ADR-108 — Advances recovered through the payroll run"
 status: "accepted for implementation"
 date: "2026-12-22"
 decision_owner: "Payroll, with Employee Advances owning the balances"

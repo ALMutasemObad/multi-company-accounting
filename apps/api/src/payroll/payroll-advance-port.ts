@@ -18,7 +18,7 @@ export class PayrollAdvanceError extends Error {
 }
 
 /**
- * ADR-107: Payroll decides how much to withhold; Employee Advances owns the
+ * ADR-108: Payroll decides how much to withhold; Employee Advances owns the
  * balances and settles them in the payroll transaction.
  */
 export interface PayrollAdvancePort {

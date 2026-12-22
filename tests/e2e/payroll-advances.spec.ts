@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { listMeta, mockWave4Api } from "./wave4-api-mock.js";
 
-/** ADR-107: the owner pulls open advance installments into a draft payroll run, through the real UI with a mocked API. */
+/** ADR-108: the owner pulls open advance installments into a draft payroll run, through the real UI with a mocked API. */
 const runId = "11111111-1111-4111-8111-111111111111";
 const employeeId = "22222222-2222-4222-8222-222222222222";
 const advanceId = "33333333-3333-4333-8333-333333333333";

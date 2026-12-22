@@ -23,9 +23,9 @@ import { PayrollOwnerAdapter } from "../src/users/payroll-owner-adapter.js";
 const enabled = process.env.RUN_DB_TESTS === "true" && Boolean(process.env.DATABASE_URL);
 const db = enabled ? createDatabase(process.env.DATABASE_URL!) : null;
 const key = () => randomUUID();
-const NAME = "IT-ADR107";
+const NAME = "IT-ADR108";
 
-describe.runIf(enabled)("ADR-107 advances recovered through payroll", () => {
+describe.runIf(enabled)("ADR-108 advances recovered through payroll", () => {
   let companyId: bigint, ownerId: bigint, preparerId: bigint, cashBankAccountId: bigint;
   let employeeId: string, otherEmployeeId: string;
   const accounts: Record<string, bigint> = {};
@@ -34,7 +34,7 @@ describe.runIf(enabled)("ADR-107 advances recovered through payroll", () => {
   const preparer = () => ({ companyId, userId: preparerId });
 
   beforeAll(async () => {
-    const user = async (name: string) => (await db!.user.create({ data: { emailNormalized: `adr107-${name}-${key()}@example.test`, displayName: `ADR-107 ${name}` } })).id;
+    const user = async (name: string) => (await db!.user.create({ data: { emailNormalized: `adr108-${name}-${key()}@example.test`, displayName: `ADR-108 ${name}` } })).id;
     ownerId = await user("owner");
     preparerId = await user("preparer");
     const sar = await db!.currency.findUniqueOrThrow({ where: { scopeKey_code: { scopeKey: "GLOBAL", code: "SAR" } } });
@@ -55,11 +55,11 @@ describe.runIf(enabled)("ADR-107 advances recovered through payroll", () => {
     }
     await db!.fiscalYear.create({ data: { companyId, name: `${NAME}-2064`, startDate: new Date("2064-01-01"), endDate: new Date("2064-12-31"),
       periods: { create: [{ periodNumber: 1, name: "2064", startDate: new Date("2064-01-01"), endDate: new Date("2064-12-31") }] } } });
-    cashBankAccountId = (await db!.cashBankAccount.create({ data: { companyId, branchId, ledgerAccountId: accounts.cash!, accountType: "CASH", code: "ADR107-CASH", nameAr: "صندوق" } })).id;
+    cashBankAccountId = (await db!.cashBankAccount.create({ data: { companyId, branchId, ledgerAccountId: accounts.cash!, accountType: "CASH", code: "ADR108-CASH", nameAr: "صندوق" } })).id;
     const employee = async (number: string) => (await db!.employee.create({ data: { companyId, employeeNumber: number, nameAr: `موظف ${number}`, employmentType: "FULL_TIME",
       hireDate: new Date("2063-01-01"), createdById: ownerId, updatedById: ownerId } })).publicId;
-    employeeId = await employee("ADR107-1");
-    otherEmployeeId = await employee("ADR107-2");
+    employeeId = await employee("ADR108-1");
+    otherEmployeeId = await employee("ADR108-2");
 
     const accruals = new SourceAccrualPostingService();
     advances = new EmployeeAdvanceService(db!, new EmployeeAdvanceEmployeeAdapter(), new EmployeeExpenseCostCenterAdapter(db!),
@@ -106,7 +106,7 @@ describe.runIf(enabled)("ADR-107 advances recovered through payroll", () => {
     await expect(payroll.openAdvances(preparer(), february.id)).rejects.toMatchObject({ reason: "OWNER_REQUIRED" });
     // Custody and employees outside the run are not offered.
     const open = await payroll.openAdvances(owner(), february.id);
-    expect(open.data).toMatchObject([{ advanceId: id, employeeNumber: "ADR107-1", outstandingAmount: "1000.00", availableAmount: "1000.00", suggestedAmount: "300.00" }]);
+    expect(open.data).toMatchObject([{ advanceId: id, employeeNumber: "ADR108-1", outstandingAmount: "1000.00", availableAmount: "1000.00", suggestedAmount: "300.00" }]);
     expect(() => parseOpenApiResponseBody("listPayrollRunOpenAdvances", 200, open)).not.toThrow();
 
     await plan(february.id, 0, [{ advanceId: id, amount: "300.00" }]);
