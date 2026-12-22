@@ -52,7 +52,7 @@ export function PosShiftSummary({ request, today }: { request: PosRequest; today
       <label><span>{t("posSummary.from")}</span><input type="date" value={from} max={to || undefined} onChange={(event) => setFrom(event.target.value)} /></label>
       <label><span>{t("posSummary.to")}</span><input type="date" value={to} min={from || undefined} onChange={(event) => setTo(event.target.value)} /></label>
     </div>
-    {!from || !to ? null : !current ? <Spinner label={t("common.loading")} />
+    {!expanded || !from || !to ? null : !current ? <Spinner label={t("common.loading")} />
       : !current.result ? <div role="alert"><p>{current.error}</p><Button type="button" variant="secondary" onClick={() => setReload((value) => value + 1)}>{t("common.retry")}</Button></div>
       : current.result.data.length === 0 ? <p>{t("posSummary.empty")}</p>
       : <PosShiftSummaryTable result={current.result} />}
