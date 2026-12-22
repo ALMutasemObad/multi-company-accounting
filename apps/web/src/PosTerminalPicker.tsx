@@ -20,7 +20,7 @@ export function PosTerminalPicker({ request, userId, companyId, snapshot, blocke
   onSelect: (terminal: PosTerminal) => void;
 }) {
   const { t } = useI18n();
-  const id = useId();
+  const hintId = useId();
   const [terminals, setTerminals] = useState<PosTerminal[]>([]);
   const restored = useRef(false);
 
@@ -42,8 +42,7 @@ export function PosTerminalPicker({ request, userId, companyId, snapshot, blocke
   }, [terminals, canEdit, blocked, untouched, userId, companyId, onSelect]);
 
   if (terminals.length === 0) return null;
-  return <div className="pos-terminal-picker"><label htmlFor={id}>{t("posTerminal.pick")}</label>
-    <select id={id} aria-describedby={`${id}-hint`} value={selectedPosTerminal(terminals, fields)?.id ?? ""} disabled={blocked || !canEdit} onChange={(event) => {
+  return <div className="pos-terminal-picker"><label><span>{t("posTerminal.pick")}</span><select aria-describedby={hintId} value={selectedPosTerminal(terminals, fields)?.id ?? ""} disabled={blocked || !canEdit} onChange={(event) => {
       const terminal = terminals.find((row) => row.id === event.target.value);
       if (!terminal) return;
       savePosTerminal(userId, companyId, terminal.id);
@@ -51,7 +50,7 @@ export function PosTerminalPicker({ request, userId, companyId, snapshot, blocke
     }}>
       <option value="" disabled>{t("posTerminal.choose")}</option>
       {terminals.map((row) => <option key={row.id} value={row.id}>{posTerminalLabel(row)} · {localizedReferenceName(row.branch)}</option>)}
-    </select>
-    <small id={`${id}-hint`}>{t("posTerminal.pickHint")}</small>
+    </select></label>
+    <small id={hintId}>{t("posTerminal.pickHint")}</small>
   </div>;
 }

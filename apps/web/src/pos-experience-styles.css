@@ -352,7 +352,8 @@
 .pos-shift-report dt { font-weight: 700; }
 .pos-shift-report dd { margin: 0; overflow-wrap: anywhere; }
 .pos-shift-history, .pos-shift-policy { margin-block-start: 16px; }
-.pos-terminal-picker { display: grid; gap: 4px; margin-block-end: 16px; }
+.pos-terminal-picker { margin-block-end: 16px; }
+.pos-terminal-picker, .pos-terminal-picker label { display: grid; gap: 4px; }
 .pos-terminal-list { display: grid; gap: 8px; margin: 12px 0; padding: 0; list-style: none; }
 .pos-terminal-list li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
 .pos-terminal-list p { margin: 0; overflow-wrap: anywhere; }
