@@ -33,6 +33,8 @@ const workspaceScreens: Screen[] = [
   'professionalProjects',
   'humanResources',
   'employeeExpenses',
+  'leaveRequests',
+  'employeeAdvances',
   'sales',
   'receipts',
   'suppliers',
@@ -216,7 +218,10 @@ async function interfaceFailures(page: Page) {
       }
       const range = document.createRange();
       range.selectNodeContents(element);
-      if (range.getClientRects().length > 1) failures.push(`${label(element)} rendered on multiple lines`);
+      // Mixed Arabic and Latin text gives several boxes on one line, so only a box below another one is a second line.
+      const boxes = [...range.getClientRects()].filter((box) => box.width > 0);
+      const firstBottom = Math.min(...boxes.map((box) => box.bottom));
+      if (boxes.some((box) => box.top >= firstBottom - 1)) failures.push(`${label(element)} rendered on multiple lines`);
     }
 
     for (const searchBox of document.querySelectorAll<HTMLElement>('.search-box')) {
@@ -363,7 +368,7 @@ test('Arabic POS uses the real production shell and keeps sidebar preferences is
 });
 
 for (const locale of ['ar', 'en', 'ur', 'hi'] as const) {
-  test(`${locale}: all 33 screens satisfy the responsive interface contract`, async ({ page }) => {
+  test(`${locale}: all 35 screens satisfy the responsive interface contract`, async ({ page }) => {
     const runtimeErrors: string[] = [];
     const posRequests: Request[] = [];
     const posResponses: Response[] = [];
@@ -426,7 +431,7 @@ for (const locale of ['ar', 'en', 'ur', 'hi'] as const) {
             expect(response.status()).toBe(200);
           }
           // Probe the same read-only endpoints while POS is still open. Browser
-          // response bodies may be discarded as the 33-screen tour navigates.
+          // response bodies may be discarded as the 35-screen tour navigates.
           for (const path of [identityPath, salesPath]) {
             const response = await page.request.get(path, {
               headers: { 'X-POS-Expected-User-Id': '1', 'X-POS-Expected-Company-Id': '1' },
@@ -464,7 +469,7 @@ for (const locale of ['ar', 'en', 'ur', 'hi'] as const) {
     await waitForStableInterface(page, { name: 'inventory', path: '', ready: '.workspace-page', kind: 'workspace' });
 
     const tabs = page.locator('.section-tabs button');
-    await expect(tabs).toHaveCount(10);
+    await expect(tabs).toHaveCount(11);
     await tabs.nth(1).click();
     await expect(tabs.nth(1)).toHaveAttribute('aria-selected', 'true');
     await expect(page.locator('.workspace-page .loading')).toHaveCount(0);

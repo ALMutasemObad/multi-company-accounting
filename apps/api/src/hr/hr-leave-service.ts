@@ -1,5 +1,6 @@
 import {
   Prisma,
+  type Employee,
   type HrLeaveBalance,
   type HrLeaveBalanceMovement,
   type HrLeaveType,
@@ -49,7 +50,7 @@ const policyOf = (type: HrLeaveType): LeaveTypePolicy => ({
   longServiceYears: type.longServiceYears,
 });
 
-function leaveTypeJson(type: HrLeaveType) {
+export function leaveTypeJson(type: HrLeaveType) {
   return {
     id: type.publicId,
     code: type.code,
@@ -82,7 +83,7 @@ type BalanceWithRefs = HrLeaveBalance & {
   leaveType: { publicId: string; code: string; nameAr: string; nameEn: string | null };
 };
 
-function balanceJson(balance: BalanceWithRefs) {
+export function balanceJson(balance: BalanceWithRefs) {
   return {
     id: balance.publicId,
     employee: {
@@ -122,7 +123,7 @@ function movementJson(movement: HrLeaveBalanceMovement) {
   };
 }
 
-const balanceInclude = {
+export const balanceInclude = {
   employee: { select: { publicId: true, employeeNumber: true, nameAr: true, nameEn: true } },
   leaveType: { select: { publicId: true, code: true, nameAr: true, nameEn: true } },
 } satisfies Prisma.HrLeaveBalanceInclude;
@@ -150,6 +151,112 @@ function assertValidPolicy(input: {
   if (input.allowNegativeBalance && input.negativeBalanceLimitDays <= 0) {
     throw new HrError("INVALID_POLICY");
   }
+}
+
+/**
+ * Writes the grants an employee is due for one leave year, each at most once.
+ * The caller holds the employee row lock; balance rows are locked here in
+ * ascending leave-year order (ADR-050).
+ */
+export async function ensureLeaveGrant(tx: Prisma.TransactionClient, input: {
+  companyId: bigint; userId: bigint; employee: Employee; type: HrLeaveType; leaveYear: number; startMonth: number; timezone: string;
+}) {
+  const { companyId, userId, employee, type, leaveYear, startMonth, timezone } = input;
+  const period = leaveYearPeriod(leaveYear, startMonth);
+  if (employee.hireDate >= period.endExclusive) throw new HrError("EMPLOYEE_NOT_IN_LEAVE_YEAR");
+  if (employee.terminationDate && employee.terminationDate < period.start) throw new HrError("EMPLOYEE_TERMINATED");
+
+  await tx.$queryRaw`SELECT id FROM hr_leave_balances WHERE company_id = ${companyId} AND employee_id = ${employee.id} AND leave_type_id = ${type.id} ORDER BY leave_year ASC FOR UPDATE`;
+  let balance = await tx.hrLeaveBalance.findFirst({
+    where: { companyId: companyId, employeeId: employee.id, leaveTypeId: type.id, leaveYear: leaveYear },
+  });
+  if (!balance) {
+    balance = await tx.hrLeaveBalance.create({
+      data: {
+        companyId: companyId,
+        employeeId: employee.id,
+        leaveTypeId: type.id,
+        leaveYear: leaveYear,
+        periodStart: period.start,
+        periodEndExclusive: period.endExclusive,
+        createdById: userId,
+        updatedById: userId,
+      },
+    });
+  }
+  const existing = await tx.hrLeaveBalanceMovement.findMany({
+    where: { companyId: companyId, balanceId: balance.id, movementType: "GRANT" },
+    select: { grantKind: true },
+  });
+  const grantedKinds = new Set(existing.map((row) => row.grantKind));
+  const policy = policyOf(type);
+  let entitlement = days(balance.entitlementDays);
+  let current = days(balance.currentBalanceDays);
+  let initialAmount: number | null = null;
+  let longServiceAmount: number | null = null;
+
+  if (!grantedKinds.has("INITIAL")) {
+    const grant = initialGrant({
+      hireDate: employee.hireDate,
+      terminationDate: employee.terminationDate,
+      policy,
+      period,
+    });
+    initialAmount = grant.amountDays;
+    await tx.hrLeaveBalanceMovement.create({
+      data: {
+        companyId: companyId,
+        balanceId: balance.id,
+        movementType: "GRANT",
+        grantKind: "INITIAL",
+        amountDays: grant.amountDays,
+        effectiveDate: grant.effectiveDate,
+        sourceType: grant.proRata ? "PRO_RATA_GRANT" : "ANNUAL_GRANT",
+        createdById: userId,
+      },
+    });
+    entitlement += grant.amountDays;
+    current += grant.amountDays;
+  }
+  if (!grantedKinds.has("LONG_SERVICE")) {
+    const supplementary = longServiceGrant({
+      hireDate: employee.hireDate,
+      terminationDate: employee.terminationDate,
+      policy,
+      period,
+      today: todayInTimezone(timezone),
+    });
+    if (supplementary) {
+      longServiceAmount = supplementary.amountDays;
+      await tx.hrLeaveBalanceMovement.create({
+        data: {
+          companyId: companyId,
+          balanceId: balance.id,
+          movementType: "GRANT",
+          grantKind: "LONG_SERVICE",
+          amountDays: supplementary.amountDays,
+          effectiveDate: supplementary.completionDate,
+          sourceType: "LONG_SERVICE_GRANT",
+          createdById: userId,
+        },
+      });
+      entitlement += supplementary.amountDays;
+      current += supplementary.amountDays;
+    }
+  }
+  if (initialAmount !== null || longServiceAmount !== null) {
+    const changed = await tx.hrLeaveBalance.updateMany({
+      where: { id: balance.id, companyId: companyId, version: balance.version },
+      data: {
+        entitlementDays: entitlement,
+        currentBalanceDays: current,
+        updatedById: userId,
+        version: { increment: 1 },
+      },
+    });
+    if (changed.count !== 1) throw new HrError("VERSION_CONFLICT");
+  }
+  return { balance, initialAmount, longServiceAmount };
 }
 
 /**
@@ -381,101 +488,11 @@ export class HrLeaveService {
         where: { id: context.companyId },
         select: { hrLeaveYearStartMonth: true, timezone: true },
       });
-      const period = leaveYearPeriod(input.leaveYear, company.hrLeaveYearStartMonth);
-      if (employee.hireDate >= period.endExclusive) throw new HrError("EMPLOYEE_NOT_IN_LEAVE_YEAR");
-      if (employee.terminationDate && employee.terminationDate < period.start) throw new HrError("EMPLOYEE_TERMINATED");
-
-      await tx.$queryRaw`SELECT id FROM hr_leave_balances WHERE company_id = ${context.companyId} AND employee_id = ${employee.id} AND leave_type_id = ${type.id} ORDER BY leave_year ASC FOR UPDATE`;
-      let balance = await tx.hrLeaveBalance.findFirst({
-        where: { companyId: context.companyId, employeeId: employee.id, leaveTypeId: type.id, leaveYear: input.leaveYear },
+      const { balance, initialAmount, longServiceAmount } = await ensureLeaveGrant(tx, {
+        companyId: context.companyId, userId: context.userId, employee, type, leaveYear: input.leaveYear,
+        startMonth: company.hrLeaveYearStartMonth, timezone: company.timezone,
       });
-      if (!balance) {
-        balance = await tx.hrLeaveBalance.create({
-          data: {
-            companyId: context.companyId,
-            employeeId: employee.id,
-            leaveTypeId: type.id,
-            leaveYear: input.leaveYear,
-            periodStart: period.start,
-            periodEndExclusive: period.endExclusive,
-            createdById: context.userId,
-            updatedById: context.userId,
-          },
-        });
-      }
-      const existing = await tx.hrLeaveBalanceMovement.findMany({
-        where: { companyId: context.companyId, balanceId: balance.id, movementType: "GRANT" },
-        select: { grantKind: true },
-      });
-      const grantedKinds = new Set(existing.map((row) => row.grantKind));
-      const policy = policyOf(type);
-      let entitlement = days(balance.entitlementDays);
-      let current = days(balance.currentBalanceDays);
-      let initialAmount: number | null = null;
-      let longServiceAmount: number | null = null;
-
-      if (!grantedKinds.has("INITIAL")) {
-        const grant = initialGrant({
-          hireDate: employee.hireDate,
-          terminationDate: employee.terminationDate,
-          policy,
-          period,
-        });
-        initialAmount = grant.amountDays;
-        await tx.hrLeaveBalanceMovement.create({
-          data: {
-            companyId: context.companyId,
-            balanceId: balance.id,
-            movementType: "GRANT",
-            grantKind: "INITIAL",
-            amountDays: grant.amountDays,
-            effectiveDate: grant.effectiveDate,
-            sourceType: grant.proRata ? "PRO_RATA_GRANT" : "ANNUAL_GRANT",
-            createdById: context.userId,
-          },
-        });
-        entitlement += grant.amountDays;
-        current += grant.amountDays;
-      }
-      if (!grantedKinds.has("LONG_SERVICE")) {
-        const supplementary = longServiceGrant({
-          hireDate: employee.hireDate,
-          terminationDate: employee.terminationDate,
-          policy,
-          period,
-          today: todayInTimezone(company.timezone),
-        });
-        if (supplementary) {
-          longServiceAmount = supplementary.amountDays;
-          await tx.hrLeaveBalanceMovement.create({
-            data: {
-              companyId: context.companyId,
-              balanceId: balance.id,
-              movementType: "GRANT",
-              grantKind: "LONG_SERVICE",
-              amountDays: supplementary.amountDays,
-              effectiveDate: supplementary.completionDate,
-              sourceType: "LONG_SERVICE_GRANT",
-              createdById: context.userId,
-            },
-          });
-          entitlement += supplementary.amountDays;
-          current += supplementary.amountDays;
-        }
-      }
-      if (initialAmount !== null || longServiceAmount !== null) {
-        const changed = await tx.hrLeaveBalance.updateMany({
-          where: { id: balance.id, companyId: context.companyId, version: balance.version },
-          data: {
-            entitlementDays: entitlement,
-            currentBalanceDays: current,
-            updatedById: context.userId,
-            version: { increment: 1 },
-          },
-        });
-        if (changed.count !== 1) throw new HrError("VERSION_CONFLICT");
-      }
-      const warnings = statutoryWarnings(policy);
+      const warnings = statutoryWarnings(policyOf(type));
       await this.audit(tx, context, "HR_LEAVE_GRANTED", "HR_LEAVE_BALANCE", balance.publicId, {
         employeeId: employee.publicId,
         leaveTypeId: type.publicId,

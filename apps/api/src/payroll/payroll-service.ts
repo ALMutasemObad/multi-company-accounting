@@ -253,7 +253,8 @@ export class PayrollService {
       const employee = await this.employees.find(tx, context.companyId, input.employeeId);
       if (!employee) throw new PayrollError("EMPLOYEE_NOT_FOUND");
       const locked = (await this.employees.lock(tx, context.companyId, [employee.id]))[0];
-      if (!locked || locked.status !== "ACTIVE") throw new PayrollError("EMPLOYEE_NOT_ELIGIBLE");
+      // Approved leave does not stop pay (ADR-050); an unpaid absence is an ABSENCE adjustment.
+      if (!locked || locked.status === "TERMINATED") throw new PayrollError("EMPLOYEE_NOT_ELIGIBLE");
       const startsOn = date(input.startsOn);
       const endsBefore = input.endsBefore ? date(input.endsBefore) : null;
       if (startsOn < locked.hireDate || (endsBefore && endsBefore <= startsOn)) throw new PayrollError("INVALID_PERIOD");
@@ -386,7 +387,7 @@ export class PayrollService {
       const adjustments = this.adjustments(context.companyId, run);
       const rows = agreements.map(agreement => {
         const employee = employees.find(item => item.id === agreement.employeeId);
-        if (!employee || employee.status !== "ACTIVE" || employee.terminationDate) throw new PayrollError("EMPLOYEE_NOT_ELIGIBLE");
+        if (!employee || employee.status === "TERMINATED" || employee.terminationDate) throw new PayrollError("EMPLOYEE_NOT_ELIGIBLE");
         if (agreement.currencyId !== config.currencyId) throw new PayrollError("CURRENCY_CHANGED");
         const terms = this.vault.open({ companyId: context.companyId, kind: "AGREEMENT", publicId: agreement.publicId }, agreement.encryptedTerms, termsSchema);
         return { employee, agreement, terms, adjustments: adjustments.filter(row => row.employeeId === employee.publicId) };
@@ -455,7 +456,7 @@ export class PayrollService {
         employeeIds.push(employee.id);
       }
       const employees = await this.employees.lock(tx, context.companyId, employeeIds);
-      if (employees.length !== snapshot.employees.length || employees.some(employee => employee.status !== "ACTIVE"
+      if (employees.length !== snapshot.employees.length || employees.some(employee => employee.status === "TERMINATED"
         || employee.terminationDate !== null || employee.hireDate > run.periodStart)) throw new PayrollError("EMPLOYEE_NOT_ELIGIBLE");
     }
     const changed = await tx.payrollRun.updateMany({ where: { id: run.id, companyId: context.companyId, version: input.subjectVersion }, data: {

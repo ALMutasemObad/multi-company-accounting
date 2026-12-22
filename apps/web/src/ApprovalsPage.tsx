@@ -3,6 +3,7 @@ import { api, idempotencyKey } from "./api";
 import { Can, useAuthorization } from "./authorization-context";
 import { canUseControlAction, controlActionPermissionPolicies } from "./control-action-permission-policies";
 import { activeIntlLocale, translate as t } from "./i18n";
+import { LeaveApprovalSummary } from "./LeaveRequestsPage";
 import type { ApprovalRequest, ListResponse } from "./types";
 import { Button, EmptyState, PageHeader, Pagination, Spinner } from "./ui";
 
@@ -86,7 +87,8 @@ export function ApprovalsPage({ notify }: { notify: Notice }) {
           <table className="data-table approvals-table">
             <thead><tr><th>{t("approvals.subject")}</th><th>{t("approvals.requestedBy")}</th><th>{t("approvals.requestedAt")}</th><th>{t("approvals.statusLabel")}</th><th>{t("approvals.decision")}</th><th>{t("approvals.actions")}</th></tr></thead>
             <tbody>{requests.map((request) => <tr key={request.id}>
-              <td><strong>{request.subjectType === "PAYROLL_RUN" ? t("payroll.title") : t(`approvals.subject.${request.subjectType}`)}</strong><small className="approval-reference">{request.subjectId}</small></td>
+              <td><strong>{request.subjectType === "PAYROLL_RUN" ? t("payroll.title") : t(`approvals.subject.${request.subjectType}`)}</strong>{request.subjectType === "LEAVE_REQUEST" && permissionSet.has("hr.leave.view")
+                ? <LeaveApprovalSummary requestId={request.subjectId} /> : <small className="approval-reference">{request.subjectId}</small>}</td>
               <td>{request.requestedBy.displayName}<small>{request.makerCheckerRequired ? t("approvals.separationRequired") : ""}</small></td>
               <td>{new Date(request.createdAt).toLocaleString(activeIntlLocale())}</td>
               <td><span className={`status-chip ${request.status.toLowerCase()}`}>{t(`approvals.status.${request.status}`)}</span></td>
