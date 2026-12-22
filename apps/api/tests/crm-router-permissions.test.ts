@@ -32,6 +32,8 @@ describe("CRM route permissions and generated guards", () => {
       updateOpportunity: vi.fn().mockResolvedValue({ opportunity: {} }),
       disqualifyLead: vi.fn().mockResolvedValue({ lead: {} }),
       cancelActivity: vi.fn().mockResolvedValue({ activity: {} }),
+      updateLead: vi.fn().mockResolvedValue({ lead: {} }),
+      updateActivity: vi.fn().mockResolvedValue({ activity: {} }),
     };
     const app = express();
     app.use(express.json());
@@ -72,6 +74,9 @@ describe("CRM route permissions and generated guards", () => {
     await headers(request(app).patch(`/crm/opportunities/${opportunityId}`)).send({ version: 0 }).expect(400);
     await headers(request(app).post(`/crm/leads/${leadId}/disqualify`)).send({ version: 0, reason: "خارج نطاق الخدمة" }).expect(200);
     await headers(request(app).post(`/crm/activities/${activityId}/cancel`)).send({ version: 0, reason: "سُجّل بالخطأ" }).expect(200);
+    await headers(request(app).patch(`/crm/leads/${leadId}`)).send({ version: 0, phone: null }).expect(200);
+    await headers(request(app).patch(`/crm/leads/${leadId}`)).send({ version: 0 }).expect(400);
+    await headers(request(app).patch(`/crm/activities/${activityId}`)).send({ version: 0, subject: "موضوع مصحح" }).expect(200);
 
     expect(authorize.mock.calls.map(([input]) => input.permission)).toEqual([
       "crm.view", "crm.view", "crm.view", "crm.view", "crm.view",
@@ -79,12 +84,14 @@ describe("CRM route permissions and generated guards", () => {
       "crm.activities.manage", "crm.activities.manage", "crm.convert",
       "crm.manage", "crm.manage", "crm.reopen", "crm.manage",
       "crm.manage", "crm.manage", "crm.manage", "crm.manage", "crm.activities.manage",
+      "crm.manage", "crm.manage", "crm.activities.manage",
     ]);
     expect(authorize.mock.calls.map(([input]) => input.requireCsrf)).toEqual([
       false, false, false, false, false,
       true, true, true, true, true, true, true,
       true, true, true, true,
       true, true, true, true, true,
+      true, true, true,
     ]);
     expect(crm.createLead).toHaveBeenCalledWith(context, expect.objectContaining({ idempotencyKey: "crm-command-test-key-1234" }));
     expect(crm.qualifyLead).toHaveBeenCalledWith(context, leadId, expect.objectContaining({ currencyId: 1n }));

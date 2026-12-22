@@ -65,6 +65,15 @@ export function createCrmRouter(auth: AuthService, crm: CrmService) {
     const context = await authorize(request, "crm.manage", true);
     response.json(await crm.updateOpportunity(context, publicId.parse(request.params.opportunityId), { ...bodies.updateCrmOpportunity.parse(request.body), idempotencyKey: idempotencyKey(request) }));
   });
+  // ADR-088: correct a lead still being worked, or an open activity.
+  router.patch("/crm/leads/:leadId", async (request, response) => {
+    const context = await authorize(request, "crm.manage", true);
+    response.json(await crm.updateLead(context, publicId.parse(request.params.leadId), { ...bodies.updateCrmLead.parse(request.body), idempotencyKey: idempotencyKey(request) }));
+  });
+  router.patch("/crm/activities/:activityId", async (request, response) => {
+    const context = await authorize(request, "crm.activities.manage", true);
+    response.json(await crm.updateActivity(context, publicId.parse(request.params.activityId), { ...bodies.updateCrmActivity.parse(request.body), idempotencyKey: idempotencyKey(request) }));
+  });
   router.post("/crm/leads/:leadId/disqualify", async (request, response) => {
     const context = await authorize(request, "crm.manage", true);
     response.json(await crm.disqualifyLead(context, publicId.parse(request.params.leadId), { ...bodies.disqualifyCrmLead.parse(request.body), idempotencyKey: idempotencyKey(request) }));
