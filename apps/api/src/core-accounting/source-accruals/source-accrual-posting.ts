@@ -1,4 +1,4 @@
-import { Prisma, type FiscalPeriod } from "@prisma/client";
+import { Prisma, type AccountingDocumentType, type FiscalPeriod } from "@prisma/client";
 import {
   AccountingDefaultMappingError,
   resolveAccountingDefaultForCommand,
@@ -16,6 +16,7 @@ import {
   type SourceAccrualPort,
 } from "./source-accrual-port.js";
 
+const SOURCE_DOCUMENT_TYPES: AccountingDocumentType[] = ["PAYROLL_ACCRUAL", "EMPLOYEE_EXPENSE_ACCRUAL", "POS_CASH_VARIANCE"];
 const iso = (value: Date) => value.toISOString().slice(0, 10);
 const money = (value: Prisma.Decimal.Value) =>
   new Prisma.Decimal(value).toDecimalPlaces(4, Prisma.Decimal.ROUND_HALF_UP);
@@ -81,7 +82,7 @@ export class SourceAccrualPostingService implements SourceAccrualPort {
 
     // Resolve each distinct key once, in key order, so concurrent accruals
     // contend on the same Account -> mapping sequence.
-    const keys = [...new Set(input.lines.map((line) => line.key))].sort();
+    const keys = [...new Set(input.lines.flatMap((line) => (line.key ? [line.key] : [])))].sort();
     const accounts = new Map<string, bigint>();
     try {
       for (const key of keys) {
@@ -98,7 +99,7 @@ export class SourceAccrualPostingService implements SourceAccrualPort {
       const isDebit = line.side === "DEBIT";
       return {
         lineNumber: index + 1,
-        accountId: accounts.get(line.key)!,
+        accountId: line.key ? accounts.get(line.key)! : line.accountId!,
         costCenterId: line.costCenterId ?? null,
         description: line.description ?? input.description,
         currencyId: company.baseCurrencyId,
@@ -126,7 +127,7 @@ export class SourceAccrualPostingService implements SourceAccrualPort {
     const original = await tx.accountingDocument.findFirst({
       where: { id: input.documentId, companyId: input.companyId },
     });
-    if (!original || !["PAYROLL_ACCRUAL", "EMPLOYEE_EXPENSE_ACCRUAL"].includes(original.documentType)) {
+    if (!original || !SOURCE_DOCUMENT_TYPES.includes(original.documentType)) {
       throw new SourceAccrualError("NOT_FOUND");
     }
     const result = await this.posting.reverse(tx, {
@@ -146,18 +147,22 @@ export class SourceAccrualPostingService implements SourceAccrualPort {
     };
   }
 
-  async find(tx: Prisma.TransactionClient, companyId: bigint, documentId: bigint): Promise<SourceAccrualDocument | null> {
+  async find(tx: Prisma.TransactionClient, companyId: bigint, documentId: bigint,
+    options: { settlementLineNumber?: number } = {}): Promise<SourceAccrualDocument | null> {
     const document = await tx.accountingDocument.findFirst({
-      where: { id: documentId, companyId, documentType: { in: ["PAYROLL_ACCRUAL", "EMPLOYEE_EXPENSE_ACCRUAL"] } },
+      where: { id: documentId, companyId, documentType: { in: SOURCE_DOCUMENT_TYPES } },
       include: {
         journalEntries: {
           where: { reversalOfJournalEntryId: null },
-          include: { lines: { where: { creditAmount: { gt: 0 } }, select: { accountId: true } } },
+          include: { lines: { where: { creditAmount: { gt: 0 } }, select: { accountId: true, lineNumber: true } } },
         },
       },
     });
     if (!document) return null;
-    const creditAccounts = [...new Set(document.journalEntries.flatMap((entry) => entry.lines.map((line) => line.accountId.toString())))];
+    const creditLines = document.journalEntries.flatMap((entry) => entry.lines);
+    const creditAccounts = options.settlementLineNumber === undefined
+      ? [...new Set(creditLines.map((line) => line.accountId.toString()))]
+      : creditLines.filter((line) => line.lineNumber === options.settlementLineNumber).map((line) => line.accountId.toString());
     return {
       documentId: document.id,
       documentNumber: document.documentNumber,

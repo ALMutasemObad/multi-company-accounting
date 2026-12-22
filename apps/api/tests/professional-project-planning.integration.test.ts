@@ -7,6 +7,7 @@ import { ProfessionalProjectService } from "../src/projects/professional-project
 import { ProfessionalCustomerAdapter } from "../src/sales/professional-customer-adapter.js";
 import { ProfessionalPeopleAdapter } from "../src/users/professional-people-adapter.js";
 import { ProfessionalEmployeeAdapter } from "../src/hr/professional-employee-adapter.js";
+import { ProfessionalOpportunityAdapter } from "../src/crm/professional-opportunity-adapter.js";
 
 const enabled = process.env.RUN_DB_TESTS === "true" && Boolean(process.env.DATABASE_URL);
 const prisma = enabled ? createDatabase(process.env.DATABASE_URL!) : null;
@@ -121,6 +122,7 @@ describe.runIf(enabled)("professional project planning with MariaDB", () => {
       new ProfessionalCustomerAdapter(prisma!),
       new ProfessionalPeopleAdapter(prisma!),
       new ProfessionalEmployeeAdapter(prisma!),
+      new ProfessionalOpportunityAdapter(),
     );
   });
 
