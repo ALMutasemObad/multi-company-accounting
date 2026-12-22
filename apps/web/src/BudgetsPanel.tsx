@@ -1,5 +1,5 @@
 import { type FormEvent, useCallback, useEffect, useMemo, useState } from "react";
-import { api } from "./api";
+import { api, downloadFile } from "./api";
 import { allows, requestIfAllowed, requestValue } from "./authorization";
 import { Can, useAuthorization } from "./authorization-context";
 import { endpointPermissionPolicies } from "./endpoint-permissions";
@@ -77,6 +77,12 @@ export function sumAmounts(values: string[]) {
     total += BigInt(whole) * 10_000n + BigInt((fraction + "0000").slice(0, 4));
   }
   return `${total / 10_000n}.${(total % 10_000n).toString().padStart(4, "0")}`;
+}
+
+export type BudgetVarianceExportFormat = "csv" | "xlsx" | "pdf";
+/** The download path for the variance report, with the same through-period as the screen. */
+export function budgetVarianceExportPath(budgetId: string, format: BudgetVarianceExportFormat, throughPeriod: string) {
+  return `/budgets/${budgetId}/variance/export/${format}${throughPeriod ? `?throughPeriod=${throughPeriod}` : ""}`;
 }
 
 const message = (cause: unknown) => cause instanceof Error ? cause.message : t("budgets.error");
@@ -178,7 +184,7 @@ export function BudgetsPanel({ notify }: { notify: Notice }) {
       </table></div>}
     {creating && year && allows(permissionSet, policies.manage) && <BudgetForm year={year} branches={branches} onClose={() => setCreating(false)} onSaved={(budget) => { setCreating(false); notify(t("budgets.createdNotice")); load(); setEditing(budget); }} />}
     {editing && year && allows(permissionSet, policies.manage) && <BudgetLinesEditor budget={editing} year={year} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); notify(t("budgets.savedNotice")); load(); }} />}
-    {viewing && <BudgetVarianceView budget={viewing} periodCount={year?.periods.length ?? 0} onClose={() => setViewing(null)} />}
+    {viewing && <BudgetVarianceView budget={viewing} periodCount={year?.periods.length ?? 0} notify={notify} onClose={() => setViewing(null)} />}
   </div>;
 }
 
@@ -296,10 +302,18 @@ function BudgetLinesEditor({ budget, year, onClose, onSaved }: { budget: Budget;
   </Modal>;
 }
 
-function BudgetVarianceView({ budget, periodCount, onClose }: { budget: Budget; periodCount: number; onClose: () => void }) {
+function BudgetVarianceView({ budget, periodCount, notify, onClose }: { budget: Budget; periodCount: number; notify: Notice; onClose: () => void }) {
   const [through, setThrough] = useState("");
   const [report, setReport] = useState<BudgetVariance | null>(null);
   const [error, setError] = useState("");
+  const [downloading, setDownloading] = useState("");
+  async function download(format: BudgetVarianceExportFormat) {
+    setDownloading(format);
+    try {
+      await downloadFile(budgetVarianceExportPath(budget.id, format, through), `budget-variance-${budget.id}.${format}`);
+    } catch (cause) { notify(message(cause), "error"); }
+    finally { setDownloading(""); }
+  }
   useEffect(() => {
     let active = true;
     api<BudgetVariance>(`/budgets/${budget.id}/variance${through ? `?throughPeriod=${through}` : ""}`)
@@ -318,6 +332,9 @@ function BudgetVarianceView({ budget, periodCount, onClose }: { budget: Budget; 
         <label><span>{t("budgets.throughPeriod")}</span><select value={through || String(report.throughPeriod)} onChange={(event) => setThrough(event.target.value)}>
           {Array.from({ length: Math.max(periodCount, report.throughPeriod) }, (_, index) => index + 1).map((number) => <option key={number} value={number}>{number}</option>)}
         </select></label>
+        <Button type="button" variant="secondary" icon="document" disabled={downloading !== ""} onClick={() => void download("csv")}>{t("budgets.exportCsv")}</Button>
+        <Button type="button" variant="secondary" icon="document" disabled={downloading !== ""} onClick={() => void download("xlsx")}>{t("budgets.exportXlsx")}</Button>
+        <Button type="button" variant="secondary" icon="document" disabled={downloading !== ""} onClick={() => void download("pdf")}>{t("budgets.exportPdf")}</Button>
       </div>
       {!report.accounts.length ? <EmptyState title={t("budgets.noVariance")} description={t("budgets.noVarianceHint")} />
         : <div className="data-table-wrap" role="region" tabIndex={0} aria-label={t("common.scrollableTable")}><table className="data-table">

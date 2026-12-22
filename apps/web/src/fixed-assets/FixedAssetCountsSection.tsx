@@ -1,5 +1,5 @@
 import { type FormEvent, useEffect, useRef, useState } from "react";
-import { api } from "../api";
+import { api, downloadFile } from "../api";
 import { branchLabel, useActiveBranches } from "../BranchesPanel";
 import { activeIntlLocale, localizedCopyFor, localizedReferenceName, useI18n } from "../i18n";
 import { fixedAssetCountsCopy } from "../i18n/locales/fixed-asset-counts";
@@ -59,6 +59,10 @@ export function visibleCountLines(lines: FixedAssetCountLine[], filter: FixedAss
   if (!filter) return lines;
   if (filter === "OUT_OF_SCOPE") return lines.filter((line) => !line.inScope);
   return lines.filter((line) => line.result === filter);
+}
+
+export function fixedAssetCountReportPath(countId: string, format: "xlsx" | "pdf") {
+  return `/fixed-asset-counts/${countId}/report.${format}`;
 }
 
 const fill = (template: string, values: Record<string, string | number>) =>
@@ -205,6 +209,14 @@ function CountDetail({ copy, countId, access, notify, onBack }: {
   }, [copy.loadError, countId, reloadKey]);
 
   const reload = () => setReloadKey((key) => key + 1);
+  const downloadReport = async (format: "xlsx" | "pdf") => {
+    try {
+      await downloadFile(fixedAssetCountReportPath(countId, format), `fixed-asset-count-report.${format}`);
+      notify(copy.reportDownloaded);
+    } catch (cause) {
+      notify(cause instanceof Error ? cause.message : copy.loadError, "error");
+    }
+  };
   if (error) return <><Button variant="ghost" icon="back" onClick={onBack}>{copy.back}</Button><div className="form-error" role="alert">{error}</div></>;
   if (!count) return <Spinner label={copy.loading} />;
 
@@ -244,6 +256,8 @@ function CountDetail({ copy, countId, access, notify, onBack }: {
       {isOpen && access.canEnter && <Button variant="secondary" icon="plus" onClick={() => setDialog("unregistered")}>{copy.unregisteredAdd}</Button>}
       {isOpen && access.canManage && <Button icon="check" onClick={() => setDialog("complete")}>{copy.complete}</Button>}
       {isOpen && access.canManage && <Button variant="ghost" icon="ban" onClick={() => void cancelCount()}>{copy.cancel}</Button>}
+      <Button variant="secondary" icon="document" onClick={() => void downloadReport("xlsx")}>{copy.reportXlsx}</Button>
+      <Button variant="secondary" icon="document" onClick={() => void downloadReport("pdf")}>{copy.reportPdf}</Button>
     </div>
     <div className="metric-grid">
       {(["expected", "found", "foundElsewhere", "missing", "pending", "unregistered", "outOfScope"] as const).map((key) =>

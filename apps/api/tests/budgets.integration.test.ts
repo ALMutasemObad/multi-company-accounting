@@ -449,6 +449,41 @@ describe.runIf(enabled)("budgets with MariaDB", () => {
         .expect(200);
       const variance = await agent.get(`/api/v1/budgets/${id}/variance`).expect(200);
       expect(variance.body.totals.revenue.budget).toBe("120.2500");
+      const csv = await agent.get(`/api/v1/budgets/${id}/variance/export/csv`).expect(200);
+      expect(csv.headers["content-type"]).toContain("text/csv");
+      expect(csv.headers["content-disposition"]).toContain(`budget-variance-${id}-through-1.csv`);
+      expect(csv.text).toContain("الفعلي مقابل الموازنة");
+      expect(csv.text).toContain("120.2500");
+      expect(csv.text).toContain("إجمالي الإيرادات");
+      const xlsx = await agent
+        .get(`/api/v1/budgets/${id}/variance/export/xlsx?throughPeriod=1`)
+        .buffer(true)
+        .parse((res, callback) => {
+          const chunks: Buffer[] = [];
+          res.on("data", (chunk: Buffer) => chunks.push(chunk));
+          res.on("end", () => callback(null, Buffer.concat(chunks)));
+        })
+        .expect(200);
+      expect(xlsx.headers["content-type"]).toContain("spreadsheetml.sheet");
+      expect((xlsx.body as Buffer).subarray(0, 2).toString()).toBe("PK");
+      const pdf = await agent
+        .get(`/api/v1/budgets/${id}/variance/export/pdf`)
+        .buffer(true)
+        .parse((res, callback) => {
+          const chunks: Buffer[] = [];
+          res.on("data", (chunk: Buffer) => chunks.push(chunk));
+          res.on("end", () => callback(null, Buffer.concat(chunks)));
+        })
+        .expect(200);
+      expect(pdf.headers["content-type"]).toContain("application/pdf");
+      expect((pdf.body as Buffer).subarray(0, 4).toString()).toBe("%PDF");
+      await agent.get(`/api/v1/budgets/${id}/variance/export/docx`).expect(400);
+      await agent.get(`/api/v1/budgets/${id}/variance/export/csv?throughPeriod=9`).expect(422);
+      const exportsLogged = await prisma!.auditLog.findMany({
+        where: { companyId: adminCompanyId, action: "BUDGET_VARIANCE_EXPORTED", entityType: "BUDGET", entityId: id },
+        orderBy: { id: "asc" },
+      });
+      expect(exportsLogged.map((row) => (row.details as { format: string }).format)).toEqual(["CSV", "XLSX", "PDF"]);
       await agent
         .delete(`/api/v1/budgets/${id}`)
         .set("X-CSRF-Token", csrf)

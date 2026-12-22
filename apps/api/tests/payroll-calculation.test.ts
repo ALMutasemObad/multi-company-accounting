@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { calculatePayroll, type PayrollCalculationInput, PayrollCalculationError } from "../src/payroll/payroll-calculation.js";
-import { calculateEarningsOnlyPayrollPreview, summarizePayrollPreview, type PayrollCoverage } from "../src/payroll/payroll-earnings-preview.js";
+import { calculateCoveredPayrollPreview, summarizePayrollPreview, type PayrollCoverage } from "../src/payroll/payroll-earnings-preview.js";
 import { transitionPayrollRun, type PayrollRunRecord } from "../src/payroll/payroll-run-policy.js";
 import { decryptPayrollAmount, encryptPayrollAmount, type PayrollAmountScope } from "../src/payroll/payroll-amount-crypto.js";
 
@@ -38,7 +38,7 @@ describe("conservative earnings-only payroll preview", () => {
   };
 
   it("calculates a fully covered earnings-only period without deductions", () => {
-    const result = calculateEarningsOnlyPayrollPreview(earningsOnly(), coverage());
+    const result = calculateCoveredPayrollPreview(earningsOnly(), coverage());
     expect(result.grossEarnings).toBe("7100.30");
     expect(result.totalDeductions).toBe("0.00");
     expect(result.netPayable).toBe("7100.30");
@@ -49,8 +49,18 @@ describe("conservative earnings-only payroll preview", () => {
     expect(preparerView).not.toHaveProperty("employees");
   });
 
-  it("rejects deductions even when the country-neutral kernel can calculate them", () => {
-    expect(() => calculateEarningsOnlyPayrollPreview(input(), coverage())).toThrowError("DEDUCTIONS_NOT_ENABLED");
+  it("calculates deductions over a fully covered period (ADR-090)", () => {
+    const result = calculateCoveredPayrollPreview(input(), coverage());
+    expect(result.grossEarnings).toBe("7100.30");
+    expect(result.totalDeductions).toBe("50.05");
+    expect(result.netPayable).toBe("7050.25");
+  });
+
+  it("rejects deductions above earnings", () => {
+    const original = input();
+    const lines = original.employees[0]!.lines.map(line => line.id === "deduction" ? { ...line, amount: "7100.31" } : line);
+    expect(() => calculateCoveredPayrollPreview({ ...original, employees: [{ ...original.employees[0]!, lines }] }, coverage()))
+      .toThrowError("NEGATIVE_NET_PAYABLE");
   });
 
   it.each([
@@ -60,13 +70,13 @@ describe("conservative earnings-only payroll preview", () => {
     [{ agreementEndExclusive: "2026-09-30" }, "PARTIAL_PERIOD_UNSUPPORTED"],
     [{ employmentStart: "2026-02-30" }, "INVALID_COVERAGE"],
   ] as const)("rejects incomplete or invalid coverage %#", (change, expected) => {
-    expect(() => calculateEarningsOnlyPayrollPreview(earningsOnly(), [{ ...coverage()[0]!, ...change }]))
+    expect(() => calculateCoveredPayrollPreview(earningsOnly(), [{ ...coverage()[0]!, ...change }]))
       .toThrowError(expected);
   });
 
   it("requires one trusted coverage record per employee", () => {
-    expect(() => calculateEarningsOnlyPayrollPreview(earningsOnly(), [])).toThrowError("COVERAGE_REQUIRED");
-    expect(() => calculateEarningsOnlyPayrollPreview(earningsOnly(), [
+    expect(() => calculateCoveredPayrollPreview(earningsOnly(), [])).toThrowError("COVERAGE_REQUIRED");
+    expect(() => calculateCoveredPayrollPreview(earningsOnly(), [
       { ...coverage()[0]!, employeeId: "different" },
     ])).toThrowError("COVERAGE_REQUIRED");
   });
