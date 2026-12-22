@@ -59,6 +59,22 @@ export function createChequeRouter(auth: AuthService, service: ChequeService) {
     const context = await authorize(req, "cheques.manage", true);
     res.status(201).json(ChequeService.json(await service.register(context, bodies.registerCheque.parse(req.body))));
   });
+  router.get("/cheques/export/:format", async (req, res) => {
+    const context = await authorize(req, "cheques.view", false);
+    const format = z.enum(["csv", "xlsx", "pdf"]).parse(req.params.format);
+    const { page: _page, pageSize: _pageSize, ...filters } = query.parse(req.query);
+    const exported = await service.exportRegister(context, filters, format);
+    res.setHeader(
+      "Content-Type",
+      format === "csv"
+        ? "text/csv; charset=utf-8"
+        : format === "xlsx"
+          ? "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+          : "application/pdf",
+    );
+    res.setHeader("Content-Disposition", `attachment; filename="${exported.filename}"`);
+    res.send(exported.content);
+  });
   router.get("/cheques/:chequeId", async (req, res) => {
     const context = await authorize(req, "cheques.view", false);
     res.json(ChequeService.json(await service.get(context, chequeId(req))));

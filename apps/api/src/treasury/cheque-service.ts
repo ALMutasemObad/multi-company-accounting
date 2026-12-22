@@ -5,6 +5,7 @@ import type { ActorContext } from "../platform/actor-context.js";
 import { IdempotentCommandExecutor } from "../platform/idempotent-command-executor.js";
 import { TransactionExecutor } from "../platform/transaction-executor.js";
 import { CashTransferError, type CashTransferErrorReason, CashTransferService } from "./cash-transfer-service.js";
+import { tableToCsv, tableToPdf, tableToXlsx } from "../reports/financial-statement-exporter.js";
 
 /**
  * ADR-071: a register of post-dated cheques. The receipt (incoming) or payment
@@ -81,7 +82,24 @@ export class ChequeService {
       search?: string | undefined;
     },
   ) {
-    const where: Prisma.ChequeWhereInput = {
+    const where = this.listWhere(context, input);
+    return this.prisma.$transaction(async (tx) => ({
+      data: await tx.cheque.findMany({
+        where,
+        include: chequeInclude,
+        orderBy: [{ dueDate: "asc" }, { id: "asc" }],
+        skip: (input.page - 1) * input.pageSize,
+        take: input.pageSize,
+      }),
+      total: await tx.cheque.count({ where }),
+    }));
+  }
+
+  private listWhere(
+    context: ActorContext,
+    input: { direction?: Direction | undefined; status?: Status | undefined; dueFrom?: string | undefined; dueTo?: string | undefined; search?: string | undefined },
+  ): Prisma.ChequeWhereInput {
+    return {
       companyId: context.companyId,
       ...(input.direction ? { direction: input.direction } : {}),
       ...(input.status ? { status: input.status } : {}),
@@ -97,16 +115,85 @@ export class ChequeService {
         ? { OR: [{ chequeNumber: { contains: input.search } }, { bankName: { contains: input.search } }] }
         : {}),
     };
-    return this.prisma.$transaction(async (tx) => ({
-      data: await tx.cheque.findMany({
-        where,
-        include: chequeInclude,
+  }
+
+  /** CSV/XLSX/PDF of every cheque matching the screen filters, audited like the budget-variance export. */
+  async exportRegister(
+    context: ActorContext,
+    input: { direction?: Direction | undefined; status?: Status | undefined; dueFrom?: string | undefined; dueTo?: string | undefined; search?: string | undefined },
+    format: "csv" | "xlsx" | "pdf",
+  ) {
+    const [rows, company] = await Promise.all([
+      this.prisma.cheque.findMany({
+        where: this.listWhere(context, input),
+        include: { ...chequeInclude, currency: { select: { code: true } } },
         orderBy: [{ dueDate: "asc" }, { id: "asc" }],
-        skip: (input.page - 1) * input.pageSize,
-        take: input.pageSize,
       }),
-      total: await tx.cheque.count({ where }),
-    }));
+      this.prisma.company.findUniqueOrThrow({ where: { id: context.companyId }, select: { name: true } }),
+    ]);
+    const status = (value: Status) => ({ PENDING: "قيد الانتظار", DEPOSITED: "مودع في البنك", CLEARED: "مُحصّل", RETURNED: "مرتجع" }[value]);
+    const totals = new Map<string, Prisma.Decimal>();
+    for (const row of rows) {
+      const key = `${row.direction}:${row.currency.code}`;
+      totals.set(key, (totals.get(key) ?? new Prisma.Decimal(0)).add(row.amount));
+    }
+    // The first three rows are the banner the shared PDF exporter reserves.
+    const table = [
+      [{ value: company.name, style: 1 }],
+      [{ value: "سجل الشيكات الآجلة", style: 1 }],
+      [{ value: `${rows.length} شيك` }],
+      ["رقم الشيك", "الاتجاه", "الحالة", "البنك", "تاريخ الاستحقاق", "العملة", "المبلغ", "المستند المصدر", "الطرف المقابل", "مستند التحصيل", "تاريخ الإيداع", "تاريخ التحصيل", "سبب الإرجاع", "ملاحظات"].map((value) => ({ value, style: 2 })),
+      ...rows.map((row) => {
+        const json = ChequeService.json(row);
+        return [
+          { value: json.chequeNumber },
+          { value: json.direction === "INCOMING" ? "وارد" : "صادر" },
+          { value: status(json.status) },
+          { value: json.bankName ?? "" },
+          { value: json.dueDate },
+          { value: row.currency.code },
+          { value: json.amount, numeric: true, style: 4 },
+          { value: json.sourceDocumentNumber ?? "" },
+          { value: json.counterpartyName ?? "" },
+          { value: json.clearanceDocumentNumber ?? "" },
+          { value: json.depositedAt ?? "" },
+          { value: json.clearedAt ?? "" },
+          { value: json.returnReason ?? "" },
+          { value: json.notes ?? "" },
+        ];
+      }),
+      ...[...totals.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([key, total]) => {
+        const [direction, currency] = key.split(":");
+        return [
+          { value: `إجمالي ${direction === "INCOMING" ? "الوارد" : "الصادر"} (${currency})`, style: 3 },
+          { value: "", style: 3 }, { value: "", style: 3 }, { value: "", style: 3 }, { value: "", style: 3 },
+          { value: currency!, style: 3 },
+          { value: total.toFixed(4), numeric: true, style: 5 },
+        ];
+      }),
+    ];
+    const content = format === "csv" ? tableToCsv(table) : format === "xlsx" ? tableToXlsx(table, "سجل الشيكات") : await tableToPdf(table, "سجل الشيكات الآجلة", company.name);
+    await appendAudit(this.prisma, {
+      data: {
+        companyId: context.companyId,
+        actorUserId: context.userId,
+        action: "CHEQUE_REGISTER_EXPORTED",
+        entityType: "CHEQUE_REGISTER",
+        entityId: "export",
+        details: {
+          format: format.toUpperCase(),
+          rows: rows.length,
+          filters: {
+            direction: input.direction ?? null,
+            status: input.status ?? null,
+            dueFrom: input.dueFrom ?? null,
+            dueTo: input.dueTo ?? null,
+            search: input.search ?? null,
+          },
+        },
+      },
+    });
+    return { content, filename: `cheques.${format}`, rowCount: rows.length };
   }
 
   async get(context: ActorContext, id: bigint) {
