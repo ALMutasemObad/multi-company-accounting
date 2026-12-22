@@ -121,6 +121,20 @@ export function longServiceGrant(input: {
   };
 }
 
+/** Days that may move to the next leave year; half the annual entitlement unless the type sets its own cap. */
+export const effectiveCarryOverCap = (carryOverCapDays: number | null, annualEntitlementDays: number) =>
+  carryOverCapDays ?? ceilToHalfDay(annualEntitlementDays / 2);
+
+/**
+ * Splits what is left when a leave year closes. Days taken in advance (a
+ * negative balance) move whole to the next year, where they are owed.
+ */
+export function splitClosingBalance(remainingDays: number, capDays: number, alreadyCarriedDays: number) {
+  if (remainingDays <= 0) return { carryDays: remainingDays, expiryDays: 0 };
+  const carryDays = Math.min(remainingDays, Math.max(0, capDays - alreadyCarriedDays));
+  return { carryDays, expiryDays: remainingDays - carryDays };
+}
+
 /**
  * Article 109 (Saudi Labour Law) floor warnings. Saving below the floor is
  * allowed (the type may not be annual leave) but never silent (ADR-050).

@@ -1,3 +1,4 @@
+import { leaveBalanceRows } from "./hr-leave-balance-report.js";
 import {
   Prisma,
   type Employee,
@@ -13,6 +14,7 @@ import { reserveMasterDataCode } from "../platform/master-data-code-service.js";
 import { TransactionExecutor } from "../platform/transaction-executor.js";
 import { HrError } from "./hr-service.js";
 import {
+  effectiveCarryOverCap,
   formatWeekendDays,
   initialGrant,
   isHalfDayMultiple,
@@ -63,9 +65,9 @@ export function leaveTypeJson(type: HrLeaveType) {
     longServiceEntitlementDays: days(type.longServiceEntitlementDays),
     longServiceYears: type.longServiceYears,
     carryOverCapDays: type.carryOverCapDays === null ? null : days(type.carryOverCapDays),
-    effectiveCarryOverCapDays: type.carryOverCapDays === null
-      ? days(type.annualEntitlementDays) / 2
-      : days(type.carryOverCapDays),
+    effectiveCarryOverCapDays: effectiveCarryOverCap(
+      type.carryOverCapDays === null ? null : days(type.carryOverCapDays), days(type.annualEntitlementDays),
+    ),
     allowNegativeBalance: type.allowNegativeBalance,
     negativeBalanceLimitDays: days(type.negativeBalanceLimitDays),
     allowHalfDay: type.allowHalfDay,
@@ -450,6 +452,10 @@ export class HrLeaveService {
       orderBy: [{ leaveYear: "desc" }, { id: "asc" }],
     });
     return { data: rows.map(balanceJson) };
+  }
+
+  balanceReport(context: ActorContext, leaveYear: number) {
+    return leaveBalanceRows(this.prisma, context, leaveYear);
   }
 
   async listMovements(context: ActorContext, balancePublicId: string) {
