@@ -4941,6 +4941,7 @@ export const localeDictionary = {
   "errors.INVENTORY_MOVEMENTS_EXPORT_TOO_LARGE": "निर्यात के लिए बहुत अधिक स्टॉक गतिविधियाँ हैं। फ़िल्टर संकीर्ण करें।",
   "errors.FIXED_ASSET_DEPRECIATION_FORECAST_TOO_LARGE": "मूल्यह्रास पूर्वानुमान में बहुत अधिक परिसंपत्तियाँ हैं। फ़िल्टर संकीर्ण करें।",
   "errors.FIXED_ASSET_REGISTER_REPORT_TOO_LARGE": "परिसंपत्ति रजिस्टर रिपोर्ट बहुत बड़ी है। फ़िल्टर संकीर्ण करें।",
+  "errors.FIXED_ASSET_EXPIRIES_REPORT_TOO_LARGE": "5,000 से अधिक समाप्तियाँ मेल खाती हैं। फ़िल्टर सीमित करके फिर कोशिश करें।",
   "errors.FORMAT_MISMATCH": "फ़ाइल प्रारूप अपेक्षित प्रारूप से मेल नहीं खाता।",
   "errors.FULLY_DEPRECIATED": "परिसंपत्ति पूरी तरह मूल्यह्रासित है।",
   "errors.FULL_MONTH_REQUIRED": "इस गणना के लिए पूरा महीना आवश्यक है।",
