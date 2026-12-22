@@ -1,3 +1,4 @@
+import { documentBranchMocks } from './helpers/document-branch-mocks.js';
 import { Prisma } from '@prisma/client';
 import { readFile } from 'node:fs/promises';
 import { describe, expect, it, vi } from 'vitest';
@@ -23,6 +24,7 @@ describe('bounded invoice listing queries', () => {
     const count = vi.fn((_query: unknown) => Promise.resolve(41));
     const service = new SalesInvoiceService({
       salesInvoice: { findMany, count },
+      ...documentBranchMocks(),
       $transaction: transactionMock(),
     } as never, {
       taxes: {} as never,
@@ -55,6 +57,7 @@ describe('bounded invoice listing queries', () => {
     const count = vi.fn((_query: unknown) => Promise.resolve(26));
     const service = new PurchaseInvoiceService({
       purchaseInvoice: { findMany, count },
+      ...documentBranchMocks(),
       $transaction: transactionMock(),
     } as never, {
       taxes: {} as never,

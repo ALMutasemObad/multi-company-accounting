@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
   ceilToHalfDay,
+  effectiveCarryOverCap,
   initialGrant,
   leaveYearPeriod,
   longServiceCompletionDate,
   longServiceGrant,
   parseWeekendDays,
+  splitClosingBalance,
   statutoryWarnings,
   todayInTimezone,
 } from "../src/hr/hr-leave-policy.js";
@@ -15,6 +17,19 @@ const policy = { annualEntitlementDays: 21, longServiceEntitlementDays: 30, long
 const date = (value: string) => new Date(`${value}T00:00:00.000Z`);
 
 describe("HR leave policy (ADR-050)", () => {
+  it("carries the rest of a year up to the cap and expires what is above it", () => {
+    expect(effectiveCarryOverCap(null, 21)).toBe(10.5);
+    expect(effectiveCarryOverCap(null, 25.5)).toBe(13);
+    expect(effectiveCarryOverCap(0, 21)).toBe(0);
+    expect(splitClosingBalance(15, 10.5, 0)).toEqual({ carryDays: 10.5, expiryDays: 4.5 });
+    expect(splitClosingBalance(4, 10.5, 0)).toEqual({ carryDays: 4, expiryDays: 0 });
+    // Days that came back after the first closing only use what is left of the cap.
+    expect(splitClosingBalance(4, 10.5, 9)).toEqual({ carryDays: 1.5, expiryDays: 2.5 });
+    expect(splitClosingBalance(4, 10.5, 10.5)).toEqual({ carryDays: 0, expiryDays: 4 });
+    // Days taken in advance are owed in the next year, whatever the cap is.
+    expect(splitClosingBalance(-3, 0, 0)).toEqual({ carryDays: -3, expiryDays: 0 });
+  });
+
   it("grants the full annual entitlement to an employee hired before the year", () => {
     const grant = initialGrant({
       hireDate: date("2024-03-01"),

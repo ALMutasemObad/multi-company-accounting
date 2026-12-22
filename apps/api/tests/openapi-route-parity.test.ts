@@ -81,6 +81,7 @@ import { createPlatformPaymentRouter } from '../src/platform-operations/payments
 import { createPlatformSubscriptionRouter } from '../src/platform-subscriptions/platform-subscription-router.js';
 import { createSubscriptionUsageRouter } from '../src/platform-subscriptions/subscription-usage-router.js';
 import { createOrganizationOwnerRouter } from '../src/organizations/organization-owner-router.js';
+import { createAttendanceRouter } from '../src/attendance/attendance-router.js';
 import { createEmployeeAdvanceRouter } from '../src/employee-advances/employee-advance-router.js';
 import { createEmployeeExpenseRouter } from '../src/employee-expenses/employee-expense-router.js';
 import { createSocialAuthRouter } from '../src/social-auth/social-auth-router.js';
@@ -120,10 +121,11 @@ const routers = [
   { prefix: '', router: createProfessionalProjectPlanningRouter(stub, stub) },
   { prefix: '', router: createProfessionalBillingRouter(stub, stub) },
   { prefix: '', router: createProfessionalProjectAccessRouter(stub, stub) },
-  { prefix: '', router: createHrRouter(stub, stub, stub, stub) },
+  { prefix: '', router: createHrRouter(stub, stub, stub, stub, stub, stub) },
   { prefix: '', router: createPayrollRouter(stub, stub) },
   { prefix: '', router: createServiceCatalogRouter(stub, stub) },
   { prefix: '', router: createEmployeeAdvanceRouter(stub, stub) },
+  { prefix: '', router: createAttendanceRouter(stub, stub) },
   { prefix: '', router: createEmployeeExpenseRouter(stub, stub) },
   { prefix: '', router: createAccountingDefaultMappingRouter(stub, stub) },
   { prefix: '', router: createAccountRouter(stub, stub) },
@@ -176,7 +178,7 @@ const routers = [
   { prefix: '', router: createFixedAssetImportRouter(stub, stub) },
   { prefix: '', router: createReportRouter(stub, stub, stub, stub, stub, stub) },
   { prefix: '', router: createDataImportRouter(stub, stub) },
-  { prefix: '', router: createPosRouter(stub, stub, undefined, stub) },
+  { prefix: '', router: createPosRouter(stub, stub, undefined, stub, stub) },
   { prefix: '', router: createCashierContextRouter(stub, stub) },
 ] as const;
 

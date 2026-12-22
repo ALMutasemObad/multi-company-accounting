@@ -43,6 +43,7 @@ describe("Treasury document account reference writer handshake", () => {
     });
     const periodLock = vi.fn().mockResolvedValue([{ id: 1n }]);
     const tx = {
+      ...documentBranchMocks(),
       fiscalPeriod: { findFirst: periodFindFirst },
       $queryRaw: periodLock,
     } as unknown as Prisma.TransactionClient;
@@ -75,6 +76,7 @@ describe("Treasury document account reference writer handshake", () => {
       { companyId: 7n, userId: 4n },
       1n,
       "2050-01-01",
+      9n,
     );
     expect(periodLock.mock.invocationCallOrder[0]).toBeLessThan(periodFindFirst.mock.invocationCallOrder[0]!);
     expect(periodFindFirst.mock.invocationCallOrder[0]).toBeLessThan(reserveInTransaction.mock.invocationCallOrder[0]!);
@@ -93,6 +95,7 @@ describe("Treasury document account reference writer handshake", () => {
       { companyId: 7n, userId: 4n },
       directCounterpartyInput,
       "REC-2050-000001",
+      1n,
     );
   });
 
@@ -106,6 +109,7 @@ describe("Treasury document account reference writer handshake", () => {
         endDate: new Date("2050-12-31T00:00:00.000Z"),
       }) },
       $queryRaw: vi.fn().mockResolvedValue([{ id: 1n }]),
+      ...documentBranchMocks(),
     } as unknown as Prisma.TransactionClient;
     const service = new ReceiptService({} as PrismaClient, {
       treasury: {} as never,
@@ -124,6 +128,7 @@ describe("Treasury document account reference writer handshake", () => {
       { companyId: 7n, userId: 4n },
       1n,
       "2050-01-01",
+      9n,
     );
 
     await expect(service.captureInTransaction(
@@ -163,6 +168,7 @@ describe("Treasury document account reference writer handshake", () => {
       auditLog: { create: vi.fn().mockResolvedValue({ id: 71n }) },
     };
     const prisma = {
+      ...documentBranchMocks(),
       fiscalPeriod: { findFirst: tx.fiscalPeriod.findFirst },
       $transaction: vi.fn(async (work: (client: typeof tx) => Promise<unknown>) => work(tx)),
     } as unknown as PrismaClient;
@@ -200,6 +206,7 @@ describe("Treasury document account reference writer handshake", () => {
       auditLog: { create: vi.fn().mockResolvedValue({ id: 71n }) },
     };
     const prisma = {
+      ...documentBranchMocks(),
       fiscalPeriod: { findFirst: tx.fiscalPeriod.findFirst },
       $transaction: vi.fn(async (work: (client: typeof tx) => Promise<unknown>) => work(tx)),
     } as unknown as PrismaClient;
