@@ -2428,6 +2428,7 @@ export const localeDictionary = {
   "errors.INVOICE_EXCEEDS_RECEIPT": "चालान मात्रा खरीद आदेश के विरुद्ध प्राप्त मात्रा से अधिक है।",
   "errors.RECEIPT_EXCEEDS_ORDER": "प्राप्त मात्रा खरीद आदेश की मात्रा से अधिक है।",
   "errors.INVOICE_EXCEEDS_ORDER": "चालान मात्रा आदेश की मात्रा से अधिक है।",
+  "errors.BRANCH_ACCESS_DENIED": "आपको इस शाखा तक पहुँच नहीं है।",
   "errors.INVALID_PARTY": "पक्षों का विवरण मान्य नहीं है; कम से कम एक मुवक्किल पक्ष चाहिए।",
   "errors.CONFLICT_CHECK_NOT_FOUND": "टकराव जाँच नहीं मिली।",
   "errors.CONFLICT_CHECK_NOT_CLEARED": "इस टकराव जाँच को अभी अनुमति नहीं मिली है।",
