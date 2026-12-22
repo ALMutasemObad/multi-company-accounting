@@ -30,7 +30,7 @@
     "build": "npm run build --workspaces --if-present",
     "test": "npm run test --workspaces --if-present",
     "typecheck": "npm run typecheck --workspaces --if-present",
-    "lint": "oxlint --max-warnings 194 apps scripts tests",
+    "lint": "oxlint --max-warnings 160 apps scripts tests",
     "prisma:generate": "npm run prisma:generate -w @mcap/api",
     "database:seed-reference": "node apps/api/dist/platform/seed-reference-data.js",
     "company:provision": "node apps/api/dist/platform/provision-company.js",

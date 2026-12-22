@@ -4,10 +4,11 @@ import { POS_CATALOG_SEARCH_LIMIT, posCatalogReader, type PosCatalogItem } from 
 import { posMoneyText } from "./pos-experience-money";
 import type { PosDisplayMode } from "./pos-experience-preferences";
 import { Button, Pagination, Spinner } from "./ui";
+import { useOnChange } from "./use-on-change";
 
 function SafeProductImage({ src, size }: { src?: string | null; size: number }) {
   const [failed, setFailed] = useState(false);
-  useEffect(() => setFailed(false), [src]);
+  useOnChange(src, () => setFailed(false));
   return src && !failed ? <img src={src} alt="" width={size} height={size} loading="lazy" decoding="async" onError={() => setFailed(true)} /> : <span aria-hidden="true" />;
 }
 
