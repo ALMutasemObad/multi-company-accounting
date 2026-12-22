@@ -32,6 +32,7 @@ import { Button,
   Spinner,
   PageHeader,
 } from "./ui";
+import { useOnChange } from "./use-on-change";
 
 type Notice = (message: string, tone?: "success" | "error") => void;
 type Tab = TreasurySection | "reconciliation" | "transfers" | "cheques";
@@ -43,7 +44,7 @@ export function TreasuryPage({ notify, section }: { notify: Notice; section?: Tr
   const canViewTransfers = allows(permissionSet, cashTransferPermissionPolicies.view);
   const canViewCheques = allows(permissionSet, chequePermissionPolicies.view);
   const [tab, setTab] = useState<Tab>(section ?? "accounts"); const [items, setItems] = useState<CashBankAccount[]>([]); const [methods, setMethods] = useState<PaymentMethod[]>([]); const [ledgerAccounts, setLedgerAccounts] = useState<Account[]>([]);
-  useEffect(() => { setTab(section ?? "accounts"); }, [section]);
+  useOnChange(section, () => setTab(section ?? "accounts"));
   const [meta, setMeta] = useState({ page: 1, pageSize: 10, total: 0, totalPages: 0 }); const [page, setPage] = useState(1); const [search, setSearch] = useState(""); const [submittedSearch, setSubmittedSearch] = useState(""); const [type, setType] = useState(""); const [status, setStatus] = useState(""); const [loading, setLoading] = useState(true); const [error, setError] = useState("");
   const [cashForm, setCashForm] = useState<CashBankAccount | "new" | null>(null); const [methodForm, setMethodForm] = useState<PaymentMethod | "new" | null>(null);
   const [reconciliationCapabilities, setReconciliationCapabilities] = useState<BankReconciliationCapabilities | null>(null);
@@ -77,11 +78,9 @@ export function TreasuryPage({ notify, section }: { notify: Notice; section?: Tr
       setReconciliationCapabilities(capabilities?.enabled ? capabilities : null);
     });
   }, [permissionSet]);
-  useEffect(() => {
-    if (tab === "reconciliation" && !canViewReconciliation) setTab("accounts");
-    if (tab === "transfers" && !canViewTransfers) setTab("accounts");
-    if (tab === "cheques" && !canViewCheques) setTab("accounts");
-  }, [canViewCheques, canViewReconciliation, canViewTransfers, tab]);
+  if (tab === "reconciliation" && !canViewReconciliation) setTab("accounts");
+  if (tab === "transfers" && !canViewTransfers) setTab("accounts");
+  if (tab === "cheques" && !canViewCheques) setTab("accounts");
   const visibleCash = useMemo(() => items.filter((item) => !status || String(item.isActive) === status), [items, status]); const visibleMethods = useMemo(() => methods.filter((item) => !status || String(item.isActive) === status), [methods, status]);
   async function deactivate(kind: Tab, item: CashBankAccount | PaymentMethod) { if (!allows(permissionSet, permissions.manage)) return; const reason = window.prompt(t("pages.accounts.002", { value1: localizedReferenceName(item) })); if (!reason || reason.trim().length < 3) return; try { await api(`/${kind === "accounts" ? "cash-bank-accounts" : "payment-methods"}/${item.id}/deactivate`, { method: "POST", body: JSON.stringify({ version: item.version, reason: reason.trim() }) }); notify(t("pages.treasury.003")); await load(); } catch (cause) { notify(cause instanceof Error ? cause.message : t("pages.accounts.005"), "error"); } }
   return <section className="workspace-page"><PageHeader kicker={t("pages.treasury.005")} title={t("pages.treasury.006")} description={t("pages.treasury.007")} actions={tab !== "reconciliation" && tab !== "transfers" && tab !== "cheques" ? <Can policy={permissions.manage}><Button icon="plus" onClick={() => { if (!allows(permissionSet, permissions.manage)) return; if (tab === "accounts") setCashForm("new"); else setMethodForm("new"); }}>{tab === "accounts" ? t("pages.treasury.008") : t("pages.treasury.009")}</Button></Can> : undefined} />
