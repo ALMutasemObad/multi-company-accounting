@@ -4,7 +4,7 @@ import { api, idempotencyKey } from "../api";
 // This is intentionally local to one mounted company workspace, not durable recovery.
 export function createCrmCommandSender() {
   const attempts = new Map<string, string>();
-  return async (path: string, options: { method: "POST"; signal: AbortSignal; body: string }) => {
+  return async (path: string, options: { method: "POST" | "PATCH"; signal: AbortSignal; body: string }) => {
     const fingerprint = JSON.stringify([path, options.body]);
     let key = attempts.get(fingerprint);
     if (!key) {
