@@ -12,7 +12,7 @@ import {
 
 test("generated OpenAPI guards are committed and current", () => {
   assert.equal(guardedOperationIds.length, 349);
-  assert.equal(responseOperationIds.length, 654);
+  assert.equal(responseOperationIds.length, 657);
   assert.ok(responseOperationIds.includes('lookupInventoryCountItem'));
   assert.ok(responseOperationIds.includes('exportInventoryCountEntriesXlsx'));
   for (const operation of ['previewInventoryCatalogImport', 'commitInventoryCatalogImport']) {
