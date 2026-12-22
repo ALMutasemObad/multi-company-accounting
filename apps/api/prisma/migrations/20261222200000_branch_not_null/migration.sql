@@ -16,5 +16,16 @@ JOIN `branches` b ON b.`company_id` = w.`company_id` AND b.`is_head_office` = tr
 SET w.`branch_id` = b.`id`
 WHERE w.`branch_id` IS NULL;
 
+-- MySQL 8 refuses to modify a column that a foreign key uses, so each foreign
+-- key is dropped, the column tightened, and the same foreign key re-added.
+ALTER TABLE `accounting_documents` DROP FOREIGN KEY `accounting_documents_branch_id_company_id_fkey`;
 ALTER TABLE `accounting_documents` MODIFY `branch_id` BIGINT UNSIGNED NOT NULL;
+ALTER TABLE `accounting_documents` ADD CONSTRAINT `accounting_documents_branch_id_company_id_fkey`
+  FOREIGN KEY (`branch_id`, `company_id`) REFERENCES `branches`(`id`, `company_id`)
+  ON DELETE RESTRICT ON UPDATE RESTRICT;
+
+ALTER TABLE `warehouses` DROP FOREIGN KEY `warehouses_branch_id_company_id_fkey`;
 ALTER TABLE `warehouses` MODIFY `branch_id` BIGINT UNSIGNED NOT NULL;
+ALTER TABLE `warehouses` ADD CONSTRAINT `warehouses_branch_id_company_id_fkey`
+  FOREIGN KEY (`branch_id`, `company_id`) REFERENCES `branches`(`id`, `company_id`)
+  ON DELETE RESTRICT ON UPDATE RESTRICT;
