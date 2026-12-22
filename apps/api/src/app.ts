@@ -1,5 +1,6 @@
 import cors from 'cors';
 import express, { type ErrorRequestHandler } from 'express';
+import { BranchReferenceError } from './branches/branch-reference.js';
 import helmet from 'helmet';
 import { timingSafeEqual } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
@@ -656,6 +657,19 @@ export function createApp(config: AppConfig, services: AppServices = {}) {
         requestId: response.locals.requestId,
         fieldErrors: requestProblem.fieldErrors,
         details: { reason: requestProblem.reason },
+      });
+      return;
+    }
+    if (error instanceof BranchReferenceError) {
+      // ADR-035: a module that does not translate the branch port's refusal itself.
+      const status = error.reason === 'BRANCH_ACCESS_DENIED' ? 403 : 422;
+      response.status(status).json({
+        type: 'about:blank',
+        title: error.reason === 'BRANCH_ACCESS_DENIED' ? 'Branch access denied' : 'Invalid branch',
+        status,
+        code: error.reason,
+        messageAr: error.reason === 'BRANCH_ACCESS_DENIED' ? 'لا تملك صلاحية العمل في هذا الفرع.' : 'الفرع غير موجود أو غير نشط.',
+        requestId: response.locals.requestId,
       });
       return;
     }

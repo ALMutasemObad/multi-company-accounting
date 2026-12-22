@@ -1,3 +1,5 @@
+import { useActiveBranches } from "./BranchesPanel";
+import { DocumentBranchTag } from "./DocumentBranchTag";
 import {
   localizedReferenceName,
   activeIntlLocale,
@@ -73,6 +75,7 @@ const emptyReferences: References = {
 };
 
 export function ReceiptsPage({ notify }: { notify: Notice }) {
+  const branches = useActiveBranches();
   const { permissionSet, selectedCompany } = useAuthorization();
   const permissions = actionPermissionPolicies.receipts;
   const [items, setItems] = useState<Receipt[]>([]);
@@ -260,7 +263,7 @@ export function ReceiptsPage({ notify }: { notify: Notice }) {
               <tbody>
                 {items.map((receipt) => (
                   <tr key={receipt.id}>
-                    <td><button className="text-link strong" dir="ltr" onClick={() => void openDetails(receipt.id)}>{receipt.document.documentNumber}</button></td>
+                    <td><button className="text-link strong" dir="ltr" onClick={() => void openDetails(receipt.id)}>{receipt.document.documentNumber}</button><DocumentBranchTag branchId={receipt.document.branchId} branches={branches} /></td>
                     <td>{new Date(receipt.document.documentDate).toLocaleDateString(activeIntlLocale())}</td>
                     <td>{receipt.counterpartyNameSnapshot}</td>
                     <td className="description-cell">{receipt.document.description}</td>

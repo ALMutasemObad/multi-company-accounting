@@ -20,6 +20,8 @@ export type SourceAccrualLine = (
   /** Base-currency amount as a decimal string; must be positive. */
   amount: string;
   costCenterId?: bigint | null;
+  /** ADR-035 phase 3b-3: the branch the line's cost belongs to; defaults to the document's branch. */
+  branchId?: bigint | null;
   description?: string | null;
 };
 
@@ -29,6 +31,7 @@ export type SourceAccrualFailure =
   | "ACCOUNTING_DEFAULT_MAPPING_INVALID"
   | "ACCOUNTING_DEFAULT_MAPPING_CHANGED"
   | "INVALID_COST_CENTER"
+  | "INVALID_BRANCH"
   | "UNBALANCED"
   | "INVALID_STATE"
   | "ALREADY_REVERSED"
@@ -60,6 +63,11 @@ export interface SourceAccrualPort {
     documentType: SourceAccrualDocumentType;
     documentDate: Date;
     description: string;
+    /**
+     * ADR-035 phase 3b-3: the branch the document is filed and numbered under.
+     * Null or absent means the head office.
+     */
+    branchId?: bigint | null;
     lines: SourceAccrualLine[];
   }): Promise<SourceAccrualDocument>;
   reverse(tx: Prisma.TransactionClient, input: {

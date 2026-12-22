@@ -1,3 +1,4 @@
+import { ensureHeadOfficeBranch } from "../src/branches/branch-reference.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ApprovalError, ApprovalService } from "../src/approvals/approval-service.js";
 import { CompanyCurrencyFinancialCloseReadinessAdapter } from "../src/companies/financial-close-readiness-adapter.js";
@@ -56,7 +57,7 @@ describe.runIf(enabled)("reviewed financial close workflow with MariaDB", () => 
 
   async function createPostedDocument(number: string, revenue: string, expense: string) {
     const document = await prisma!.accountingDocument.create({
-      data: {
+      data: { branchId: await ensureHeadOfficeBranch(prisma!, companyId),
         companyId,
         fiscalPeriodId: periodId,
         documentType: "MANUAL_JOURNAL",

@@ -39,4 +39,9 @@ export class EmployeeExpenseEmployeeAdapter implements EmployeeExpenseEmployeePo
     if (rows.length !== 1) return null;
     return tx.employee.findFirst({ where: { id: employeeId, companyId }, select });
   }
+
+  async branchOf(tx: Prisma.TransactionClient, companyId: bigint, employeeId: bigint) {
+    const employee = await tx.employee.findFirst({ where: { id: employeeId, companyId }, select: { branchId: true } });
+    return employee?.branchId ?? null;
+  }
 }

@@ -1,3 +1,4 @@
+import { ensureHeadOfficeBranch } from "../src/branches/branch-reference.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createDatabase } from "../src/database.js";
 import { BankStatementParser } from "../src/treasury/reconciliation/bank-statement-parser.js";
@@ -200,7 +201,7 @@ describe.runIf(enabled)("bank reconciliation persistence, idempotency, isolation
     incoming: boolean,
   ) {
     const document = await prisma!.accountingDocument.create({
-      data: {
+      data: { branchId: await ensureHeadOfficeBranch(prisma!, companyId),
         companyId,
         fiscalPeriodId,
         documentType: "MANUAL_JOURNAL",

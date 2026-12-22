@@ -1,3 +1,5 @@
+import { useActiveBranches } from "./BranchesPanel";
+import { DocumentBranchTag } from "./DocumentBranchTag";
 import {
   localizedReferenceName,
   activeIntlLocale,
@@ -73,6 +75,7 @@ const emptyReferences: References = {
 };
 
 export function PaymentsPage({ notify }: { notify: Notice }) {
+  const branches = useActiveBranches();
   const { permissionSet, selectedCompany } = useAuthorization();
   const permissions = actionPermissionPolicies.payments;
   const [items, setItems] = useState<Payment[]>([]);
@@ -260,7 +263,7 @@ export function PaymentsPage({ notify }: { notify: Notice }) {
               <tbody>
                 {items.map((payment) => (
                   <tr key={payment.id}>
-                    <td><button className="text-link strong" dir="ltr" onClick={() => void openDetails(payment.id)}>{payment.document.documentNumber}</button></td>
+                    <td><button className="text-link strong" dir="ltr" onClick={() => void openDetails(payment.id)}>{payment.document.documentNumber}</button><DocumentBranchTag branchId={payment.document.branchId} branches={branches} /></td>
                     <td>{new Date(payment.document.documentDate).toLocaleDateString(activeIntlLocale())}</td>
                     <td>{payment.counterpartyNameSnapshot}</td>
                     <td className="description-cell">{payment.document.description}</td>

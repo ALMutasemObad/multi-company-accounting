@@ -6,7 +6,7 @@ import type { ActorContext } from "../platform/actor-context.js";
 import { IdempotentCommandExecutor } from "../platform/idempotent-command-executor.js";
 import { calculateCoveredPayrollPreview } from "./payroll-earnings-preview.js";
 import {
-  payrollAccrualLines, payrollAdjustmentKind, payrollAdjustmentsSchema, payrollComponents, payrollLines, payrollPostingTotals,
+  payrollAccrualLines, payrollAdjustmentKind, payrollBranchAllocations, payrollEmployeeExpense, payrollAdjustmentsSchema, payrollComponents, payrollLines, payrollPostingTotals,
   PAYROLL_PAYABLE_LINE_NUMBER, type PayrollAdjustment, type PayrollAdjustmentCategory, type PayrollTerms,
 } from "./payroll-deductions.js";
 import type { PayrollCompanyPort, PayrollEmployeePort, PayrollOwnerPort } from "./payroll-reference-ports.js";
@@ -104,7 +104,7 @@ export class PayrollService {
       const period = iso(run.periodStart).slice(0, 7);
       const documentDate = new Date(run.periodEndExclusive.getTime() - 86_400_000);
       // ADR-090: expense net of absence/penalty, payable net, withholdings to their liability.
-      const lines = payrollAccrualLines(accrualTotals(snapshot));
+      const lines = payrollAccrualLines(accrualTotals(snapshot), await this.branchAllocations(tx, context.companyId, snapshot));
       if (!lines.length) throw new PayrollError("NOTHING_TO_POST");
       const accrual = await ports.accruals.post(tx, { companyId: context.companyId, actorUserId: context.userId,
         documentType: "PAYROLL_ACCRUAL", documentDate, description: `Payroll ${period}`, lines });
@@ -114,6 +114,23 @@ export class PayrollService {
       await this.audit(tx, context, "PAYROLL_RUN_POSTED", publicId, run.version + 1);
       return { id: publicId, version: run.version + 1 };
     }));
+  }
+
+  /** ADR-035 phase 3b-3: each branch's share of the run's salary expense, by the employees' current branches. */
+  private async branchAllocations(tx: Prisma.TransactionClient, companyId: bigint, snapshot: PayrollSnapshot) {
+    const branches = await this.employees.branches(tx, companyId, snapshot.employees.map(row => row.employeeId));
+    try {
+      return payrollBranchAllocations(snapshot.employees.map(row => ({
+        branchId: branches.get(row.employeeId) ?? null,
+        // A v1 snapshot predates deductions: the expense is the net pay.
+        expense: "adjustments" in row ? payrollEmployeeExpense(row.grossEarnings, row.adjustments) : row.netPayable,
+      })));
+    } catch (error) {
+      // An employee whose reductions exceed their earnings has no expense of their
+      // own to allocate: the whole run then stays in the head office.
+      if (error instanceof Error && error.message === "NEGATIVE_PAYROLL_EXPENSE") return [];
+      throw error;
+    }
   }
 
   /** ADR-030: reverse the accrual while no payment voucher is live, returning the run to APPROVED. */

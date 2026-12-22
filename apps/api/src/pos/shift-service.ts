@@ -21,7 +21,7 @@ export type PosShiftTotals = {
 
 /** Reads Treasury facts for the Z report; it never writes them. */
 export interface PosShiftTreasuryReadPort {
-  cashAccount(tx: Prisma.TransactionClient, companyId: bigint, cashBankAccountId: bigint): Promise<{ id: bigint; code: string; nameAr: string; nameEn: string | null; isActive: boolean; accountType: string; ledgerAccountId: bigint } | null>;
+  cashAccount(tx: Prisma.TransactionClient, companyId: bigint, cashBankAccountId: bigint): Promise<{ id: bigint; code: string; nameAr: string; nameEn: string | null; isActive: boolean; accountType: string; ledgerAccountId: bigint; branchId: bigint | null } | null>;
   totals(tx: Prisma.TransactionClient, companyId: bigint, shiftId: bigint): Promise<PosShiftTotals>;
 }
 
@@ -32,7 +32,9 @@ export interface PosShiftTreasuryReadPort {
  */
 export interface PosShiftVariancePostingPort {
   post(tx: Prisma.TransactionClient, input: { companyId: bigint; actorUserId: bigint; shiftId: bigint; documentDate: Date;
-    cashLedgerAccountId: bigint; variance: Prisma.Decimal; description: string }): Promise<{ documentId: bigint }>;
+    cashLedgerAccountId: bigint; variance: Prisma.Decimal; description: string;
+    /** ADR-035 phase 3b-3: the till's branch; null (a shared cash account) means the head office. */
+    branchId: bigint | null }): Promise<{ documentId: bigint }>;
 }
 
 const isoDate = (value: string) => {
@@ -192,6 +194,7 @@ export class PosShiftService {
             shiftId: shift.id,
             documentDate,
             cashLedgerAccountId: account.ledgerAccountId,
+            branchId: account.branchId,
             variance,
             description: `${variance.isNegative() ? "عجز" : "زيادة"} نقدية وردية نقاط البيع رقم ${shift.id.toString()}: ${closingNote ?? ""}`.slice(0, 500),
           });

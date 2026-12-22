@@ -1,4 +1,4 @@
-import { branchDocumentSequence, ensureHeadOfficeBranch } from "../../branches/branch-reference.js";
+import { BranchReferenceError, branchDocumentSequence, resolveActiveBranch } from "../../branches/branch-reference.js";
 import { Prisma, type AccountingDocumentType, type FiscalPeriod } from "@prisma/client";
 import {
   AccountingDefaultMappingError,
@@ -29,6 +29,8 @@ function postingFailure(reason: PostingFailureReason): SourceAccrualFailure {
       return "PERIOD_CLOSED";
     case "INVALID_COST_CENTER":
       return "INVALID_COST_CENTER";
+    case "INVALID_BRANCH":
+      return "INVALID_BRANCH";
     case "UNBALANCED":
       return "UNBALANCED";
     case "ALREADY_REVERSED":
@@ -68,9 +70,9 @@ export class SourceAccrualPostingService implements SourceAccrualPort {
       where: { id: input.companyId },
       select: { baseCurrencyId: true },
     });
-    // Payroll and expense accruals belong to the head office until they are
-    // allocated to branches (ADR-035 phase 3b-3).
-    const branchId = await ensureHeadOfficeBranch(tx, input.companyId);
+    // ADR-035 phase 3b-3: the source names the branch (the employee's, the
+    // till's); without one the accrual belongs to the head office.
+    const branchId = await this.documentBranch(tx, input.companyId, input.branchId ?? null);
     const documentNumber = await this.reserveDocumentNumber(tx, input.companyId, period.fiscalYearId, input.documentType, branchId);
     const document = await tx.accountingDocument.create({
       data: {
@@ -106,6 +108,7 @@ export class SourceAccrualPostingService implements SourceAccrualPort {
         lineNumber: index + 1,
         accountId: line.key ? accounts.get(line.key)! : line.accountId!,
         costCenterId: line.costCenterId ?? null,
+        branchId: line.branchId ?? null,
         description: line.description ?? input.description,
         currencyId: company.baseCurrencyId,
         exchangeRate: 1,
@@ -126,6 +129,15 @@ export class SourceAccrualPostingService implements SourceAccrualPort {
     const found = await this.find(tx, input.companyId, document.id);
     if (!found) throw new SourceAccrualError("NOT_FOUND");
     return found;
+  }
+
+  private async documentBranch(tx: Prisma.TransactionClient, companyId: bigint, branchId: bigint | null) {
+    try {
+      return await resolveActiveBranch(tx, companyId, branchId);
+    } catch (error) {
+      if (error instanceof BranchReferenceError) throw new SourceAccrualError("INVALID_BRANCH");
+      throw error;
+    }
   }
 
   async reverse(tx: Prisma.TransactionClient, input: Parameters<SourceAccrualPort["reverse"]>[1]) {
