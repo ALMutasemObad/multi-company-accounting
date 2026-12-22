@@ -56,7 +56,6 @@ import { createInventoryMovementRouter } from '../src/inventory/inventory-moveme
 import { createInventoryAgingReportRouter } from '../src/inventory/inventory-aging-report/inventory-aging-report-router.js';
 import { createInventoryBinLocationRouter } from '../src/inventory/bin-locations/bin-location-router.js';
 import { createInventoryReorderLevelRouter } from '../src/inventory/reorder-levels/reorder-level-router.js';
-import { createInventoryAbcReportRouter } from '../src/inventory/abc-report/abc-report-router.js';
 import { createInventoryStockCardRouter } from '../src/inventory/stock-card/stock-card-router.js';
 import { createProductImageRouter } from '../src/inventory/product-image-router.js';
 import { createBankReconciliationRouter } from '../src/treasury/reconciliation/reconciliation-router.js';
@@ -137,7 +136,6 @@ const routers = [
   { prefix: '', router: createInventoryAgingReportRouter(stub, stub) },
   { prefix: '', router: createInventoryBinLocationRouter(stub, stub) },
   { prefix: '', router: createInventoryReorderLevelRouter(stub, stub) },
-  { prefix: '', router: createInventoryAbcReportRouter(stub, stub) },
   { prefix: '', router: createInventoryStockCardRouter(stub, stub) },
   { prefix: '', router: createProductImageRouter(stub, stub, 1024) },
   { prefix: '', router: createReceiptRouter(stub, stub) },

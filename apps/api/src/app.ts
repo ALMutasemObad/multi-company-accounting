@@ -149,8 +149,6 @@ import type { InventoryBinLocationService } from './inventory/bin-locations/bin-
 import { createInventoryBinLocationRouter } from './inventory/bin-locations/bin-location-router.js';
 import type { InventoryReorderLevelService } from './inventory/reorder-levels/reorder-level-service.js';
 import { createInventoryReorderLevelRouter } from './inventory/reorder-levels/reorder-level-router.js';
-import type { InventoryAbcReportService } from './inventory/abc-report/abc-report-service.js';
-import { createInventoryAbcReportRouter } from './inventory/abc-report/abc-report-router.js';
 import type { InventoryStockCardService } from './inventory/stock-card/stock-card-service.js';
 import { createInventoryStockCardRouter } from './inventory/stock-card/stock-card-router.js';
 import type { BankReconciliationService } from './treasury/reconciliation/reconciliation-service.js';
@@ -301,7 +299,6 @@ export type AppServices = {
   inventoryAgingReport?: InventoryAgingReportService;
   inventoryBinLocations?: InventoryBinLocationService;
   inventoryReorderLevels?: InventoryReorderLevelService;
-  inventoryAbcReport?: InventoryAbcReportService;
   inventoryStockCard?: InventoryStockCardService;
   receipts?: ReceiptService;
   suppliers?: SupplierService;
@@ -571,7 +568,6 @@ export function createApp(config: AppConfig, services: AppServices = {}) {
   if (services.auth && services.inventoryAgingReport) app.use('/api/v1', createInventoryAgingReportRouter(services.auth, services.inventoryAgingReport));
   if (services.auth && services.inventoryBinLocations) app.use('/api/v1', createInventoryBinLocationRouter(services.auth, services.inventoryBinLocations));
   if (services.auth && services.inventoryReorderLevels) app.use('/api/v1', createInventoryReorderLevelRouter(services.auth, services.inventoryReorderLevels));
-  if (services.auth && services.inventoryAbcReport) app.use('/api/v1', createInventoryAbcReportRouter(services.auth, services.inventoryAbcReport));
   if (services.auth && services.inventoryStockCard) app.use('/api/v1', createInventoryStockCardRouter(services.auth, services.inventoryStockCard));
   if (services.auth && services.receipts) app.use('/api/v1', createReceiptRouter(services.auth, services.receipts));
   if (services.auth && services.suppliers) app.use('/api/v1', createSupplierRouter(services.auth, services.suppliers));
