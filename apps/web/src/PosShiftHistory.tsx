@@ -40,7 +40,7 @@ export function PosShiftHistory({ request, cashBankAccountId, revision, onPrint 
           <thead><tr><th>{t("posShift.closedAt")}</th><th>{t("posShift.openedBy")}</th><th>{t("posShift.expected")}</th><th>{t("posShift.counted")}</th><th>{t("posShift.variance")}</th><th>{t("posShift.zReport")}</th></tr></thead>
           <tbody>{result.data.map((row) => <tr key={row.id}>
             <td>{row.closedAt ? new Date(row.closedAt).toLocaleString(activeIntlLocale()) : ""}</td><td>{row.openedBy.displayName}</td>
-            <td><bdi>{row.expectedCash}</bdi></td><td><bdi>{row.countedCash}</bdi></td><td><bdi>{row.variance}</bdi></td>
+            <td><bdi>{row.expectedCash}</bdi></td><td><bdi>{row.countedCash}</bdi></td><td><bdi dir="ltr">{row.variance}</bdi></td>
             <td><Button type="button" variant="secondary" aria-expanded={row.id === selectedId} onClick={() => setSelectedId(row.id === selectedId ? "" : row.id)}>{t("posShift.view")}</Button></td>
           </tr>)}</tbody>
         </table></div>

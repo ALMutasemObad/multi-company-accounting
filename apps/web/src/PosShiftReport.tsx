@@ -15,7 +15,7 @@ export function PosShiftReport({ shift }: { shift: PosShift }) {
     <dt>{t("posShift.refunds")}</dt><dd><bdi>{shift.refundsTotal}</bdi> ({shift.returnsCount})</dd>
     <dt>{t("posShift.expected")}</dt><dd><bdi>{shift.expectedCash}</bdi></dd>
     {shift.countedCash !== null && <><dt>{t("posShift.counted")}</dt><dd><bdi>{shift.countedCash}</bdi></dd></>}
-    {shift.variance !== null && <><dt>{t("posShift.variance")}</dt><dd><bdi>{shift.variance}</bdi></dd></>}
+    {shift.variance !== null && <><dt>{t("posShift.variance")}</dt><dd><bdi dir="ltr">{shift.variance}</bdi></dd></>}
     {shift.closingNote && <><dt>{t("posShift.note")}</dt><dd>{shift.closingNote}</dd></>}
     {shift.varianceJournal && <><dt>{t("posShift.varianceJournal")}</dt><dd><bdi>{shift.varianceJournal.documentNumber}</bdi> · <bdi>{shift.varianceJournal.documentDate}</bdi></dd></>}
   </dl>;
