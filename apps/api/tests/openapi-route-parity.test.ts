@@ -29,6 +29,7 @@ import { createFixedAssetLabelRouter } from '../src/fixed-assets/fixed-asset-lab
 import { createFixedAssetDepreciationRouter } from '../src/fixed-assets/fixed-asset-depreciation-router.js';
 import { createFixedAssetDisposalRouter } from '../src/fixed-assets/fixed-asset-disposal-router.js';
 import { createFixedAssetRegisterReportRouter } from '../src/fixed-assets/fixed-asset-register-report-router.js';
+import { createFixedAssetDepreciationForecastRouter } from '../src/fixed-assets/fixed-asset-depreciation-forecast-router.js';
 import { createFixedAssetAcquisitionRouter } from '../src/fixed-assets/fixed-asset-acquisition-router.js';
 import { createFixedAssetMaintenanceRouter } from '../src/fixed-assets/fixed-asset-maintenance-router.js';
 import { createFixedAssetMovementRouter } from '../src/fixed-assets/fixed-asset-movement-router.js';
@@ -56,6 +57,7 @@ import { createInventoryMovementRouter } from '../src/inventory/inventory-moveme
 import { createInventoryAgingReportRouter } from '../src/inventory/inventory-aging-report/inventory-aging-report-router.js';
 import { createInventoryBinLocationRouter } from '../src/inventory/bin-locations/bin-location-router.js';
 import { createInventoryReorderLevelRouter } from '../src/inventory/reorder-levels/reorder-level-router.js';
+import { createInventoryAbcReportRouter } from '../src/inventory/abc-report/abc-report-router.js';
 import { createInventoryStockCardRouter } from '../src/inventory/stock-card/stock-card-router.js';
 import { createProductImageRouter } from '../src/inventory/product-image-router.js';
 import { createBankReconciliationRouter } from '../src/treasury/reconciliation/reconciliation-router.js';
@@ -136,6 +138,7 @@ const routers = [
   { prefix: '', router: createInventoryAgingReportRouter(stub, stub) },
   { prefix: '', router: createInventoryBinLocationRouter(stub, stub) },
   { prefix: '', router: createInventoryReorderLevelRouter(stub, stub) },
+  { prefix: '', router: createInventoryAbcReportRouter(stub, stub) },
   { prefix: '', router: createInventoryStockCardRouter(stub, stub) },
   { prefix: '', router: createProductImageRouter(stub, stub, 1024) },
   { prefix: '', router: createReceiptRouter(stub, stub) },
@@ -147,10 +150,10 @@ const routers = [
   { prefix: '', router: createCollectionFollowUpRouter(stub, stub) },
   { prefix: '', router: createCostingRouter(stub, stub) },
   { prefix: '', router: createTaxRouter(stub, stub) },
-  { prefix: '', router: createSalesInvoiceRouter(stub, stub) },
+  { prefix: '', router: createSalesInvoiceRouter(stub, stub, stub) },
   { prefix: '', router: createRecurringSalesInvoiceRouter(stub, stub) },
   { prefix: '', router: createSellingProfileRouter(stub, stub) },
-  { prefix: '', router: createPurchaseInvoiceRouter(stub, stub) },
+  { prefix: '', router: createPurchaseInvoiceRouter(stub, stub, stub) },
   { prefix: '', router: createPurchaseOrderRouter(stub, stub) },
   { prefix: '', router: createSalesOrderRouter(stub, stub) },
   { prefix: '', router: createPurchaseRequestRouter(stub, stub) },
@@ -162,6 +165,7 @@ const routers = [
   { prefix: '', router: createFixedAssetDepreciationRouter(stub, stub) },
   { prefix: '', router: createFixedAssetDisposalRouter(stub, stub) },
   { prefix: '', router: createFixedAssetRegisterReportRouter(stub, stub) },
+  { prefix: '', router: createFixedAssetDepreciationForecastRouter(stub, stub) },
   { prefix: '', router: createFixedAssetAcquisitionRouter(stub, stub) },
   { prefix: '', router: createFixedAssetMaintenanceRouter(stub, stub) },
   { prefix: '', router: createFixedAssetMovementRouter(stub, stub) },

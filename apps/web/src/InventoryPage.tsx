@@ -33,12 +33,16 @@ import { ReorderLevelsPanel } from "./inventory/ReorderLevelsPanel";
 import { inventoryReorderLevelsCopy } from "./i18n/locales/inventory-reorder-levels";
 import { fixedAssetsCopy } from "./i18n/locales/fixed-assets";
 import { BinLocationsPanel } from "./inventory/BinLocationsPanel";
+import { AbcReportPanel } from "./inventory/AbcReportPanel";
+import { inventoryAbcReportCopy } from "./i18n/locales/inventory-abc-report";
 import { inventoryBinLocationsCopy } from "./i18n/locales/inventory-bin-locations";
+import { inventoryMovementsExportCopy } from "./i18n/locales/inventory-movements-export";
+import { movementsExportQuery } from "./inventory/movements-export";
 import { StockCardModal } from "./inventory/StockCardPanel";
 import { inventoryStockCardCopy } from "./i18n/locales/inventory-stock-card";
 
 type Notice = (message: string, tone?: "success" | "error") => void;
-type Tab = InventorySection | "valuation-report" | "external-stock" | "inventory-count" | "fixed-assets" | "reorder-levels" | "bin-locations";
+type Tab = InventorySection | "valuation-report" | "external-stock" | "inventory-count" | "fixed-assets" | "reorder-levels" | "bin-locations" | "abc-report";
 type PageMeta = { page: number; pageSize: number; total: number; totalPages: number };
 
 const emptyMeta: PageMeta = { page: 1, pageSize: 10, total: 0, totalPages: 0 };
@@ -53,14 +57,15 @@ export function InventoryPage({ notify, section, onSectionChange }: {
   const assetsCopy = localizedCopyFor(fixedAssetsCopy, locale, "ar");
   const reorderCopy = localizedCopyFor(inventoryReorderLevelsCopy, locale, "ar");
   const binLocationsCopy = localizedCopyFor(inventoryBinLocationsCopy, locale, "ar");
-  const tabs: Tab[] = [...visibleInventorySections(permissionSet), ...(permissionSet.has("inventory_movements.view") ? ["valuation-report" as const, "external-stock" as const, "inventory-count" as const] : []), ...(permissionSet.has("fixed_assets.view") ? ["fixed-assets" as const] : []), ...(permissionSet.has("inventory_catalog.view") ? ["reorder-levels" as const] : []), ...(permissionSet.has("warehouses.view") ? ["bin-locations" as const] : [])];
+  const abcCopy = localizedCopyFor(inventoryAbcReportCopy, locale, "ar");
+  const tabs: Tab[] = [...visibleInventorySections(permissionSet), ...(permissionSet.has("inventory_movements.view") ? ["valuation-report" as const, "external-stock" as const, "inventory-count" as const, "abc-report" as const] : []), ...(permissionSet.has("fixed_assets.view") ? ["fixed-assets" as const] : []), ...(permissionSet.has("inventory_catalog.view") ? ["reorder-levels" as const] : []), ...(permissionSet.has("warehouses.view") ? ["bin-locations" as const] : [])];
   const [selectedTab, setTab] = useState<Tab>(section ?? "warehouses");
   const tab = tabs.includes(selectedTab) ? selectedTab : tabs[0];
   useEffect(() => { setTab(section ?? "warehouses"); }, [section]);
   return <section className="workspace-page">
     <PageHeader kicker={t("inventory.kicker")} title={t("inventory.title")} description={t("inventory.description")} />
     <div className="section-tabs" role="tablist" aria-label={t("inventory.tabs.label")}>
-      {tabs.map((value) => <button key={value} type="button" role="tab" aria-selected={tab === value} className={tab === value ? "active" : ""} onClick={() => { setTab(value); if (value !== "valuation-report" && value !== "external-stock" && value !== "inventory-count" && value !== "fixed-assets" && value !== "reorder-levels" && value !== "bin-locations") onSectionChange?.(value); }}>{value === "valuation-report" ? reportCopy.tab : value === "external-stock" ? complianceCopy.externalStockTab : value === "inventory-count" ? complianceCopy.countTab : value === "fixed-assets" ? assetsCopy.tab : value === "reorder-levels" ? reorderCopy.tab : value === "bin-locations" ? binLocationsCopy.tab : t(`inventory.tabs.${value}`)}</button>)}
+      {tabs.map((value) => <button key={value} type="button" role="tab" aria-selected={tab === value} className={tab === value ? "active" : ""} onClick={() => { setTab(value); if (value !== "valuation-report" && value !== "external-stock" && value !== "inventory-count" && value !== "fixed-assets" && value !== "reorder-levels" && value !== "bin-locations" && value !== "abc-report") onSectionChange?.(value); }}>{value === "valuation-report" ? reportCopy.tab : value === "external-stock" ? complianceCopy.externalStockTab : value === "inventory-count" ? complianceCopy.countTab : value === "fixed-assets" ? assetsCopy.tab : value === "reorder-levels" ? reorderCopy.tab : value === "bin-locations" ? binLocationsCopy.tab : value === "abc-report" ? abcCopy.tab : t(`inventory.tabs.${value}`)}</button>)}
     </div>
     {tab === "balances" && <BalancesPanel notify={notify} />}
     {tab === "movements" && <MovementsPanel notify={notify} />}
@@ -74,6 +79,7 @@ export function InventoryPage({ notify, section, onSectionChange }: {
     {tab === "fixed-assets" && <FixedAssetsPanel notify={notify} />}
     {tab === "reorder-levels" && <ReorderLevelsPanel notify={notify} />}
     {tab === "bin-locations" && <BinLocationsPanel notify={notify} />}
+    {tab === "abc-report" && <AbcReportPanel notify={notify} />}
   </section>;
 }
 
@@ -211,6 +217,18 @@ function MovementsPanel({ notify }: { notify: Notice }) {
     if (!canCreateMovement) setCreating(false);
     if (!canReverseMovement) setReversing(null);
   }, [canCreateMovement, canReverseMovement]);
+  const { locale } = useI18n();
+  const exportCopy = localizedCopyFor(inventoryMovementsExportCopy, locale, "ar");
+  async function downloadExport() {
+    try {
+      const query = movementsExportQuery({ search: submittedSearch, movementType: typeFilter });
+      await downloadFile(`/inventory-movements.xlsx${query ? `?${query}` : ""}`, "inventory-movements.xlsx");
+      notify(exportCopy.exported);
+    } catch (cause) {
+      const reason = cause instanceof ApiError ? cause.reason : undefined;
+      notify(reason && reason in exportCopy ? exportCopy[reason as keyof typeof exportCopy] : cause instanceof Error ? cause.message : exportCopy.loadError, "error");
+    }
+  }
   async function showDetail(id: string) {
     try { setDetail(await api<InventoryMovement>(`/inventory-movements/${id}`)); }
     catch (cause) { notify(cause instanceof Error ? cause.message : t("inventory.movements.loadError"), "error"); }
@@ -220,6 +238,7 @@ function MovementsPanel({ notify }: { notify: Notice }) {
     <div className="toolbar treasury-filters inventory-catalog-toolbar">
       <SearchBox value={search} label={t("inventory.movements.search")} onChange={setSearch} onSubmit={() => { setPage(1); setSubmittedSearch(search.trim()); }} />
       <select aria-label={t("inventory.movements.type")} value={typeFilter} onChange={(event) => { setPage(1); setTypeFilter(event.target.value); }}><option value="">{t("inventory.movements.allTypes")}</option>{movementTypes.map((value) => <option key={value} value={value}>{movementTypeLabel(value)}</option>)}</select>
+      <Button variant="secondary" icon="document" onClick={() => void downloadExport()}>{exportCopy.export}</Button>
       <Can policy={inventoryPermissionPolicies.createMovement}><Button icon="plus" disabled={!warehouses.length || !catalog.length} onClick={() => { if (canCreateMovement) setCreating(true); }}>{t("inventory.movements.create")}</Button></Can>
     </div>
     {!loading && (!warehouses.length || !catalog.length) && <div className="inline-notice neutral">{t("inventory.movements.referencesRequired")}</div>}

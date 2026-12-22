@@ -16,6 +16,7 @@ import {
 import { InventoryCountError } from "./inventory-count/inventory-count-service.js";
 import { inventoryCountHistoryXlsx, inventoryCountReportXlsx } from "./inventory-count/inventory-count-report.js";
 import { externalStockPositionsXlsx } from "./stock-position/external-stock-position-report.js";
+import { inventoryMovementsExportXlsx } from "./inventory-movements-export-xlsx.js";
 
 const id = z.string().regex(/^[1-9][0-9]*$/u).transform(BigInt);
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/u);
@@ -53,6 +54,7 @@ const movementQuery = z.object({
   inventoryItemId: id.optional(),
   search: z.string().trim().min(1).optional(),
 });
+const movementExportQuery = movementQuery.omit({ page: true, pageSize: true });
 const externalPositionType = z.enum([
   "THIRD_PARTY_HELD_BY_US",
   "OWNED_HELD_BY_THIRD_PARTY",
@@ -370,6 +372,14 @@ export function createInventoryMovementRouter(
       data: result.data.map(InventoryMovementService.movementJson),
       meta: meta(query, result.total),
     });
+  });
+
+  router.get("/inventory-movements.xlsx", async (request, response) => {
+    const context = await authorize(request, "inventory_movements.view", false);
+    const rows = await service.exportMovements(context, movementExportQuery.parse(request.query));
+    response.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+    response.setHeader("Content-Disposition", "attachment; filename=inventory-movements.xlsx");
+    response.send(inventoryMovementsExportXlsx(rows));
   });
 
   router.post("/inventory-movements", async (request, response) => {

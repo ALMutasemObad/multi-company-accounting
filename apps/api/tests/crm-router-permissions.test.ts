@@ -28,6 +28,10 @@ describe("CRM route permissions and generated guards", () => {
       winOpportunity: vi.fn().mockResolvedValue({ opportunity: {} }),
       loseOpportunity: vi.fn().mockResolvedValue({ opportunity: {} }),
       reopenOpportunity: vi.fn().mockResolvedValue({ opportunity: {} }),
+      createOpportunity: vi.fn().mockResolvedValue({ opportunity: {} }),
+      updateOpportunity: vi.fn().mockResolvedValue({ opportunity: {} }),
+      disqualifyLead: vi.fn().mockResolvedValue({ lead: {} }),
+      cancelActivity: vi.fn().mockResolvedValue({ activity: {} }),
     };
     const app = express();
     app.use(express.json());
@@ -63,23 +67,32 @@ describe("CRM route permissions and generated guards", () => {
     await headers(request(app).post(`/crm/opportunities/${opportunityId}/lose`)).send({ version: 1, reason: "اختار مكتبًا آخر" }).expect(200);
     await headers(request(app).post(`/crm/opportunities/${opportunityId}/reopen`)).send({ version: 2, reason: "عاد العميل", probabilityBps: 4000 }).expect(200);
     await headers(request(app).post(`/crm/opportunities/${opportunityId}/lose`)).send({ version: 1, reason: "   " }).expect(400);
+    await headers(request(app).post("/crm/opportunities")).send({ customerId: "9", title: "تجديد العقد", ownerEmployeeId: employeeId, probabilityBps: 5000 }).expect(201);
+    await headers(request(app).patch(`/crm/opportunities/${opportunityId}`)).send({ version: 0, title: "عنوان جديد" }).expect(200);
+    await headers(request(app).patch(`/crm/opportunities/${opportunityId}`)).send({ version: 0 }).expect(400);
+    await headers(request(app).post(`/crm/leads/${leadId}/disqualify`)).send({ version: 0, reason: "خارج نطاق الخدمة" }).expect(200);
+    await headers(request(app).post(`/crm/activities/${activityId}/cancel`)).send({ version: 0, reason: "سُجّل بالخطأ" }).expect(200);
 
     expect(authorize.mock.calls.map(([input]) => input.permission)).toEqual([
       "crm.view", "crm.view", "crm.view", "crm.view", "crm.view",
       "crm.manage", "crm.manage", "crm.manage", "crm.manage",
       "crm.activities.manage", "crm.activities.manage", "crm.convert",
       "crm.manage", "crm.manage", "crm.reopen", "crm.manage",
+      "crm.manage", "crm.manage", "crm.manage", "crm.manage", "crm.activities.manage",
     ]);
     expect(authorize.mock.calls.map(([input]) => input.requireCsrf)).toEqual([
       false, false, false, false, false,
       true, true, true, true, true, true, true,
       true, true, true, true,
+      true, true, true, true, true,
     ]);
     expect(crm.createLead).toHaveBeenCalledWith(context, expect.objectContaining({ idempotencyKey: "crm-command-test-key-1234" }));
     expect(crm.qualifyLead).toHaveBeenCalledWith(context, leadId, expect.objectContaining({ currencyId: 1n }));
     expect(crm.createActivity).toHaveBeenCalledWith(context, expect.objectContaining({ parentId: opportunityId }));
     expect(crm.convertLead).toHaveBeenCalledWith(context, leadId, expect.objectContaining({ customerId: 9n }));
     expect(crm.loseOpportunity).toHaveBeenCalledTimes(1);
+    expect(crm.createOpportunity).toHaveBeenCalledWith(context, expect.objectContaining({ customerId: 9n, title: "تجديد العقد" }));
+    expect(crm.updateOpportunity).toHaveBeenCalledTimes(1);
     expect(crm.reopenOpportunity).toHaveBeenCalledWith(context, opportunityId, expect.objectContaining({ probabilityBps: 4000, idempotencyKey: "crm-command-test-key-1234" }));
   });
 });

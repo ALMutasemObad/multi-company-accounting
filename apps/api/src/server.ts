@@ -61,6 +61,7 @@ import { InventoryAgingReportService } from './inventory/inventory-aging-report/
 import { PrismaInventoryAgingReportPort } from './inventory/inventory-aging-report/prisma-inventory-aging-report-port.js';
 import { InventoryBinLocationService } from './inventory/bin-locations/bin-location-service.js';
 import { InventoryReorderLevelService } from './inventory/reorder-levels/reorder-level-service.js';
+import { InventoryAbcReportService } from './inventory/abc-report/abc-report-service.js';
 import { InventoryStockCardService } from './inventory/stock-card/stock-card-service.js';
 import { BankStatementParser } from './treasury/reconciliation/bank-statement-parser.js';
 import { PrismaReconciliationLedgerQueryAdapter } from './treasury/reconciliation/adapters/prisma-reconciliation-ledger-query-adapter.js';
@@ -147,6 +148,7 @@ import { FixedAssetDepreciationService } from './fixed-assets/fixed-asset-deprec
 import { FixedAssetAcquisitionService } from './fixed-assets/fixed-asset-acquisition-service.js';
 import { FixedAssetDisposalService } from './fixed-assets/fixed-asset-disposal-service.js';
 import { FixedAssetRegisterReportService } from './fixed-assets/fixed-asset-register-report-service.js';
+import { FixedAssetDepreciationForecastService } from './fixed-assets/fixed-asset-depreciation-forecast-service.js';
 import { FixedAssetMaintenanceService } from './fixed-assets/fixed-asset-maintenance-service.js';
 import { FixedAssetMovementService } from './fixed-assets/fixed-asset-movement-service.js';
 import { userBranchScope } from './branches/branch-reference.js';
@@ -514,6 +516,7 @@ async function startServer() {
     inventoryAgingReport,
     inventoryBinLocations: new InventoryBinLocationService(database),
     inventoryReorderLevels: new InventoryReorderLevelService(database),
+    inventoryAbcReport: new InventoryAbcReportService(database, userBranchScope),
     inventoryStockCard: new InventoryStockCardService(database),
     receipts,
     suppliers,
@@ -549,6 +552,7 @@ async function startServer() {
     fixedAssetDepreciation: new FixedAssetDepreciationService(database),
     fixedAssetDisposals,
     fixedAssetRegisterReport: new FixedAssetRegisterReportService(database, userBranchScope),
+    fixedAssetDepreciationForecast: new FixedAssetDepreciationForecastService(database, userBranchScope),
     fixedAssetMaintenance: new FixedAssetMaintenanceService(database),
     fixedAssetMovements: new FixedAssetMovementService(database),
     posContext: createCashierContextService(database),

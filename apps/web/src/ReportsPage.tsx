@@ -14,7 +14,6 @@ import { api,
 import { formatMoney } from "./domain";
 import { currentYearRange,
   accountStatementQuery,
-  trialBalanceCsv,
   type AccountStatementSubjectType } from "./reporting";
 import type { Account,
   BranchContext,
@@ -152,10 +151,9 @@ export function ReportsPage({ canViewFinancialReports = true, canManageInventory
   useEffect(() => { void load(); }, [load]);
 
   function applyFilters() { setJournalPage(1); setStatementPage(1); setApplied({ dateFrom, dateTo, compareEnabled, compareDateFrom, compareDateTo, includeZeroBalances, taxStatus, costCenterId, journalDocumentType, journalStatus, journalAccountId, journalSearch: journalSearch.trim(), statementSubjectType, statementSubjectId, branchId }); }
-  function downloadTrialCsv() {
-    if (!trial) return;
-    const blob = new Blob(["\uFEFF", trialBalanceCsv(trial.data)], { type: "text/csv;charset=utf-8" });
-    const link = document.createElement("a"); link.href = URL.createObjectURL(blob); link.download = `trial-balance-${applied.dateFrom}-${applied.dateTo}.csv`; link.click(); URL.revokeObjectURL(link.href);
+  async function exportTrialBalance(format: "csv" | "xlsx" | "pdf") {
+    const query = withBranch(rangeQuery(applied), applied.branchId);
+    await downloadFile(`/reports/trial-balance/export/${format}?${query}`, `trial-balance-${applied.dateFrom}-${applied.dateTo}.${format}`);
   }
   async function openLedger(accountId: string, scopedCostCenterId?: string) {
     setLedgerLoading(true); setError("");
@@ -292,7 +290,7 @@ export function ReportsPage({ canViewFinancialReports = true, canManageInventory
       {tab === "cash" && <CashFlowView report={cashFlow} onExport={(format) => void exportCashFlow(format)} onConfigure={() => setMappingOpen(true)} onLedger={(id) => void openLedger(id)} />}
       {tab === "tax" && <TaxSummaryView report={taxSummary} onExport={(format) => void exportTaxSummary(format)} />}
       {tab === "costCenters" && <CostCenterActivityView report={costCenterActivity} onExport={(format) => void exportCostCenterActivity(format)} onLedger={(accountId, centerId) => void openLedger(accountId, centerId)} />}
-      {tab === "trial" && <TrialBalanceView report={trial} onDownload={downloadTrialCsv} />}
+      {tab === "trial" && <TrialBalanceView report={trial} onExport={(format) => void exportTrialBalance(format)} />}
       {tab === "journal" && <JournalReportView report={journal} onExport={() => void exportJournal()} onPageChange={setJournalPage} />}
       {tab === "ledger" && (ledger ? <LedgerView report={ledger} onExport={(format) => void exportAccountStatement(format)} onPageChange={setStatementPage} /> : <EmptyState title={t("accountStatement.emptyTitle")} description={t("accountStatement.emptyDescription")} />)}
       {tab === "position" && position && <FinancialPositionView report={position} onLedger={(id) => void openLedger(id)} onExport={(format) => void exportReport(format)} />}
@@ -383,8 +381,8 @@ const mappingOptions = (row: CashFlowMapping): CashFlowMappingClassification[] =
 const classificationLabel = (value: CashFlowMapping["classification"] | "UNMAPPED") => ({ CASH_AND_CASH_EQUIVALENTS: t("cashFlow.classifications.CASH_AND_CASH_EQUIVALENTS"), NET_INCOME: t("cashFlow.classifications.NET_INCOME"), OPERATING_ADJUSTMENT: t("cashFlow.classifications.OPERATING_ADJUSTMENT"), OPERATING_WORKING_CAPITAL: t("cashFlow.classifications.OPERATING_WORKING_CAPITAL"), INVESTING: t("cashFlow.classifications.INVESTING"), FINANCING: t("cashFlow.classifications.FINANCING"), EXCLUDED: t("cashFlow.classifications.EXCLUDED"), UNMAPPED: t("cashFlow.classifications.UNMAPPED") }[value ?? "UNMAPPED"]);
 const sourceLabel = (value: CashFlowMapping["source"]) => ({ TREASURY: t("cashFlow.sources.TREASURY"), EXPLICIT: t("cashFlow.sources.EXPLICIT"), TEMPLATE: t("cashFlow.sources.TEMPLATE"), SYSTEM: t("cashFlow.sources.SYSTEM"), UNMAPPED: t("cashFlow.sources.UNMAPPED") }[value]);
 const moneyTone = (value: string) => value.startsWith("-") ? "negative" : "positive";
-function TrialBalanceView({ report, onDownload }: { report: TrialBalanceReport | null; onDownload: () => void }) {
-  return <article className="panel report-section"><header><div><h2>{t("pages.reports.007")}</h2><p>{t("pages.reports.045")}</p></div><Button variant="secondary" onClick={onDownload} disabled={!report?.data.length}>{t("pages.reports.046")}</Button></header>
+function TrialBalanceView({ report, onExport }: { report: TrialBalanceReport | null; onExport: (format: "csv" | "xlsx" | "pdf") => void }) {
+  return <article className="panel report-section"><header><div><h2>{t("pages.reports.007")}</h2><p>{t("pages.reports.045")}</p></div><ExportActions onExport={onExport} /></header>
     {report?.data.length ? <div className="data-table-wrap flat" role="region" tabIndex={0} aria-label={t("common.scrollableTable")}><table className="data-table"><thead><tr><th>{t("pages.reports.047")}</th><th>{t("pages.reports.048")}</th><th>{t("pages.reports.049")}</th><th>{t("pages.manual-journals.060")}</th><th>{t("pages.manual-journals.061")}</th><th>{t("pages.reports.052")}</th></tr></thead><tbody>{report.data.map((row) => <tr key={row.accountId}><td><span className="code-pill">{row.code}</span></td><td>{localizedReferenceName(row)}</td><td>{classLabel(row.accountClass)}</td><td className="money-cell">{formatMoney(row.debit)}</td><td className="money-cell">{formatMoney(row.credit)}</td><td className="money-cell">{formatMoney(row.balance)}</td></tr>)}</tbody><tfoot><tr><th colSpan={3}>{t("pages.purchase-invoices.041")}</th><th>{formatMoney(report.totals.debit)}</th><th>{formatMoney(report.totals.credit)}</th><th>{formatMoney(Number(report.totals.debit) - Number(report.totals.credit))}</th></tr></tfoot></table></div> : <EmptyState title={t("pages.reports.054")} description={t("pages.reports.055")} />}
   </article>;
 }

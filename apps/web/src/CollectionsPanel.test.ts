@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type FollowUpDraft, followUpRequest } from "./CollectionsPanel";
+import { collectionsOverviewExportPath, type FollowUpDraft, followUpRequest } from "./CollectionsPanel";
 
 const draft = (patch: Partial<FollowUpDraft> = {}): FollowUpDraft => ({
   contactedOn: "2058-07-10",
@@ -34,5 +34,11 @@ describe("collection follow-up requests (ADR-078)", () => {
     expect(followUpRequest(draft({ outcome: "PROMISED_TO_PAY", promisedPaymentDate: "2058-07-20", promisedAmount: "1.23456" }), "2058-07-31")).toEqual({ error: "collections.errorPromise" });
     expect(followUpRequest(draft({ outcome: "PROMISED_TO_PAY", promisedPaymentDate: "2058-07-01", promisedAmount: "10" }), "2058-07-31")).toEqual({ error: "collections.errorDates" });
     expect(followUpRequest(draft({ nextFollowUpOn: "2058-07-09" }), "2058-07-31")).toEqual({ error: "collections.errorDates" });
+  });
+});
+
+describe("collections overview export", () => {
+  it("builds the export path with the screen date", () => {
+    expect(collectionsOverviewExportPath("2058-07-31", "xlsx")).toBe("/collections/overview/export/xlsx?asOf=2058-07-31");
   });
 });

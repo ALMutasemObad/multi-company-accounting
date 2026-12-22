@@ -3,6 +3,7 @@ import { appendAudit } from "../audit/prisma-audit-append-adapter.js";
 import type { ActorContext } from "../platform/actor-context.js";
 import { IdempotentCommandExecutor } from "../platform/idempotent-command-executor.js";
 import { TransactionExecutor } from "../platform/transaction-executor.js";
+import { tableToCsv, tableToPdf, tableToXlsx } from "../reports/financial-statement-exporter.js";
 
 /**
  * ADR-078: a collector's log of contacting customers about overdue balances.
@@ -263,6 +264,61 @@ export class CollectionFollowUpService {
       },
       data,
     };
+  }
+
+  /** CSV/XLSX/PDF of the overview exactly as the screen shows it, audited like the budget-variance export. */
+  async exportOverview(context: ActorContext, input: { asOf: string }, format: "csv" | "xlsx" | "pdf") {
+    const [report, company] = await Promise.all([
+      this.overview(context, input),
+      this.prisma.company.findUniqueOrThrow({ where: { id: context.companyId }, select: { name: true } }),
+    ]);
+    const channel = (value: string) => ({ CALL: "اتصال هاتفي", EMAIL: "بريد إلكتروني", VISIT: "زيارة", MESSAGE: "رسالة", OTHER: "أخرى" }[value] ?? value);
+    const outcome = (value: string) => ({ PROMISED_TO_PAY: "وعد بالسداد", DISPUTED: "يعترض على الرصيد", NO_ANSWER: "لم يرد", PAYMENT_CLAIMED: "يقول إنه دفع", OTHER: "أخرى" }[value] ?? value);
+    // The first three rows are the banner the shared PDF exporter reserves.
+    const table = [
+      [{ value: company.name, style: 1 }],
+      [{ value: "نظرة التحصيل والمتأخرات", style: 1 }],
+      [{ value: `كما في ${report.asOf}` }, { value: `العملة: ${report.currency}` }],
+      ["رمز العميل", "العميل", "إجمالي المستحق", "المتأخر", "فواتير متأخرة", "أقدم تأخير (يوم)", "آخر متابعة", "نتيجة آخر متابعة", "المتابعة التالية", "متابعة مستحقة", "وعد بالدفع", "مبلغ الوعد", "حالة الوعد"].map((value) => ({ value, style: 2 })),
+      ...report.data.map((row) => [
+        { value: row.customerCode },
+        { value: row.customerName },
+        { value: row.totalOutstanding, numeric: true, style: 4 },
+        { value: row.pastDue, numeric: true, style: 4 },
+        { value: String(row.overdueInvoices), numeric: true, style: 4 },
+        { value: String(row.oldestDaysOverdue), numeric: true, style: 4 },
+        { value: row.lastFollowUp ? `${row.lastFollowUp.contactedOn} (${channel(row.lastFollowUp.channel)})` : "" },
+        { value: row.lastFollowUp ? outcome(row.lastFollowUp.outcome) : "" },
+        { value: row.nextFollowUpOn ?? "" },
+        { value: row.followUpDue ? "نعم" : "لا" },
+        { value: row.promise?.date ?? "" },
+        { value: row.promise?.amount ?? "", numeric: row.promise != null, style: 4 },
+        { value: row.promise ? (row.promise.status === "PENDING" ? "قائم" : "فات") : "" },
+      ]),
+      [
+        { value: "الإجمالي", style: 3 },
+        { value: `${report.totals.customers} عميل`, style: 3 },
+        { value: "", style: 3 },
+        { value: report.totals.pastDue, numeric: true, style: 5 },
+        { value: "", style: 3 }, { value: "", style: 3 }, { value: "", style: 3 }, { value: "", style: 3 },
+        { value: "", style: 3 },
+        { value: `${report.totals.followUpsDue} مستحقة`, style: 3 },
+        { value: "", style: 3 }, { value: "", style: 3 },
+        { value: `${report.totals.missedPromises} وعد فائت`, style: 3 },
+      ],
+    ];
+    const content = format === "csv" ? tableToCsv(table) : format === "xlsx" ? tableToXlsx(table, "نظرة التحصيل") : await tableToPdf(table, `نظرة التحصيل والمتأخرات كما في ${report.asOf}`, company.name);
+    await appendAudit(this.prisma, {
+      data: {
+        companyId: context.companyId,
+        actorUserId: context.userId,
+        action: "COLLECTIONS_OVERVIEW_EXPORTED",
+        entityType: "COLLECTIONS_OVERVIEW",
+        entityId: report.asOf,
+        details: { format: format.toUpperCase(), customers: report.totals.customers },
+      },
+    });
+    return { content, filename: `collections-overview-${report.asOf}.${format}` };
   }
 
   private validate(input: RecordFollowUpInput) {

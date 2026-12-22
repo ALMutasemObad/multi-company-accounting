@@ -17,6 +17,7 @@ export type FixedAssetImportPreview = {
   createCount: number;
   skipCount: number;
   createCost: string;
+  createOpeningDepreciation: string;
   errors: RowError[];
   rows: { row: number; sourceKey: string; nameAr: string; status: "CREATE" | "SKIP" | "ERROR" }[];
 };
@@ -24,6 +25,7 @@ export type FixedAssetImportPreview = {
 export const FIXED_ASSET_IMPORT_COLUMNS = [
   "source_key", "name_ar", "name_en", "description", "category_code", "branch_code",
   "serial_number", "acquisition_date", "acquisition_cost", "location", "custodian_name", "status",
+  "depreciation_start_date", "useful_life_months", "residual_value", "opening_accumulated_depreciation",
 ] as const;
 
 /** XLSX or CSV by file name; anything else is refused before upload. */
@@ -36,7 +38,7 @@ const csvCell = (value: string) => /[",\r\n]/u.test(value) ? `"${value.replaceAl
 
 /** A UTF-8 CSV template with every column and one example row on the given category. */
 export function fixedAssetImportTemplate(categoryCode: string, sample: { nameAr: string; location: string } = fixedAssetImportExample) {
-  const example = ["PC-001", sample.nameAr, "Laptop", "", categoryCode, "", "SN-12345", "2024-01-15", "3500.00", sample.location, "", "IN_USE"];
+  const example = ["PC-001", sample.nameAr, "Laptop", "", categoryCode, "", "SN-12345", "2024-01-15", "3500.00", sample.location, "", "IN_USE", "2024-02-01", "60", "500.00", "1200.00"];
   return `\uFEFF${FIXED_ASSET_IMPORT_COLUMNS.join(",")}\r\n${example.map(csvCell).join(",")}\r\n`;
 }
 
@@ -136,6 +138,7 @@ export function FixedAssetImportModal({ categories, onClose, onImported }: {
     {preview && <div className="surface-card">
       <strong>{fill(copy.summary, { total: preview.rowCount, create: preview.createCount, skip: preview.skipCount, errors: preview.errors.length })}</strong>
       {preview.createCount > 0 && <p><span>{fill(copy.createCost, { amount: money(preview.createCost) })}</span> <small>{copy.costHint}</small></p>}
+      {Number(preview.createOpeningDepreciation) > 0 && <p><span>{fill(copy.openingDepreciation, { amount: money(preview.createOpeningDepreciation) })}</span> <small>{copy.openingDepreciationHint}</small></p>}
       {preview.errors.length > 0 && <div className="form-error" role="alert">
         <strong>{copy.errorsTitle}</strong>
         <ul>{preview.errors.slice(0, 20).map((issue) => <li key={`${issue.row}-${issue.column}-${issue.code}`}>{describeImportError(copy, issue)}</li>)}</ul>
