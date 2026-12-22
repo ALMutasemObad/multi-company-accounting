@@ -141,8 +141,10 @@ const present = (values: ReadonlyArray<bigint | null | undefined> | undefined) =
  *  1. the one branch of the warehouses and cash accounts it uses, when they agree;
  *  2. the branch picked in the session's branch switcher;
  *  3. the head office, or the user's first branch when the head office is outside their scope.
- * It never refuses: a document whose rows span branches falls back to 2–3
- * (inter-branch splitting is phase 4). Branch access on documents comes with 3b.
+ * A document whose rows span branches falls back to 2–3 (inter-branch
+ * splitting is phase 4). ADR-035 phase 3b-3: a user limited to some branches
+ * may not use a warehouse or cash account of another branch (shared cash
+ * accounts, with no branch, stay open to everyone).
  */
 export async function resolveDocumentBranch(
   tx: Prisma.TransactionClient,
@@ -150,6 +152,7 @@ export async function resolveDocumentBranch(
   hints: DocumentBranchHints = {},
 ): Promise<bigint> {
   const { companyId } = context;
+  const scope = await userBranchScope(tx, companyId, context.userId);
   const found = new Set<bigint>();
   const warehouseIds = present(hints.warehouseIds);
   if (warehouseIds.length > 0) {
@@ -161,11 +164,13 @@ export async function resolveDocumentBranch(
     const rows = await tx.cashBankAccount.findMany({ where: { id: { in: cashBankAccountIds }, companyId }, select: { branchId: true } });
     for (const row of rows) if (row.branchId != null) found.add(row.branchId);
   }
+  if (scope !== null && [...found].some((branchId) => !scope.includes(branchId))) {
+    throw new BranchReferenceError("BRANCH_ACCESS_DENIED");
+  }
   if (found.size === 1) {
     const [only] = [...found];
     if (only !== undefined && await branchesBelongToCompany(tx, companyId, [only], true)) return only;
   }
-  const scope = await userBranchScope(tx, companyId, context.userId);
   if (context.sessionId != null) {
     const selection = await tx.sessionBranchSelection.findFirst({
       where: { sessionId: context.sessionId, companyId },

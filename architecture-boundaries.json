@@ -316,6 +316,7 @@
         "apps/api/src/purchases/purchase-invoice-service.ts",
         "apps/api/src/fiscal/fiscal-service.ts",
         "apps/api/src/hr/hr-service.ts",
+        "apps/api/src/app.ts",
         "apps/api/src/fiscal/financial-close-service.ts",
         "apps/api/src/core-accounting/source-accruals/source-accrual-posting.ts",
         "apps/api/src/fixed-assets/fixed-asset-service.ts",

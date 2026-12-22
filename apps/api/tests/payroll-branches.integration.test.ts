@@ -6,6 +6,7 @@ import { PrismaAccountReferenceLockAdapter } from "../src/accounts/prisma-accoun
 import { PayrollCompanyAdapter } from "../src/companies/payroll-company-adapter.js";
 import { createPaymentService } from "../src/composition/create-financial-document-services.js";
 import { SourceAccrualPostingService } from "../src/core-accounting/source-accruals/source-accrual-posting.js";
+import { resolveDocumentBranch } from "../src/branches/branch-reference.js";
 import { createDatabase } from "../src/database.js";
 import { EmployeeExpenseEmployeeAdapter } from "../src/hr/employee-expense-employee-adapter.js";
 import { PayrollEmployeeAdapter } from "../src/hr/payroll-employee-adapter.js";
@@ -125,6 +126,22 @@ describe.runIf(enabled)("ADR-035 phase 3b-3 payroll and expense branches", () =>
     const lines = await db!.journalLine.findMany({ where: { companyId, journalEntry: { accountingDocumentId: document.documentId } } });
     expect(lines.map((line) => line.branchId)).toEqual([branchId, branchId]);
     expect(await db!.$transaction((tx) => adapter.branchOf(tx, companyId, employeeIds[2]!))).toBeNull();
+  });
+
+  it("refuses a restricted user a warehouse of another branch but not a shared cash account", async () => {
+    const warehouse = await db!.warehouse.create({ data: { companyId, branchId, code: "B3B3-W", nameAr: "مستودع جدة" } });
+    const shared = await db!.cashBankAccount.create({ data: { companyId, ledgerAccountId: accounts.misc!, accountType: "CASH", code: "B3B3-CASH", nameAr: "صندوق مشترك" } });
+    await db!.userBranchAccess.create({ data: { companyId, userId: preparerId, branchId: headOfficeId } });
+    try {
+      await expect(db!.$transaction((tx) => resolveDocumentBranch(tx, preparer(), { warehouseIds: [warehouse.id] })))
+        .rejects.toMatchObject({ reason: "BRANCH_ACCESS_DENIED" });
+      await expect(db!.$transaction((tx) => resolveDocumentBranch(tx, preparer(), { cashBankAccountIds: [shared.id] })))
+        .resolves.toBe(headOfficeId);
+      await expect(db!.$transaction((tx) => resolveDocumentBranch(tx, owner(), { warehouseIds: [warehouse.id] })))
+        .resolves.toBe(branchId);
+    } finally {
+      await db!.userBranchAccess.deleteMany({ where: { companyId, userId: preparerId } });
+    }
   });
 
   it("refuses an inactive branch", async () => {
