@@ -2,7 +2,7 @@ openapi: 3.1.0
 jsonSchemaDialect: https://json-schema.org/draft/2020-12/schema
 info:
   title: Core Accounting MVP API
-  version: 1.89.0
+  version: 1.90.0
   description: 'مواصفات REST API للنواة المحاسبية القابلة للتوسع.
 
 
@@ -6166,6 +6166,169 @@ paths:
       x-permission: hr.leave.manage
       security: [{ SessionCookie: [], CsrfToken: [] }]
       x-idempotency-scope: user + company + operation + key
+  /hr/leave/my:
+    get:
+      tags: [Human Resources]
+      summary: رصيد الموظف الحالي وطلبات إجازته
+      operationId: getMyHrLeave
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      responses:
+        '200': { description: بيانات الموظف المرتبط بالمستخدم أو employee فارغ, content: { application/json: { schema: { $ref: '#/components/schemas/MyHrLeaveResponse' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+      x-permission: hr.leave.request
+      security: [{ SessionCookie: [] }]
+  /hr/leave/requests:
+    get:
+      tags: [Human Resources]
+      summary: عرض طلبات الإجازة
+      operationId: listHrLeaveRequests
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PageSize'
+      - { name: status, in: query, schema: { $ref: '#/components/schemas/HrLeaveRequestStatus' } }
+      - { name: employeeId, in: query, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: طلبات معزولة حسب الشركة, content: { application/json: { schema: { $ref: '#/components/schemas/HrLeaveRequestListResponse' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+      x-permission: hr.leave.view
+      security: [{ SessionCookie: [] }]
+    post:
+      tags: [Human Resources]
+      summary: إنشاء مسودة طلب إجازة
+      description: ADR-050. Without employeeId the request is for the employee linked to the current user; naming an employee needs hr.leave.manage instead. Send it for approval through POST /approval-requests with subjectType LEAVE_REQUEST.
+      operationId: createHrLeaveRequest
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/CreateHrLeaveRequestRequest' } } }
+      responses:
+        '201': { description: أنشئت المسودة, content: { application/json: { schema: { $ref: '#/components/schemas/HrLeaveRequestCommandResult' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+      x-permission: hr.leave.request
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+      x-idempotency-scope: user + company + operation + key
+  /hr/leave/requests/{requestId}:
+    get:
+      tags: [Human Resources]
+      summary: عرض طلب إجازة
+      operationId: getHrLeaveRequest
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - { name: requestId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: الطلب, content: { application/json: { schema: { $ref: '#/components/schemas/HrLeaveRequestResponse' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+      x-permission: hr.leave.view
+      security: [{ SessionCookie: [] }]
+    patch:
+      tags: [Human Resources]
+      summary: تعديل مسودة طلب إجازة
+      operationId: updateHrLeaveRequest
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      - { name: requestId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/UpdateHrLeaveRequestRequest' } } }
+      responses:
+        '200': { description: حُفظت المسودة, content: { application/json: { schema: { $ref: '#/components/schemas/HrLeaveRequestCommandResult' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+      x-permission: hr.leave.request
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+      x-idempotency-scope: user + company + operation + key
+  /hr/leave/requests/{requestId}/discard:
+    post:
+      tags: [Human Resources]
+      summary: إلغاء مسودة طلب إجازة
+      operationId: discardHrLeaveRequest
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      - { name: requestId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/DiscardHrLeaveRequestRequest' } } }
+      responses:
+        '200': { description: أُلغيت المسودة, content: { application/json: { schema: { $ref: '#/components/schemas/HrLeaveRequestCommandResult' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+      x-permission: hr.leave.request
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+      x-idempotency-scope: user + company + operation + key
+  /hr/leave/requests/{requestId}/cancel:
+    post:
+      tags: [Human Resources]
+      summary: إلغاء إجازة معتمدة لم يُستهلك منها يوم
+      operationId: cancelHrLeaveRequest
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      - { name: requestId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/CancelHrLeaveRequestRequest' } } }
+      responses:
+        '200': { description: أُلغيت الإجازة وعاد الرصيد, content: { application/json: { schema: { $ref: '#/components/schemas/HrLeaveRequestCommandResult' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+      x-permission: hr.leave.manage
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+      x-idempotency-scope: user + company + operation + key
+  /hr/leave/requests/{requestId}/return:
+    post:
+      tags: [Human Resources]
+      summary: تسجيل عودة مبكرة من إجازة
+      operationId: returnFromHrLeave
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      - { name: requestId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/ReturnFromHrLeaveRequest' } } }
+      responses:
+        '200': { description: سُجلت العودة وعاد الرصيد غير المستهلك, content: { application/json: { schema: { $ref: '#/components/schemas/HrLeaveRequestCommandResult' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+      x-permission: hr.leave.manage
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+      x-idempotency-scope: user + company + operation + key
   /employee-expense-claims:
     get:
       tags: [Employee Expenses]
@@ -6632,6 +6795,30 @@ paths:
         STOCK_COUNT_SESSION: inventory_counts.manage
         FIXED_ASSET_DISPOSAL: fixed_assets.dispose
         PURCHASE_REQUEST: purchase_requests.manage
+        LEAVE_REQUEST: hr.leave.request
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+      x-idempotency-scope: user + company + operation + key
+  /approval-requests/cancel:
+    post:
+      tags: [Approvals]
+      summary: سحب طلب موافقة معلّق بواسطة مقدّمه
+      description: ADR-005 amendment. Needs the same permission as submitting the subject and only the maker may withdraw. Subjects without a withdrawal answer CANCEL_NOT_SUPPORTED.
+      operationId: cancelApprovalRequest
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/CancelApprovalRequestRequest' } } }
+      responses:
+        '200': { description: سُحب الطلب وطبق أثره على الموضوع ذريًا, content: { application/json: { schema: { $ref: '#/components/schemas/ApprovalRequestResponse' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+      x-permission: subject-owner
       security: [{ SessionCookie: [], CsrfToken: [] }]
       x-idempotency-scope: user + company + operation + key
   /approval-requests/{approvalRequestId}:
@@ -23973,7 +24160,7 @@ components:
           items: { $ref: '#/components/schemas/EmployeeExpenseCostCenter' }
     ApprovalSubjectType:
       type: string
-      enum: [FINANCIAL_CLOSE_RUN, PROFESSIONAL_TIMESHEET, EMPLOYEE_EXPENSE_CLAIM, PAYROLL_RUN, STOCK_COUNT_SESSION, FIXED_ASSET_DISPOSAL, PURCHASE_REQUEST]
+      enum: [FINANCIAL_CLOSE_RUN, PROFESSIONAL_TIMESHEET, EMPLOYEE_EXPENSE_CLAIM, PAYROLL_RUN, STOCK_COUNT_SESSION, FIXED_ASSET_DISPOSAL, PURCHASE_REQUEST, LEAVE_REQUEST]
     ApprovalRequestStatus:
       type: string
       enum: [PENDING, APPROVED, REJECTED, CANCELLED]
@@ -35000,6 +35187,156 @@ components:
         version: { type: integer, minimum: 0 }
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
+    HrLeaveRequestStatus:
+      type: string
+      enum: [DRAFT, PENDING_APPROVAL, APPROVED, REJECTED, CANCELLED]
+    HrLeaveRequest:
+      type: object
+      additionalProperties: false
+      required: [id, employee, leaveType, status, startDate, endDate, startHalf, endHalf, days, reason, decidedBy, decisionReason, cancelReason, actualEndDate, actualEndHalf, actualDays, returnReason, version, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        employee: { $ref: '#/components/schemas/EmployeeReference' }
+        leaveType:
+          type: object
+          additionalProperties: false
+          required: [id, code, nameAr, nameEn]
+          properties:
+            id: { type: string, format: uuid }
+            code: { type: string, maxLength: 40 }
+            nameAr: { type: string, maxLength: 160 }
+            nameEn: { type: [string, 'null'], maxLength: 160 }
+        status: { $ref: '#/components/schemas/HrLeaveRequestStatus' }
+        startDate: { type: string, format: date }
+        endDate: { type: string, format: date }
+        startHalf: { type: boolean }
+        endHalf: { type: boolean }
+        days: { type: number, multipleOf: 0.5 }
+        reason: { type: [string, 'null'], maxLength: 500 }
+        decidedBy: { type: [string, 'null'] }
+        decisionReason: { type: [string, 'null'], maxLength: 500 }
+        cancelReason: { type: [string, 'null'], maxLength: 500 }
+        actualEndDate: { type: [string, 'null'], format: date }
+        actualEndHalf: { type: boolean }
+        actualDays: { type: [number, 'null'], multipleOf: 0.5 }
+        returnReason: { type: [string, 'null'], maxLength: 500 }
+        version: { type: integer, minimum: 0 }
+        createdAt: { type: string, format: date-time }
+    HrLeaveRequestResponse:
+      type: object
+      additionalProperties: false
+      required: [request]
+      properties:
+        request: { $ref: '#/components/schemas/HrLeaveRequest' }
+    HrLeaveRequestListResponse:
+      type: object
+      additionalProperties: false
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/HrLeaveRequest'
+        meta:
+          $ref: '#/components/schemas/PaginationMeta'
+    HrLeaveRequestCommandResult:
+      type: object
+      additionalProperties: false
+      required: [id, version]
+      properties:
+        id: { type: string, format: uuid }
+        version: { type: integer, minimum: 0 }
+    MyHrLeaveBalance:
+      type: object
+      additionalProperties: false
+      required: [id, employee, leaveType, leaveYear, periodStart, periodEndExclusive, entitlementDays, currentBalanceDays, pendingDays, version, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        employee: { $ref: '#/components/schemas/EmployeeReference' }
+        leaveType:
+          type: object
+          additionalProperties: false
+          required: [id, code, nameAr, nameEn]
+          properties:
+            id: { type: string, format: uuid }
+            code: { type: string, maxLength: 40 }
+            nameAr: { type: string, maxLength: 160 }
+            nameEn: { type: [string, 'null'], maxLength: 160 }
+        leaveYear: { type: integer, minimum: 2000, maximum: 2100 }
+        periodStart: { type: string, format: date }
+        periodEndExclusive: { type: string, format: date }
+        entitlementDays: { type: number, multipleOf: 0.5 }
+        currentBalanceDays: { type: number, multipleOf: 0.5 }
+        pendingDays: { type: number, multipleOf: 0.5, description: Days held by requests still waiting for a decision; not deducted yet. }
+        version: { type: integer, minimum: 0 }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    MyHrLeaveResponse:
+      type: object
+      additionalProperties: false
+      required: [employee, leaveTypes, balances, requests]
+      properties:
+        employee:
+          oneOf:
+          - { $ref: '#/components/schemas/EmployeeReference' }
+          - { type: 'null' }
+        leaveTypes: { type: array, items: { $ref: '#/components/schemas/HrLeaveType' } }
+        balances: { type: array, items: { $ref: '#/components/schemas/MyHrLeaveBalance' } }
+        requests: { type: array, items: { $ref: '#/components/schemas/HrLeaveRequest' } }
+    CreateHrLeaveRequestRequest:
+      type: object
+      additionalProperties: false
+      required: [leaveTypeId, startDate, endDate, startHalf, endHalf]
+      properties:
+        employeeId: { type: string, format: uuid }
+        leaveTypeId: { type: string, format: uuid }
+        startDate: { type: string, format: date }
+        endDate: { type: string, format: date }
+        startHalf: { type: boolean, description: Leave starts at midday of startDate. }
+        endHalf: { type: boolean, description: Leave ends at midday of endDate. }
+        reason: { type: [string, 'null'], maxLength: 500 }
+    UpdateHrLeaveRequestRequest:
+      type: object
+      additionalProperties: false
+      required: [leaveTypeId, startDate, endDate, startHalf, endHalf, version]
+      properties:
+        leaveTypeId: { type: string, format: uuid }
+        startDate: { type: string, format: date }
+        endDate: { type: string, format: date }
+        startHalf: { type: boolean, description: Leave starts at midday of startDate. }
+        endHalf: { type: boolean, description: Leave ends at midday of endDate. }
+        reason: { type: [string, 'null'], maxLength: 500 }
+        version: { type: integer, minimum: 0 }
+    DiscardHrLeaveRequestRequest:
+      type: object
+      additionalProperties: false
+      required: [version]
+      properties:
+        version: { type: integer, minimum: 0 }
+    CancelHrLeaveRequestRequest:
+      type: object
+      additionalProperties: false
+      required: [version, reason]
+      properties:
+        version: { type: integer, minimum: 0 }
+        reason: { type: string, minLength: 3, maxLength: 500 }
+    ReturnFromHrLeaveRequest:
+      type: object
+      additionalProperties: false
+      required: [version, lastLeaveDate, lastHalf, reason]
+      properties:
+        version: { type: integer, minimum: 0 }
+        lastLeaveDate: { type: string, format: date, description: Last day really taken as leave, not the first day back at work. }
+        lastHalf: { type: boolean, description: The employee worked the afternoon of lastLeaveDate. }
+        reason: { type: string, minLength: 3, maxLength: 500 }
+    CancelApprovalRequestRequest:
+      type: object
+      additionalProperties: false
+      required: [subjectType, subjectId, subjectVersion]
+      properties:
+        subjectType: { $ref: '#/components/schemas/ApprovalSubjectType' }
+        subjectId: { type: string, minLength: 1, maxLength: 80 }
+        subjectVersion: { type: integer, minimum: 0 }
     HrLeaveBalanceListResponse:
       type: object
       additionalProperties: false

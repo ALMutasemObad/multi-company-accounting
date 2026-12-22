@@ -11,6 +11,8 @@ import type { ActorContext } from "../platform/actor-context.js";
 import { IdempotentCommandExecutor } from "../platform/idempotent-command-executor.js";
 import { reserveMasterDataCode } from "../platform/master-data-code-service.js";
 import { TransactionExecutor } from "../platform/transaction-executor.js";
+import { todayInTimezone } from "./hr-leave-policy.js";
+import { coveringLeave } from "./hr-leave-status.js";
 import type { HrIdentityPort, HrIdentityReference } from "./hr-identity-port.js";
 
 type EmploymentType = "FULL_TIME" | "PART_TIME" | "CONTRACTOR" | "INTERN";
@@ -40,6 +42,20 @@ export type HrFailureReason =
   | "INVALID_POLICY"
   | "NEGATIVE_BALANCE_LIMIT_EXCEEDED"
   | "EMPLOYEE_NOT_IN_LEAVE_YEAR"
+  | "LEAVE_REQUEST_NOT_FOUND"
+  | "LEAVE_EMPLOYEE_NOT_LINKED"
+  | "LEAVE_REQUEST_INVALID_STATE"
+  | "LEAVE_REQUEST_CHANGED"
+  | "LEAVE_OVERLAP"
+  | "LEAVE_BALANCE_INSUFFICIENT"
+  | "LEAVE_HALF_DAY_NOT_ALLOWED"
+  | "LEAVE_NO_COUNTED_DAYS"
+  | "LEAVE_ALREADY_STARTED"
+  | "LEAVE_NOT_STARTED"
+  | "LEAVE_RETURN_NOT_EARLIER"
+  | "LEAVE_NOTHING_CONSUMED"
+  | "LEAVE_SELF_DECISION"
+  | "EMPLOYEE_ON_APPROVED_LEAVE"
   | "VERSION_CONFLICT"
   | "IDEMPOTENCY_MISMATCH"
   | "IDEMPOTENCY_IN_PROGRESS";
@@ -369,6 +385,14 @@ export class HrService {
       if (!employee) throw new HrError("NOT_FOUND");
       if (employee.version !== input.version) throw new HrError("VERSION_CONFLICT");
       if (!transitions[employee.status].includes(input.status)) throw new HrError("INVALID_TRANSITION");
+      if (input.status === "ACTIVE" && !employee.manualLeaveStatus) {
+        // ADR-050: ending approved leave early is a recorded return, or the next sync would undo this.
+        const company = await tx.company.findFirstOrThrow({ where: { id: context.companyId }, select: { timezone: true } });
+        const covered = await tx.hrLeaveRequest.count({
+          where: { ...coveringLeave(context.companyId, todayInTimezone(company.timezone)), employeeId: employee.id },
+        });
+        if (covered) throw new HrError("EMPLOYEE_ON_APPROVED_LEAVE");
+      }
       const terminationDate = input.status === "TERMINATED"
         ? input.effectiveDate ? asDate(input.effectiveDate) : null
         : null;
@@ -384,6 +408,7 @@ export class HrService {
         where: { id: employee.id, companyId: context.companyId, version: input.version, status: employee.status },
         data: {
           status: input.status,
+          manualLeaveStatus: input.status === "ON_LEAVE",
           terminationDate,
           terminationReason: input.status === "TERMINATED" ? input.reason : null,
           updatedById: context.userId,

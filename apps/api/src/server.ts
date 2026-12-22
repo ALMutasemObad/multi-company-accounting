@@ -109,7 +109,10 @@ import { ProfessionalProjectAccessService } from './projects/professional-projec
 import { ProfessionalCustomerAdapter } from './sales/professional-customer-adapter.js';
 import { ProfessionalPeopleAdapter } from './users/professional-people-adapter.js';
 import { HrService } from './hr/hr-service.js';
+import { HrLeaveApprovalAdapter } from './hr/hr-leave-approval-adapter.js';
+import { HrLeaveRequestService } from './hr/hr-leave-request-service.js';
 import { HrLeaveService } from './hr/hr-leave-service.js';
+import { HrLeaveStatusSync } from './hr/hr-leave-status.js';
 import { ServiceCatalogService } from './service-catalog/service-catalog-service.js';
 import { ServiceCatalogRevenueAccountAdapter } from './accounts/service-catalog-revenue-account-adapter.js';
 import { ServiceCatalogOutputTaxAdapter } from './tax/service-catalog-output-tax-adapter.js';
@@ -407,6 +410,8 @@ const payrollVault = PayrollVault.fromEnvironment(process.env);
 const payroll = payrollVault ? new PayrollService(database, new PayrollCompanyAdapter(), new PayrollOwnerAdapter(), new PayrollEmployeeAdapter(), payrollVault, sourceFinancialPorts) : undefined;
 const accountingDefaultMappings = new AccountingDefaultMappingService(database);
 const fixedAssetDisposals = new FixedAssetDisposalService(database, accountReferenceLocks, accountQueries);
+const hrLeaveRequests = new HrLeaveRequestService(database);
+const hrLeaveStatusSync = config.HR_LEAVE_STATUS_SYNC_ENABLED ? new HrLeaveStatusSync(database) : undefined;
 const approvals = new ApprovalService(database, {
   ...(payroll ? { PAYROLL_RUN: new PayrollApprovalAdapter(payroll) } : {}),
   FINANCIAL_CLOSE_RUN: new FinancialCloseApprovalAdapter(financialClose),
@@ -415,6 +420,7 @@ const approvals = new ApprovalService(database, {
   STOCK_COUNT_SESSION: new StockCountApprovalAdapter(inventoryMovements),
   FIXED_ASSET_DISPOSAL: new FixedAssetDisposalApprovalAdapter(fixedAssetDisposals),
   PURCHASE_REQUEST: new PurchaseRequestApprovalAdapter(purchaseRequests),
+  LEAVE_REQUEST: new HrLeaveApprovalAdapter(hrLeaveRequests),
 }, outboxAppender);
 const notifications = new NotificationService(database);
 const hr = new HrService(database, new HrIdentityAdapter(database));
@@ -508,6 +514,7 @@ async function startServer() {
     professionalBilling,
     hr,
     hrLeave,
+    hrLeaveRequests,
     serviceCatalog,
     ...(payroll ? { payroll } : {}),
     employeeExpenses,
@@ -583,6 +590,7 @@ async function startServer() {
       accountUsageGuardMissingOwners: accountUsageComposition.missingOwners,
     });
     outboxWorker?.start();
+    hrLeaveStatusSync?.start();
   });
   configureHttpServerTimeouts(server, {
     requestTimeoutMs: config.HTTP_REQUEST_TIMEOUT_MS,
@@ -596,7 +604,7 @@ async function startServer() {
     shuttingDown = true;
     logEvent('info', 'api_shutdown_started', { signal });
     try {
-      const workerStopped = outboxWorker?.stop() ?? Promise.resolve();
+      const workerStopped = Promise.all([outboxWorker?.stop(), hrLeaveStatusSync?.stop()]);
       await closeGracefully(server, async () => {
         await workerStopped;
         await database.$disconnect();

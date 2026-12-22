@@ -131,6 +131,7 @@ try {
     ['hr.contracts.manage', 'human_resources', 'إنشاء عقود العمل وإنهاؤها'],
     ['hr.leave.view', 'human_resources', 'عرض أنواع الإجازات وأرصدتها وحركاتها'],
     ['hr.leave.manage', 'human_resources', 'إدارة أنواع الإجازات ومنحها وتسوية أرصدتها'],
+    ['hr.leave.request', 'human_resources', 'تقديم طلب إجازة للموظف المرتبط بالحساب ومتابعته'],
     ['employee_expenses.view', 'employee_expenses', 'عرض مطالبات المصروفات الشخصية'],
     ['employee_expenses.submit', 'employee_expenses', 'إنشاء مطالبات المصروفات الشخصية وتعديلها وإرسالها'],
     ['employee_expenses.review', 'employee_expenses', 'عرض مطالبات المصروفات على مستوى الشركة'],
