@@ -666,6 +666,7 @@ export const localeDictionary = {
   "errors.INVOICE_EXCEEDS_RECEIPT": "The invoiced quantity exceeds the quantity received against the purchase order.",
   "errors.RECEIPT_EXCEEDS_ORDER": "The received quantity exceeds the purchase order quantity.",
   "errors.INVOICE_EXCEEDS_ORDER": "The invoiced quantity exceeds the order quantity.",
+  "errors.BRANCH_ACCESS_DENIED": "You do not have access to this branch.",
   "errors.INVALID_PARTY": "The parties are not valid; at least one client party is needed.",
   "errors.CONFLICT_CHECK_NOT_FOUND": "The conflict check was not found.",
   "errors.CONFLICT_CHECK_NOT_CLEARED": "This conflict check has not been cleared.",
