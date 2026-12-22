@@ -352,3 +352,10 @@
 .pos-shift-report dt { font-weight: 700; }
 .pos-shift-report dd { margin: 0; overflow-wrap: anywhere; }
 .pos-shift-history, .pos-shift-policy { margin-block-start: 16px; }
+.pos-terminal-picker { display: grid; gap: 4px; margin-block-end: 16px; }
+.pos-terminal-list { display: grid; gap: 8px; margin: 12px 0; padding: 0; list-style: none; }
+.pos-terminal-list li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
+.pos-terminal-list p { margin: 0; overflow-wrap: anywhere; }
+.pos-terminal-admin fieldset { display: grid; gap: 8px; margin: 8px 0 0; padding: 0; border: 0; }
+.pos-terminal-admin .check-field { display: flex; align-items: center; justify-content: flex-start; gap: 8px; }
+.pos-terminal-admin .check-field input { inline-size: 20px; block-size: 20px; min-block-size: 0; margin: 0; flex: none; }

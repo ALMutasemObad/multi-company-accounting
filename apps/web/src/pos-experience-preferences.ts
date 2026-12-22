@@ -24,3 +24,16 @@ export function readPosContextPanelMode(userId: string, companyId: string): PosC
 export function savePosContextPanelMode(userId: string, companyId: string, mode: PosContextPanelMode) {
   try { localStorage.setItem(posContextPanelPreferenceKey(userId, companyId), mode); } catch { /* Optional device layout preference only. */ }
 }
+
+/** ADR-107: the terminal this browser last sold from. A convenience only; the server checks every sale. */
+export const posTerminalPreferenceKey = (userId: string, companyId: string) =>
+  storageKey(`pos-terminal.v1.${encodeURIComponent(userId)}.${encodeURIComponent(companyId)}`);
+
+export function readPosTerminal(userId: string, companyId: string) {
+  try { return localStorage.getItem(posTerminalPreferenceKey(userId, companyId)); }
+  catch { return null; }
+}
+
+export function savePosTerminal(userId: string, companyId: string, terminalId: string) {
+  try { localStorage.setItem(posTerminalPreferenceKey(userId, companyId), terminalId); } catch { /* Optional device preference only. */ }
+}

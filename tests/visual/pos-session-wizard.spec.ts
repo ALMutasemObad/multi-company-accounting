@@ -80,3 +80,22 @@ test("POS session wizard navigates, blocks incomplete activation, and reviews wi
   // copies those validated IDs into PosSaleContext synchronously after review.
   expect(writes.slice(writesBeforeReview)).not.toContain("/api/v1/pos/checkouts");
 });
+
+test("POS terminal fills the warehouse and drawer, and this browser restores it", async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem("mcap.locale", "en");
+    sessionStorage.setItem("mcap.csrf", "visual-qa-csrf");
+  });
+  await page.goto("/?qa=pos#pos");
+  const dialog = page.getByRole("dialog", { name: "Prepare sale session" });
+  const terminal = dialog.getByRole("combobox", { name: "Terminal", exact: true });
+  await expect(terminal).toHaveValue("");
+  await terminal.selectOption({ label: "POS-000001 — Front till · Head office" });
+  await expect(terminal).toHaveValue("105");
+  await expect(dialog.getByText("WH-000001", { exact: false }).first()).toBeVisible();
+  await expect(dialog.getByText("CB-000001", { exact: false }).first()).toBeVisible();
+  await expectDialogInsideViewport(page);
+
+  await page.reload();
+  await expect(terminal).toHaveValue("105");
+});

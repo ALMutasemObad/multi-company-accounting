@@ -591,6 +591,11 @@ export function responseFor(url, method, headers = {}) {
       const value = options[referenceMatch[1]];
       return response({ status: referenceMatch[2] === value.id ? "available" : "unavailable", ...(referenceMatch[2] === value.id ? { reference: { id: value.id, label: `${value.code} — ${value.nameAr}`, revision: "1", ...(value.requiresReference === undefined ? {} : { requiresReference: value.requiresReference }), ...(value.isBase === undefined ? {} : { isBase: value.isBase }), code: value.code, nameAr: value.nameAr, nameEn: value.nameEn } } : {}) });
     }
+    if (pathname === "/pos/terminals" && method === "GET") {
+      const reference = ({ id, code, nameAr, nameEn }) => ({ id, code, nameAr, nameEn });
+      return response({ data: [{ id: "105", code: "POS-000001", nameAr: "كاشير المدخل", nameEn: "Front till", branch: { id: "106", code: "BR-000001", nameAr: "الفرع الرئيسي", nameEn: "Head office" },
+        warehouse: reference(options.warehouseId), cashBankAccount: reference(options.cashBankAccountId), isActive: true, version: 1 }] });
+    }
     if (pathname === "/pos/sales" && method === "GET") return response(posList([]));
     return { status: 405, code: "VISUAL_QA_POS_WRITE_DISABLED" };
   }

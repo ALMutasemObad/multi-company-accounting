@@ -61,6 +61,7 @@ type ShiftRow = Prisma.PosShiftGetPayload<{
     openedBy: { select: { id: true; displayName: true } };
     closedBy: { select: { id: true; displayName: true } };
     varianceDocument: { select: { id: true; documentNumber: true; documentDate: true; status: true } };
+    terminal: { select: { id: true; code: true; nameAr: true; nameEn: true } };
   };
 }>;
 
@@ -69,6 +70,7 @@ const include = {
   openedBy: { select: { id: true, displayName: true } },
   closedBy: { select: { id: true, displayName: true } },
   varianceDocument: { select: { id: true, documentNumber: true, documentDate: true, status: true } },
+  terminal: { select: { id: true, code: true, nameAr: true, nameEn: true } },
 } as const;
 
 export class PosShiftService {
@@ -136,6 +138,11 @@ export class PosShiftService {
         });
         // The primary key on the cash account makes a racing second open fail with P2002.
         await tx.posOpenShift.create({ data: { cashBankAccountId: account.id, companyId: context.companyId, shiftId: shift.id } });
+        // ADR-107: read after taking the slot, which a drawer change also locks, so the link is the current terminal.
+        const [terminal] = await tx.$queryRaw<Array<{ id: bigint }>>(
+          Prisma.sql`SELECT id FROM pos_terminals WHERE cash_bank_account_id=${account.id} AND company_id=${context.companyId} AND is_active=TRUE LOCK IN SHARE MODE`,
+        );
+        if (terminal) await tx.posShift.update({ where: { id_companyId: { id: shift.id, companyId: context.companyId } }, data: { terminalId: terminal.id } });
         await appendAudit(tx, {
           data: {
             companyId: context.companyId,
@@ -271,6 +278,7 @@ export class PosShiftService {
         nameAr: row.cashBankAccount.nameAr,
         nameEn: row.cashBankAccount.nameEn,
       },
+      terminal: row.terminal ? { id: row.terminal.id.toString(), code: row.terminal.code, nameAr: row.terminal.nameAr, nameEn: row.terminal.nameEn } : null,
       openedBy: { id: row.openedBy.id.toString(), displayName: row.openedBy.displayName },
       openedAt: row.openedAt.toISOString(),
       openingFloat: row.openingFloat.toFixed(4),

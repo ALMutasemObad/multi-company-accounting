@@ -163,6 +163,7 @@ import type { PosService } from './pos/pos-service.js';
 import { createPosRouter } from './pos/pos-router.js';
 import type { PosShiftService } from './pos/shift-service.js';
 import type { PosSettingsService } from './pos/pos-settings-service.js';
+import type { PosTerminalService } from './pos/pos-terminal-service.js';
 import type { PosRecoveryService } from './pos/recovery-service.js';
 import { posRequestContextErrors } from './platform/pos-request-context.js';
 import { createCashierContextRouter } from './pos/cashier-context-router.js';
@@ -359,6 +360,7 @@ export type AppServices = {
   posRecovery?: PosRecoveryService;
   posShifts?: PosShiftService;
   posSettings?: PosSettingsService;
+  posTerminals?: PosTerminalService;
   posContext?: CashierContextService;
   sellingProfiles?: SellingProfileService;
 };
@@ -625,7 +627,7 @@ export function createApp(config: AppConfig, services: AppServices = {}) {
   if (services.auth && services.fixedAssetMovements) app.use('/api/v1', createFixedAssetMovementRouter(services.auth, services.fixedAssetMovements));
   if (services.auth && services.reports) app.use('/api/v1', createReportRouter(services.auth, services.reports, services.cashFlow, services.taxSummary, services.costCenterActivity, services.inventoryMovements?.inventoryCount));
   if (services.auth && services.dataImports) app.use('/api/v1', createDataImportRouter(services.auth, services.dataImports));
-  if (services.auth && services.pos) app.use('/api/v1', createPosRouter(services.auth, services.pos, services.posRecovery, services.posShifts, services.posSettings));
+  if (services.auth && services.pos) app.use('/api/v1', createPosRouter(services.auth, services.pos, services.posRecovery, services.posShifts, services.posSettings, services.posTerminals));
   if (services.auth && services.posContext) app.use('/api/v1', createCashierContextRouter(services.auth, services.posContext));
   if (services.auth && services.sellingProfiles) app.use('/api/v1', createSellingProfileRouter(services.auth, services.sellingProfiles));
 
