@@ -43,6 +43,7 @@ const opportunityInclude = {
 
 type OpenStage = "DISCOVERY" | "PROPOSAL" | "NEGOTIATION";
 const openStages: readonly string[] = ["DISCOVERY", "PROPOSAL", "NEGOTIATION"];
+const editableLeadStatuses: readonly string[] = ["NEW", "CONTACTED", "QUALIFIED"];
 
 type OwnerMap = Map<bigint, { id: string; employeeNumber: string; nameAr: string; nameEn: string | null }>;
 
@@ -152,9 +153,58 @@ export class CrmService {
         data: { status: "CONTACTED", version: { increment: 1 }, updatedById: context.userId },
       });
       if (changed.count !== 1) throw new CrmError("VERSION_CONFLICT");
-      const updated = await tx.crmLead.findUniqueOrThrow({ where: { id: lead.id } });
+      const updated = await tx.crmLead.findFirstOrThrow({ where: { id: lead.id, companyId: context.companyId } });
       await this.appendAudit(tx, context, "CRM_LEAD_CONTACTED", "CRM_LEAD", publicId, { from: "NEW", to: "CONTACTED" });
       return { lead: this.serializeLead(updated) };
+    });
+  }
+
+  /**
+   * ADR-088: correct a lead's details while it is still being worked (new,
+   * contacted or qualified). A disqualified or converted lead is history and
+   * stays as it was; only the fields sent change.
+   */
+  updateLead(context: ActorContext, publicId: string, input: {
+    version: number;
+    kind?: "INDIVIDUAL" | "ORGANIZATION" | undefined;
+    displayName?: string | undefined;
+    contactName?: string | null | undefined;
+    phone?: string | null | undefined;
+    email?: string | null | undefined;
+    source?: "MANUAL" | "REFERRAL" | "WEBSITE" | "OTHER" | undefined;
+    sourceDetails?: string | null | undefined;
+    ownerEmployeeId?: string | undefined;
+    summary?: string | null | undefined;
+    idempotencyKey: string;
+  }) {
+    return this.command(context, "crm.update-lead", input.idempotencyKey, { publicId, ...input }, 200, async (tx) => {
+      const lead = await this.lockLead(tx, context.companyId, publicId);
+      if (!editableLeadStatuses.includes(lead.status)) throw new CrmError("INVALID_STATE_TRANSITION");
+      const owner = input.ownerEmployeeId === undefined ? null : await this.workforce.findAssignable(tx, context.companyId, input.ownerEmployeeId);
+      if (input.ownerEmployeeId !== undefined && !owner) throw new CrmError("OWNER_NOT_ASSIGNABLE");
+      const text = (value: string | null | undefined) => value?.trim() || null;
+      const changed = await tx.crmLead.updateMany({
+        where: { id: lead.id, companyId: context.companyId, version: input.version, status: lead.status },
+        data: {
+          ...(input.kind !== undefined ? { kind: input.kind } : {}),
+          ...(input.displayName !== undefined ? { displayName: input.displayName.trim() } : {}),
+          ...(input.contactName !== undefined ? { contactName: text(input.contactName) } : {}),
+          ...(input.phone !== undefined ? { phone: text(input.phone) } : {}),
+          ...(input.email !== undefined ? { email: text(input.email) } : {}),
+          ...(input.source !== undefined ? { source: input.source } : {}),
+          ...(input.sourceDetails !== undefined ? { sourceDetails: text(input.sourceDetails) } : {}),
+          ...(owner ? { ownerEmployeeId: owner.employeeId } : {}),
+          ...(input.summary !== undefined ? { summary: text(input.summary) } : {}),
+          version: { increment: 1 },
+          updatedById: context.userId,
+        },
+      });
+      if (changed.count !== 1) throw new CrmError("VERSION_CONFLICT");
+      const updated = await tx.crmLead.findFirstOrThrow({ where: { id: lead.id, companyId: context.companyId } });
+      const fields = (["kind", "displayName", "contactName", "phone", "email", "source", "sourceDetails", "ownerEmployeeId", "summary"] as const)
+        .filter((field) => input[field] !== undefined);
+      await this.appendAudit(tx, context, "CRM_LEAD_UPDATED", "CRM_LEAD", publicId, { fields: [...fields] });
+      return { lead: this.serializeLead(updated, await this.ownerMap(context.companyId, [updated.ownerEmployeeId])) };
     });
   }
 
@@ -395,8 +445,8 @@ export class CrmService {
         data: { stage: input.stage, probabilityBps: input.probabilityBps, version: { increment: 1 }, updatedById: context.userId },
       });
       if (changed.count !== 1) throw new CrmError("VERSION_CONFLICT");
-      const updated = await tx.crmOpportunity.findUniqueOrThrow({
-        where: { id: current.id },
+      const updated = await tx.crmOpportunity.findFirstOrThrow({
+        where: { id: current.id, companyId: context.companyId },
         include: opportunityInclude,
       });
       await this.appendAudit(tx, context, "CRM_OPPORTUNITY_STAGE_CHANGED", "CRM_OPPORTUNITY", publicId, { from: current.stage, to: input.stage });
@@ -581,8 +631,8 @@ export class CrmService {
         data: { status: "COMPLETED", completedAt: new Date(), version: { increment: 1 }, updatedById: context.userId },
       });
       if (changed.count !== 1) throw new CrmError("VERSION_CONFLICT");
-      const updated = await tx.crmActivity.findUniqueOrThrow({
-        where: { id: activity.id },
+      const updated = await tx.crmActivity.findFirstOrThrow({
+        where: { id: activity.id, companyId: context.companyId },
         include: {
           lead: { select: { publicId: true } },
           opportunity: { select: { publicId: true } },
@@ -590,6 +640,45 @@ export class CrmService {
       });
       await this.appendAudit(tx, context, "CRM_ACTIVITY_COMPLETED", "CRM_ACTIVITY", publicId, { from: "OPEN", to: "COMPLETED" });
       return { activity: this.serializeActivity(updated) };
+    });
+  }
+
+  /** ADR-088: correct an open activity's type, subject, details, assignee or time. Completed and cancelled ones stay as they were. */
+  updateActivity(context: ActorContext, publicId: string, input: {
+    version: number;
+    type?: "CALL" | "MEETING" | "TASK" | "NOTE" | undefined;
+    subject?: string | undefined;
+    details?: string | null | undefined;
+    assignedEmployeeId?: string | undefined;
+    scheduledFor?: string | null | undefined;
+    idempotencyKey: string;
+  }) {
+    return this.command(context, "crm.update-activity", input.idempotencyKey, { publicId, ...input }, 200, async (tx) => {
+      const activity = await tx.crmActivity.findFirst({ where: { publicId, companyId: context.companyId } });
+      if (!activity) throw new CrmError("NOT_FOUND");
+      if (activity.status !== "OPEN") throw new CrmError("INVALID_STATE_TRANSITION");
+      const assignee = input.assignedEmployeeId === undefined ? null : await this.workforce.findAssignable(tx, context.companyId, input.assignedEmployeeId);
+      if (input.assignedEmployeeId !== undefined && !assignee) throw new CrmError("OWNER_NOT_ASSIGNABLE");
+      const changed = await tx.crmActivity.updateMany({
+        where: { id: activity.id, companyId: context.companyId, version: input.version, status: "OPEN" },
+        data: {
+          ...(input.type !== undefined ? { type: input.type } : {}),
+          ...(input.subject !== undefined ? { subject: input.subject.trim() } : {}),
+          ...(input.details !== undefined ? { details: input.details?.trim() || null } : {}),
+          ...(assignee ? { assignedEmployeeId: assignee.employeeId } : {}),
+          ...(input.scheduledFor !== undefined ? { scheduledFor: input.scheduledFor ? new Date(input.scheduledFor) : null } : {}),
+          version: { increment: 1 },
+          updatedById: context.userId,
+        },
+      });
+      if (changed.count !== 1) throw new CrmError("VERSION_CONFLICT");
+      const updated = await tx.crmActivity.findFirstOrThrow({
+        where: { id: activity.id, companyId: context.companyId },
+        include: { lead: { select: { publicId: true } }, opportunity: { select: { publicId: true } } },
+      });
+      const fields = (["type", "subject", "details", "assignedEmployeeId", "scheduledFor"] as const).filter((field) => input[field] !== undefined);
+      await this.appendAudit(tx, context, "CRM_ACTIVITY_UPDATED", "CRM_ACTIVITY", publicId, { fields: [...fields] });
+      return { activity: this.serializeActivity(updated, await this.ownerMap(context.companyId, [updated.assignedEmployeeId])) };
     });
   }
 
