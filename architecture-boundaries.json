@@ -112,6 +112,15 @@
       "reason": "Provider-owned adapters implement Payroll reference queries; Payroll does not mutate HR, Identity or Tenant facts."
     },
     {
+      "id": "payroll-advance-recovery",
+      "kind": "adapter-to-port",
+      "fromPaths": ["apps/api/src/employee-advances/payroll-advance-adapter.ts"],
+      "toPaths": ["apps/api/src/payroll/payroll-advance-port.ts"],
+      "typeOnly": false,
+      "status": "implemented",
+      "reason": "ADR-107: Payroll owns the port; Employee Advances owns the balances and settles them, or undoes that, inside the transaction that posts or reverses the payroll run."
+    },
+    {
       "id": "professional-reference-adapters",
       "kind": "adapter-to-port",
       "fromPaths": [

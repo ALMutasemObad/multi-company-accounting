@@ -180,6 +180,7 @@ import { createGroupCompanyOnboardingService } from './composition/create-group-
 import { AttendanceService } from './attendance/attendance-service.js';
 import { AttendanceWorkforceAdapter } from './hr/attendance-workforce-adapter.js';
 import { EmployeeAdvanceService } from './employee-advances/employee-advance-service.js';
+import { PayrollAdvanceAdapter } from './employee-advances/payroll-advance-adapter.js';
 import { EmployeeAdvanceEmployeeAdapter } from './hr/employee-advance-employee-adapter.js';
 import { EmployeeAdvanceCashAdapter } from './treasury/employee-advance-cash-adapter.js';
 import { EmployeeExpenseService } from './employee-expenses/employee-expense-service.js';
@@ -417,7 +418,7 @@ const employeeAdvances = new EmployeeAdvanceService(
   sourceFinancialPorts.accruals,
 );
 const payrollVault = PayrollVault.fromEnvironment(process.env);
-const payroll = payrollVault ? new PayrollService(database, new PayrollCompanyAdapter(), new PayrollOwnerAdapter(), new PayrollEmployeeAdapter(), payrollVault, sourceFinancialPorts) : undefined;
+const payroll = payrollVault ? new PayrollService(database, new PayrollCompanyAdapter(), new PayrollOwnerAdapter(), new PayrollEmployeeAdapter(), payrollVault, { ...sourceFinancialPorts, advances: new PayrollAdvanceAdapter(employeeAdvances) }) : undefined;
 const accountingDefaultMappings = new AccountingDefaultMappingService(database);
 const fixedAssetDisposals = new FixedAssetDisposalService(database, accountReferenceLocks, accountQueries);
 const hrLeaveRequests = new HrLeaveRequestService(database);
