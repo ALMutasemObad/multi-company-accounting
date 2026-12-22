@@ -17,6 +17,7 @@ import { PrismaPosSaleQueryAdapter } from "../src/pos/adapters/prisma-pos-sale-q
 import { PosService } from "../src/pos/pos-service.js";
 import { PosRecoveryService } from "../src/pos/recovery-service.js";
 import { PosShiftService } from "../src/pos/shift-service.js";
+import { PosSettingsService } from "../src/pos/pos-settings-service.js";
 import { PrismaPosShiftTreasuryAdapter } from "../src/pos/adapters/prisma-pos-shift-treasury-adapter.js";
 import { SourceAccrualPosVarianceAdapter } from "../src/pos/adapters/source-accrual-pos-variance-adapter.js";
 import { SourceAccrualPostingService } from "../src/core-accounting/source-accruals/source-accrual-posting.js";
@@ -95,6 +96,9 @@ describe.runIf(enabled)("POS cash-sale vertical slice with MariaDB", () => {
     await prisma!.fiscalYear.deleteMany({ where: { companyId, id } });
   }
 
+  // ADR-105: the policy test restores the company to optional shifts even when it fails.
+  const clearPosSettings = () => prisma!.posSettings.deleteMany({ where: { companyId } });
+
   // ADR-091: the shift tests point POS_CASH_OVER_SHORT at their own account and restore the company's mapping afterwards.
   let savedOverShort: { accountId: bigint; source: AccountingDefaultMappingSource } | null | undefined;
   async function restoreOverShortMapping() {
@@ -111,8 +115,9 @@ describe.runIf(enabled)("POS cash-sale vertical slice with MariaDB", () => {
     currencyId = (await prisma!.company.findUniqueOrThrow({ where: { id: companyId } })).baseCurrencyId;
     const staleYear = await prisma!.fiscalYear.findFirst({ where: { companyId, name: "IT-POS-2048" } });
     if (staleYear) await removeYear(staleYear.id);
-    await prisma!.idempotencyRecord.deleteMany({ where: { companyId, operation: { in: ["COMPLETE_POS_CHECKOUT", "COMPLETE_POS_RETURN", "OPEN_POS_SHIFT", "CLOSE_POS_SHIFT"] } } });
-    await prisma!.auditLog.deleteMany({ where: { companyId, entityType: { in: ["POS_SALE", "POS_RETURN", "CUSTOMER_REFUND", "POS_SHIFT"] } } });
+    await clearPosSettings();
+    await prisma!.idempotencyRecord.deleteMany({ where: { companyId, operation: { in: ["COMPLETE_POS_CHECKOUT", "COMPLETE_POS_RETURN", "OPEN_POS_SHIFT", "CLOSE_POS_SHIFT", "SUPERVISOR_CLOSE_POS_SHIFT", "UPDATE_POS_SETTINGS"] } } });
+    await prisma!.auditLog.deleteMany({ where: { companyId, entityType: { in: ["POS_SALE", "POS_RETURN", "CUSTOMER_REFUND", "POS_SHIFT", "POS_SETTINGS"] } } });
 
     const staleItems = await prisma!.inventoryItem.findMany({ where: { companyId, code: "IT-POS-ITEM" }, select: { id: true } });
     if (staleItems.length) {
@@ -171,7 +176,8 @@ describe.runIf(enabled)("POS cash-sale vertical slice with MariaDB", () => {
     const sales = createSalesInvoiceService(prisma!, { taxes, inventory, stock });
     const receipts = createReceiptService(prisma!, { treasury });
     const saleQueries = new PrismaPosSaleQueryAdapter(prisma!);
-    const pos = new PosService(prisma!, sales, receipts, saleQueries, { credits: sales, refunds: receipts, detail: saleQueries });
+    const posSettings = new PosSettingsService(prisma!, new PrismaPosShiftTreasuryAdapter());
+    const pos = new PosService(prisma!, sales, receipts, saleQueries, { credits: sales, refunds: receipts, detail: saleQueries }, posSettings);
     app = createApp({
       NODE_ENV: "test",
       PORT: 3000,
@@ -181,14 +187,15 @@ describe.runIf(enabled)("POS cash-sale vertical slice with MariaDB", () => {
       SESSION_TTL_HOURS: 12,
       DATABASE_URL: databaseUrl,
     }, { auth, pos, posRecovery: new PosRecoveryService(new PrismaPosRecoveryQueryAdapter(prisma!)),
-      posShifts: new PosShiftService(prisma!, new PrismaPosShiftTreasuryAdapter(), new SourceAccrualPosVarianceAdapter(new SourceAccrualPostingService())), sellingProfiles: createSellingProfileService(prisma!) });
+      posShifts: new PosShiftService(prisma!, new PrismaPosShiftTreasuryAdapter(), new SourceAccrualPosVarianceAdapter(new SourceAccrualPostingService())), posSettings, sellingProfiles: createSellingProfileService(prisma!) });
   });
 
   afterAll(async () => {
     if (!prisma) return;
     await restoreOverShortMapping();
-    await prisma.idempotencyRecord.deleteMany({ where: { companyId, operation: { in: ["COMPLETE_POS_CHECKOUT", "COMPLETE_POS_RETURN", "OPEN_POS_SHIFT", "CLOSE_POS_SHIFT"] } } });
-    await prisma.auditLog.deleteMany({ where: { companyId, entityType: { in: ["POS_SALE", "POS_RETURN", "CUSTOMER_REFUND", "POS_SHIFT", "SALES_INVOICE", "RECEIPT", "INVENTORY_MOVEMENT"] } } });
+    await clearPosSettings();
+    await prisma.idempotencyRecord.deleteMany({ where: { companyId, operation: { in: ["COMPLETE_POS_CHECKOUT", "COMPLETE_POS_RETURN", "OPEN_POS_SHIFT", "CLOSE_POS_SHIFT", "SUPERVISOR_CLOSE_POS_SHIFT", "UPDATE_POS_SETTINGS"] } } });
+    await prisma.auditLog.deleteMany({ where: { companyId, entityType: { in: ["POS_SALE", "POS_RETURN", "CUSTOMER_REFUND", "POS_SHIFT", "POS_SETTINGS", "SALES_INVOICE", "RECEIPT", "INVENTORY_MOVEMENT"] } } });
     if (yearId) await removeYear(yearId);
     if (balanceId) await prisma.inventoryBalance.deleteMany({ where: { id: balanceId, companyId } });
     if (itemId) {
@@ -515,5 +522,82 @@ describe.runIf(enabled)("POS cash-sale vertical slice with MariaDB", () => {
     const even = await post(`/pos/shifts/${third.body.id}/close`, "270e8400-e29b-41d4-a716-446655440001", { countedCash: "100.0000" }).expect(200);
     expect(even.body).toMatchObject({ variance: "0.0000", varianceJournal: null });
     await restoreOverShortMapping();
+  }, 30_000);
+
+  it("lets a supervisor close an absent cashier's shift and can require an open shift for cash (ADR-105)", async () => {
+    const agent = request.agent(app);
+    const csrf = await agent.get("/api/v1/auth/csrf").expect(200);
+    const login = await agent.post("/api/v1/auth/login").set("X-CSRF-Token", csrf.body.csrfToken)
+      .send({ email: "admin@mcap.local", password }).expect(200);
+    await agent.put("/api/v1/auth/context").set("X-CSRF-Token", login.body.csrfToken).send({ companyId: companyId.toString() }).expect(204);
+    const posHeaders = { "X-POS-Expected-User-Id": userId.toString(), "X-POS-Expected-Company-Id": companyId.toString() };
+    const send = (method: "post" | "put", path: string, key: string, body: object) => agent[method](`/api/v1${path}`)
+      .set(posHeaders).set("X-CSRF-Token", login.body.csrfToken).set("Idempotency-Key", key).send(body);
+    const checkoutBody = {
+      fiscalPeriodId: periodId.toString(), documentDate: "2048-08-30", description: "بيع بسياسة الوردية",
+      customerId: customerId.toString(), warehouseId: warehouseId.toString(), currencyId: currencyId.toString(), exchangeRate: "1.00000000",
+      cashBankAccountId: cashBankAccountId.toString(), paymentMethodId: paymentMethodId.toString(), referenceNumber: null,
+      lines: [{ inventoryItemId: itemId.toString(), description: "صنف POS", quantity: "1.000000", unitPrice: "25.0000",
+        discountAmount: "0.0000", revenueAccountId: accountIds[2]!.toString(), costCenterId: null, taxRateId: null }],
+    };
+    const refused = async (attemptKey: string, reason: string) => {
+      await send("post", "/pos/checkouts", attemptKey, checkoutBody).expect(422)
+        .expect(({ body }) => expect(body).toMatchObject({ code: "POS_CHECKOUT_REJECTED", reason }));
+      // The sealed refusal lets the cashier's cart unlock instead of staying unconfirmed.
+      await agent.post("/api/v1/pos/checkouts/recovery").set(posHeaders).set("X-CSRF-Token", login.body.csrfToken).send({ attemptKey })
+        .expect(200).expect(({ body }) => expect(body).toMatchObject({ outcome: "REJECTED", rejection: { reason } }));
+    };
+
+    // An absent cashier holds the drawer.
+    const absent = await prisma!.user.findFirstOrThrow({ where: { id: { not: userId } }, select: { id: true } });
+    const openBody = { cashBankAccountId: cashBankAccountId.toString(), openingFloat: "40.0000" };
+    const opened = await send("post", "/pos/shifts", "a10e8400-e29b-41d4-a716-446655440000", openBody).expect(201);
+    const shiftId = opened.body.id as string;
+    await prisma!.posShift.update({ where: { id_companyId: { id: BigInt(shiftId), companyId } }, data: { openedById: absent.id } });
+    await refused("a20e8400-e29b-41d4-a716-446655440000", "SHIFT_HELD_BY_OTHER_CASHIER");
+    await send("post", `/pos/shifts/${shiftId}/close`, "a30e8400-e29b-41d4-a716-446655440000", { countedCash: "40.0000" })
+      .expect(422).expect(({ body }) => expect(body.reason).toBe("SHIFT_HELD_BY_OTHER_CASHIER"));
+    await send("post", `/pos/shifts/${shiftId}/supervisor-close`, "a40e8400-e29b-41d4-a716-446655440000", { countedCash: "40.0000" }).expect(400);
+    const closeBody = { countedCash: "40.0000", closingNote: "غادر الكاشير دون إغلاق" };
+    const [closed, replayed] = await Promise.all([
+      send("post", `/pos/shifts/${shiftId}/supervisor-close`, "a50e8400-e29b-41d4-a716-446655440000", closeBody),
+      send("post", `/pos/shifts/${shiftId}/supervisor-close`, "a50e8400-e29b-41d4-a716-446655440000", closeBody),
+    ]);
+    expect([closed.status, replayed.status], JSON.stringify([closed.body, replayed.body])).toEqual([200, 200]);
+    expect(replayed.body).toEqual(closed.body);
+    expect(closed.body).toMatchObject({ status: "CLOSED", openedBy: { id: absent.id.toString() }, closedBy: { id: userId.toString() },
+      variance: "0.0000", closingNote: closeBody.closingNote, varianceJournal: null });
+    const audit = await prisma!.auditLog.findFirstOrThrow({ where: { companyId, entityType: "POS_SHIFT", entityId: shiftId, action: "POS_SHIFT_CLOSED" } });
+    expect(audit.details).toMatchObject({ supervised: true, openedById: absent.id.toString() });
+    const history = await agent.get(`/api/v1/pos/shifts?status=CLOSED&cashBankAccountId=${cashBankAccountId}`).set(posHeaders).expect(200);
+    expect(history.body.data[0].id).toBe(shiftId);
+    expect(history.body.data.every((row: { cashBankAccount: { id: string } }) => row.cashBankAccount.id === cashBankAccountId.toString())).toBe(true);
+
+    // The company policy: defaults, optimistic version, then a refused sale and an accepted one.
+    await agent.get("/api/v1/pos/settings").set(posHeaders).expect(200)
+      .expect(({ body }) => expect(body).toMatchObject({ requireOpenShift: false, version: 0 }));
+    await send("put", "/pos/settings", "b10e8400-e29b-41d4-a716-446655440000", { requireOpenShift: true, version: 0 }).expect(200)
+      .expect(({ body }) => expect(body).toMatchObject({ requireOpenShift: true, version: 1 }));
+    await send("put", "/pos/settings", "b20e8400-e29b-41d4-a716-446655440000", { requireOpenShift: false, version: 0 }).expect(409);
+    await refused("b30e8400-e29b-41d4-a716-446655440000", "SHIFT_REQUIRED");
+    const salesBefore = await prisma!.posSale.count({ where: { companyId } });
+    // The policy is about cash drawers only; an account of another type is never blocked by it.
+    await prisma!.cashBankAccount.update({ where: { id_companyId: { id: cashBankAccountId, companyId } }, data: { accountType: "BANK" } });
+    try {
+      const bankSale = await send("post", "/pos/checkouts", "b40e8400-e29b-41d4-a716-446655440000", checkoutBody);
+      expect(bankSale.body.reason).not.toBe("SHIFT_REQUIRED");
+    } finally {
+      await prisma!.cashBankAccount.update({ where: { id_companyId: { id: cashBankAccountId, companyId } }, data: { accountType: "CASH" } });
+    }
+    const second = await send("post", "/pos/shifts", "b50e8400-e29b-41d4-a716-446655440000", openBody).expect(201);
+    const sale = await send("post", "/pos/checkouts", "b60e8400-e29b-41d4-a716-446655440000", checkoutBody).expect(201);
+    expect((await prisma!.posSale.findUniqueOrThrow({ where: { id: BigInt(sale.body.id) } })).shiftId).toBe(BigInt(second.body.id));
+    expect(await prisma!.posSale.count({ where: { companyId } })).toBeGreaterThan(salesBefore);
+    await send("post", `/pos/shifts/${second.body.id}/close`, "b70e8400-e29b-41d4-a716-446655440000", { countedCash: "65.0000" }).expect(200);
+    await send("post", `/pos/sales/${sale.body.id}/returns`, "b80e8400-e29b-41d4-a716-446655440000", {
+      fiscalPeriodId: periodId.toString(), documentDate: "2048-08-30", cashBankAccountId: cashBankAccountId.toString(),
+      paymentMethodId: paymentMethodId.toString(), referenceNumber: null, reason: "رد بلا وردية", lines: [{ sourceLineNumber: 1, quantity: "1.000000" }],
+    }).expect(422).expect(({ body }) => expect(body.reason).toBe("SHIFT_REQUIRED"));
+    await send("put", "/pos/settings", "b90e8400-e29b-41d4-a716-446655440000", { requireOpenShift: false, version: 1 }).expect(200);
   }, 30_000);
 });

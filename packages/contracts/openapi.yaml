@@ -2,7 +2,7 @@ openapi: 3.1.0
 jsonSchemaDialect: https://json-schema.org/draft/2020-12/schema
 info:
   title: Core Accounting MVP API
-  version: 1.85.0
+  version: 1.86.0
   description: 'مواصفات REST API للنواة المحاسبية القابلة للتوسع.
 
 
@@ -15188,6 +15188,7 @@ paths:
       - $ref: '#/components/parameters/Page'
       - $ref: '#/components/parameters/PageSize'
       - { name: status, in: query, required: false, schema: { type: string, enum: [OPEN, CLOSED] } }
+      - { name: cashBankAccountId, in: query, required: false, schema: { type: string, pattern: '^[1-9][0-9]*$' } }
       responses:
         '200':
           description: قائمة الورديات
@@ -15306,6 +15307,106 @@ paths:
         '503': { $ref: '#/components/responses/ConcurrencyRetryExhausted' }
         '504': { $ref: '#/components/responses/RequestDeadlineExceeded' }
       x-permission: pos.shifts
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+  /pos/shifts/{shiftId}/supervisor-close:
+    post:
+      tags: [Point of Sale]
+      summary: إغلاق المشرف لوردية أي كاشير مع ملاحظة إلزامية
+      description: ADR-105. Same Z report, variance journal and locking as closePosShift, for a shift opened by any cashier. The closing note is always required and the audit log records both users.
+      operationId: supervisorClosePosShift
+      parameters:
+      - $ref: '#/components/parameters/PosExpectedUserId'
+      - $ref: '#/components/parameters/PosExpectedCompanyId'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      - { name: shiftId, in: path, required: true, schema: { type: string, pattern: '^[1-9][0-9]*$' } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PosShiftSupervisorCloseRequest' }
+      responses:
+        '200':
+          description: أُغلقت الوردية
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/PosShift'
+                - type: object
+                  required: [posContext]
+                  properties:
+                    posContext: { $ref: '#/components/schemas/PosResponseContext' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+        '503': { $ref: '#/components/responses/ConcurrencyRetryExhausted' }
+        '504': { $ref: '#/components/responses/RequestDeadlineExceeded' }
+      x-permission: pos.shifts.manage
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+  /pos/settings:
+    get:
+      tags: [Point of Sale]
+      summary: عرض إعدادات نقاط البيع للشركة
+      description: ADR-105. A company that never saved settings gets the defaults at version 0.
+      operationId: getPosSettings
+      parameters:
+      - $ref: '#/components/parameters/PosExpectedUserId'
+      - $ref: '#/components/parameters/PosExpectedCompanyId'
+      responses:
+        '200':
+          description: إعدادات نقاط البيع
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/PosSettings'
+                - type: object
+                  required: [posContext]
+                  properties:
+                    posContext: { $ref: '#/components/schemas/PosResponseContext' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+      x-permission: pos.view
+      security: [{ SessionCookie: [] }]
+    put:
+      tags: [Point of Sale]
+      summary: تعديل إعدادات نقاط البيع للشركة
+      description: ADR-105. requireOpenShift refuses checkouts and returns on a cash drawer without an open shift (SHIFT_REQUIRED).
+      operationId: updatePosSettings
+      parameters:
+      - $ref: '#/components/parameters/PosExpectedUserId'
+      - $ref: '#/components/parameters/PosExpectedCompanyId'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PosSettingsUpdateRequest' }
+      responses:
+        '200':
+          description: حُفظت الإعدادات
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/PosSettings'
+                - type: object
+                  required: [posContext]
+                  properties:
+                    posContext: { $ref: '#/components/schemas/PosResponseContext' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+        '503': { $ref: '#/components/responses/ConcurrencyRetryExhausted' }
+        '504': { $ref: '#/components/responses/RequestDeadlineExceeded' }
+      x-permission: pos.shifts.manage
       security: [{ SessionCookie: [], CsrfToken: [] }]
   /pos/checkouts:
     post:
@@ -29147,6 +29248,30 @@ components:
           type: [string, 'null']
           format: date
           description: ADR-091. Business date of the over/short journal. Defaults to today in the company time zone.
+    PosShiftSupervisorCloseRequest:
+      type: object
+      additionalProperties: false
+      required: [countedCash, closingNote]
+      properties:
+        countedCash: { type: string, pattern: '^(0|[1-9][0-9]{0,14})(\.[0-9]{1,4})?$' }
+        closingNote: { type: string, x-trim: true, minLength: 3, maxLength: 500 }
+        documentDate:
+          type: [string, 'null']
+          format: date
+          description: ADR-091. Business date of the over/short journal. Defaults to today in the company time zone.
+    PosSettingsUpdateRequest:
+      type: object
+      additionalProperties: false
+      required: [requireOpenShift, version]
+      properties:
+        requireOpenShift: { type: boolean }
+        version: { type: integer, minimum: 0, description: The version last read; 0 when no settings were saved yet }
+    PosSettings:
+      type: object
+      required: [requireOpenShift, version]
+      properties:
+        requireOpenShift: { type: boolean }
+        version: { type: integer, minimum: 0, description: Optimistic version; 0 while the company uses the defaults }
     PosShift:
       type: object
       required: [id, status, cashBankAccount, openedBy, openedAt, openingFloat, closedBy, closedAt, salesCount, salesTotal, returnsCount, refundsTotal, expectedCash, countedCash, variance, closingNote, varianceJournal, version]
@@ -29349,7 +29474,7 @@ components:
         reason: { $ref: '#/components/schemas/PosCheckoutRejectionReason' }
     PosCheckoutRejectionReason:
       type: string
-      enum: [INVALID_STATE, PERIOD_CLOSED, DATE_OUTSIDE_PERIOD, INVALID_CUSTOMER, INVALID_ACCOUNT, INVALID_COST_CENTER, INVALID_TAX_RATE, INVALID_CURRENCY, WAREHOUSE_REQUIRED, INVALID_WAREHOUSE, INVALID_INVENTORY_ITEM, INVALID_QUANTITY_PRECISION, INSUFFICIENT_STOCK, INVENTORY_VALUATION_REQUIRED, INVENTORY_VALUE_MISMATCH, INVENTORY_ACCOUNTING_NOT_CONFIGURED, INVALID_LINE, INVALID_DISCOUNT, INVALID_TOTAL, COUNTERPARTY_REQUIRED, INVALID_CASH_BANK_ACCOUNT, INVALID_PAYMENT_METHOD, REFERENCE_REQUIRED, INVALID_AMOUNT, ALLOCATION_REQUIRED, ALLOCATION_MISMATCH, INVALID_ALLOCATION, OVER_ALLOCATION, REALIZED_FX_ACCOUNT_NOT_CONFIGURED]
+      enum: [INVALID_STATE, PERIOD_CLOSED, DATE_OUTSIDE_PERIOD, INVALID_CUSTOMER, INVALID_ACCOUNT, INVALID_COST_CENTER, INVALID_TAX_RATE, INVALID_CURRENCY, WAREHOUSE_REQUIRED, INVALID_WAREHOUSE, INVALID_INVENTORY_ITEM, INVALID_QUANTITY_PRECISION, INSUFFICIENT_STOCK, INVENTORY_VALUATION_REQUIRED, INVENTORY_VALUE_MISMATCH, INVENTORY_ACCOUNTING_NOT_CONFIGURED, INVALID_LINE, INVALID_DISCOUNT, INVALID_TOTAL, COUNTERPARTY_REQUIRED, INVALID_CASH_BANK_ACCOUNT, INVALID_PAYMENT_METHOD, REFERENCE_REQUIRED, INVALID_AMOUNT, ALLOCATION_REQUIRED, ALLOCATION_MISMATCH, INVALID_ALLOCATION, OVER_ALLOCATION, REALIZED_FX_ACCOUNT_NOT_CONFIGURED, SHIFT_HELD_BY_OTHER_CASHIER, SHIFT_REQUIRED]
     PosCheckoutRejectedProblem:
       allOf:
       - type: object
