@@ -47,6 +47,15 @@ describe("CRM opportunity outcome actions (ADR-082)", () => {
     expect(openProjectBody(opportunity, data)).toMatchObject({ kind: "CONSULTING_ENGAGEMENT", conflictCheckId: null });
   });
 
+  it("opens the matter behind the ethical wall only when ticked (ADR-089)", () => {
+    const opportunity = { id: "b2f3c3b4-6c43-4f1b-9d43-2a1e1d3c9f10", customerId: "9" };
+    const data = new FormData();
+    data.set("kind", "LEGAL_MATTER");
+    expect(openProjectBody(opportunity, data)).not.toHaveProperty("accessMode");
+    data.set("restricted", "on");
+    expect(openProjectBody(opportunity, data)).toMatchObject({ accessMode: "RESTRICTED" });
+  });
+
   it("lists only checks cleared for the opportunity's customer", () => {
     const check = (id: string, customerId: string | null) => ({ id, customer: customerId ? { id: customerId, code: "C", nameAr: "ع" } : null }) as ConflictCheck;
     expect(checksForCustomer([check("1", "9"), check("2", "10"), check("3", null)], "9").map((row) => row.id)).toEqual(["1"]);

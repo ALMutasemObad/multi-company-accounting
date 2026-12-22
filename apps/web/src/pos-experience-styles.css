@@ -347,3 +347,8 @@
 @media (max-width: 390px) {
   .pos-experience-products, .pos-experience-products.tiles { grid-template-columns: minmax(0, 1fr); }
 }
+
+.pos-shift-report { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 16px; margin: 12px 0; }
+.pos-shift-report dt { font-weight: 700; }
+.pos-shift-report dd { margin: 0; overflow-wrap: anywhere; }
+.pos-shift-history, .pos-shift-policy { margin-block-start: 16px; }

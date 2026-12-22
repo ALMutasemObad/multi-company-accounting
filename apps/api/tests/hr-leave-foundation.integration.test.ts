@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createDatabase } from "../src/database.js";
 import { HrService } from "../src/hr/hr-service.js";
+import { leaveBalancesXlsx } from "../src/hr/hr-leave-balance-report.js";
 import { HrLeaveService } from "../src/hr/hr-leave-service.js";
 import { HrIdentityAdapter } from "../src/users/hr-identity-adapter.js";
 
@@ -250,6 +251,16 @@ describe.runIf(enabled)("HR leave foundation with MariaDB (ADR-050)", () => {
     })).rejects.toMatchObject({ reason: "REFERENCE_NOT_FOUND" });
     const foreignBalances = await leave.listBalances(foreignContext(), {});
     expect(foreignBalances.data).toEqual([]);
+  });
+
+  it("reports every balance of a year with movements that add up to it", async () => {
+    const { leaveYear } = await prisma!.hrLeaveBalance.findFirstOrThrow({ where: { companyId }, orderBy: { id: "asc" } });
+    const rows = await leave.balanceReport(context(), leaveYear);
+    expect(rows).toHaveLength((await leave.listBalances(context(), { leaveYear })).data.length);
+    for (const row of rows) {
+      expect(Object.values(row.moved).reduce((sum, value) => sum + value.toNumber(), 0)).toBe(row.balanceDays.toNumber());
+    }
+    expect(leaveBalancesXlsx(rows, leaveYear).subarray(0, 2).toString()).toBe("PK");
   });
 
   it("keeps every stored balance equal to the sum of its movements", async () => {

@@ -1,4 +1,4 @@
-import { resolveDocumentBranch } from "../branches/branch-reference.js";
+import { branchDocumentSequence, inventoryMovementBranchScope, resolveDocumentBranch } from "../branches/branch-reference.js";
 import { Prisma, type AccountingDefaultMappingKey, type InventoryMovementType, type PrismaClient } from "@prisma/client";
 import {
   AccountingDefaultMappingError,
@@ -338,10 +338,10 @@ export class InventoryMovementService implements InventoryInvoiceStockPort {
   }
 
   /** The movements-list filter, shared verbatim by the list and its export. */
-  private movementListWhere(
+  private async movementListWhere(
     context: ActorContext,
     input: InventoryMovementListFilters,
-  ): Prisma.InventoryMovementWhereInput {
+  ): Promise<Prisma.InventoryMovementWhereInput> {
     const lineFilter: Prisma.InventoryMovementLineWhereInput = {
       ...(input.inventoryItemId ? { inventoryItemId: input.inventoryItemId } : {}),
       ...(input.warehouseId
@@ -350,6 +350,7 @@ export class InventoryMovementService implements InventoryInvoiceStockPort {
     };
     const where: Prisma.InventoryMovementWhereInput = {
       companyId: context.companyId,
+      AND: [await inventoryMovementBranchScope(this.prisma, context)],
       ...(input.movementType ? { movementType: input.movementType } : {}),
       ...(input.dateFrom || input.dateTo
         ? {
@@ -379,7 +380,7 @@ export class InventoryMovementService implements InventoryInvoiceStockPort {
     context: ActorContext,
     input: InventoryMovementListFilters & { page: number; pageSize: number },
   ) {
-    const where = this.movementListWhere(context, input);
+    const where = await this.movementListWhere(context, input);
     return this.prisma.$transaction(async (tx) => ({
       data: await tx.inventoryMovement.findMany({
         where,
@@ -404,7 +405,7 @@ export class InventoryMovementService implements InventoryInvoiceStockPort {
    * entry records the export, like the count exports.
    */
   async exportMovements(context: ActorContext, input: InventoryMovementListFilters) {
-    const where = this.movementListWhere(context, input);
+    const where = await this.movementListWhere(context, input);
     return this.prisma.$transaction(async (tx) => {
       const rowCount = await tx.inventoryMovementLine.count({
         where: { companyId: context.companyId, movement: where },
@@ -467,7 +468,7 @@ export class InventoryMovementService implements InventoryInvoiceStockPort {
 
   async getMovement(context: ActorContext, id: bigint) {
     const value = await this.prisma.inventoryMovement.findFirst({
-      where: { id, companyId: context.companyId },
+      where: { id, companyId: context.companyId, ...await inventoryMovementBranchScope(this.prisma, context) },
       include: {
         createdBy: { select: { displayName: true } },
         accountingDocument: { select: { documentNumber: true, status: true, version: true } },
@@ -990,7 +991,7 @@ export class InventoryMovementService implements InventoryInvoiceStockPort {
       },
       async (tx) => {
         const original = await tx.inventoryMovement.findFirst({
-          where: { id, companyId: context.companyId },
+          where: { id, companyId: context.companyId, ...await inventoryMovementBranchScope(tx, context) },
           include: {
             accountingDocument: true,
             lines: { orderBy: { lineNumber: "asc" } },
@@ -1009,12 +1010,13 @@ export class InventoryMovementService implements InventoryInvoiceStockPort {
             actorUserId: context.userId,
             reversalDate: movementDate(input.reversalDate),
             description: () => `عكس ${original.movementNumber}: ${reason}`,
-            reserveDocumentNumber: (sequenceTx, period, documentType) =>
+            reserveDocumentNumber: (sequenceTx, period, documentType, branchId) =>
               this.reserveDocumentNumberInTransaction(
                 sequenceTx,
                 context.companyId,
                 period.fiscalYearId,
                 documentType,
+                branchId,
               ),
             beforeLedger: async (postingTx) => {
               const lockedOriginal = await this.lockManualMovement(
@@ -1139,13 +1141,14 @@ export class InventoryMovementService implements InventoryInvoiceStockPort {
     if (!lockedPeriod || lockedPeriod.status === "CLOSED") {
       throw new InventoryMovementError("PERIOD_CLOSED");
     }
+    const documentBranchId = await resolveDocumentBranch(tx, context, { warehouseIds: input.lines.flatMap((line) => [line.fromWarehouseId, line.toWarehouseId]) });
     const documentNumber = await this.reserveDocumentNumberInTransaction(
       tx,
       context.companyId,
       lockedPeriod.fiscalYearId,
       "INVENTORY_ADJUSTMENT",
+      documentBranchId,
     );
-    const documentBranchId = await resolveDocumentBranch(tx, context, { warehouseIds: input.lines.flatMap((line) => [line.fromWarehouseId, line.toWarehouseId]) });
     const document = await tx.accountingDocument.create({
       data: {
         branchId: documentBranchId,
@@ -2528,14 +2531,15 @@ export class InventoryMovementService implements InventoryInvoiceStockPort {
     tx: Prisma.TransactionClient,
     companyId: bigint,
     fiscalYearId: bigint,
-    documentType: string,
+    baseDocumentType: string,
+    branchId: bigint,
   ) {
     const year = await tx.fiscalYear.findFirst({
       where: { id: fiscalYearId, companyId },
       select: { startDate: true, endDate: true },
     });
     if (!year) throw new InventoryMovementError("PERIOD_CLOSED");
-    const prefix = `${year.startDate.toISOString().slice(0, 10).replaceAll("-", "")}-${year.endDate.toISOString().slice(0, 10).replaceAll("-", "")}-`;
+    const { documentType, prefix } = await branchDocumentSequence(tx, companyId, branchId, baseDocumentType, `${year.startDate.toISOString().slice(0, 10).replaceAll("-", "")}-${year.endDate.toISOString().slice(0, 10).replaceAll("-", "")}-`);
     const sequence = await tx.documentSequence.upsert({
       where: { fiscalYearId_documentType: { fiscalYearId, documentType } },
       update: {},
