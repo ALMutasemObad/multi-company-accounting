@@ -153,6 +153,22 @@ describe.runIf(enabled)("HR foundation with MariaDB", () => {
       .rejects.toMatchObject({ reason: "REFERENCE_IN_USE" });
   });
 
+  it("assigns an employee to an active branch of the company (ADR-035 3b-3)", async () => {
+    const headOffice = await prisma!.branch.findFirstOrThrow({ where: { companyId, isHeadOffice: true } });
+    const created = await service.createEmployee(context(), {
+      nameAr: "IT-HR-موظف الفرع",
+      employmentType: "FULL_TIME",
+      hireDate: "2058-01-02",
+      branchId: headOffice.id,
+      idempotencyKey: "it-hr-employee-create-branch-0001",
+    });
+    expect(created.employee.branch).toMatchObject({ id: headOffice.id.toString(), code: headOffice.code, isHeadOffice: true });
+    await expect(service.updateEmployee(context(), created.employee.id, { version: 0, branchId: 999_999_999n }))
+      .rejects.toMatchObject({ reason: "REFERENCE_NOT_FOUND" });
+    const cleared = await service.updateEmployee(context(), created.employee.id, { version: 0, branchId: null });
+    expect(cleared.employee.branch).toBeNull();
+  });
+
   it("keeps one active contract and ends it atomically with employment", async () => {
     const contractInput = {
       contractType: "PERMANENT" as const,

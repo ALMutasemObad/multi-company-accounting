@@ -401,6 +401,8 @@ h1, h2, h3, .brand strong { font-family: "Cairo", "Noto Sans Devanagari", Tahoma
 .status-chip.draft { background: var(--gold-soft); color: #8a681f; }
 .status-chip.reversed { background: var(--danger-soft); color: var(--danger); }
 .description-cell { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* ADR-035 phase 3b-3: the branch under a document number in a list. */
+.document-branch-tag { display: block; color: var(--muted); font-size: 12px; font-weight: 400; }
 .money-cell { color: var(--ink) !important; font-weight: 700; white-space: nowrap; }
 .pagination { display: flex; align-items: center; justify-content: space-between; margin-top: 16px; color: var(--muted); font-size: .82rem; }
 .pagination > div { display: flex; align-items: center; gap: 6px; }

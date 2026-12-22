@@ -34,6 +34,7 @@ const isoDate = (v: Date) => v.toISOString().slice(0, 10);
 const zero = () => new Prisma.Decimal(0);
 
 const documentJson = (v: AccountingDocument) => ({
+  branchId: v.branchId?.toString() ?? null,
   id: v.id.toString(),
   documentType: v.documentType,
   documentNumber: v.documentNumber,

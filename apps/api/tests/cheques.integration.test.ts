@@ -1,3 +1,4 @@
+import { ensureHeadOfficeBranch } from "../src/branches/branch-reference.js";
 import { verify } from "argon2";
 import { randomUUID } from "node:crypto";
 import request from "supertest";
@@ -65,7 +66,7 @@ describe.runIf(enabled)("post-dated cheques with MariaDB", () => {
   async function source(kind: "RECEIPT" | "PAYMENT", cashBankAccountId: bigint, status: "DRAFT" | "POSTED") {
     sequence += 1;
     const document = await prisma!.accountingDocument.create({
-      data: {
+      data: { branchId: await ensureHeadOfficeBranch(prisma!, companyId),
         companyId,
         fiscalPeriodId: periodId,
         documentType: kind,
