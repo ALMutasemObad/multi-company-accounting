@@ -61,6 +61,7 @@ const ApprovalsPage = lazy(() => import("./ApprovalsPage").then((module) => ({ d
 const ProfessionalProjectsPage = lazy(() => import("./ProfessionalProjectsPage").then((module) => ({ default: module.ProfessionalProjectsPage })));
 const GeneralProjectsPage = lazy(() => import("./GeneralProjectsPage").then((module) => ({ default: module.GeneralProjectsPage })));
 const HumanResourcesPage = lazy(() => import("./HumanResourcesPage").then((module) => ({ default: module.HumanResourcesPage })));
+const AttendancePage = lazy(() => import("./AttendancePage").then((module) => ({ default: module.AttendancePage })));
 const EmployeeAdvancesPage = lazy(() => import("./EmployeeAdvancesPage").then((module) => ({ default: module.EmployeeAdvancesPage })));
 const LeaveRequestsPage = lazy(() => import("./LeaveRequestsPage").then((module) => ({ default: module.LeaveRequestsPage })));
 const EmployeeExpensesPage = lazy(() => import("./EmployeeExpensesPage").then((module) => ({ default: module.EmployeeExpensesPage })));
@@ -525,6 +526,7 @@ export default function App() {
             {activeView === "payroll" && company && <PayrollPage companyId={company.id} companyName={company.name} userId={user.id} permissions={[...navigationAccess.permissionSet]} notify={notify} />}
             {activeView === "humanResources" && <HumanResourcesPage notify={notify} />}
             {activeView === "leaveRequests" && <LeaveRequestsPage notify={notify} />}
+            {activeView === "attendance" && <AttendancePage notify={notify} />}
             {activeView === "employeeAdvances" && <EmployeeAdvancesPage notify={notify} />}
             {activeView === "employeeExpenses" && <EmployeeExpensesPage notify={notify} />}
             {activeView === "sales" && <SalesInvoicesPage notify={notify} />}

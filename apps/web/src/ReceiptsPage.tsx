@@ -327,7 +327,7 @@ function ReceiptForm({
   const [exchangeRate, setExchangeRate] = useState(receipt?.exchangeRate ?? "1.00000000");
   const [methodId, setMethodId] = useState(receipt?.paymentMethodId ?? "");
   const [currencyId, setCurrencyId] = useState(receipt?.currencyId ?? "");
-  const [documentDate, setDocumentDate] = useState(receipt?.document.documentDate ?? new Date().toISOString().slice(0, 10));
+  const [documentDate, setDocumentDate] = useState(() => receipt?.document.documentDate ?? new Date().toISOString().slice(0, 10));
   const [counterpartyName, setCounterpartyName] = useState(
     receipt?.counterpartyNameSnapshot ?? "",
   );
@@ -344,12 +344,10 @@ function ReceiptForm({
     [currencyId, customerId, references.openInvoices],
   );
 
-  useEffect(() => {
-    if (!currencyId && references.currencies[0]) {
-      setCurrencyId(references.currencies[0].id);
-      setExchangeRate(exchangeRateForCurrency(references.currencies[0]));
-    }
-  }, [currencyId, references.currencies]);
+  if (!currencyId && references.currencies[0]) {
+    setCurrencyId(references.currencies[0].id);
+    setExchangeRate(exchangeRateForCurrency(references.currencies[0]));
+  }
 
   async function selectCurrency(id: string, date = documentDate) {
     const selected = references.currencies.find((item) => item.id === id);

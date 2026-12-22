@@ -40,6 +40,7 @@ import { inventoryMovementsExportCopy } from "./i18n/locales/inventory-movements
 import { movementsExportQuery } from "./inventory/movements-export";
 import { StockCardModal } from "./inventory/StockCardPanel";
 import { inventoryStockCardCopy } from "./i18n/locales/inventory-stock-card";
+import { useOnChange } from "./use-on-change";
 
 type Notice = (message: string, tone?: "success" | "error") => void;
 type Tab = InventorySection | "valuation-report" | "external-stock" | "inventory-count" | "fixed-assets" | "reorder-levels" | "bin-locations" | "abc-report";
@@ -61,7 +62,7 @@ export function InventoryPage({ notify, section, onSectionChange }: {
   const tabs: Tab[] = [...visibleInventorySections(permissionSet), ...(permissionSet.has("inventory_movements.view") ? ["valuation-report" as const, "external-stock" as const, "inventory-count" as const, "abc-report" as const] : []), ...(permissionSet.has("fixed_assets.view") ? ["fixed-assets" as const] : []), ...(permissionSet.has("inventory_catalog.view") ? ["reorder-levels" as const] : []), ...(permissionSet.has("warehouses.view") ? ["bin-locations" as const] : [])];
   const [selectedTab, setTab] = useState<Tab>(section ?? "warehouses");
   const tab = tabs.includes(selectedTab) ? selectedTab : tabs[0];
-  useEffect(() => { setTab(section ?? "warehouses"); }, [section]);
+  useOnChange(section, () => setTab(section ?? "warehouses"));
   return <section className="workspace-page">
     <PageHeader kicker={t("inventory.kicker")} title={t("inventory.title")} description={t("inventory.description")} />
     <div className="section-tabs" role="tablist" aria-label={t("inventory.tabs.label")}>
@@ -128,9 +129,7 @@ function BalancesPanel({ notify }: { notify: Notice }) {
   }, [inventoryItemId, nonZero, page, warehouseId]);
 
   useEffect(() => { void load(); }, [load]);
-  useEffect(() => {
-    if (!canInitializeValuation) setValuationBalance(null);
-  }, [canInitializeValuation]);
+  if (!canInitializeValuation && valuationBalance) setValuationBalance(null);
   return <>
     <div className="toolbar treasury-filters inventory-catalog-toolbar">
       <select aria-label={t("inventory.balances.warehouse")} value={warehouseId} onChange={(event) => { setPage(1); setWarehouseId(event.target.value); }}><option value="">{t("inventory.balances.allWarehouses")}</option>{warehouses.map((warehouse) => <option key={warehouse.id} value={warehouse.id}>{warehouse.code} — {localizedReferenceName(warehouse)}</option>)}</select>
@@ -213,10 +212,8 @@ function MovementsPanel({ notify }: { notify: Notice }) {
   }, [page, submittedSearch, typeFilter]);
 
   useEffect(() => { void load(); }, [load]);
-  useEffect(() => {
-    if (!canCreateMovement) setCreating(false);
-    if (!canReverseMovement) setReversing(null);
-  }, [canCreateMovement, canReverseMovement]);
+  if (!canCreateMovement && creating) setCreating(false);
+  if (!canReverseMovement && reversing) setReversing(null);
   const { locale } = useI18n();
   const exportCopy = localizedCopyFor(inventoryMovementsExportCopy, locale, "ar");
   async function downloadExport() {
@@ -257,7 +254,7 @@ type OpenCountLine = { inventoryItemId: string; warehouseId: string; sessionId: 
 function MovementForm({ warehouses, catalog, onClose, onSaved }: { warehouses: Warehouse[]; catalog: InventoryItem[]; onClose: () => void; onSaved: () => void }) {
   const { permissionSet } = useAuthorization();
   const [movementType, setMovementType] = useState<InventoryMovementType>("RECEIPT");
-  const [movementDate, setMovementDate] = useState(new Date().toISOString().slice(0, 10));
+  const [movementDate, setMovementDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [description, setDescription] = useState("");
   const [externalReference, setExternalReference] = useState("");
   const [lines, setLines] = useState<MovementLineDraft[]>([emptyMovementLine()]);
@@ -334,7 +331,7 @@ function MovementDetail({ movement, onClose, onReverse }: { movement: InventoryM
 
 function MovementReversalForm({ movement, onClose, onSaved }: { movement: InventoryMovement; onClose: () => void; onSaved: () => void }) {
   const { permissionSet } = useAuthorization();
-  const [reversalDate, setReversalDate] = useState(new Date().toISOString().slice(0, 10));
+  const [reversalDate, setReversalDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [reason, setReason] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -387,9 +384,7 @@ function WarehousesPanel({ notify }: { notify: Notice }) {
   }, [page, status, submittedSearch]);
 
   useEffect(() => { void load(); }, [load]);
-  useEffect(() => {
-    if (!canManage) setForm(null);
-  }, [canManage]);
+  if (!canManage && form) setForm(null);
 
   async function deactivate(item: Warehouse) {
     if (!canManage) return;
@@ -440,9 +435,7 @@ function UnitsPanel({ notify }: { notify: Notice }) {
   }, [page, status, submittedSearch]);
 
   useEffect(() => { void load(); }, [load]);
-  useEffect(() => {
-    if (!canManage) setForm(null);
-  }, [canManage]);
+  if (!canManage && form) setForm(null);
 
   async function deactivate(item: UnitOfMeasure) {
     if (!canManage) return;
@@ -511,12 +504,8 @@ function ItemsPanel({ notify }: { notify: Notice }) {
   }, [page, status, submittedSearch, unitFilter]);
 
   useEffect(() => { void load(); }, [load]);
-  useEffect(() => {
-    if (!canViewBarcodes) setBarcodeItem(null);
-  }, [canViewBarcodes]);
-  useEffect(() => {
-    if (!canManageCatalog) setForm(null);
-  }, [canManageCatalog]);
+  if (!canViewBarcodes && barcodeItem) setBarcodeItem(null);
+  if (!canManageCatalog && form) setForm(null);
 
   async function deactivate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -899,7 +888,7 @@ function ItemForm({ item, units, onClose, onSaved }: { item: InventoryItem | nul
 
 function ProductThumbnail({ src, alt }: { src?: string | null; alt: string }) {
   const [failed, setFailed] = useState(false);
-  useEffect(() => setFailed(false), [src]);
+  useOnChange(src, () => setFailed(false));
   return <span className="product-thumbnail">{src && !failed ? <img src={src} alt={alt} width={48} height={48} loading="lazy" decoding="async" onError={() => setFailed(true)} /> : <span aria-hidden="true" />}</span>;
 }
 

@@ -2,7 +2,7 @@ openapi: 3.1.0
 jsonSchemaDialect: https://json-schema.org/draft/2020-12/schema
 info:
   title: Core Accounting MVP API
-  version: 1.95.0
+  version: 1.96.0
   description: 'مواصفات REST API للنواة المحاسبية القابلة للتوسع.
 
 
@@ -106,6 +106,8 @@ tags:
   description: المشاريع والقضايا والاستشارات المهنية وأعضاؤها وسجلات الوقت والعقود والأسعار ومصدر فوترة الوقت المعتمد؛ تبقى حقائق الفاتورة والذمم لدى Sales والقيود لدى Core Accounting.
 - name: Human Resources
   description: الهيكل والموظفون والعقود غير المالية؛ الرواتب والهوية الوطنية والحسابات البنكية خارج هذه الشريحة.
+- name: Attendance
+  description: كشف الحضور اليومي وملخص الشهر؛ بلا أثر على الرواتب أو الدفاتر، والإجازات والعطل تُقرأ من HR.
 - name: Employee Advances
 - name: Employee Expenses
   description: مطالبات مصروفات الموظفين وبنودها ومراجعتها؛ لا يملك السياق HR أو Treasury أو Ledger، ولا يخزن ملفات الإيصالات.
@@ -6105,6 +6107,25 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
       x-permission: hr.leave.view
       security: [{ SessionCookie: [] }]
+  /hr/leave/balances.xlsx:
+    get:
+      tags: [Human Resources]
+      operationId: exportHrLeaveBalancesXlsx
+      summary: تنزيل أرصدة سنة إجازة ومجموع حركاتها بصيغة Excel
+      x-permission: hr.leave.view
+      security: [{ SessionCookie: [] }]
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - { name: leaveYear, in: query, required: true, schema: { type: integer, minimum: 2000, maximum: 2100 } }
+      responses:
+        '200':
+          description: ملف Excel
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema: { type: string, format: binary }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
   /hr/leave/balances/{balanceId}/movements:
     get:
       tags: [Human Resources]
@@ -6161,6 +6182,95 @@ paths:
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+      x-permission: hr.leave.manage
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+      x-idempotency-scope: user + company + operation + key
+  /hr/leave/holidays:
+    get:
+      tags: [Human Resources]
+      summary: عرض العطل الرسمية للشركة في سنة ميلادية
+      operationId: listHrCompanyHolidays
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - { name: year, in: query, required: true, schema: { type: integer, minimum: 2000, maximum: 2100 } }
+      responses:
+        '200': { description: العطل بترتيب التاريخ, content: { application/json: { schema: { $ref: '#/components/schemas/HrCompanyHolidayListResponse' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+      x-permission: hr.leave.view
+      security: [{ SessionCookie: [] }]
+    post:
+      tags: [Human Resources]
+      summary: إضافة عطلة رسمية ليوم أو أيام متتالية حتى 31 يومًا
+      operationId: createHrCompanyHolidays
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/CreateHrCompanyHolidaysRequest' } } }
+      responses:
+        '201': { description: الأيام المضافة, content: { application/json: { schema: { $ref: '#/components/schemas/CreateHrCompanyHolidaysResponse' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+      x-permission: hr.leave.manage
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+      x-idempotency-scope: user + company + operation + key
+  /hr/leave/holidays/{holidayId}:
+    delete:
+      tags: [Human Resources]
+      summary: حذف يوم عطلة رسمية؛ لا يغيّر الطلبات المرسلة
+      operationId: deleteHrCompanyHoliday
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - { name: holidayId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '204': { description: حُذف اليوم }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+      x-permission: hr.leave.manage
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+  /hr/leave/year-closings:
+    get:
+      tags: [Human Resources]
+      summary: معاينة إغلاق سنة إجازة وما يُرحَّل وما ينتهي
+      operationId: previewHrLeaveYearClosing
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - { name: leaveYear, in: query, required: true, schema: { type: integer, minimum: 2000, maximum: 2099 } }
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200': { description: الأرصدة التي لم تُغلق بعد, content: { application/json: { schema: { $ref: '#/components/schemas/HrLeaveYearClosingPreview' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+      x-permission: hr.leave.manage
+      security: [{ SessionCookie: [] }]
+    post:
+      tags: [Human Resources]
+      summary: إغلاق سنة إجازة منتهية على دفعات قابلة للإعادة
+      description: يغلق دفعة محدودة من الموظفين في كل أمر. كرّر الأمر بمفتاح جديد ما دام remainingBalances أكبر من صفر.
+      operationId: closeHrLeaveYear
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/CloseHrLeaveYearRequest' } } }
+      responses:
+        '200': { description: ما أُغلق في هذه الدفعة, content: { application/json: { schema: { $ref: '#/components/schemas/HrLeaveYearClosingResult' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '409': { $ref: '#/components/responses/Conflict' }
         '422': { $ref: '#/components/responses/BusinessRuleViolation' }
       x-permission: hr.leave.manage
@@ -6473,6 +6583,94 @@ paths:
         '422': { $ref: '#/components/responses/BusinessRuleViolation' }
         '503': { $ref: '#/components/responses/ConcurrencyRetryExhausted' }
         '504': { $ref: '#/components/responses/RequestDeadlineExceeded' }
+  /attendance/day:
+    get:
+      tags: [Attendance]
+      operationId: getAttendanceDay
+      summary: كشف حضور يوم واحد لكل من هو على رأس العمل فيه
+      description: ADR-051. يظهر يوم العطلة ونصيب اليوم من الإجازة المعتمدة دون نوعها.
+      x-permission: attendance.view
+      security: [{ SessionCookie: [] }]
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PageSize'
+      - $ref: '#/components/parameters/Search'
+      - { name: date, in: query, description: الافتراضي هو اليوم بتوقيت الشركة, schema: { type: string, format: date } }
+      responses:
+        '200':
+          description: Successful response
+          content: { application/json: { schema: { $ref: '#/components/schemas/AttendanceDaySheet' } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [Attendance]
+      operationId: saveAttendanceDay
+      summary: حفظ الصفوف المتغيرة من كشف اليوم معًا
+      description: ADR-051. الحالة الفارغة تحذف السجل. لا أثر على الرواتب ولا الدفاتر.
+      x-permission: attendance.manage
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/SaveAttendanceDay' } } }
+      responses:
+        '200':
+          description: Successful response
+          content: { application/json: { schema: { $ref: '#/components/schemas/AttendanceDaySaved' } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+        '503': { $ref: '#/components/responses/ConcurrencyRetryExhausted' }
+        '504': { $ref: '#/components/responses/RequestDeadlineExceeded' }
+      x-idempotency-scope: user + company + operation + key
+  /attendance/month:
+    get:
+      tags: [Attendance]
+      operationId: getAttendanceMonth
+      summary: ملخص حضور الشهر لكل موظف حتى اليوم
+      x-permission: attendance.view
+      security: [{ SessionCookie: [] }]
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PageSize'
+      - $ref: '#/components/parameters/Search'
+      - { name: month, in: query, description: الافتراضي هو الشهر الحالي بتوقيت الشركة, schema: { type: string, pattern: '^(19|20)[0-9]{2}-(0[1-9]|1[0-2])$' } }
+      responses:
+        '200':
+          description: Successful response
+          content: { application/json: { schema: { $ref: '#/components/schemas/AttendanceMonth' } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /attendance/month.xlsx:
+    get:
+      tags: [Attendance]
+      operationId: exportAttendanceMonthXlsx
+      summary: تنزيل ملخص حضور الشهر بصيغة Excel
+      x-permission: attendance.view
+      security: [{ SessionCookie: [] }]
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/Search'
+      - { name: month, in: query, description: الافتراضي هو الشهر الحالي بتوقيت الشركة, schema: { type: string, pattern: '^(19|20)[0-9]{2}-(0[1-9]|1[0-2])$' } }
+      responses:
+        '200':
+          description: ملف Excel
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema: { type: string, format: binary }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
   /employee-advances:
     get:
       tags: [Employee Advances]
@@ -21033,6 +21231,12 @@ components:
     ReverseEmployeeAdvance: {"type":"object","additionalProperties":false,"required":["version","reversalDate","reason"],"properties":{"version":{"type":"integer","minimum":0},"reversalDate":{"type":"string","format":"date"},"reason":{"type":"string","minLength":3,"maxLength":500}}}
     SettleEmployeeAdvance: {"type":"object","additionalProperties":false,"required":["version","kind","amount","settledOn","description"],"properties":{"version":{"type":"integer","minimum":0},"kind":{"type":"string","enum":["CASH_RETURN","SALARY_DEDUCTION","EXPENSE"]},"amount":{"type":"string","pattern":"^(?:0|[1-9][0-9]{0,14})(?:\\.[0-9]{1,4})?$"},"settledOn":{"type":"string","format":"date"},"description":{"type":"string","minLength":3,"maxLength":500},"cashBankAccountId":{"type":"string","pattern":"^[1-9][0-9]*$"},"costCenterId":{"type":"string","pattern":"^[1-9][0-9]*$"}}}
     ReverseEmployeeAdvanceSettlement: {"type":"object","additionalProperties":false,"required":["version","reversalDate"],"properties":{"version":{"type":"integer","minimum":0},"reversalDate":{"type":"string","format":"date"}}}
+    AttendanceStatus: {"type":"string","enum":["PRESENT","LATE","ABSENT"]}
+    AttendanceDaySheet: {"type":"object","additionalProperties":false,"required":["date","today","dayType","holidayName","data","meta"],"properties":{"date":{"type":"string","format":"date"},"today":{"type":"string","format":"date"},"dayType":{"type":"string","enum":["WORKDAY","WEEKEND","HOLIDAY"]},"holidayName":{"type":["string","null"]},"data":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["employee","own","leaveShare","record"],"properties":{"employee":{"$ref":"#/components/schemas/EmployeeReference"},"own":{"type":"boolean"},"leaveShare":{"type":"number","enum":[0,0.5,1]},"record":{"oneOf":[{"$ref":"#/components/schemas/AttendanceRecord"},{"type":"null"}]}}}},"meta":{"$ref":"#/components/schemas/PaginationMeta"}}}
+    AttendanceRecord: {"type":"object","additionalProperties":false,"required":["status","checkIn","checkOut","note","workedMinutes","version"],"properties":{"status":{"$ref":"#/components/schemas/AttendanceStatus"},"checkIn":{"type":["string","null"],"pattern":"^([01][0-9]|2[0-3]):[0-5][0-9]$"},"checkOut":{"type":["string","null"],"pattern":"^([01][0-9]|2[0-3]):[0-5][0-9]$"},"note":{"type":["string","null"]},"workedMinutes":{"type":["integer","null"],"minimum":0},"version":{"type":"integer","minimum":0}}}
+    SaveAttendanceDay: {"type":"object","additionalProperties":false,"required":["date","entries"],"properties":{"date":{"type":"string","format":"date"},"entries":{"type":"array","minItems":1,"maxItems":100,"items":{"type":"object","additionalProperties":false,"required":["employeeId","version","status"],"properties":{"employeeId":{"type":"string","format":"uuid"},"version":{"type":["integer","null"],"minimum":0},"status":{"type":["string","null"],"enum":["PRESENT","LATE","ABSENT",null]},"checkIn":{"type":["string","null"],"pattern":"^([01][0-9]|2[0-3]):[0-5][0-9]$"},"checkOut":{"type":["string","null"],"pattern":"^([01][0-9]|2[0-3]):[0-5][0-9]$"},"note":{"type":["string","null"],"maxLength":300}}}}}}
+    AttendanceDaySaved: {"type":"object","additionalProperties":false,"required":["date","saved"],"properties":{"date":{"type":"string","format":"date"},"saved":{"type":"integer","minimum":0}}}
+    AttendanceMonth: {"type":"object","additionalProperties":false,"required":["month","through","data","meta"],"properties":{"month":{"type":"string"},"through":{"type":["string","null"],"format":"date"},"data":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["employee","workdays","presentDays","lateDays","absentDays","leaveDays","unrecordedDays","workedMinutes"],"properties":{"employee":{"$ref":"#/components/schemas/EmployeeReference"},"workdays":{"type":"integer","minimum":0},"presentDays":{"type":"integer","minimum":0},"lateDays":{"type":"integer","minimum":0},"absentDays":{"type":"number","minimum":0,"multipleOf":0.5},"leaveDays":{"type":"number","minimum":0,"multipleOf":0.5},"unrecordedDays":{"type":"integer","minimum":0},"workedMinutes":{"type":"integer","minimum":0}}}},"meta":{"$ref":"#/components/schemas/PaginationMeta"}}}
     EmployeeAdvanceCommandResult: {"type":"object","additionalProperties":false,"required":["id","version"],"properties":{"id":{"type":"string","format":"uuid"},"version":{"type":"integer","minimum":0}}}
     EmployeeAdvanceSettlement: {"type":"object","additionalProperties":false,"required":["id","kind","amount","settledOn","description","documentNumber","reversedOn"],"properties":{"id":{"type":"string","format":"uuid"},"kind":{"type":"string","enum":["CASH_RETURN","SALARY_DEDUCTION","EXPENSE"]},"amount":{"type":"string","pattern":"^[0-9]+\\.[0-9]{4}$"},"settledOn":{"type":"string","format":"date"},"description":{"type":"string"},"documentNumber":{"type":"string"},"reversedOn":{"type":["string","null"],"format":"date"}}}
     EmployeeAdvance: {"type":"object","additionalProperties":false,"required":["id","employee","kind","status","currency","amount","settledAmount","outstandingAmount","purpose","dueOn","paidOn","documentNumber","cancelReason","version","createdAt","settlements"],"properties":{"id":{"type":"string","format":"uuid"},"employee":{"type":"object","additionalProperties":false,"required":["employeeNumber","nameAr"],"properties":{"employeeNumber":{"type":"string"},"nameAr":{"type":"string"}}},"kind":{"type":"string","enum":["ADVANCE","CUSTODY"]},"status":{"type":"string","enum":["DRAFT","PAID","CANCELLED"]},"currency":{"type":"object","additionalProperties":false,"required":["code","decimals"],"properties":{"code":{"type":"string"},"decimals":{"type":"integer","minimum":0}}},"amount":{"type":"string","pattern":"^[0-9]+\\.[0-9]{4}$"},"settledAmount":{"type":"string","pattern":"^[0-9]+\\.[0-9]{4}$"},"outstandingAmount":{"type":"string","pattern":"^[0-9]+\\.[0-9]{4}$"},"purpose":{"type":"string"},"dueOn":{"type":["string","null"],"format":"date"},"paidOn":{"type":["string","null"],"format":"date"},"documentNumber":{"type":["string","null"]},"cancelReason":{"type":["string","null"]},"version":{"type":"integer","minimum":0},"createdAt":{"type":"string","format":"date-time"},"settlements":{"type":"array","items":{"$ref":"#/components/schemas/EmployeeAdvanceSettlement"}}}}
@@ -35754,6 +35958,84 @@ components:
       properties:
         balance: { $ref: '#/components/schemas/HrLeaveBalance' }
         data: { type: array, items: { $ref: '#/components/schemas/HrLeaveBalanceMovement' } }
+    HrCompanyHoliday:
+      type: object
+      additionalProperties: false
+      required: [id, date, nameAr, nameEn]
+      properties:
+        id: { type: string, format: uuid }
+        date: { type: string, format: date }
+        nameAr: { type: string, maxLength: 160 }
+        nameEn: { type: [string, 'null'], maxLength: 160 }
+    HrCompanyHolidayListResponse:
+      type: object
+      additionalProperties: false
+      required: [data]
+      properties:
+        data: { type: array, items: { $ref: '#/components/schemas/HrCompanyHoliday' } }
+    CreateHrCompanyHolidaysRequest:
+      type: object
+      additionalProperties: false
+      required: [startDate, endDate, nameAr]
+      properties:
+        startDate: { type: string, format: date }
+        endDate: { type: string, format: date }
+        nameAr: { type: string, minLength: 1, maxLength: 160 }
+        nameEn: { type: [string, 'null'], maxLength: 160 }
+    CreateHrCompanyHolidaysResponse:
+      type: object
+      additionalProperties: false
+      required: [data, sentRequests]
+      properties:
+        data: { type: array, items: { $ref: '#/components/schemas/HrCompanyHoliday' } }
+        sentRequests: { type: integer, minimum: 0, description: Requests already sent that cover these days; they keep the count they were sent with. }
+    CloseHrLeaveYearRequest:
+      type: object
+      additionalProperties: false
+      required: [leaveYear]
+      properties:
+        leaveYear: { type: integer, minimum: 2000, maximum: 2099 }
+    HrLeaveYearClosingResult:
+      type: object
+      additionalProperties: false
+      required: [leaveYear, closedBalances, carriedDays, expiredDays, remainingBalances]
+      properties:
+        leaveYear: { type: integer, minimum: 2000, maximum: 2099 }
+        closedBalances: { type: integer, minimum: 0 }
+        carriedDays: { type: number, multipleOf: 0.5 }
+        expiredDays: { type: number, minimum: 0, multipleOf: 0.5 }
+        remainingBalances: { type: integer, minimum: 0 }
+    HrLeaveYearClosingPreview:
+      type: object
+      additionalProperties: false
+      required: [leaveYear, periodEnd, ended, pendingRequests, data, meta]
+      properties:
+        leaveYear: { type: integer, minimum: 2000, maximum: 2099 }
+        periodEnd: { type: string, format: date }
+        ended: { type: boolean }
+        pendingRequests: { type: integer, minimum: 0, description: Requests waiting for a decision that touch this year; closing waits for them. }
+        data:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [balanceId, employee, leaveType, remainingDays, carryDays, expiryDays]
+            properties:
+              balanceId: { type: string, format: uuid }
+              employee: { $ref: '#/components/schemas/EmployeeReference' }
+              leaveType:
+                type: object
+                additionalProperties: false
+                required: [id, code, nameAr, nameEn]
+                properties:
+                  id: { type: string, format: uuid }
+                  code: { type: string, maxLength: 40 }
+                  nameAr: { type: string, maxLength: 160 }
+                  nameEn: { type: [string, 'null'], maxLength: 160 }
+              remainingDays: { type: number, multipleOf: 0.5 }
+              carryDays: { type: number, multipleOf: 0.5 }
+              expiryDays: { type: number, minimum: 0, multipleOf: 0.5 }
+        meta: { $ref: '#/components/schemas/PaginationMeta' }
     GrantHrLeaveRequest:
       type: object
       additionalProperties: false

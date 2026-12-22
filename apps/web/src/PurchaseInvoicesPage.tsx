@@ -126,9 +126,7 @@ export function PurchaseInvoicesPage({ notify }: { notify: Notice }) {
 
   useEffect(() => { void load(); }, [load]);
   useEffect(() => { void loadReferences(); }, [loadReferences]);
-  useEffect(() => {
-    if (section !== activeSection) setSection(activeSection);
-  }, [activeSection, section]);
+  if (section !== activeSection) setSection(activeSection);
 
   function selectSection(next: Section) {
     if (availableSections.includes(next)) setSection(next);
@@ -223,7 +221,7 @@ function InvoiceForm({ type, invoice, references, onClose, onSaved }: { type: In
   const [errors, setErrors] = useState<string[]>([]);
   const totals = useMemo(() => lines.reduce((value, line) => { const gross = Number(line.quantity || 0) * Number(line.unitPrice || 0); const discount = Number(line.discountAmount || 0); const net = Math.max(0, gross - discount); const tax = net * Number(line.taxRateRate || 0) / 100; return { subtotal: value.subtotal + gross, discount: value.discount + discount, tax: value.tax + tax, total: value.total + net + tax }; }, { subtotal: 0, discount: 0, tax: 0, total: 0 }), [lines]);
 
-  useEffect(() => { if (!currencyId && references.currencies[0]) { setCurrencyId(references.currencies[0].id); setExchangeRate(exchangeRateForCurrency(references.currencies[0])); } }, [currencyId, references.currencies]);
+  if (!currencyId && references.currencies[0]) { setCurrencyId(references.currencies[0].id); setExchangeRate(exchangeRateForCurrency(references.currencies[0])); }
   useEffect(() => {
     if (periodDefaultsAppliedRef.current) return;
     const defaults = pendingCreationDateDefaults(references.periods, today, {
@@ -314,7 +312,7 @@ function InvoiceDetails({ invoice, onClose, onEdit, onCommand, onPrint }: { invo
 }
 
 function AgingReport() {
-  const [asOf, setAsOf] = useState(new Date().toISOString().slice(0, 10)); const [supplierId, setSupplierId] = useState(""); const [report, setReport] = useState<PayablesAgingReport | null>(null); const [loading, setLoading] = useState(false); const [error, setError] = useState("");
+  const [asOf, setAsOf] = useState(() => new Date().toISOString().slice(0, 10)); const [supplierId, setSupplierId] = useState(""); const [report, setReport] = useState<PayablesAgingReport | null>(null); const [loading, setLoading] = useState(false); const [error, setError] = useState("");
   const [applied, setApplied] = useState({ asOf, supplierId });
   const load = useCallback(async () => { setLoading(true); setError(""); try { setReport(await api<PayablesAgingReport>(`/reports/payables-aging?asOf=${asOf}${supplierId ? `&supplierId=${supplierId}` : ""}`)); setApplied({ asOf, supplierId }); } catch (cause) { setError(cause instanceof Error ? cause.message : t("pages.purchase-invoices.109")); } finally { setLoading(false); } }, [asOf, supplierId]);
   const exportAging = (format: "csv" | "xlsx" | "pdf") => void downloadFile(`/reports/payables-aging/export/${format}?asOf=${applied.asOf}${applied.supplierId ? `&supplierId=${applied.supplierId}` : ""}`, `payables-aging-${applied.asOf}.${format}`);
