@@ -17,6 +17,13 @@ export type PosErrorReason =
   // ADR-105: the company sells and refunds cash only inside an open shift.
   | "SHIFT_REQUIRED"
   | "VERSION_CONFLICT"
+  // ADR-107: terminals.
+  | "INVALID_TERMINAL_WAREHOUSE"
+  | "INVALID_TERMINAL_CASH_ACCOUNT"
+  | "TERMINAL_BRANCH_MISMATCH"
+  | "TERMINAL_DRAWER_TAKEN"
+  | "TERMINAL_SHIFT_OPEN"
+  | "BRANCH_ACCESS_DENIED"
   // ADR-091: the over/short journal could not be posted, so the shift stays open.
   | "INVALID_SHIFT_DATE"
   | `SHIFT_VARIANCE_${SourceAccrualFailure}`;

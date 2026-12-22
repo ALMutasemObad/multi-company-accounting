@@ -47,6 +47,7 @@ const server = createServer(async (req, res) => {
       ? send(scoped({ status: "available", reference: Object.fromEntries(Object.entries(row).filter(([key]) => key !== "isAvailable")) }))
       : send(scoped({ status: "unavailable" }));
   }
+  if (path === "/pos/terminals") return send(scoped({ data: [] }));
   if (path === "/pos/sales") return send(scoped(list([], 1, 10)));
   if (path === "/sales/catalog") {
     const search = (url.searchParams.get("search") ?? "").toLowerCase();

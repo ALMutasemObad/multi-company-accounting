@@ -17,7 +17,7 @@ const prisma = enabled ? createDatabase(databaseUrl) : null;
 
 describe.runIf(enabled)("draft purchase requests from the below-minimum report (ADR-106) with MariaDB", () => {
   let companyId: bigint, userId: bigint, currencyId: bigint, accountId: bigint, supplierId: bigint, unitId: bigint;
-  let warehouseId: bigint, branchWarehouseId: bigint, otherBranchId: bigint;
+  let warehouseId: bigint, branchWarehouseId: bigint, branchId: bigint, otherBranchId: bigint;
   let lowItemId: bigint, neverStockedItemId: bigint, stockedItemId: bigint;
   let service: PurchaseRequestService;
   const operation = "CREATE_REPLENISHMENT_PURCHASE_REQUEST";
@@ -81,7 +81,7 @@ describe.runIf(enabled)("draft purchase requests from the below-minimum report (
     const period = year.periods[0]!;
     const document = await prisma!.accountingDocument.create({
       data: {
-        companyId, fiscalPeriodId: period.id, documentType: "PURCHASE_INVOICE", documentNumber: `IT-RPL-PI-${quantity}`,
+        companyId, branchId, fiscalPeriodId: period.id, documentType: "PURCHASE_INVOICE", documentNumber: `IT-RPL-PI-${quantity}`,
         documentDate: period.startDate, description: "فاتورة اختبار إعادة الطلب", status: invoice.status, createdBy: userId,
         ...(invoice.status === "POSTED" ? { postedBy: userId, postedAt: new Date() } : {}),
       },
@@ -110,7 +110,7 @@ describe.runIf(enabled)("draft purchase requests from the below-minimum report (
     supplierId = (await prisma!.supplier.create({ data: { companyId, payableAccountId: accountId, code: "IT-RPL-SUP", nameAr: "مورد إعادة الطلب" } })).id;
     unitId = (await prisma!.unitOfMeasure.create({ data: { companyId, code: "IT-RPL-U", nameAr: "حبة", decimalPlaces: 0 } })).id;
     const branch = async (code: string) => (await prisma!.branch.create({ data: { companyId, code, nameAr: code } })).id;
-    const branchId = await branch("IT-RPL-B1");
+    branchId = await branch("IT-RPL-B1");
     otherBranchId = await branch("IT-RPL-B2");
     warehouseId = (await prisma!.warehouse.create({ data: { companyId, branchId, code: "IT-RPL-W1", nameAr: "مستودع إعادة الطلب" } })).id;
     branchWarehouseId = (await prisma!.warehouse.create({ data: { companyId, branchId: otherBranchId, code: "IT-RPL-W2", nameAr: "مستودع آخر" } })).id;

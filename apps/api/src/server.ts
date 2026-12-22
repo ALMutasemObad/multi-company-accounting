@@ -87,6 +87,9 @@ import { PrismaPosShiftTreasuryAdapter } from "./pos/adapters/prisma-pos-shift-t
 import { SourceAccrualPosVarianceAdapter } from "./pos/adapters/source-accrual-pos-variance-adapter.js";
 import { PosShiftService } from "./pos/shift-service.js";
 import { PosSettingsService } from "./pos/pos-settings-service.js";
+import { PosTerminalService } from "./pos/pos-terminal-service.js";
+import { PosShiftSummaryService } from "./pos/pos-shift-summary-service.js";
+import { PrismaPosTerminalReferenceAdapter } from "./pos/adapters/prisma-pos-terminal-reference-adapter.js";
 import { PurchaseOrderService } from "./purchases/purchase-order-service.js";
 import { PurchaseRequestService } from "./purchases/purchase-request-service.js";
 import { PurchaseRequestApprovalAdapter } from "./purchases/purchase-request-approval-adapter.js";
@@ -363,6 +366,7 @@ const purchaseRequests = new PurchaseRequestService(database, purchaseOrders, ne
 const salesOrders = new SalesOrderService(database, salesInvoices);
 const branches = new BranchService(database);
 const branchAccess = new BranchAccessService(database);
+const posTerminals = new PosTerminalService(database, new PrismaPosTerminalReferenceAdapter());
 const posShifts = new PosShiftService(database, posShiftTreasury, new SourceAccrualPosVarianceAdapter(new SourceAccrualPostingService()));
 const posRecovery = new PosRecoveryService(new PrismaPosRecoveryQueryAdapter(database));
 const dataImports = new DataImportService(database, customers, suppliers, salesInvoices, purchaseInvoices, outboxAppender);
@@ -572,6 +576,8 @@ async function startServer() {
     posRecovery,
     posShifts,
     posSettings,
+    posTerminals,
+    posShiftSummary: new PosShiftSummaryService(database),
     purchaseOrders,
     purchaseRequests,
     salesOrders,

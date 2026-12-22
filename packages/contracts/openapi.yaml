@@ -2,7 +2,7 @@ openapi: 3.1.0
 jsonSchemaDialect: https://json-schema.org/draft/2020-12/schema
 info:
   title: Core Accounting MVP API
-  version: 1.97.0
+  version: 1.98.0
   description: 'مواصفات REST API للنواة المحاسبية القابلة للتوسع.
 
 
@@ -16316,6 +16316,146 @@ paths:
         '504': { $ref: '#/components/responses/RequestDeadlineExceeded' }
       x-permission: pos.shifts.manage
       security: [{ SessionCookie: [], CsrfToken: [] }]
+  /pos/shift-summary:
+    get:
+      tags: [Point of Sale]
+      summary: ملخص الورديات المغلقة حسب الفرع والمحطة
+      description: ADR-108. Closed shifts whose closing day in the company time zone falls in the period, at most 92 days. Amounts are in the base currency.
+      operationId: getPosShiftSummary
+      parameters:
+      - $ref: '#/components/parameters/PosExpectedUserId'
+      - $ref: '#/components/parameters/PosExpectedCompanyId'
+      - { name: from, in: query, required: true, schema: { type: string, format: date } }
+      - { name: to, in: query, required: true, schema: { type: string, format: date } }
+      responses:
+        '200':
+          description: ملخص الورديات
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [from, to, data, total, posContext]
+                properties:
+                  from: { type: string, format: date }
+                  to: { type: string, format: date }
+                  data: { type: array, items: { $ref: '#/components/schemas/PosShiftSummaryRow' } }
+                  total: { $ref: '#/components/schemas/PosShiftSummaryFigures' }
+                  posContext: { $ref: '#/components/schemas/PosResponseContext' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+      x-permission: pos.view
+      security: [{ SessionCookie: [] }]
+  /pos/terminals:
+    get:
+      tags: [Point of Sale]
+      summary: عرض محطات نقاط البيع في فروع المستخدم
+      description: ADR-107. A user limited to some branches sees only the terminals of those branches.
+      operationId: listPosTerminals
+      parameters:
+      - $ref: '#/components/parameters/PosExpectedUserId'
+      - $ref: '#/components/parameters/PosExpectedCompanyId'
+      - name: active
+        in: query
+        description: Pass true to leave out stopped terminals
+        schema: { type: string, enum: ['true'] }
+      responses:
+        '200':
+          description: محطات نقاط البيع
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, posContext]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/PosTerminal' }
+                  posContext: { $ref: '#/components/schemas/PosResponseContext' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+      x-permission: pos.view
+      security: [{ SessionCookie: [] }]
+    post:
+      tags: [Point of Sale]
+      summary: إضافة محطة نقطة بيع
+      description: ADR-107. The branch is the warehouse's branch and the server generates the code. A cash drawer belongs to one terminal.
+      operationId: createPosTerminal
+      parameters:
+      - $ref: '#/components/parameters/PosExpectedUserId'
+      - $ref: '#/components/parameters/PosExpectedCompanyId'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PosTerminalCreateRequest' }
+      responses:
+        '201':
+          description: أضيفت المحطة
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/PosTerminal'
+                - type: object
+                  required: [posContext]
+                  properties:
+                    posContext: { $ref: '#/components/schemas/PosResponseContext' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+        '503': { $ref: '#/components/responses/ConcurrencyRetryExhausted' }
+        '504': { $ref: '#/components/responses/RequestDeadlineExceeded' }
+      x-permission: pos.terminals.manage
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+  /pos/terminals/{terminalId}:
+    put:
+      tags: [Point of Sale]
+      summary: تعديل محطة نقطة بيع أو إيقافها
+      description: ADR-107. Refused with TERMINAL_SHIFT_OPEN when the drawer changes or the terminal stops during an open shift.
+      operationId: updatePosTerminal
+      parameters:
+      - name: terminalId
+        in: path
+        required: true
+        schema: { type: string, pattern: '^[1-9][0-9]*$' }
+      - $ref: '#/components/parameters/PosExpectedUserId'
+      - $ref: '#/components/parameters/PosExpectedCompanyId'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PosTerminalUpdateRequest' }
+      responses:
+        '200':
+          description: حُفظت المحطة
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/PosTerminal'
+                - type: object
+                  required: [posContext]
+                  properties:
+                    posContext: { $ref: '#/components/schemas/PosResponseContext' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+        '503': { $ref: '#/components/responses/ConcurrencyRetryExhausted' }
+        '504': { $ref: '#/components/responses/RequestDeadlineExceeded' }
+      x-permission: pos.terminals.manage
+      security: [{ SessionCookie: [], CsrfToken: [] }]
   /pos/checkouts:
     post:
       tags: [Point of Sale]
@@ -30699,6 +30839,106 @@ components:
       properties:
         requireOpenShift: { type: boolean }
         version: { type: integer, minimum: 0, description: Optimistic version; 0 while the company uses the defaults }
+    PosShiftSummaryFigures:
+      type: object
+      required: [shiftsCount, salesCount, salesTotal, returnsCount, refundsTotal, netTotal, variance]
+      properties:
+        shiftsCount: { type: integer, minimum: 0 }
+        salesCount: { type: integer, minimum: 0 }
+        salesTotal: { type: string }
+        returnsCount: { type: integer, minimum: 0 }
+        refundsTotal: { type: string }
+        netTotal: { type: string }
+        variance: { type: string }
+    PosShiftSummaryRow:
+      type: object
+      required: [branch, terminal, cashBankAccount, shiftsCount, salesCount, salesTotal, returnsCount, refundsTotal, netTotal, variance]
+      properties:
+        branch:
+          type: [object, 'null']
+          required: [id, code, nameAr, nameEn]
+          properties:
+            id: { type: string }
+            code: { type: string }
+            nameAr: { type: string }
+            nameEn: { type: [string, 'null'] }
+        terminal:
+          type: [object, 'null']
+          required: [id, code, nameAr, nameEn]
+          properties:
+            id: { type: string }
+            code: { type: string }
+            nameAr: { type: string }
+            nameEn: { type: [string, 'null'] }
+        cashBankAccount:
+          type: object
+          required: [id, code, nameAr, nameEn]
+          properties:
+            id: { type: string }
+            code: { type: string }
+            nameAr: { type: string }
+            nameEn: { type: [string, 'null'] }
+        shiftsCount: { type: integer, minimum: 0 }
+        salesCount: { type: integer, minimum: 0 }
+        salesTotal: { type: string }
+        returnsCount: { type: integer, minimum: 0 }
+        refundsTotal: { type: string }
+        netTotal: { type: string }
+        variance: { type: string }
+    PosTerminal:
+      type: object
+      required: [id, code, nameAr, nameEn, branch, warehouse, cashBankAccount, isActive, version]
+      properties:
+        id: { type: string }
+        code: { type: string }
+        nameAr: { type: string }
+        nameEn: { type: [string, 'null'] }
+        branch:
+          type: object
+          required: [id, code, nameAr, nameEn]
+          properties:
+            id: { type: string }
+            code: { type: string }
+            nameAr: { type: string }
+            nameEn: { type: [string, 'null'] }
+        warehouse:
+          type: object
+          required: [id, code, nameAr, nameEn]
+          properties:
+            id: { type: string }
+            code: { type: string }
+            nameAr: { type: string }
+            nameEn: { type: [string, 'null'] }
+        cashBankAccount:
+          type: object
+          required: [id, code, nameAr, nameEn]
+          properties:
+            id: { type: string }
+            code: { type: string }
+            nameAr: { type: string }
+            nameEn: { type: [string, 'null'] }
+        isActive: { type: boolean }
+        version: { type: integer, minimum: 1 }
+    PosTerminalCreateRequest:
+      type: object
+      additionalProperties: false
+      required: [nameAr, warehouseId, cashBankAccountId]
+      properties:
+        nameAr: { type: string, x-trim: true, minLength: 2, maxLength: 160 }
+        nameEn: { type: [string, 'null'], x-trim: true, maxLength: 160 }
+        warehouseId: { type: string, pattern: '^[1-9][0-9]*$' }
+        cashBankAccountId: { type: string, pattern: '^[1-9][0-9]*$' }
+    PosTerminalUpdateRequest:
+      type: object
+      additionalProperties: false
+      required: [nameAr, warehouseId, cashBankAccountId, isActive, version]
+      properties:
+        nameAr: { type: string, x-trim: true, minLength: 2, maxLength: 160 }
+        nameEn: { type: [string, 'null'], x-trim: true, maxLength: 160 }
+        warehouseId: { type: string, pattern: '^[1-9][0-9]*$' }
+        cashBankAccountId: { type: string, pattern: '^[1-9][0-9]*$' }
+        isActive: { type: boolean }
+        version: { type: integer, minimum: 1 }
     PosShift:
       type: object
       required: [id, status, cashBankAccount, openedBy, openedAt, openingFloat, closedBy, closedAt, salesCount, salesTotal, returnsCount, refundsTotal, expectedCash, countedCash, variance, closingNote, varianceJournal, version]
@@ -30707,6 +30947,15 @@ components:
         status: { type: string, enum: [OPEN, CLOSED] }
         cashBankAccount:
           type: object
+          required: [id, code, nameAr, nameEn]
+          properties:
+            id: { type: string }
+            code: { type: string }
+            nameAr: { type: string }
+            nameEn: { type: [string, 'null'] }
+        terminal:
+          description: ADR-107. The terminal that owned the drawer when the shift opened; null for a drawer without a terminal.
+          type: [object, 'null']
           required: [id, code, nameAr, nameEn]
           properties:
             id: { type: string }
