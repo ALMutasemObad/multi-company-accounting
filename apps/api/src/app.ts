@@ -81,6 +81,7 @@ import type { FixedAssetDepreciationService } from './fixed-assets/fixed-asset-d
 import { createFixedAssetDisposalRouter } from './fixed-assets/fixed-asset-disposal-router.js';
 import type { FixedAssetDisposalService } from './fixed-assets/fixed-asset-disposal-service.js';
 import { createFixedAssetRegisterReportRouter, type FixedAssetRegisterReportService } from './fixed-assets/fixed-asset-register-report-router.js';
+import { createFixedAssetDepreciationForecastRouter, type FixedAssetDepreciationForecastService } from './fixed-assets/fixed-asset-depreciation-forecast-router.js';
 import { createFixedAssetMaintenanceRouter, type FixedAssetMaintenanceService } from './fixed-assets/fixed-asset-maintenance-router.js';
 import { createFixedAssetMovementRouter, type FixedAssetMovementService } from './fixed-assets/fixed-asset-movement-router.js';
 import type { PurchaseOrderService } from './purchases/purchase-order-service.js';
@@ -331,6 +332,7 @@ export type AppServices = {
   fixedAssetDepreciation?: FixedAssetDepreciationService;
   fixedAssetDisposals?: FixedAssetDisposalService;
   fixedAssetRegisterReport?: FixedAssetRegisterReportService;
+  fixedAssetDepreciationForecast?: FixedAssetDepreciationForecastService;
   fixedAssetMaintenance?: FixedAssetMaintenanceService;
   fixedAssetMovements?: FixedAssetMovementService;
   dataImports?: DataImportService;
@@ -594,6 +596,7 @@ export function createApp(config: AppConfig, services: AppServices = {}) {
   if (services.auth && services.fixedAssetDepreciation) app.use('/api/v1', createFixedAssetDepreciationRouter(services.auth, services.fixedAssetDepreciation));
   if (services.auth && services.fixedAssetDisposals) app.use('/api/v1', createFixedAssetDisposalRouter(services.auth, services.fixedAssetDisposals));
   if (services.auth && services.fixedAssetRegisterReport) app.use('/api/v1', createFixedAssetRegisterReportRouter(services.auth, services.fixedAssetRegisterReport));
+  if (services.auth && services.fixedAssetDepreciationForecast) app.use('/api/v1', createFixedAssetDepreciationForecastRouter(services.auth, services.fixedAssetDepreciationForecast));
   if (services.auth && services.fixedAssetMaintenance) app.use('/api/v1', createFixedAssetMaintenanceRouter(services.auth, services.fixedAssetMaintenance));
   if (services.auth && services.fixedAssetMovements) app.use('/api/v1', createFixedAssetMovementRouter(services.auth, services.fixedAssetMovements));
   if (services.auth && services.reports) app.use('/api/v1', createReportRouter(services.auth, services.reports, services.cashFlow, services.taxSummary, services.costCenterActivity, services.inventoryMovements?.inventoryCount));
