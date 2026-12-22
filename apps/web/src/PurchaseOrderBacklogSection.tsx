@@ -69,6 +69,9 @@ export function PurchaseOrderBacklogSection({ notify }: { notify: Notice }) {
       .finally(() => { if (active) setLoadedQuery(query); });
     return () => { active = false; };
   }, [asOf, supplierId, branchId, copy.loadError, query]);
+  // A partial answer (no rows or totals) shows as empty instead of failing.
+  const rows = report?.rows ?? [];
+  const totals = report?.totalsByCurrency ?? [];
 
   const download = async (format: "csv" | "xlsx" | "pdf") => {
     try {
@@ -98,18 +101,18 @@ export function PurchaseOrderBacklogSection({ notify }: { notify: Notice }) {
     {error ? <div className="form-error" role="alert">{error}</div>
       : loading ? <Spinner label={copy.loading} />
       : report && <>
-        {report.totalsByCurrency.length > 0 && <div className="metric-grid statement-metrics">
-          {report.totalsByCurrency.map((total) => <article className="metric-card" key={total.currencyCode}>
+        {totals.length > 0 && <div className="metric-grid statement-metrics">
+          {totals.map((total) => <article className="metric-card" key={total.currencyCode}>
             <span>{copy.remainingValue} — {total.currencyCode}</span>
             <strong dir="ltr">{formatMoney(total.remainingValue)}</strong>
             <small>{copy.remainingReceiptValue}: <span dir="ltr">{formatMoney(total.remainingReceiptValue)}</span> · {total.orderCount} {copy.orders} / {total.lineCount} {copy.lines}</small>
           </article>)}
         </div>}
-        {!report.rows.length ? <EmptyState title={copy.empty} description={copy.description} />
+        {!rows.length ? <EmptyState title={copy.empty} description={copy.description} />
           : <div className="data-table-wrap flat" role="region" tabIndex={0} aria-label={copy.title}>
             <table className="data-table">
               <thead><tr><th>{copy.order}</th><th>{copy.supplier}</th><th>{copy.branch}</th><th>{copy.date}</th><th>{copy.expectedDate}</th><th>{copy.line}</th><th>{copy.descriptionColumn}</th><th>{copy.currency}</th><th>{copy.ordered}</th><th>{copy.received}</th><th>{copy.invoiced}</th><th>{copy.remainingReceipt}</th><th>{copy.remainingInvoice}</th><th>{copy.unitPrice}</th><th>{copy.netAmount}</th><th>{copy.remainingReceiptValue}</th><th>{copy.remainingValue}</th></tr></thead>
-              <tbody>{report.rows.map((row) => <tr key={`${row.orderId}-${row.lineNumber}`}>
+              <tbody>{rows.map((row) => <tr key={`${row.orderId}-${row.lineNumber}`}>
                 <td><bdi>{row.code}</bdi></td>
                 <td>{row.supplierName}</td>
                 <td>{row.branch ? branchLabel({ ...row.branch, isHeadOffice: false }) : ""}</td>
@@ -128,7 +131,7 @@ export function PurchaseOrderBacklogSection({ notify }: { notify: Notice }) {
                 <td><bdi>{formatMoney(row.remainingReceiptValue)}</bdi></td>
                 <td><bdi>{formatMoney(row.remainingValue)}</bdi></td>
               </tr>)}</tbody>
-              <tfoot>{report.totalsByCurrency.map((total) => <tr key={total.currencyCode}>
+              <tfoot>{totals.map((total) => <tr key={total.currencyCode}>
                 <td colSpan={15}><strong>{copy.total} ({total.currencyCode})</strong></td>
                 <td><bdi>{formatMoney(total.remainingReceiptValue)}</bdi></td>
                 <td><bdi>{formatMoney(total.remainingValue)}</bdi></td>
