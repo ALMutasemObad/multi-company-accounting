@@ -4,6 +4,7 @@ import { IdempotentCommandExecutor } from "../platform/idempotent-command-execut
 import type { ActorContext } from "../platform/actor-context.js";
 import { reserveMasterDataCode } from "../platform/master-data-code-service.js";
 import type { PurchaseInvoiceImportPort } from "./purchase-invoice-ports.js";
+import { exportPurchaseOrderBacklog, purchaseOrderBacklog, type PurchaseOrderBacklogQuery } from "./purchase-order-backlog.js";
 
 /**
  * ADR-033: a purchase order is a supplier commitment with no ledger effect.
@@ -128,6 +129,15 @@ export class PurchaseOrderService {
       this.prisma.purchaseOrder.count({ where }),
     ]);
     return { data: rows.map(PurchaseOrderService.json), total };
+  }
+
+  /** ADR-084: the open purchase-order backlog report and its export. */
+  backlog(context: ActorContext, query: PurchaseOrderBacklogQuery) {
+    return purchaseOrderBacklog(this.prisma, context, query);
+  }
+
+  exportBacklog(context: ActorContext, query: PurchaseOrderBacklogQuery, format: "csv" | "xlsx" | "pdf") {
+    return exportPurchaseOrderBacklog(this.prisma, context, query, format);
   }
 
   async get(context: ActorContext, id: bigint) {
