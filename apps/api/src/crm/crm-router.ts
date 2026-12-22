@@ -56,6 +56,23 @@ export function createCrmRouter(auth: AuthService, crm: CrmService) {
     const context = await authorize(request, "crm.convert", true);
     response.json(await crm.convertLead(context, publicId.parse(request.params.leadId), { ...bodies.convertCrmLead.parse(request.body), idempotencyKey: idempotencyKey(request) }));
   });
+  // ADR-086: an opportunity straight for an existing customer, and edits while it is open.
+  router.post("/crm/opportunities", async (request, response) => {
+    const context = await authorize(request, "crm.manage", true);
+    response.status(201).json(await crm.createOpportunity(context, { ...bodies.createCrmOpportunity.parse(request.body), idempotencyKey: idempotencyKey(request) }));
+  });
+  router.patch("/crm/opportunities/:opportunityId", async (request, response) => {
+    const context = await authorize(request, "crm.manage", true);
+    response.json(await crm.updateOpportunity(context, publicId.parse(request.params.opportunityId), { ...bodies.updateCrmOpportunity.parse(request.body), idempotencyKey: idempotencyKey(request) }));
+  });
+  router.post("/crm/leads/:leadId/disqualify", async (request, response) => {
+    const context = await authorize(request, "crm.manage", true);
+    response.json(await crm.disqualifyLead(context, publicId.parse(request.params.leadId), { ...bodies.disqualifyCrmLead.parse(request.body), idempotencyKey: idempotencyKey(request) }));
+  });
+  router.post("/crm/activities/:activityId/cancel", async (request, response) => {
+    const context = await authorize(request, "crm.activities.manage", true);
+    response.json(await crm.cancelActivity(context, publicId.parse(request.params.activityId), { ...bodies.cancelCrmActivity.parse(request.body), idempotencyKey: idempotencyKey(request) }));
+  });
   router.get("/crm/opportunities", async (request, response) => {
     const context = await authorize(request, "crm.view", false);
     response.json(await crm.listOpportunities(context, opportunityQuery.parse(request.query)));
