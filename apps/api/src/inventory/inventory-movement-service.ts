@@ -71,7 +71,8 @@ export type InventoryMovementErrorReason =
   | "VARIANCE_APPROVAL_REQUIRED"
   | "VARIANCE_CHANGED_SINCE_APPROVAL"
   | "APPROVAL_PENDING"
-  | "NO_VARIANCE_APPROVAL_NEEDED";
+  | "NO_VARIANCE_APPROVAL_NEEDED"
+  | "INVENTORY_MOVEMENTS_EXPORT_TOO_LARGE";
 
 /** Accounts a manual movement posts to, with the mapping rows they came from. */
 type ManualAccountingPolicy = {
@@ -256,6 +257,18 @@ export function invoiceStockMovementType(
   return postedType === "ISSUE" ? "RECEIPT" : "ISSUE";
 }
 
+/** The filters of the movements list; the Excel export takes exactly these. */
+export type InventoryMovementListFilters = {
+  movementType?: InventoryMovementType | undefined;
+  dateFrom?: string | undefined;
+  dateTo?: string | undefined;
+  warehouseId?: bigint | undefined;
+  inventoryItemId?: bigint | undefined;
+  search?: string | undefined;
+};
+
+export const MAX_INVENTORY_MOVEMENTS_EXPORT_ROWS = 20_000;
+
 export class InventoryMovementService implements InventoryInvoiceStockPort {
   private readonly commands: IdempotentCommandExecutor;
   private readonly posting = new PostingEngine();
@@ -324,19 +337,11 @@ export class InventoryMovementService implements InventoryInvoiceStockPort {
     }));
   }
 
-  async listMovements(
+  /** The movements-list filter, shared verbatim by the list and its export. */
+  private movementListWhere(
     context: ActorContext,
-    input: {
-      page: number;
-      pageSize: number;
-      movementType?: InventoryMovementType | undefined;
-      dateFrom?: string | undefined;
-      dateTo?: string | undefined;
-      warehouseId?: bigint | undefined;
-      inventoryItemId?: bigint | undefined;
-      search?: string | undefined;
-    },
-  ) {
+    input: InventoryMovementListFilters,
+  ): Prisma.InventoryMovementWhereInput {
     const lineFilter: Prisma.InventoryMovementLineWhereInput = {
       ...(input.inventoryItemId ? { inventoryItemId: input.inventoryItemId } : {}),
       ...(input.warehouseId
@@ -367,6 +372,14 @@ export class InventoryMovementService implements InventoryInvoiceStockPort {
           }
         : {}),
     };
+    return where;
+  }
+
+  async listMovements(
+    context: ActorContext,
+    input: InventoryMovementListFilters & { page: number; pageSize: number },
+  ) {
+    const where = this.movementListWhere(context, input);
     return this.prisma.$transaction(async (tx) => ({
       data: await tx.inventoryMovement.findMany({
         where,
@@ -382,6 +395,74 @@ export class InventoryMovementService implements InventoryInvoiceStockPort {
       }),
       total: await tx.inventoryMovement.count({ where }),
     }));
+  }
+
+  /**
+   * The movements list as export rows: exactly the list's filters, one row
+   * per movement line of the matching movements, in the list's order.
+   * Capped at 20,000 rows; past the cap the export is refused. An audit
+   * entry records the export, like the count exports.
+   */
+  async exportMovements(context: ActorContext, input: InventoryMovementListFilters) {
+    const where = this.movementListWhere(context, input);
+    return this.prisma.$transaction(async (tx) => {
+      const rowCount = await tx.inventoryMovementLine.count({
+        where: { companyId: context.companyId, movement: where },
+      });
+      if (rowCount > MAX_INVENTORY_MOVEMENTS_EXPORT_ROWS) {
+        throw new InventoryMovementError("INVENTORY_MOVEMENTS_EXPORT_TOO_LARGE");
+      }
+      const movements = await tx.inventoryMovement.findMany({
+        where,
+        include: {
+          createdBy: { select: { displayName: true } },
+          lines: { orderBy: { lineNumber: "asc" } },
+        },
+        orderBy: [{ movementDate: "desc" }, { id: "desc" }],
+      });
+      const rows = movements.flatMap((movement) => movement.lines.map((line) => ({
+        movementNumber: movement.movementNumber,
+        movementDate: movement.movementDate.toISOString().slice(0, 10),
+        movementType: movement.movementType,
+        status: movement.status,
+        description: movement.description,
+        externalReference: movement.externalReference,
+        sourceType: movement.sourceType,
+        sourceDocumentNumber: movement.sourceDocumentNumberSnapshot,
+        lineNumber: line.lineNumber,
+        inventoryItemCode: line.inventoryItemCodeSnapshot,
+        inventoryItemName: line.inventoryItemNameSnapshot,
+        unitOfMeasureCode: line.unitOfMeasureCodeSnapshot,
+        fromWarehouseCode: line.fromWarehouseCodeSnapshot,
+        fromWarehouseName: line.fromWarehouseNameSnapshot,
+        toWarehouseCode: line.toWarehouseCodeSnapshot,
+        toWarehouseName: line.toWarehouseNameSnapshot,
+        quantity: line.quantity.toFixed(6),
+        unitCostBase: line.unitCostBase.toFixed(8),
+        totalCostBase: line.totalCostBase.toFixed(4),
+        createdByName: movement.createdBy.displayName,
+      })));
+      await appendAudit(tx, { data: {
+        companyId: context.companyId,
+        actorUserId: context.userId,
+        action: "INVENTORY_MOVEMENTS_EXPORTED",
+        entityType: "INVENTORY_MOVEMENT",
+        entityId: "export",
+        details: {
+          format: "XLSX",
+          rowCount: rows.length,
+          filters: {
+            movementType: input.movementType ?? null,
+            dateFrom: input.dateFrom ?? null,
+            dateTo: input.dateTo ?? null,
+            warehouseId: input.warehouseId?.toString() ?? null,
+            inventoryItemId: input.inventoryItemId?.toString() ?? null,
+            search: input.search ?? null,
+          },
+        } as Prisma.InputJsonObject,
+      } });
+      return rows;
+    });
   }
 
   async getMovement(context: ActorContext, id: bigint) {

@@ -9,7 +9,7 @@ import { IdempotentCommandExecutor } from "../platform/idempotent-command-execut
 import { TransactionExecutor } from "../platform/transaction-executor.js";
 import { monthOf } from "./fixed-asset-depreciation-calculator.js";
 import { DisposalPlanError, disposalEntry, disposalFigures, type DisposalFigures } from "./fixed-asset-disposal-plan.js";
-import { branchAccess, FixedAssetError } from "./fixed-asset-service.js";
+import { assertNoOpenMaintenance, branchAccess, FixedAssetError } from "./fixed-asset-service.js";
 
 /**
  * ADR-047: disposal or sale of one fixed asset. A draft pins the asset's cost,
@@ -132,6 +132,8 @@ export class FixedAssetDisposalService {
           await branchAccess(tx, context, asset.branchId);
           if (asset.status === "VOIDED") throw new FixedAssetError("ASSET_VOIDED");
           if (asset.status === "DISPOSED") throw new FixedAssetError("ASSET_DISPOSED");
+          // ADR-065: a card out for maintenance is returned first.
+          await assertNoOpenMaintenance(tx, context.companyId, asset.id);
           await this.assertDisposalTiming(tx, context.companyId, asset.id, input.disposalDate);
           await this.lockAccount(tx, context.companyId, input.gainLossAccountId, ["REVENUE", "EXPENSE"]);
           if (proceedsAccountId !== null) await this.lockAccount(tx, context.companyId, proceedsAccountId, ["ASSET"]);
@@ -248,6 +250,9 @@ export class FixedAssetDisposalService {
       await this.lockAsset(tx, context.companyId, disposal.fixedAssetId);
       const asset = await tx.fixedAsset.findFirstOrThrow({ where: { id: disposal.fixedAssetId, companyId: context.companyId } });
       if (asset.status === "VOIDED" || asset.status === "DISPOSED") throw new FixedAssetError("INVALID_STATE");
+      // ADR-065: maintenance opened after the draft was approved still
+      // blocks the posting, before the snapshot hash is compared.
+      await assertNoOpenMaintenance(tx, context.companyId, asset.id);
       await this.assertDisposalTiming(tx, context.companyId, asset.id, isoDate(disposal.accountingDocument.documentDate));
       const hash = await this.currentHash(tx, context.companyId, disposal);
       if (!disposal.approvalSnapshotHashSha256 || !hash.equals(Buffer.from(disposal.approvalSnapshotHashSha256))) {

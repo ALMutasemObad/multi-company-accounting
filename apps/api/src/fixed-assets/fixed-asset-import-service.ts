@@ -11,13 +11,14 @@ import {
   type TabularImportFormat,
 } from "../platform/tabular-import-file.js";
 import { TransactionExecutor } from "../platform/transaction-executor.js";
-import { acquisitionDateIsAllowed, type ActiveFixedAssetStatus } from "./fixed-asset-service.js";
+import { acquisitionDateIsAllowed, assertDepreciationValues, type ActiveFixedAssetStatus } from "./fixed-asset-service.js";
 
 // ADR-040: the opening fixed-asset register from a file. The user previews the
 // file, sees every row's problem with its spreadsheet row number, and commits
 // the exact file they previewed. Cards only: like the rest of the register
 // (ADR-037) the import never writes the ledger, so opening balances stay with
-// the opening journal entry.
+// the opening journal entry. The four depreciation columns are the card fields
+// of ADR-046; opening accumulated depreciation is recorded, never posted.
 
 export type FixedAssetImportInput = {
   contentBase64: string;
@@ -47,6 +48,10 @@ export const FIXED_ASSET_IMPORT_HEADERS = [
   "location",
   "custodian_name",
   "status",
+  "depreciation_start_date",
+  "useful_life_months",
+  "residual_value",
+  "opening_accumulated_depreciation",
 ] as const;
 
 const REQUIRED = ["source_key", "name_ar", "category_code", "acquisition_date", "acquisition_cost"] as const;
@@ -79,7 +84,14 @@ type ImportRow = {
   location: string | null;
   custodianName: string | null;
   status: ActiveFixedAssetStatus;
+  depreciationStartDate: string | null;
+  usefulLifeMonths: number | null;
+  residualValue: string;
+  openingAccumulatedDepreciation: string;
 };
+
+/** The life limit of the card itself (ADR-046). */
+const MAX_USEFUL_LIFE_MONTHS = 1200;
 
 /** A calendar date written YYYY-MM-DD; "2026-02-30" is refused. */
 function isCalendarDate(value: string) {
@@ -160,6 +172,31 @@ export async function parseFixedAssetImportFile(input: FixedAssetImportInput) {
     if (rawStatus && !STATUSES.includes(rawStatus as ActiveFixedAssetStatus)) {
       errors.push({ row, column: "status", code: "INVALID_STATUS" });
     }
+    // The asset may go into use after today, so a later start is allowed.
+    const depreciationStartDate = optional("depreciation_start_date");
+    if (depreciationStartDate && (!isCalendarDate(depreciationStartDate) || depreciationStartDate < "1900-01-01")) {
+      errors.push({ row, column: "depreciation_start_date", code: "INVALID_START_DATE" });
+    }
+    const rawLife = value("useful_life_months");
+    const usefulLifeMonths = /^[1-9][0-9]{0,3}$/u.test(rawLife) && Number(rawLife) <= MAX_USEFUL_LIFE_MONTHS ? Number(rawLife) : null;
+    if (rawLife && usefulLifeMonths === null) errors.push({ row, column: "useful_life_months", code: "INVALID_USEFUL_LIFE" });
+    const rawResidual = value("residual_value");
+    const residualValue = rawResidual ? importAmount(rawResidual) : "0.0000";
+    if (residualValue === null) errors.push({ row, column: "residual_value", code: "INVALID_AMOUNT" });
+    const rawOpening = value("opening_accumulated_depreciation");
+    const openingAccumulatedDepreciation = rawOpening ? importAmount(rawOpening) : "0.0000";
+    if (openingAccumulatedDepreciation === null) {
+      errors.push({ row, column: "opening_accumulated_depreciation", code: "INVALID_AMOUNT" });
+    }
+    if (acquisitionCost && residualValue && openingAccumulatedDepreciation) {
+      const cost = new Prisma.Decimal(acquisitionCost);
+      const residual = new Prisma.Decimal(residualValue);
+      const opening = new Prisma.Decimal(openingAccumulatedDepreciation);
+      if (residual.gt(cost)) errors.push({ row, column: "residual_value", code: "RESIDUAL_EXCEEDS_COST" });
+      else if (opening.gt(cost.minus(residual))) {
+        errors.push({ row, column: "opening_accumulated_depreciation", code: "OPENING_EXCEEDS_DEPRECIABLE" });
+      }
+    }
     return {
       row,
       sourceKey,
@@ -174,6 +211,10 @@ export async function parseFixedAssetImportFile(input: FixedAssetImportInput) {
       location: optional("location"),
       custodianName: optional("custodian_name"),
       status: STATUSES.includes(rawStatus as ActiveFixedAssetStatus) ? rawStatus as ActiveFixedAssetStatus : "IN_USE",
+      depreciationStartDate,
+      usefulLifeMonths,
+      residualValue: residualValue ?? "0.0000",
+      openingAccumulatedDepreciation: openingAccumulatedDepreciation ?? "0.0000",
     };
   });
   return { file, rows, errors };
@@ -296,6 +337,9 @@ export class FixedAssetImportService {
       createCost: created
         .reduce((total, row) => total.plus(row.acquisitionCost), new Prisma.Decimal(0))
         .toFixed(4),
+      createOpeningDepreciation: created
+        .reduce((total, row) => total.plus(row.openingAccumulatedDepreciation), new Prisma.Decimal(0))
+        .toFixed(4),
       errors,
       rows,
     };
@@ -320,6 +364,7 @@ export class FixedAssetImportService {
         let created = 0;
         let skipped = 0;
         let cost = new Prisma.Decimal(0);
+        let openingDepreciation = new Prisma.Decimal(0);
         for (const row of parsed.rows) {
           if (checked.existingKeys.has(row.sourceKey)) { skipped += 1; continue; }
           let branchId = row.branchCode ? checked.branchIds.get(row.branchCode) : undefined;
@@ -328,6 +373,11 @@ export class FixedAssetImportService {
             branchId = headOfficeId;
           }
           const categoryId = checked.categoryIds.get(row.categoryCode)!;
+          const depreciation = {
+            residualValue: new Prisma.Decimal(row.residualValue),
+            openingAccumulatedDepreciation: new Prisma.Decimal(row.openingAccumulatedDepreciation),
+          };
+          assertDepreciationValues({ acquisitionCost: new Prisma.Decimal(row.acquisitionCost), ...depreciation });
           const code = await reserveMasterDataCode(tx, context.companyId, "FIXED_ASSET");
           const asset = await tx.fixedAsset.create({
             data: {
@@ -342,6 +392,9 @@ export class FixedAssetImportService {
               serialNumber: row.serialNumber,
               acquisitionDate: new Date(`${row.acquisitionDate}T00:00:00.000Z`),
               acquisitionCost: new Prisma.Decimal(row.acquisitionCost),
+              ...depreciation,
+              depreciationStartDate: row.depreciationStartDate ? new Date(`${row.depreciationStartDate}T00:00:00.000Z`) : null,
+              usefulLifeMonths: row.usefulLifeMonths,
               location: row.location,
               custodianName: row.custodianName,
               status: row.status,
@@ -361,10 +414,15 @@ export class FixedAssetImportService {
               branchId: branchId.toString(),
               categoryId: categoryId.toString(),
               acquisitionCost: row.acquisitionCost,
+              depreciationStartDate: row.depreciationStartDate,
+              usefulLifeMonths: row.usefulLifeMonths,
+              residualValue: row.residualValue,
+              openingAccumulatedDepreciation: row.openingAccumulatedDepreciation,
             },
           } });
           created += 1;
           cost = cost.plus(row.acquisitionCost);
+          openingDepreciation = openingDepreciation.plus(row.openingAccumulatedDepreciation);
         }
         await appendAudit(tx, { data: {
           companyId: context.companyId,
@@ -372,7 +430,7 @@ export class FixedAssetImportService {
           action: "FIXED_ASSETS_IMPORTED",
           entityType: "FIXED_ASSET_IMPORT",
           entityId: previewHash,
-          details: { rowCount: parsed.rows.length, created, skipped, createCost: cost.toFixed(4) },
+          details: { rowCount: parsed.rows.length, created, skipped, createCost: cost.toFixed(4), createOpeningDepreciation: openingDepreciation.toFixed(4) },
         } });
         return { created, skipped, createCost: cost.toFixed(4) };
       });

@@ -8,7 +8,7 @@ import { CostCenterActivityError, type CostCenterActivityService } from "./cost-
 import { TaxSummaryError, type TaxSummaryService } from "./tax-summary-service.js";
 import { ReportError, ReportService } from "./report-service.js";
 import { inventoryCountReportPdf } from "./inventory-count-report-pdf.js";
-import { costCenterActivityTable, financialPositionTable, incomeStatementTable, indirectCashFlowTable, journalReportToCsv, ledgerReportTable, tableToCsv, tableToPdf, tableToXlsx, taxSummaryTable } from "./financial-statement-exporter.js";
+import { costCenterActivityTable, financialPositionTable, incomeStatementTable, indirectCashFlowTable, journalReportToCsv, ledgerReportTable, reportExportContent, reportExportContentType, tableToCsv, tableToPdf, tableToXlsx, taxSummaryTable, trialBalanceTable } from "./financial-statement-exporter.js";
 
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const id = z.string().regex(/^[1-9]\d*$/).transform(BigInt);
@@ -68,6 +68,18 @@ export function createReportRouter(auth: AuthService, service: ReportService, ca
   router.get("/reports/trial-balance", async (request, response) => {
     const context = await authorize(request, "reports.trial_balance.view");
     response.json(await service.trialBalance(context, branchQuery.parse(request.query)));
+  });
+  router.get("/reports/trial-balance/export/:format", async (request, response) => {
+    const context = await authorize(request, "reports.financial_statements.export");
+    const format = z.enum(["csv", "xlsx", "pdf"]).parse(request.params.format);
+    const parameters = branchQuery.parse(request.query);
+    const report = await service.trialBalance(context, parameters);
+    const companyName = await service.companyName(context);
+    const content = await reportExportContent(trialBalanceTable(report, companyName), format, "ميزان المراجعة", `ميزان المراجعة من ${report.range.dateFrom} إلى ${report.range.dateTo}`, companyName);
+    await service.recordExport(context, "TRIAL_BALANCE", format.toUpperCase(), parameters);
+    response.setHeader("Content-Type", reportExportContentType(format));
+    response.setHeader("Content-Disposition", `attachment; filename="trial-balance-${report.range.dateFrom}-${report.range.dateTo}.${format}"`);
+    response.send(content);
   });
   if (cashFlow) {
     router.get("/reports/cash-flow", async (request, response) => {

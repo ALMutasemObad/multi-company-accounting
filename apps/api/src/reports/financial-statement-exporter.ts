@@ -1,5 +1,7 @@
 import {
   csvEscape,
+  tableToCsv,
+  tableToXlsx,
   type TabularCell,
 } from "../platform/tabular-file-exporter.js";
 import { renderTabularReportPdf } from "../document-output-kernel/pdf-profile.js";
@@ -223,4 +225,88 @@ export function tableToPdf(rows: Cell[][], title: string, companyName: string): 
     headerRows: headerIndex >= 0 ? [reportRows[headerIndex]!] : [],
     bodyRows: headerIndex >= 0 ? reportRows.slice(headerIndex + 1) : reportRows,
   });
+}
+
+export function trialBalanceTable(report: {
+  range: { dateFrom: string; dateTo: string };
+  data: Array<{ code: string; nameAr: string; accountClass: string; debit: string; credit: string; balance: string }>;
+  totals: { debit: string; credit: string };
+}, companyName: string) {
+  const accountClass = (value: string) => ({ ASSET: "أصول", LIABILITY: "التزامات", EQUITY: "حقوق ملكية", REVENUE: "إيرادات", EXPENSE: "مصروفات" }[value] ?? value);
+  return [
+    [{ value: companyName, style: 1 }],
+    [{ value: "ميزان المراجعة", style: 1 }],
+    [{ value: `من ${report.range.dateFrom} إلى ${report.range.dateTo}` }],
+    ["رمز الحساب", "الحساب", "تصنيف الحساب", "مدين", "دائن", "الرصيد"].map((value) => ({ value, style: 2 })),
+    ...report.data.map((row) => [
+      { value: row.code },
+      { value: row.nameAr },
+      { value: accountClass(row.accountClass) },
+      { value: row.debit, numeric: true, style: 4 },
+      { value: row.credit, numeric: true, style: 4 },
+      { value: row.balance, numeric: true, style: 4 },
+    ]),
+    [
+      { value: "الإجمالي", style: 3 }, { value: "", style: 3 }, { value: "", style: 3 },
+      { value: report.totals.debit, numeric: true, style: 5 },
+      { value: report.totals.credit, numeric: true, style: 5 },
+      { value: "", style: 3 },
+    ],
+  ] satisfies Cell[][];
+}
+
+type AgingBuckets = {
+  current: string; days1To30: string; days31To60: string; days61To90: string; daysOver90: string; total: string;
+};
+
+type AgingExportRow = AgingBuckets & {
+  invoices: Array<{ documentNumber: string }>;
+};
+
+export function agingTable(
+  report: { asOf: string; baseCurrency: { code: string }; data: AgingExportRow[]; totals: Partial<AgingBuckets> },
+  companyName: string,
+  kind: "receivables" | "payables",
+  partyOf: (row: AgingExportRow) => { code: string; name: string },
+) {
+  const title = kind === "receivables" ? "أعمار الذمم المدينة" : "أعمار الذمم الدائنة";
+  const party = kind === "receivables" ? "العميل" : "المورد";
+  const buckets = (row: Partial<AgingBuckets>, style: number) => [
+    { value: row.current ?? "0.0000", numeric: true, style },
+    { value: row.days1To30 ?? "0.0000", numeric: true, style },
+    { value: row.days31To60 ?? "0.0000", numeric: true, style },
+    { value: row.days61To90 ?? "0.0000", numeric: true, style },
+    { value: row.daysOver90 ?? "0.0000", numeric: true, style },
+    { value: row.total ?? "0.0000", numeric: true, style },
+  ];
+  return [
+    [{ value: companyName, style: 1 }],
+    [{ value: title, style: 1 }],
+    [{ value: `كما في ${report.asOf}` }, { value: `العملة: ${report.baseCurrency.code}` }],
+    [`رمز ${party}`, party, "الفواتير", "غير مستحقة", "1-30 يومًا", "31-60 يومًا", "61-90 يومًا", "أكثر من 90 يومًا", "الإجمالي"].map((value) => ({ value, style: 2 })),
+    ...report.data.map((row) => {
+      const who = partyOf(row);
+      return [
+        { value: who.code },
+        { value: who.name },
+        { value: String(row.invoices.length), numeric: true, style: 4 },
+        ...buckets(row, 4),
+      ];
+    }),
+    [
+      { value: "الإجمالي", style: 3 }, { value: "", style: 3 }, { value: "", style: 3 },
+      ...buckets(report.totals, 5),
+    ],
+  ] satisfies Cell[][];
+}
+
+export type ReportExportFormat = "csv" | "xlsx" | "pdf";
+
+/** Renders one report table in the requested export format, as the tax-summary export does. */
+export async function reportExportContent(table: Cell[][], format: ReportExportFormat, sheetName: string, pdfTitle: string, companyName: string): Promise<Buffer> {
+  return format === "csv" ? tableToCsv(table) : format === "xlsx" ? tableToXlsx(table, sheetName) : tableToPdf(table, pdfTitle, companyName);
+}
+
+export function reportExportContentType(format: ReportExportFormat): string {
+  return format === "csv" ? "text/csv; charset=utf-8" : format === "xlsx" ? "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" : "application/pdf";
 }

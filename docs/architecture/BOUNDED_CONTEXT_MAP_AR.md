@@ -37,6 +37,7 @@ last_updated: "2026-09-09"
 | General Project Delivery | إدارة مشاريع المنشأة العامة دون افتراض نشاط أو مهنة أو فوترة | `GeneralProject`, `GeneralProjectMember` في GPM-1؛ مراحل ومهام وتعاون في شرائح لاحقة | سياق وواجهة واستحقاق مستقلون؛ العميل اختياري والموظف مرجع عبر HR؛ لا يكتب القضايا أو كتالوج الخدمات أو الفواتير أو Ledger |
 | Human Resources | الهيكل التنظيمي وهوية الموظف وحالة العمل والعقد غير المالي | `HrDepartment`, `HrPosition`, `Employee`, `EmploymentContract` | الموظف مستقل عن `User` ويرتبط اختياريًا بعضوية الشركة عبر Identity Port؛ لا يملك رواتب أو بيانات بنكية أو قرار موافقة أو وقت مشروع |
 | Employee Expenses | مطالبة الموظف وبنودها ولقطتها ودورة جاهزيتها للصرف | `EmployeeExpenseClaim`, `EmployeeExpenseLine` | يقرأ الموظف ومركز التكلفة والعملة عبر Ports ويرسل قراره إلى Approvals؛ لا يملك فاتورة مورد أو دفعًا أو ذمة أو Ledger، وينتهي حاليًا عند `READY_FOR_PAYMENT` وفق ADR-020 |
+| Employee Advances | سلف الموظفين وعهدهم وتسوياتها ورصيد كل موظف | `EmployeeAdvance`, `EmployeeAdvanceSettlement` | يقرأ الموظف من HR وحساب الصندوق من Treasury ومركز التكلفة عبر Ports، ويطلب القيد من Core Accounting عبر `SourceAccrualPort` وفق ADR-093؛ لا يعدّل المسير |
 | Tax | معدلات الضرائب وربط حساباتها والحساب والتقريب | `TaxRate` | يكشف `TaxQuotePort` للمبيعات والمشتريات ويملك النسخ المتفائلة |
 | Printing & Document Output | اللقطات التاريخية والتوليد | `DocumentPrintArchive` | يقرأ عبر Document Snapshot Port |
 | Reporting | التقارير والقوائم وتصنيفات العرض وRead Models | `CashFlowAccountMapping`، ويمكنه امتلاك projections مستقبلًا | يملك تصنيف حساب التقرير ونسخته وفق [عقد التدفق النقدي](INDIRECT_CASH_FLOW_REPORT_AR.md)، لا الرصيد أو الحساب أو القيد؛ يقرأ Ledger عبر Port ويكشف `ReportingAccountUsageQueryPort` لدورة Account |
@@ -78,6 +79,7 @@ Professional Projects ──> Sales customer query port and Identity people quer
 Professional Projects ──> Human Resources employee query port
 Professional Projects ──> Tenant currency query port and Sales professional-billing application/query port
 Human Resources ────────> Identity membership query port
+Human Resources ────────> Approvals subject application port (LEAVE_REQUEST)
 Employee Expenses ─────> Human Resources employee, Core Accounting cost-center, Tenant currency query ports
 Employee Expenses ─────> Approvals subject application port
 Workforce Access workflow ──> Human Resources employee-account port + Identity account port

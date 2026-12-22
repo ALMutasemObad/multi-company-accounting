@@ -7,7 +7,8 @@ describe("report routes", () => {
   function fixture() {
     const authorize = vi.fn().mockResolvedValue({ userId: 1n, companyId: 2n });
     const dashboard = vi.fn().mockResolvedValue({ metrics: {} });
-    const trialBalance = vi.fn().mockResolvedValue({ data: [], totals: { debit: "0.0000", credit: "0.0000" } });
+    const trialBalance = vi.fn().mockResolvedValue({ range: { dateFrom: "2026-01-01", dateTo: "2026-12-31" }, data: [{ accountId: "1", code: "1100", nameAr: "الصندوق", accountClass: "ASSET", debit: "100.0000", credit: "0.0000", balance: "100.0000" }], totals: { debit: "100.0000", credit: "100.0000" } });
+    const companyName = vi.fn().mockResolvedValue("شركة الاختبار");
     const financialPosition = vi.fn().mockResolvedValue({ totals: {}, sections: {} });
     const incomeStatement = vi.fn().mockResolvedValue({ totals: {}, sections: {} });
     const ledger = vi.fn().mockResolvedValue({ data: [] });
@@ -40,7 +41,7 @@ describe("report routes", () => {
     });
     const app = express();
     app.use(express.json());
-    app.use("/api/v1", createReportRouter({ authorize } as any, { dashboard, trialBalance, financialPosition, incomeStatement, ledger, ledgerExport, journalReport, journalReportExport, recordExport } as any, { cashFlow, listMappings, updateMapping } as any, { summary } as any, { activity } as any));
+    app.use("/api/v1", createReportRouter({ authorize } as any, { dashboard, trialBalance, companyName, financialPosition, incomeStatement, ledger, ledgerExport, journalReport, journalReportExport, recordExport } as any, { cashFlow, listMappings, updateMapping } as any, { summary } as any, { activity } as any));
     return { app, authorize, dashboard, trialBalance, financialPosition, incomeStatement, ledger, ledgerExport, journalReport, journalReportExport, recordExport, cashFlow, listMappings, updateMapping, summary, activity };
   }
 
@@ -139,5 +140,19 @@ describe("report routes", () => {
     expect(response.headers["x-result-truncated"]).toBe("false");
     expect(ledgerExport).toHaveBeenCalledWith({ userId: 1n, companyId: 2n }, expect.objectContaining({ customerId: 12n }));
     expect(recordExport).toHaveBeenCalledWith({ userId: 1n, companyId: 2n }, "LEDGER_ACCOUNT_STATEMENT", "CSV", expect.any(Object));
+  });
+
+  it("exports the trial balance in every format with the export permission and audit", async () => {
+    const { app, authorize, trialBalance, recordExport } = fixture();
+    for (const format of ["csv", "xlsx", "pdf"]) {
+      const exported = await request(app).get(`/api/v1/reports/trial-balance/export/${format}?dateFrom=2026-01-01&dateTo=2026-12-31&branchId=7`).expect(200);
+      expect(exported.headers["content-disposition"]).toContain(`trial-balance-2026-01-01-2026-12-31.${format}`);
+      if (format === "csv") expect(exported.text).toContain("ميزان المراجعة");
+    }
+    await request(app).get("/api/v1/reports/trial-balance/export/docx?dateFrom=2026-01-01&dateTo=2026-12-31").expect(400);
+    expect(authorize).toHaveBeenCalledWith(expect.objectContaining({ permission: "reports.financial_statements.export", requireCsrf: false }));
+    expect(trialBalance).toHaveBeenCalledWith({ userId: 1n, companyId: 2n }, { dateFrom: "2026-01-01", dateTo: "2026-12-31", branchId: 7n });
+    expect(recordExport).toHaveBeenCalledWith({ userId: 1n, companyId: 2n }, "TRIAL_BALANCE", "CSV", { dateFrom: "2026-01-01", dateTo: "2026-12-31", branchId: 7n });
+    expect(recordExport).toHaveBeenCalledTimes(3);
   });
 });
