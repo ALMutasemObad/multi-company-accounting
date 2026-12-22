@@ -21,7 +21,7 @@ related:
 
 ### الحقول على البطاقة
 
-- ترحيل توسعي فقط `20261222010000_fixed_asset_warranty_insurance` يضيف
+- ترحيل توسعي فقط `20261222180000_fixed_asset_warranty_insurance` يضيف
   أربعة أعمدة اختيارية إلى `fixed_assets`: `warranty_end_date` (تاريخ
   انتهاء الضمان)، و`insurer_name` (اسم شركة التأمين، حتى 160 حرفًا)،
   و`insurance_policy_number` (رقم الوثيقة، حتى 80 حرفًا)،

@@ -323,8 +323,9 @@ export class FixedAssetCountService {
   /**
    * Closes the count. Cards not seen become missing. With applyMoves, each card
    * found elsewhere moves to this count's branch and to the location and
-   * custodian observed, one audited card update each; a card in a branch the
-   * user may not change is left where it is and reported.
+   * custodian observed, one audited card update and one ADR-064 movement row
+   * each, in this transaction; a card in a branch the user may not change is
+   * left where it is, reported, and gets no movement row.
    */
   complete(context: ActorContext, countId: bigint, input: { version: number; applyMoves: boolean }) {
     return this.transactions.execute(
@@ -338,6 +339,7 @@ export class FixedAssetCountService {
 
         const moved: string[] = [];
         const skipped: string[] = [];
+        const completedAt = new Date();
         if (input.applyMoves) {
           const elsewhere = await tx.fixedAssetCountLine.findMany({
             where: { companyId: context.companyId, countId, result: "FOUND_ELSEWHERE", assetId: { not: null } },
@@ -367,6 +369,24 @@ export class FixedAssetCountService {
               where: { id: asset.id, companyId: context.companyId },
               data: { ...next, version: { increment: 1 } },
             });
+            // ADR-064: a count move is a move, so it lands in the movement
+            // history too, effective on the completion date.
+            await tx.fixedAssetMovement.create({
+              data: {
+                companyId: context.companyId,
+                fixedAssetId: asset.id,
+                effectiveDate: new Date(`${completedAt.toISOString().slice(0, 10)}T00:00:00.000Z`),
+                fromBranchId: asset.branchId,
+                toBranchId: next.branchId,
+                fromLocation: asset.location,
+                toLocation: next.location,
+                fromCustodianName: asset.custodianName,
+                toCustodianName: next.custodianName,
+                reason: `جرد الأصول الثابتة ${count.code}`,
+                assetVersion: asset.version + 1,
+                actorUserId: context.userId,
+              },
+            });
             await appendAudit(tx, {
               data: {
                 companyId: context.companyId,
@@ -383,7 +403,7 @@ export class FixedAssetCountService {
 
         const changed = await tx.fixedAssetCount.updateMany({
           where: { id: countId, companyId: context.companyId, version: input.version, status: "OPEN" },
-          data: { status: "COMPLETED", applyMoves: input.applyMoves, completedById: context.userId, completedAt: new Date(), version: { increment: 1 } },
+          data: { status: "COMPLETED", applyMoves: input.applyMoves, completedById: context.userId, completedAt, version: { increment: 1 } },
         });
         if (changed.count !== 1) throw new FixedAssetError("VERSION_CONFLICT");
         const lines = await this.lines(tx, context.companyId, countId);

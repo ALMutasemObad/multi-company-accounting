@@ -3,6 +3,7 @@ import { z, ZodError } from "zod";
 import type { AuthService } from "../auth/auth-service.js";
 import { openApiRequestBodySchemas as bodies } from "../generated/openapi-request-guards.js";
 import { HrError, type HrService } from "./hr-service.js";
+import type { HrLeaveRequestService } from "./hr-leave-request-service.js";
 import type { HrLeaveService } from "./hr-leave-service.js";
 
 const publicId = z.string().uuid();
@@ -17,6 +18,12 @@ const balanceQuery = z.object({
   leaveTypeId: publicId.optional(),
   leaveYear: z.coerce.number().int().min(2000).max(2100).optional(),
 });
+const leaveRequestQuery = z.object({
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(25),
+  status: z.enum(["DRAFT", "PENDING_APPROVAL", "APPROVED", "REJECTED", "CANCELLED"]).optional(),
+  employeeId: publicId.optional(),
+});
 const employeeQuery = z.object({
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(25),
@@ -29,7 +36,7 @@ function sid(request: Request) {
   return Object.fromEntries((request.headers.cookie ?? "").split(";").map((part) => part.trim().split("=", 2)).filter(([key, value]) => key && value)).sid;
 }
 
-export function createHrRouter(auth: AuthService, hr: HrService, leave: HrLeaveService) {
+export function createHrRouter(auth: AuthService, hr: HrService, leave: HrLeaveService, leaveRequests: HrLeaveRequestService) {
   const router = Router();
   const authorize = (request: Request, permission: string, requireCsrf: boolean) => auth.authorize({
     sid: sid(request),
@@ -153,13 +160,52 @@ export function createHrRouter(auth: AuthService, hr: HrService, leave: HrLeaveS
     response.json(await leave.grantLeave(context, { ...bodies.grantHrLeave.parse(request.body), idempotencyKey: idempotencyKey(request) }));
   });
 
+  router.get("/hr/leave/my", async (request, response) => {
+    const context = await authorize(request, "hr.leave.request", false);
+    response.json(await leaveRequests.mine(context));
+  });
+  router.get("/hr/leave/requests", async (request, response) => {
+    const context = await authorize(request, "hr.leave.view", false);
+    response.json(await leaveRequests.list(context, leaveRequestQuery.parse(request.query)));
+  });
+  router.post("/hr/leave/requests", async (request, response) => {
+    const body = bodies.createHrLeaveRequest.parse(request.body);
+    // Asking for someone else is an HR act; asking for oneself is self-service.
+    const context = await authorize(request, body.employeeId ? "hr.leave.manage" : "hr.leave.request", true);
+    response.status(201).json(await leaveRequests.create(context, { ...body, idempotencyKey: idempotencyKey(request) }));
+  });
+  router.get("/hr/leave/requests/:requestId", async (request, response) => {
+    const context = await authorize(request, "hr.leave.view", false);
+    response.json(await leaveRequests.get(context, publicId.parse(request.params.requestId)));
+  });
+  router.patch("/hr/leave/requests/:requestId", async (request, response) => {
+    const context = await authorize(request, "hr.leave.request", true);
+    response.json(await leaveRequests.update(context, publicId.parse(request.params.requestId), {
+      ...bodies.updateHrLeaveRequest.parse(request.body), idempotencyKey: idempotencyKey(request) }));
+  });
+  router.post("/hr/leave/requests/:requestId/discard", async (request, response) => {
+    const context = await authorize(request, "hr.leave.request", true);
+    response.json(await leaveRequests.discard(context, publicId.parse(request.params.requestId), {
+      ...bodies.discardHrLeaveRequest.parse(request.body), idempotencyKey: idempotencyKey(request) }));
+  });
+  router.post("/hr/leave/requests/:requestId/cancel", async (request, response) => {
+    const context = await authorize(request, "hr.leave.manage", true);
+    response.json(await leaveRequests.cancelApproved(context, publicId.parse(request.params.requestId), {
+      ...bodies.cancelHrLeaveRequest.parse(request.body), idempotencyKey: idempotencyKey(request) }));
+  });
+  router.post("/hr/leave/requests/:requestId/return", async (request, response) => {
+    const context = await authorize(request, "hr.leave.manage", true);
+    response.json(await leaveRequests.recordReturn(context, publicId.parse(request.params.requestId), {
+      ...bodies.returnFromHrLeave.parse(request.body), idempotencyKey: idempotencyKey(request) }));
+  });
+
   const errors: ErrorRequestHandler = (error, _request, response, next) => {
     if (error instanceof ZodError) {
       response.status(400).json({ status: 400, code: "VALIDATION_ERROR", errors: error.issues });
       return;
     }
     if (error instanceof HrError) {
-      const status = ["NOT_FOUND", "REFERENCE_NOT_FOUND", "USER_NOT_FOUND", "MANAGER_NOT_FOUND"].includes(error.reason)
+      const status = ["NOT_FOUND", "REFERENCE_NOT_FOUND", "USER_NOT_FOUND", "MANAGER_NOT_FOUND", "LEAVE_REQUEST_NOT_FOUND"].includes(error.reason)
         ? 404
         : ["VERSION_CONFLICT", "USER_ALREADY_LINKED", "IDEMPOTENCY_MISMATCH", "IDEMPOTENCY_IN_PROGRESS"].includes(error.reason)
           ? 409

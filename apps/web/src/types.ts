@@ -415,7 +415,7 @@ export type FinancialCloseRun = {
 
 export type ApprovalRequest = {
   id: string;
-  subjectType: "FINANCIAL_CLOSE_RUN" | "PROFESSIONAL_TIMESHEET" | "EMPLOYEE_EXPENSE_CLAIM" | "PAYROLL_RUN" | "STOCK_COUNT_SESSION" | "FIXED_ASSET_DISPOSAL" | "PURCHASE_REQUEST";
+  subjectType: "FINANCIAL_CLOSE_RUN" | "PROFESSIONAL_TIMESHEET" | "EMPLOYEE_EXPENSE_CLAIM" | "PAYROLL_RUN" | "STOCK_COUNT_SESSION" | "FIXED_ASSET_DISPOSAL" | "PURCHASE_REQUEST" | "LEAVE_REQUEST";
   subjectId: string;
   subjectVersion: number;
   subjectSnapshotHashSha256: string;

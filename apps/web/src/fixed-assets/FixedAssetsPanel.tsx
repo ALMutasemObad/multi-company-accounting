@@ -11,6 +11,7 @@ import { FixedAssetDepreciationSection, useDepreciationCopy } from "./FixedAsset
 import { FixedAssetDisposalForm, FixedAssetDisposalSection, fixedAssetDisposalAccess, useDisposalCopy } from "./FixedAssetDisposalSection";
 import { FixedAssetRegisterReportSection, useRegisterReportCopy } from "./FixedAssetRegisterReportSection";
 import { FixedAssetExpiriesSection, useExpiriesCopy } from "./FixedAssetExpiriesSection";
+import { FixedAssetDepreciationForecastSection, useDepreciationForecastCopy } from "./FixedAssetDepreciationForecastSection";
 import { FixedAssetMaintenanceSection, useMaintenanceCopy } from "./FixedAssetMaintenanceSection";
 import { FixedAssetMoveForm, FixedAssetMovementsSection, useMovementsCopy } from "./FixedAssetMovementsSection";
 import { FixedAssetAcquisitionSection, fixedAssetAcquisitionAccess, useAcquisitionCopy } from "./FixedAssetAcquisitionSection";
@@ -98,13 +99,14 @@ export function FixedAssetsPanel({ notify }: { notify: Notice }) {
   const copy = useFixedAssetsCopy();
   const { permissionSet } = useAuthorization();
   const { canView, canManage, canPrint } = fixedAssetAccess(permissionSet);
-  const [view, setView] = useState<"assets" | "categories" | "counts" | "depreciation" | "disposals" | "purchases" | "registerReport" | "expiries">("assets");
+  const [view, setView] = useState<"assets" | "categories" | "counts" | "depreciation" | "disposals" | "purchases" | "registerReport" | "depreciationForecast" | "expiries">("assets");
   const acquisitionCopy = useAcquisitionCopy();
   const { canAcquire } = fixedAssetAcquisitionAccess(permissionSet);
   const depreciationCopy = useDepreciationCopy();
   const disposalCopy = useDisposalCopy();
   const registerReportCopy = useRegisterReportCopy();
   const expiriesCopy = useExpiriesCopy();
+  const depreciationForecastCopy = useDepreciationForecastCopy();
   const { locale } = useI18n();
   const countsTab = localizedCopyFor(fixedAssetCountsCopy, locale, "ar").view;
   const [categories, setCategories] = useState<FixedAssetCategory[]>([]);
@@ -130,6 +132,7 @@ export function FixedAssetsPanel({ notify }: { notify: Notice }) {
       <Button variant={view === "disposals" ? "primary" : "secondary"} onClick={() => setView("disposals")}>{disposalCopy.view}</Button>
       <Button variant={view === "registerReport" ? "primary" : "secondary"} onClick={() => setView("registerReport")}>{registerReportCopy.view}</Button>
       <Button variant={view === "expiries" ? "primary" : "secondary"} onClick={() => setView("expiries")}>{expiriesCopy.view}</Button>
+      <Button variant={view === "depreciationForecast" ? "primary" : "secondary"} onClick={() => setView("depreciationForecast")}>{depreciationForecastCopy.view}</Button>
       {canAcquire && <Button variant={view === "purchases" ? "primary" : "secondary"} onClick={() => setView("purchases")}>{acquisitionCopy.view}</Button>}
     </div>
     {view === "assets"
@@ -142,6 +145,8 @@ export function FixedAssetsPanel({ notify }: { notify: Notice }) {
             ? <FixedAssetDisposalSection permissionSet={permissionSet} notify={notify} />
             : view === "registerReport"
               ? <FixedAssetRegisterReportSection categories={categories} notify={notify} />
+            : view === "depreciationForecast"
+              ? <FixedAssetDepreciationForecastSection categories={categories} notify={notify} />
             : view === "expiries"
               ? <FixedAssetExpiriesSection categories={categories} notify={notify} />
             : view === "purchases"
@@ -260,10 +265,10 @@ function AssetsSection({ copy, canManage, canPrint, canDispose, categories, noti
       </table>
     </div>}
     <Pagination {...meta} page={page} onChange={(next) => { setPage(next); setLoading(true); }} />
-    {maintenanceAsset && <FixedAssetMaintenanceSection key={`${maintenanceAsset.id}-${reloadKey}`}
+    {maintenanceAsset && <FixedAssetMaintenanceSection key={`maintenance-${maintenanceAsset.id}-${reloadKey}`}
       asset={rows.find((row) => row.id === maintenanceAsset.id) ?? maintenanceAsset}
       canManage={canManage} notify={notify} onChanged={reload} />}
-    {historyAsset && <FixedAssetMovementsSection key={`${historyAsset.id}-${reloadKey}`} asset={historyAsset} reloadKey={reloadKey} />}
+    {historyAsset && <FixedAssetMovementsSection key={`movements-${historyAsset.id}-${reloadKey}`} asset={historyAsset} reloadKey={reloadKey} />}
     {form && canManage && <AssetForm copy={copy} asset={form === "new" ? null : form} categories={categories} branches={branches}
       onClose={() => setForm(null)} onSaved={() => { const created = form === "new"; setForm(null); notify(created ? copy.assetCreated : copy.assetUpdated); reload(); }} />}
     {moving && canManage && <FixedAssetMoveForm asset={moving} onClose={() => setMoving(null)}

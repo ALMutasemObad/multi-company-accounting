@@ -104,6 +104,7 @@ function setup(options: {
         assetRow({ id: where.id, code: `FA-${where.id}`, branchId: where.id === 92n ? 5n : 2n })),
       update: vi.fn().mockResolvedValue({}),
     },
+    fixedAssetMovement: { create: vi.fn().mockResolvedValue({ id: 80n }) },
     auditLog: { create: audit },
     organizationAuditLog: { create: vi.fn() },
   };
@@ -264,6 +265,26 @@ describe("fixed-asset counts (ADR-038)", () => {
       where: { id: 91n, companyId: 7n },
       data: { branchId: 1n, location: "مستودع", custodianName: "محمد", version: { increment: 1 } },
     });
+    // Task 30: the moved card also gets its ADR-064 movement row, in the
+    // same transaction; the skipped card gets none.
+    expect(tx.fixedAssetMovement.create).toHaveBeenCalledTimes(1);
+    expect(tx.fixedAssetMovement.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        companyId: 7n,
+        fixedAssetId: 91n,
+        fromBranchId: 2n,
+        toBranchId: 1n,
+        fromLocation: "مكتب 12",
+        toLocation: "مستودع",
+        fromCustodianName: "محمد",
+        toCustodianName: "محمد",
+        reason: expect.stringContaining("FAK-000001"),
+        assetVersion: 3,
+        actorUserId: 3n,
+      }),
+    });
+    const movement = tx.fixedAssetMovement.create.mock.calls[0]![0].data;
+    expect(movement.effectiveDate.toISOString().slice(0, 10)).toBe(new Date().toISOString().slice(0, 10));
     const moved = audit.mock.calls.find(([call]) => call.data.action === "FIXED_ASSET_UPDATED")![0].data;
     expect(moved.details).toMatchObject({ countId: "40", countCode: "FAK-000001", fromVersion: 2, toVersion: 3 });
     expect(done).toMatchObject({ moved: ["FA-91"], skipped: ["FA-92"] });

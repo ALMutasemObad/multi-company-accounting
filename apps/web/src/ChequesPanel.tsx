@@ -1,5 +1,5 @@
 import { type FormEvent, useCallback, useEffect, useMemo, useState } from "react";
-import { api, idempotencyKey } from "./api";
+import { api, downloadFile, idempotencyKey } from "./api";
 import { allows, requestIfAllowed, requestValue } from "./authorization";
 import { Can, useAuthorization } from "./authorization-context";
 import { formatMoney } from "./domain";
@@ -57,6 +57,12 @@ export function chequeDaysToDue(dueDate: string, today: string) {
 }
 
 const todayIso = () => new Date().toISOString().slice(0, 10);
+
+export function chequesExportPath(filters: { status: string; direction: string }, format: "csv" | "xlsx" | "pdf") {
+  const query = new URLSearchParams({ ...(filters.status ? { status: filters.status } : {}), ...(filters.direction ? { direction: filters.direction } : {}) });
+  const suffix = query.toString();
+  return `/cheques/export/${format}${suffix ? `?${suffix}` : ""}`;
+}
 const message = (cause: unknown) => cause instanceof Error ? cause.message : t("cheques.error");
 const statusKeys = { PENDING: "cheques.statusPending", DEPOSITED: "cheques.statusDeposited", CLEARED: "cheques.statusCleared", RETURNED: "cheques.statusReturned" } as const;
 const statusText = (status: ChequeStatus) => t(statusKeys[status]);
@@ -128,6 +134,7 @@ export function ChequesPanel({ notify }: { notify: Notice }) {
         <option value="">{t("cheques.statusFilter")}</option>
         {(["PENDING", "DEPOSITED", "CLEARED", "RETURNED"] as const).map((value) => <option key={value} value={value}>{statusText(value)}</option>)}
       </select>
+      <div className="report-export-actions"><Button variant="secondary" onClick={() => void downloadFile(chequesExportPath({ status, direction }, "csv"), "cheques.csv")}>CSV</Button><Button variant="secondary" onClick={() => void downloadFile(chequesExportPath({ status, direction }, "xlsx"), "cheques.xlsx")}>Excel</Button><Button variant="secondary" onClick={() => void downloadFile(chequesExportPath({ status, direction }, "pdf"), "cheques.pdf")}>PDF</Button></div>
       <Can policy={policies.manage}><Button icon="plus" onClick={() => setRegistering(true)}>{t("cheques.new")}</Button></Can>
     </div>
     <p className="muted">{t("cheques.description")}</p>

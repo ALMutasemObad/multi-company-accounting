@@ -93,6 +93,7 @@ const configSchema = z.object({
   OUTBOX_BASE_BACKOFF_MS: z.coerce.number().int().min(10).max(60_000).default(1_000),
   OUTBOX_HANDLER_TIMEOUT_MS: z.coerce.number().int().min(1_000).max(300_000).default(8_000),
   OUTBOX_RETENTION_DAYS: z.coerce.number().int().min(1).max(3650).default(30),
+  HR_LEAVE_STATUS_SYNC_ENABLED: booleanString.default(true),
   READINESS_TIMEOUT_MS: z.coerce.number().int().min(250).max(30_000).default(3_000),
   SHUTDOWN_TIMEOUT_MS: z.coerce.number().int().min(1_000).max(60_000).default(10_000),
   LOG_REQUESTS: booleanString.default(true),

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { costCenterActivityTable, financialPositionTable, indirectCashFlowTable, journalReportToCsv, ledgerReportTable, tableToCsv, tableToPdf, tableToXlsx, taxSummaryTable } from "../src/reports/financial-statement-exporter.js";
+import { agingTable, costCenterActivityTable, financialPositionTable, indirectCashFlowTable, journalReportToCsv, ledgerReportTable, tableToCsv, tableToPdf, tableToXlsx, taxSummaryTable, trialBalanceTable } from "../src/reports/financial-statement-exporter.js";
 import { tableToCsv as kernelCsv, tableToXlsx as kernelXlsx } from "../src/document-output-kernel/tabular-profile.js";
 
 const report = {
@@ -95,5 +95,48 @@ describe("financial statement exports", () => {
     expect(csv).toContain("إجمالي الفترة");
     expect(tableToXlsx(table, "حركة مراكز التكلفة").subarray(0, 4).toString("hex")).toBe("504b0304");
     expect((await tableToPdf(table, "حركة مراكز التكلفة", "الشركة التجريبية")).subarray(0, 4).toString()).toBe("%PDF");
+  });
+
+  it("exports the trial balance with account classes and totals in every supported format", async () => {
+    const table = trialBalanceTable({
+      range: { dateFrom: "2026-01-01", dateTo: "2026-12-31" },
+      data: [
+        { code: "1100", nameAr: "الصندوق", accountClass: "ASSET", debit: "100.0000", credit: "25.0000", balance: "75.0000" },
+        { code: "4100", nameAr: "إيراد المبيعات", accountClass: "REVENUE", debit: "0.0000", credit: "75.0000", balance: "-75.0000" },
+      ],
+      totals: { debit: "100.0000", credit: "100.0000" },
+    }, "الشركة التجريبية");
+    const csv = tableToCsv(table).toString("utf8");
+    expect(csv).toContain("ميزان المراجعة");
+    expect(csv).toContain('"1100","الصندوق","أصول","100.0000","25.0000","75.0000"');
+    expect(csv).toContain('"الإجمالي","","","100.0000","100.0000"');
+    expect(tableToXlsx(table, "ميزان المراجعة").subarray(0, 4).toString("hex")).toBe("504b0304");
+    expect((await tableToPdf(table, "ميزان المراجعة", "الشركة التجريبية")).subarray(0, 4).toString()).toBe("%PDF");
+  });
+  it("exports receivables and payables aging buckets with totals in every supported format", async () => {
+    const buckets = { current: "10.0000", days1To30: "20.0000", days31To60: "30.0000", days61To90: "40.0000", daysOver90: "50.0000", total: "150.0000" };
+    const receivables = agingTable({
+      asOf: "2026-12-31", baseCurrency: { code: "SAR" },
+      data: [{ customerCode: "CUS-1", customerName: "عميل تجريبي", ...buckets, invoices: [{ documentNumber: "SI-1" }, { documentNumber: "SI-2" }] }] as never,
+      totals: buckets,
+    }, "الشركة التجريبية", "receivables", (row) => {
+      const party = row as unknown as { customerCode: string; customerName: string };
+      return { code: party.customerCode, name: party.customerName };
+    });
+    const csv = tableToCsv(receivables).toString("utf8");
+    expect(csv).toContain("أعمار الذمم المدينة");
+    expect(csv).toContain('"CUS-1","عميل تجريبي","2","10.0000","20.0000","30.0000","40.0000","50.0000","150.0000"');
+    expect(csv).toContain('"الإجمالي","","","10.0000"');
+    expect(tableToXlsx(receivables, "أعمار الذمم المدينة").subarray(0, 4).toString("hex")).toBe("504b0304");
+    expect((await tableToPdf(receivables, "أعمار الذمم المدينة", "الشركة التجريبية")).subarray(0, 4).toString()).toBe("%PDF");
+    const payables = agingTable({
+      asOf: "2026-12-31", baseCurrency: { code: "SAR" },
+      data: [{ supplierCode: "SUP-1", supplierName: "مورد تجريبي", ...buckets, invoices: [{ documentNumber: "PI-1" }] }] as never,
+      totals: buckets,
+    }, "الشركة التجريبية", "payables", (row) => {
+      const party = row as unknown as { supplierCode: string; supplierName: string };
+      return { code: party.supplierCode, name: party.supplierName };
+    });
+    expect(tableToCsv(payables).toString("utf8")).toContain('"SUP-1","مورد تجريبي","1"');
   });
 });
