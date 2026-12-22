@@ -96,6 +96,7 @@ describe.runIf(enabled)("POS cash-sale vertical slice with MariaDB", () => {
     await prisma!.fiscalYear.deleteMany({ where: { companyId, id } });
   }
 
+  const absentCashierEmail = "it-pos-absent@test.invalid";
   // ADR-105: the policy test restores the company to optional shifts even when it fails.
   const clearPosSettings = () => prisma!.posSettings.deleteMany({ where: { companyId } });
 
@@ -209,6 +210,7 @@ describe.runIf(enabled)("POS cash-sale vertical slice with MariaDB", () => {
       await prisma.posOpenShift.deleteMany({ where: { companyId, cashBankAccountId } });
       await prisma.posShift.deleteMany({ where: { companyId, cashBankAccountId } });
     }
+    await prisma.user.deleteMany({ where: { emailNormalized: absentCashierEmail } });
     if (cashBankAccountId) await prisma.cashBankAccount.deleteMany({ where: { id: cashBankAccountId, companyId } });
     if (accountIds.length) await prisma.account.deleteMany({ where: { companyId, id: { in: accountIds } } });
     await prisma.$disconnect();
@@ -549,7 +551,8 @@ describe.runIf(enabled)("POS cash-sale vertical slice with MariaDB", () => {
     };
 
     // An absent cashier holds the drawer.
-    const absent = await prisma!.user.findFirstOrThrow({ where: { id: { not: userId } }, select: { id: true } });
+    const absent = await prisma!.user.upsert({ where: { emailNormalized: absentCashierEmail }, update: {},
+      create: { emailNormalized: absentCashierEmail, displayName: "IT POS absent cashier" } });
     const openBody = { cashBankAccountId: cashBankAccountId.toString(), openingFloat: "40.0000" };
     const opened = await send("post", "/pos/shifts", "a10e8400-e29b-41d4-a716-446655440000", openBody).expect(201);
     const shiftId = opened.body.id as string;
