@@ -7520,6 +7520,22 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
       x-permission: collections.view
       security: [{ SessionCookie: [] }]
+  /collections/overview/export/{format}:
+    get:
+      tags: [Sales]
+      summary: تصدير لوحة التحصيل والمتأخرات
+      description: ADR-078. نفس أرقام لوحة التحصيل ومعاملاتها، ويُسجل التصدير في سجل التدقيق.
+      operationId: exportCollectionsOverview
+      parameters:
+      - { name: format, in: path, required: true, schema: { type: string, enum: [csv, xlsx, pdf] } }
+      - { name: asOf, in: query, required: true, schema: { type: string, format: date } }
+      responses:
+        '200': { description: ملف لوحة التحصيل }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+      x-permission: collections.view
+      security: [{ SessionCookie: [] }]
   /customers/{customerId}/collection-follow-ups:
     get:
       tags: [Sales]
@@ -17890,6 +17906,26 @@ paths:
         CsrfToken: []
       parameters:
       - $ref: '#/components/parameters/RequestId'
+  /cheques/export/{format}:
+    get:
+      tags: [Treasury]
+      summary: تصدير سجل الشيكات الآجلة
+      description: ADR-071. كل الشيكات المطابقة لمرشحات الشاشة، ويُسجل التصدير في سجل التدقيق.
+      operationId: exportCheques
+      parameters:
+      - { name: format, in: path, required: true, schema: { type: string, enum: [csv, xlsx, pdf] } }
+      - { name: direction, in: query, schema: { $ref: '#/components/schemas/ChequeDirection' } }
+      - { name: status, in: query, schema: { $ref: '#/components/schemas/ChequeStatus' } }
+      - { name: dueFrom, in: query, schema: { type: string, format: date } }
+      - { name: dueTo, in: query, schema: { type: string, format: date } }
+      - { name: search, in: query, schema: { type: string, minLength: 1 } }
+      responses:
+        '200': { description: ملف سجل الشيكات }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+      x-permission: cheques.view
+      security: [{ SessionCookie: [] }]
   /cheques/{chequeId}:
     get:
       tags:

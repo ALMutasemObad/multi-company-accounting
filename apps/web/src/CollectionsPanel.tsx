@@ -1,5 +1,5 @@
 import { type FormEvent, useEffect, useState } from "react";
-import { api, idempotencyKey } from "./api";
+import { api, downloadFile, idempotencyKey } from "./api";
 import { allows } from "./authorization";
 import { Can, useAuthorization } from "./authorization-context";
 import { formatMoney } from "./domain";
@@ -96,6 +96,10 @@ export function followUpRequest(draft: FollowUpDraft, today: string):
 }
 
 const todayIso = () => new Date().toISOString().slice(0, 10);
+
+export function collectionsOverviewExportPath(asOf: string, format: "csv" | "xlsx" | "pdf") {
+  return `/collections/overview/export/${format}?asOf=${asOf}`;
+}
 const message = (cause: unknown) => cause instanceof Error ? cause.message : t("collections.error");
 const channelKeys = { CALL: "collections.channelCall", EMAIL: "collections.channelEmail", VISIT: "collections.channelVisit", MESSAGE: "collections.channelMessage", OTHER: "collections.channelOther" } as const;
 const outcomeKeys = { PROMISED_TO_PAY: "collections.outcomePromised", DISPUTED: "collections.outcomeDisputed", NO_ANSWER: "collections.outcomeNoAnswer", PAYMENT_CLAIMED: "collections.outcomeClaimed", OTHER: "collections.outcomeOther" } as const;
@@ -124,7 +128,7 @@ export function CollectionsPanel({ notify }: { notify: Notice }) {
 
   return <article className="panel collections-panel">
     <header><div><h2>{t("collections.title")}</h2><p>{t("collections.description")}</p></div></header>
-    <div className="report-toolbar"><label><span>{t("collections.asOf")}</span><input type="date" value={asOf} onChange={(event) => { if (event.target.value) { setLoading(true); setAsOf(event.target.value); } }} /></label><Button variant="secondary" onClick={reload}>{t("collections.refresh")}</Button></div>
+    <div className="report-toolbar"><label><span>{t("collections.asOf")}</span><input type="date" value={asOf} onChange={(event) => { if (event.target.value) { setLoading(true); setAsOf(event.target.value); } }} /></label><Button variant="secondary" onClick={reload}>{t("collections.refresh")}</Button><div className="report-export-actions"><Button variant="secondary" onClick={() => void downloadFile(collectionsOverviewExportPath(asOf, "csv"), `collections-overview-${asOf}.csv`)}>CSV</Button><Button variant="secondary" onClick={() => void downloadFile(collectionsOverviewExportPath(asOf, "xlsx"), `collections-overview-${asOf}.xlsx`)}>Excel</Button><Button variant="secondary" onClick={() => void downloadFile(collectionsOverviewExportPath(asOf, "pdf"), `collections-overview-${asOf}.pdf`)}>PDF</Button></div></div>
     {report && !error && <dl className="collections-summary">
       <div><dt>{t("collections.customers")}</dt><dd>{report.totals.customers}</dd></div>
       <div><dt>{t("collections.pastDue")}</dt><dd dir="ltr">{formatMoney(report.totals.pastDue)} {report.currency}</dd></div>
