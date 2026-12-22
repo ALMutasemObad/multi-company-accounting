@@ -1,7 +1,7 @@
 import { posCheckoutRejectionResponseComponentSchema, type PosCheckoutRejectionResponseComponent } from "../generated/openapi-request-guards.js";
 import { ReceiptError } from "../receipts/receipt-service.js";
 import { SalesInvoiceError } from "../sales/sales-invoice-ports.js";
-import { PosError } from "./pos-service.js";
+import { PosError } from "./pos-error.js";
 
 export type PosCheckoutRejection = PosCheckoutRejectionResponseComponent;
 const KIND = "POS_CHECKOUT_REJECTION";
