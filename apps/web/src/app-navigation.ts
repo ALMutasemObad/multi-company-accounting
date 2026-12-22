@@ -71,7 +71,8 @@ export const posPermissionPolicies = {
   checkout: { permission: "pos.checkout" },
   returns: { permission: "pos.returns" },
   shifts: { permission: "pos.shifts" },
-} as const satisfies Record<"access" | "history" | "checkout" | "returns" | "shifts", PermissionPolicy>;
+  supervise: { permission: "pos.shifts.manage" },
+} as const satisfies Record<"access" | "history" | "checkout" | "returns" | "shifts" | "supervise", PermissionPolicy>;
 
 export const viewPermissionPolicies: Record<TenantProtectedView, PermissionPolicy> = {
   dashboard: { permission: "dashboard.view" },

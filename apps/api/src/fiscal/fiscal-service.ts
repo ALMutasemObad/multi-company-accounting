@@ -1,3 +1,4 @@
+import { branchDocumentSequence } from "../branches/branch-reference.js";
 import { randomUUID } from 'node:crypto';
 import { Prisma, type FiscalPeriod, type PrismaClient } from '@prisma/client';
 import { appendAudit } from '../audit/prisma-audit-append-adapter.js';
@@ -187,10 +188,10 @@ export class FiscalService {
     });
   }
 
-  async reserveDocumentNumber(context: ActorContext, fiscalYearId: bigint, documentType: string, padding = 6) {
+  async reserveDocumentNumber(context: ActorContext, fiscalYearId: bigint, baseDocumentType: string, padding = 6, branchId?: bigint | null) {
     const year = await this.prisma.fiscalYear.findFirst({ where: { id: fiscalYearId, companyId: context.companyId } });
     if (!year) throw new FiscalError('NOT_FOUND');
-    const generatedPrefix = prefix(year.startDate, year.endDate);
+    const { documentType, prefix: generatedPrefix } = await branchDocumentSequence(this.prisma, context.companyId, branchId, baseDocumentType, prefix(year.startDate, year.endDate));
     let sequence;
     try {
       sequence = await this.prisma.documentSequence.upsert({

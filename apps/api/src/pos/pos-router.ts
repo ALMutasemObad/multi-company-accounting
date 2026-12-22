@@ -8,6 +8,7 @@ import { SalesInvoiceError } from "../sales/sales-invoice-ports.js";
 import { PosError, PosService } from "./pos-service.js";
 import type { PosRecoveryService } from "./recovery-service.js";
 import type { PosShiftService } from "./shift-service.js";
+import type { PosSettingsService } from "./pos-settings-service.js";
 import { IdempotentCommandRejection } from "../platform/idempotent-command-executor.js";
 import { readPosCheckoutRejection } from "./checkout-rejection.js";
 import { bindPosRequestContext, readWithPosContext } from "../platform/pos-request-context.js";
@@ -26,7 +27,7 @@ function sid(request: Request) {
   ).sid;
 }
 
-export function createPosRouter(auth: AuthService, service: PosService, recovery?: PosRecoveryService, shifts?: PosShiftService) {
+export function createPosRouter(auth: AuthService, service: PosService, recovery?: PosRecoveryService, shifts?: PosShiftService, settings?: PosSettingsService) {
   const router = Router();
   const authorize = (request: Request, permission: string, csrf: boolean) =>
     auth.authorize({
@@ -65,7 +66,8 @@ export function createPosRouter(auth: AuthService, service: PosService, recovery
 
   if (shifts) {
     const shiftId = (request: Request) => z.string().regex(/^[1-9][0-9]*$/).transform(BigInt).parse(request.params.shiftId);
-    const shiftQuery = page.extend({ status: z.enum(["OPEN", "CLOSED"]).optional() });
+    const shiftQuery = page.extend({ status: z.enum(["OPEN", "CLOSED"]).optional(),
+      cashBankAccountId: z.string().regex(/^[1-9][0-9]*$/).transform(BigInt).optional() });
 
     router.get("/pos/shifts", async (request, response) => {
       response.json(await readWithPosContext(request, () => authorize(request, "pos.view", false), async context => {
@@ -98,6 +100,31 @@ export function createPosRouter(auth: AuthService, service: PosService, recovery
       const id = shiftId(request);
       const key = z.string().min(8).max(200).parse(request.header("Idempotency-Key"));
       const result = await shifts.close(context, id, bodies.closePosShift.parse(request.body), key);
+      await binding.authorize();
+      response.json(binding.response(result));
+    });
+
+    router.post("/pos/shifts/:shiftId/supervisor-close", async (request, response) => {
+      const binding = bindPosRequestContext(request, () => authorize(request, "pos.shifts.manage", true), true);
+      const context = await binding.authorize();
+      const id = shiftId(request);
+      const key = z.string().min(8).max(200).parse(request.header("Idempotency-Key"));
+      const result = await shifts.supervisorClose(context, id, bodies.supervisorClosePosShift.parse(request.body), key);
+      await binding.authorize();
+      response.json(binding.response(result));
+    });
+  }
+
+  if (settings) {
+    router.get("/pos/settings", async (request, response) => {
+      response.json(await readWithPosContext(request, () => authorize(request, "pos.view", false), context => settings.get(context), true));
+    });
+
+    router.put("/pos/settings", async (request, response) => {
+      const binding = bindPosRequestContext(request, () => authorize(request, "pos.shifts.manage", true), true);
+      const context = await binding.authorize();
+      const key = z.string().min(8).max(200).parse(request.header("Idempotency-Key"));
+      const result = await settings.update(context, bodies.updatePosSettings.parse(request.body), key);
       await binding.authorize();
       response.json(binding.response(result));
     });

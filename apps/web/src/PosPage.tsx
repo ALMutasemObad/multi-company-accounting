@@ -412,6 +412,7 @@ function PosExperience({ notify, onOpenSetupTarget }: { notify: Notice; onOpenSe
     </form>}
     {canCheckout && canHistory && <PosShiftPanel request={scopeGate.request} cashBankAccountId={cashierState.reviewed ? context.cashAccountId || null : null}
       cashBankAccountLabel={context.cashAccountLabel} userId={user.id} canManage={canShift}
+      canSupervise={allows(permissionSet, posPermissionPolicies.supervise)} companyName={selectedCompany?.name ?? ""}
       revision={`${historyRevision}:${result?.id ?? ""}`} notify={(message) => notify(message)} />}
     {!canCheckout && historyPanel}
   </section>;
