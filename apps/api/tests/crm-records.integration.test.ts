@@ -13,7 +13,7 @@ describe.runIf(enabled)("CRM direct opportunities, edits, lead disqualification 
   let ownerPublicId: string, otherOwnerPublicId: string;
   let crm: CrmService;
   const context = () => ({ companyId, userId });
-  const operations = ["crm.create-opportunity", "crm.update-opportunity", "crm.disqualify-lead", "crm.cancel-activity", "crm.update-lead", "crm.update-activity"];
+  const operations = ["crm.create-opportunity", "crm.update-opportunity", "crm.disqualify-lead", "crm.cancel-activity", "crm.update-lead", "crm.update-activity", "crm.create-activity", "crm.lose-opportunity"];
 
   async function clean() {
     await prisma!.crmActivity.deleteMany({ where: { companyId, subject: { startsWith: "IT-REC-" } } });
