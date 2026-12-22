@@ -2,7 +2,7 @@ openapi: 3.1.0
 jsonSchemaDialect: https://json-schema.org/draft/2020-12/schema
 info:
   title: Core Accounting MVP API
-  version: 1.95.0
+  version: 1.96.0
   description: 'مواصفات REST API للنواة المحاسبية القابلة للتوسع.
 
 
@@ -16677,6 +16677,46 @@ paths:
         '201': { description: تم الإنشاء, content: { application/json: { schema: { $ref: '#/components/schemas/PurchaseRequest' } } } }
         '400': { $ref: '#/components/responses/ValidationError' }
         '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+      x-permission: purchase_requests.manage
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+  /purchase-requests/from-reorder-report:
+    post:
+      tags: [Purchase Invoices]
+      summary: إنشاء مسودة طلب شراء من تقرير ما دون الحد الأدنى
+      description: "ADR-106. Requires inventory_catalog.view as well. One draft with the warehouse's items at or below their minimum, less what is already requested or ordered. At most 200 lines; remainingItemCount says how many items need another request."
+      operationId: createPurchaseRequestFromReorderReport
+      parameters:
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [warehouseId, requestDate, purpose]
+              properties:
+                warehouseId: { type: string, pattern: '^[1-9][0-9]*$' }
+                requestDate: { type: string, format: date }
+                neededBy: { type: [string, 'null'], format: date }
+                purpose: { type: string, x-trim: true, minLength: 3, maxLength: 1000 }
+      responses:
+        '201':
+          description: أُنشئت المسودة
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [request, coveredItemCount, remainingItemCount]
+                properties:
+                  request: { $ref: '#/components/schemas/PurchaseRequest' }
+                  coveredItemCount: { type: integer, minimum: 0 }
+                  remainingItemCount: { type: integer, minimum: 0 }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+        '503': { $ref: '#/components/responses/ConcurrencyRetryExhausted' }
+        '504': { $ref: '#/components/responses/RequestDeadlineExceeded' }
       x-permission: purchase_requests.manage
       security: [{ SessionCookie: [], CsrfToken: [] }]
   /purchase-requests/{requestId}:

@@ -4584,6 +4584,7 @@ export const localeDictionary = {
   "purchaseRequests.cancel": "अनुरोध रद्द करें",
   "errors.ORDER_LINES_MISMATCH": "खरीद आदेश में बदलते समय अनुरोध की हर पंक्ति का मूल्य एक बार दें।",
   "errors.REQUEST_EMPTY": "बिना पंक्तियों वाला खरीद अनुरोध स्वीकृति के लिए नहीं भेजा जा सकता।",
+  "errors.NOTHING_TO_REORDER": "इस गोदाम के लिए ऑर्डर करने को कुछ नहीं है: न्यूनतम से नीचे की हर वस्तु खुले खरीद अनुरोधों या ऑर्डरों में शामिल है।",
   "errors.REQUEST_CHANGED": "स्वीकृति के लिए भेजने के बाद अनुरोध बदल गया। फिर से भेजें।",
   "branches.loadError": "शाखाएँ लोड नहीं हो सकीं।",
   "branches.deactivatePrompt": "{name} को निष्क्रिय करने का कारण",

@@ -4584,6 +4584,7 @@ export const localeDictionary = {
   "purchaseRequests.cancel": "Cancel request",
   "errors.ORDER_LINES_MISMATCH": "Price every request line exactly once when converting it to a purchase order.",
   "errors.REQUEST_EMPTY": "A purchase request with no lines cannot be sent for approval.",
+  "errors.NOTHING_TO_REORDER": "There is nothing to order for this warehouse: every item below its minimum is covered by open purchase requests or orders.",
   "errors.REQUEST_CHANGED": "The purchase request changed after it was sent for approval. Send it again.",
   "branches.loadError": "Could not load branches.",
   "branches.deactivatePrompt": "Reason for deactivating {name}",

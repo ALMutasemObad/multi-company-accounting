@@ -61,6 +61,7 @@ import { InventoryAgingReportService } from './inventory/inventory-aging-report/
 import { PrismaInventoryAgingReportPort } from './inventory/inventory-aging-report/prisma-inventory-aging-report-port.js';
 import { InventoryBinLocationService } from './inventory/bin-locations/bin-location-service.js';
 import { InventoryReorderLevelService } from './inventory/reorder-levels/reorder-level-service.js';
+import { InventoryPurchaseReplenishmentAdapter } from './inventory/reorder-levels/purchase-replenishment-adapter.js';
 import { InventoryAbcReportService } from './inventory/abc-report/abc-report-service.js';
 import { InventoryStockCardService } from './inventory/stock-card/stock-card-service.js';
 import { BankStatementParser } from './treasury/reconciliation/bank-statement-parser.js';
@@ -357,7 +358,7 @@ const posShiftTreasury = new PrismaPosShiftTreasuryAdapter();
 const posSettings = new PosSettingsService(database, posShiftTreasury);
 const pos = new PosService(database, salesInvoices, receipts, posSaleQueries, { credits: salesInvoices, refunds: receipts, detail: posSaleQueries }, posSettings);
 const purchaseOrders = new PurchaseOrderService(database, purchaseInvoices);
-const purchaseRequests = new PurchaseRequestService(database, purchaseOrders);
+const purchaseRequests = new PurchaseRequestService(database, purchaseOrders, new InventoryPurchaseReplenishmentAdapter());
 const salesOrders = new SalesOrderService(database, salesInvoices);
 const branches = new BranchService(database);
 const branchAccess = new BranchAccessService(database);
