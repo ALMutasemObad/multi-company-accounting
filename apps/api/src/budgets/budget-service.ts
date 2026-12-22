@@ -2,6 +2,7 @@ import { Prisma, type PrismaClient } from "@prisma/client";
 import { appendAudit } from "../audit/prisma-audit-append-adapter.js";
 import { branchesBelongToCompany, userBranchScope } from "../branches/branch-reference.js";
 import type { ActorContext } from "../platform/actor-context.js";
+import { tableToCsv, tableToPdf, tableToXlsx } from "../reports/financial-statement-exporter.js";
 
 /**
  * ADR-074: an annual operating budget for the income statement. A budget is a
@@ -433,6 +434,65 @@ export class BudgetService {
         ),
       },
     };
+  }
+
+  /**
+   * The variance report as a downloadable file, on the same pattern as the
+   * report exports (for example tax summary): same parameters and figures
+   * as `variance`, rendered with the shared table exporters, and audited.
+   */
+  async exportVariance(
+    context: ActorContext,
+    id: bigint,
+    throughPeriod: number | undefined,
+    format: "csv" | "xlsx" | "pdf",
+  ) {
+    const report = await this.variance(context, id, throughPeriod);
+    const company = await this.prisma.company.findUnique({
+      where: { id: context.companyId },
+      select: { name: true },
+    });
+    if (!company) throw new BudgetError("NOT_FOUND");
+    const title = `الفعلي مقابل الموازنة — ${report.budget.name} حتى الفترة ${report.throughPeriod}`;
+    const figures = (value: { budget: string; actual: string; variance: string; variancePercent: string | null; favourable: boolean | null }, style: number) => [
+      { value: value.budget, numeric: true, style },
+      { value: value.actual, numeric: true, style },
+      { value: value.variance, numeric: true, style },
+      { value: value.variancePercent ?? "", numeric: value.variancePercent !== null, style },
+      { value: value.favourable === null ? "" : value.favourable ? "نعم" : "لا", style },
+    ];
+    // The first three rows are the banner the shared PDF exporter reserves.
+    const table = [
+      [{ value: company.name, style: 1 }],
+      [{ value: "الفعلي مقابل الموازنة", style: 1 }],
+      [{ value: `${report.budget.name} — ${report.budget.fiscalYearName}` }, { value: `حتى الفترة ${report.throughPeriod}` }],
+      ["الحساب", "الفئة", "الموازنة", "الفعلي", "الفرق", "نسبة الفرق %", "لصالح الشركة"].map((value) => ({ value, style: 2 })),
+      ...report.accounts.map((row) => [
+        { value: `${row.accountCode} - ${row.accountNameAr}` },
+        { value: row.accountClass === "REVENUE" ? "إيراد" : "مصروف" },
+        ...figures(row, 4),
+      ]),
+      [{ value: "إجمالي الإيرادات", style: 3 }, { value: "", style: 3 }, ...figures(report.totals.revenue, 5)],
+      [{ value: "إجمالي المصروفات", style: 3 }, { value: "", style: 3 }, ...figures(report.totals.expense, 5)],
+      [{ value: "صافي الدخل", style: 3 }, { value: "", style: 3 }, ...figures(report.totals.netIncome, 5)],
+    ];
+    const content =
+      format === "csv"
+        ? tableToCsv(table)
+        : format === "xlsx"
+          ? tableToXlsx(table, "الفعلي مقابل الموازنة")
+          : await tableToPdf(table, title, company.name);
+    await appendAudit(this.prisma, {
+      data: {
+        companyId: context.companyId,
+        actorUserId: context.userId,
+        action: "BUDGET_VARIANCE_EXPORTED",
+        entityType: "BUDGET",
+        entityId: id.toString(),
+        details: { format: format.toUpperCase(), throughPeriod: report.throughPeriod },
+      },
+    });
+    return { content, filename: `budget-variance-${id.toString()}-through-${report.throughPeriod}.${format}` };
   }
 
   /** Posted revenue and expense movement per account and period of the year. */

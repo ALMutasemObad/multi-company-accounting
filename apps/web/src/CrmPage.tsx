@@ -5,6 +5,7 @@ import { useI18n } from "./i18n";
 import { Button, EmptyState, Modal, PageHeader, Pagination, Spinner } from "./ui";
 import { formatCurrencyDecimal } from "./decimal-format";
 import { createCrmCommandSender } from "./crm-journey/command-sender";
+import { LoseForm, OpenProjectForm, opportunityActions, ReopenForm } from "./CrmOpportunityForms";
 import "./crm.css";
 
 type Notice = (message: string, tone?: "success" | "error") => void;
@@ -16,6 +17,7 @@ type Lead = {
 type Opportunity = {
   id: string; code: string; title: string; stage: "DISCOVERY" | "PROPOSAL" | "NEGOTIATION" | "WON" | "LOST"; owner: Owner | null;
   estimatedAmount: string | null; currencyId: string | null; probabilityBps: number; expectedCloseDate: string | null; version: number;
+  customerId: string | null; lostReason: string | null; project: { id: string; code: string } | null;
 };
 type Activity = {
   id: string; parentType: "LEAD" | "OPPORTUNITY"; type: "CALL" | "MEETING" | "TASK" | "NOTE"; subject: string;
@@ -28,7 +30,8 @@ type Options = {
   customers: Array<{ id: string; code: string; nameAr: string; nameEn: string | null }>;
 };
 type Pipeline = { stage: Opportunity["stage"]; currencyId: string | null; opportunityCount: number; estimatedAmount: string; weightedAmount: string };
-type FormState = { kind: "lead" } | { kind: "qualify"; lead: Lead } | { kind: "convert"; lead: Lead } | { kind: "activity"; parentType: "LEAD" | "OPPORTUNITY"; parentId: string };
+type FormState = { kind: "lead" } | { kind: "qualify"; lead: Lead } | { kind: "convert"; lead: Lead } | { kind: "activity"; parentType: "LEAD" | "OPPORTUNITY"; parentId: string }
+  | { kind: "lose"; opportunity: Opportunity } | { kind: "reopen"; opportunity: Opportunity } | { kind: "openProject"; opportunity: Opportunity & { customerId: string } };
 const blankMeta: Meta = { page: 1, pageSize: 8, total: 0, totalPages: 0 };
 
 export function CrmPage({ notify }: { notify: Notice }) {
@@ -200,6 +203,9 @@ function CrmWorkspace({ notify }: { notify: Notice }) {
                   {canManage && !["WON", "LOST"].includes(opportunity.stage) && <label className="crm-stage-select"><span>{t("crm.stage")}</span><select disabled={busy} value={opportunity.stage} onChange={(event) => moveStage(opportunity, event.target.value as Opportunity["stage"])}><option value="DISCOVERY">{t("crm.stage.DISCOVERY")}</option><option value="PROPOSAL">{t("crm.stage.PROPOSAL")}</option><option value="NEGOTIATION">{t("crm.stage.NEGOTIATION")}</option></select></label>}
                   {canActivity && <Button disabled={busy} variant="ghost" onClick={() => setForm({ kind: "activity", parentType: "OPPORTUNITY", parentId: opportunity.id })}>{t("crm.addActivity")}</Button>}
                 </div>
+                <OpportunityOutcomeActions opportunity={opportunity} busy={busy}
+                  onWin={() => void mutate("crm.manage", (signal) => sendCommand(`/crm/opportunities/${opportunity.id}/win`, { method: "POST", signal, body: JSON.stringify({ version: opportunity.version }) }))}
+                  onForm={(kind) => setForm(kind === "openProject" && opportunity.customerId ? { kind, opportunity: { ...opportunity, customerId: opportunity.customerId } } : { kind: kind === "lose" ? "lose" : "reopen", opportunity })} />
               </article>)}
             </div>}
             <Pagination page={opportunityMeta.page} totalPages={opportunityMeta.totalPages} total={opportunityMeta.total} onChange={(page) => { if (!writeRequest.current) setOpportunityPage(page); }} />
@@ -217,9 +223,34 @@ function CrmWorkspace({ notify }: { notify: Notice }) {
       {form?.kind === "lead" && <LeadForm owners={options.owners} busy={busy} onClose={() => { if (!writeRequest.current) setForm(null); }} onSubmit={(body) => void mutate("crm.manage", (signal) => sendCommand("/crm/leads", { method: "POST", signal, body: JSON.stringify(body) }))} />}
       {form?.kind === "qualify" && <QualifyForm lead={form.lead} currencies={options.currencies} busy={busy} onClose={() => { if (!writeRequest.current) setForm(null); }} onSubmit={(body) => void mutate("crm.manage", (signal) => sendCommand(`/crm/leads/${form.lead.id}/qualify`, { method: "POST", signal, body: JSON.stringify(body) }))} />}
       {form?.kind === "activity" && <ActivityForm owners={options.owners} busy={busy} onClose={() => { if (!writeRequest.current) setForm(null); }} onSubmit={(body) => void mutate("crm.activities.manage", (signal) => sendCommand("/crm/activities", { method: "POST", signal, body: JSON.stringify({ ...body, parentType: form.parentType, parentId: form.parentId }) }))} />}
+      {form?.kind === "lose" && <LoseForm version={form.opportunity.version} busy={busy} onClose={() => { if (!writeRequest.current) setForm(null); }} onSubmit={(body) => void mutate("crm.manage", (signal) => sendCommand(`/crm/opportunities/${form.opportunity.id}/lose`, { method: "POST", signal, body: JSON.stringify(body) }))} />}
+      {form?.kind === "reopen" && <ReopenForm version={form.opportunity.version} busy={busy} onClose={() => { if (!writeRequest.current) setForm(null); }} onSubmit={(body) => void mutate("crm.reopen", (signal) => sendCommand(`/crm/opportunities/${form.opportunity.id}/reopen`, { method: "POST", signal, body: JSON.stringify(body) }))} />}
+      {form?.kind === "openProject" && <OpenProjectForm opportunity={form.opportunity} canSeeChecks={permissionSet.has("professional_conflict_checks.view")} busy={busy} onClose={() => { if (!writeRequest.current) setForm(null); }} onSubmit={(body) => void mutate("crm.convert", (signal) => sendCommand("/professional-projects", { method: "POST", signal, body: JSON.stringify(body) }))} />}
       {form?.kind === "convert" && <ConvertForm lead={form.lead} customers={options.customers} busy={busy} onClose={() => { if (!writeRequest.current) setForm(null); }} onSubmit={(body) => void mutate("crm.convert", (signal) => sendCommand(`/crm/leads/${form.lead.id}/convert`, { method: "POST", signal, body: JSON.stringify(body) }))} />}
     </div>
   );
+}
+
+/** ADR-082: win, lose, reopen and open-a-project actions under an opportunity card, with what blocks each. */
+function OpportunityOutcomeActions({ opportunity, busy, onWin, onForm }: { opportunity: Opportunity; busy: boolean; onWin: () => void; onForm: (kind: "lose" | "reopen" | "openProject") => void }) {
+  const { t } = useI18n();
+  const { permissionSet } = useAuthorization();
+  const actions = opportunityActions(opportunity, permissionSet);
+  const notes = [
+    opportunity.stage === "LOST" && opportunity.lostReason ? `${t("crm.lostReason")}: ${opportunity.lostReason}` : null,
+    opportunity.project ? t("crm.projectOpened", { code: opportunity.project.code }) : null,
+    actions.needsCustomer ? t("crm.winNeedsCustomer") : null,
+  ].filter((note): note is string => note !== null);
+  if (!notes.length && !actions.win && !actions.lose && !actions.reopen && !actions.openProject) return null;
+  return <>
+    {notes.map((note) => <p className="crm-next-step" key={note}>{note}</p>)}
+    <div className="crm-record-actions">
+      {actions.win && <Button disabled={busy} variant="secondary" onClick={onWin}>{t("crm.markWon")}</Button>}
+      {actions.lose && <Button disabled={busy} variant="ghost" onClick={() => onForm("lose")}>{t("crm.markLost")}</Button>}
+      {actions.openProject && <Button disabled={busy} onClick={() => onForm("openProject")}>{t("crm.openProject")}</Button>}
+      {actions.reopen && <Button disabled={busy} variant="ghost" onClick={() => onForm("reopen")}>{t("crm.reopen")}</Button>}
+    </div>
+  </>;
 }
 
 function LeadForm({ owners, busy, onClose, onSubmit }: { owners: Owner[]; busy: boolean; onClose: () => void; onSubmit: (body: Record<string, unknown> & { displayName: string }) => void }) {
