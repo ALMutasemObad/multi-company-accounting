@@ -7,3 +7,7 @@
 .attendance-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; }
 .attendance-actions p { margin: 0; }
 .attendance-panel[hidden] { display: none; }
+.attendance-panel .toolbar form { align-items: end; gap: .5rem; }
+/* The name column stays in view while scrolling, so it must leave room for the inputs on a phone. */
+.attendance-panel .data-table th[scope="row"] { min-width: 8.5rem; max-width: 15rem; white-space: normal; }
+.attendance-panel .data-table th[scope="row"] > small { display: block; margin-top: .3rem; }
