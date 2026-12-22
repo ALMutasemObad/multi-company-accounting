@@ -2,7 +2,7 @@ openapi: 3.1.0
 jsonSchemaDialect: https://json-schema.org/draft/2020-12/schema
 info:
   title: Core Accounting MVP API
-  version: 1.90.0
+  version: 1.91.0
   description: 'مواصفات REST API للنواة المحاسبية القابلة للتوسع.
 
 
@@ -19508,6 +19508,26 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '409': { $ref: '#/components/responses/Conflict' }
         '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+  /crm/leads/{leadId}:
+    patch:
+      tags: [CRM]
+      summary: تعديل عميل محتمل
+      description: ADR-088. الاسم والنوع وجهة الاتصال والهاتف والبريد والمصدر والمالك والملخص، ما دام العميل المحتمل جديدًا أو متصلًا به أو مؤهلًا. المستبعد والمحوَّل لا يُعدَّلان.
+      operationId: updateCrmLead
+      x-permission: crm.manage
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+      parameters:
+      - { name: leadId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { $ref: '#/components/parameters/IdempotencyKey' }
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/CrmLeadUpdateRequest' } } } }
+      responses:
+        '200': { description: تم, content: { application/json: { schema: { $ref: '#/components/schemas/CrmLeadResponse' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
   /crm/leads/{leadId}/mark-contacted:
     post:
       tags: [CRM]
@@ -19773,6 +19793,26 @@ paths:
       - { name: activityId, in: path, required: true, schema: { type: string, format: uuid } }
       - { $ref: '#/components/parameters/IdempotencyKey' }
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/CrmReasonRequest' } } } }
+      responses:
+        '200': { description: تم, content: { application/json: { schema: { $ref: '#/components/schemas/CrmActivityResponse' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+  /crm/activities/{activityId}:
+    patch:
+      tags: [CRM]
+      summary: تعديل نشاط مفتوح
+      description: ADR-088. النوع والموضوع والتفاصيل والمكلف والموعد، للنشاط المفتوح فقط. المكتمل والملغى لا يُعدَّلان.
+      operationId: updateCrmActivity
+      x-permission: crm.activities.manage
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+      parameters:
+      - { name: activityId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { $ref: '#/components/parameters/IdempotencyKey' }
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/CrmActivityUpdateRequest' } } } }
       responses:
         '200': { description: تم, content: { application/json: { schema: { $ref: '#/components/schemas/CrmActivityResponse' } } } }
         '400': { $ref: '#/components/responses/ValidationError' }
@@ -35753,6 +35793,22 @@ components:
         sourceDetails: { type: [string, 'null'], maxLength: 500 }
         ownerEmployeeId: { type: string, format: uuid }
         summary: { type: [string, 'null'], maxLength: 1000 }
+    CrmLeadUpdateRequest:
+      type: object
+      additionalProperties: false
+      required: [version]
+      minProperties: 2
+      properties:
+        version: { type: integer, minimum: 0 }
+        kind: { type: string, enum: [INDIVIDUAL, ORGANIZATION] }
+        displayName: { type: string, x-trim: true, minLength: 1, maxLength: 200 }
+        contactName: { type: [string, 'null'], maxLength: 160 }
+        phone: { type: [string, 'null'], maxLength: 40 }
+        email: { type: [string, 'null'], format: email, maxLength: 320 }
+        source: { type: string, enum: [MANUAL, REFERRAL, WEBSITE, OTHER] }
+        sourceDetails: { type: [string, 'null'], maxLength: 500 }
+        ownerEmployeeId: { type: string, format: uuid }
+        summary: { type: [string, 'null'], maxLength: 1000 }
     CrmLeadQualifyRequest:
       type: object
       additionalProperties: false
@@ -35859,6 +35915,18 @@ components:
       properties:
         parentType: { type: string, enum: [LEAD, OPPORTUNITY] }
         parentId: { type: string, format: uuid }
+        type: { type: string, enum: [CALL, MEETING, TASK, NOTE] }
+        subject: { type: string, x-trim: true, minLength: 1, maxLength: 200 }
+        details: { type: [string, 'null'], maxLength: 1000 }
+        assignedEmployeeId: { type: string, format: uuid }
+        scheduledFor: { type: [string, 'null'], format: date-time }
+    CrmActivityUpdateRequest:
+      type: object
+      additionalProperties: false
+      required: [version]
+      minProperties: 2
+      properties:
+        version: { type: integer, minimum: 0 }
         type: { type: string, enum: [CALL, MEETING, TASK, NOTE] }
         subject: { type: string, x-trim: true, minLength: 1, maxLength: 200 }
         details: { type: [string, 'null'], maxLength: 1000 }
