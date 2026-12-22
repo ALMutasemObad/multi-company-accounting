@@ -158,6 +158,22 @@ export class CrmService {
     });
   }
 
+  /** ADR-086: close a new or contacted lead as not a fit, with the reason kept on the record. */
+  disqualifyLead(context: ActorContext, publicId: string, input: { version: number; reason: string; idempotencyKey: string }) {
+    return this.command(context, "crm.disqualify-lead", input.idempotencyKey, { publicId, ...input }, 200, async (tx) => {
+      const lead = await this.lockLead(tx, context.companyId, publicId);
+      if (lead.status !== "NEW" && lead.status !== "CONTACTED") throw new CrmError("INVALID_STATE_TRANSITION");
+      const changed = await tx.crmLead.updateMany({
+        where: { id: lead.id, companyId: context.companyId, version: input.version, status: lead.status },
+        data: { status: "DISQUALIFIED", disqualificationReason: input.reason.trim(), version: { increment: 1 }, updatedById: context.userId },
+      });
+      if (changed.count !== 1) throw new CrmError("VERSION_CONFLICT");
+      const updated = await tx.crmLead.findFirstOrThrow({ where: { id: lead.id, companyId: context.companyId } });
+      await this.appendAudit(tx, context, "CRM_LEAD_DISQUALIFIED", "CRM_LEAD", publicId, { from: lead.status, reason: input.reason.trim() });
+      return { lead: this.serializeLead(updated, await this.ownerMap(context.companyId, [updated.ownerEmployeeId])) };
+    });
+  }
+
   qualifyLead(context: ActorContext, publicId: string, input: {
     version: number;
     title: string;
@@ -250,6 +266,87 @@ export class CrmService {
         conversionMode: input.mode,
       });
       return { leadId: publicId, customerId: customer.customerId.toString() };
+    });
+  }
+
+  /**
+   * ADR-086: an opportunity opened straight for an existing customer (a repeat
+   * client), without a lead. Same amount, currency and probability rules as
+   * qualifying a lead.
+   */
+  createOpportunity(context: ActorContext, input: {
+    customerId: bigint;
+    title: string;
+    ownerEmployeeId: string;
+    expectedCloseDate?: string | null | undefined;
+    estimatedAmount?: string | null | undefined;
+    currencyId?: bigint | null | undefined;
+    probabilityBps: number;
+    idempotencyKey: string;
+  }) {
+    return this.command(context, "crm.create-opportunity", input.idempotencyKey, input, 201, async (tx) => {
+      const customer = await this.customers.findActiveCustomer(tx, context.companyId, input.customerId);
+      if (!customer) throw new CrmError("CUSTOMER_NOT_FOUND");
+      const owner = await this.workforce.findAssignable(tx, context.companyId, input.ownerEmployeeId);
+      if (!owner) throw new CrmError("OWNER_NOT_ASSIGNABLE");
+      const currencyId = await this.checkedAmount(tx, context.companyId, input.estimatedAmount ?? null, input.currencyId ?? null);
+      const code = await reserveMasterDataCode(tx, context.companyId, "CRM_OPPORTUNITY");
+      const opportunity = await tx.crmOpportunity.create({ data: {
+        companyId: context.companyId,
+        code,
+        customerId: customer.customerId,
+        title: input.title.trim(),
+        ownerEmployeeId: owner.employeeId,
+        expectedCloseDate: input.expectedCloseDate ? new Date(`${input.expectedCloseDate}T00:00:00.000Z`) : null,
+        estimatedAmount: input.estimatedAmount ?? null,
+        currencyId,
+        probabilityBps: input.probabilityBps,
+        createdById: context.userId,
+        updatedById: context.userId,
+      } });
+      await this.appendAudit(tx, context, "CRM_OPPORTUNITY_CREATED", "CRM_OPPORTUNITY", opportunity.publicId, {
+        customerId: customer.customerId.toString(),
+        stage: opportunity.stage,
+      });
+      return { opportunity: await this.reloadOpportunity(tx, context.companyId, opportunity.id) };
+    });
+  }
+
+  /** ADR-086: edit an open opportunity's title, owner, close date and estimate; a closed one is reopened first. */
+  updateOpportunity(context: ActorContext, publicId: string, input: {
+    version: number;
+    title?: string | undefined;
+    ownerEmployeeId?: string | undefined;
+    expectedCloseDate?: string | null | undefined;
+    estimatedAmount?: string | null | undefined;
+    currencyId?: bigint | null | undefined;
+    idempotencyKey: string;
+  }) {
+    return this.command(context, "crm.update-opportunity", input.idempotencyKey, { publicId, ...input }, 200, async (tx) => {
+      const current = await this.lockOpportunity(tx, context.companyId, publicId);
+      if (!openStages.includes(current.stage)) throw new CrmError("INVALID_STATE_TRANSITION");
+      const row = await tx.crmOpportunity.findFirstOrThrow({ where: { id: current.id, companyId: context.companyId } });
+      const owner = input.ownerEmployeeId === undefined ? null : await this.workforce.findAssignable(tx, context.companyId, input.ownerEmployeeId);
+      if (input.ownerEmployeeId !== undefined && !owner) throw new CrmError("OWNER_NOT_ASSIGNABLE");
+      // The amount and its currency travel together: one sent alone keeps the other as stored.
+      const amount = input.estimatedAmount === undefined ? row.estimatedAmount?.toFixed(4) ?? null : input.estimatedAmount;
+      const currencyId = await this.checkedAmount(tx, context.companyId, amount, input.currencyId === undefined ? row.currencyId : input.currencyId);
+      const changed = await tx.crmOpportunity.updateMany({
+        where: { id: current.id, companyId: context.companyId, version: input.version, stage: current.stage as OpenStage },
+        data: {
+          ...(input.title !== undefined ? { title: input.title.trim() } : {}),
+          ...(owner ? { ownerEmployeeId: owner.employeeId } : {}),
+          ...(input.expectedCloseDate !== undefined ? { expectedCloseDate: input.expectedCloseDate ? new Date(`${input.expectedCloseDate}T00:00:00.000Z`) : null } : {}),
+          estimatedAmount: amount,
+          currencyId,
+          version: { increment: 1 },
+          updatedById: context.userId,
+        },
+      });
+      if (changed.count !== 1) throw new CrmError("VERSION_CONFLICT");
+      const fields = (["title", "ownerEmployeeId", "expectedCloseDate", "estimatedAmount", "currencyId"] as const).filter((field) => input[field] !== undefined);
+      await this.appendAudit(tx, context, "CRM_OPPORTUNITY_UPDATED", "CRM_OPPORTUNITY", publicId, { fields: [...fields] });
+      return { opportunity: await this.reloadOpportunity(tx, context.companyId, current.id) };
     });
   }
 
@@ -494,6 +591,33 @@ export class CrmService {
       await this.appendAudit(tx, context, "CRM_ACTIVITY_COMPLETED", "CRM_ACTIVITY", publicId, { from: "OPEN", to: "COMPLETED" });
       return { activity: this.serializeActivity(updated) };
     });
+  }
+
+  /** ADR-086: cancel an open activity with a reason; corrections are a cancel and a new activity, never a delete. */
+  cancelActivity(context: ActorContext, publicId: string, input: { version: number; reason: string; idempotencyKey: string }) {
+    return this.command(context, "crm.cancel-activity", input.idempotencyKey, { publicId, ...input }, 200, async (tx) => {
+      const activity = await tx.crmActivity.findFirst({ where: { publicId, companyId: context.companyId } });
+      if (!activity) throw new CrmError("NOT_FOUND");
+      if (activity.status !== "OPEN") throw new CrmError("INVALID_STATE_TRANSITION");
+      const changed = await tx.crmActivity.updateMany({
+        where: { id: activity.id, companyId: context.companyId, version: input.version, status: "OPEN" },
+        data: { status: "CANCELLED", cancelledAt: new Date(), cancellationReason: input.reason.trim(), version: { increment: 1 }, updatedById: context.userId },
+      });
+      if (changed.count !== 1) throw new CrmError("VERSION_CONFLICT");
+      const updated = await tx.crmActivity.findFirstOrThrow({
+        where: { id: activity.id, companyId: context.companyId },
+        include: { lead: { select: { publicId: true } }, opportunity: { select: { publicId: true } } },
+      });
+      await this.appendAudit(tx, context, "CRM_ACTIVITY_CANCELLED", "CRM_ACTIVITY", publicId, { from: "OPEN", to: "CANCELLED", reason: input.reason.trim() });
+      return { activity: this.serializeActivity(updated, await this.ownerMap(context.companyId, [updated.assignedEmployeeId])) };
+    });
+  }
+
+  /** An estimate needs a currency enabled for the company, and a currency needs an estimate. */
+  private async checkedAmount(tx: Prisma.TransactionClient, companyId: bigint, amount: string | null, currencyId: bigint | null) {
+    if ((amount === null) !== (currencyId === null)) throw new CrmError("CURRENCY_NOT_ENABLED");
+    if (currencyId !== null && !(await this.currencies.findEnabled(tx, companyId, currencyId))) throw new CrmError("CURRENCY_NOT_ENABLED");
+    return currencyId;
   }
 
   private command<T>(context: ActorContext, operation: string, key: string, body: object, responseStatus: number, work: (tx: Prisma.TransactionClient) => Promise<T>) {
