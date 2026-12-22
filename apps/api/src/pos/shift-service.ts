@@ -10,7 +10,7 @@ import { PosError } from "./pos-service.js";
  * customer refunds), so the Z report only reads them and never writes cash.
  */
 export type PosShiftOpenInput = { cashBankAccountId: bigint; openingFloat: string };
-export type PosShiftCloseInput = { countedCash: string; closingNote?: string | null };
+export type PosShiftCloseInput = { countedCash: string; closingNote?: string | null; documentDate?: string | null | undefined };
 
 export type PosShiftTotals = {
   salesCount: number;
@@ -21,8 +21,31 @@ export type PosShiftTotals = {
 
 /** Reads Treasury facts for the Z report; it never writes them. */
 export interface PosShiftTreasuryReadPort {
-  cashAccount(tx: Prisma.TransactionClient, companyId: bigint, cashBankAccountId: bigint): Promise<{ id: bigint; code: string; nameAr: string; nameEn: string | null; isActive: boolean; accountType: string } | null>;
+  cashAccount(tx: Prisma.TransactionClient, companyId: bigint, cashBankAccountId: bigint): Promise<{ id: bigint; code: string; nameAr: string; nameEn: string | null; isActive: boolean; accountType: string; ledgerAccountId: bigint } | null>;
   totals(tx: Prisma.TransactionClient, companyId: bigint, shiftId: bigint): Promise<PosShiftTotals>;
+}
+
+/**
+ * ADR-091: Core Accounting posts the over/short of a closed shift through
+ * PostingEngine. A shortage debits the over/short account and credits the cash
+ * ledger; an overage does the reverse.
+ */
+export interface PosShiftVariancePostingPort {
+  post(tx: Prisma.TransactionClient, input: { companyId: bigint; actorUserId: bigint; shiftId: bigint; documentDate: Date;
+    cashLedgerAccountId: bigint; variance: Prisma.Decimal; description: string }): Promise<{ documentId: bigint }>;
+}
+
+const isoDate = (value: string) => {
+  const parsed = new Date(`${value}T00:00:00.000Z`);
+  if (!/^\d{4}-\d{2}-\d{2}$/u.test(value) || Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== value) {
+    throw new PosError("INVALID_SHIFT_DATE");
+  }
+  return parsed;
+};
+function localToday(now: Date, timezone: string) {
+  const parts = new Intl.DateTimeFormat("en-US", { timeZone: timezone, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(now);
+  const field = (name: string) => parts.find((part) => part.type === name)?.value;
+  return `${field("year")}-${field("month")}-${field("day")}`;
 }
 
 const money = (value: string) => {
@@ -35,6 +58,7 @@ type ShiftRow = Prisma.PosShiftGetPayload<{
     cashBankAccount: { select: { id: true; code: true; nameAr: true; nameEn: true } };
     openedBy: { select: { id: true; displayName: true } };
     closedBy: { select: { id: true; displayName: true } };
+    varianceDocument: { select: { id: true; documentNumber: true; documentDate: true; status: true } };
   };
 }>;
 
@@ -42,12 +66,14 @@ const include = {
   cashBankAccount: { select: { id: true, code: true, nameAr: true, nameEn: true } },
   openedBy: { select: { id: true, displayName: true } },
   closedBy: { select: { id: true, displayName: true } },
+  varianceDocument: { select: { id: true, documentNumber: true, documentDate: true, status: true } },
 } as const;
 
 export class PosShiftService {
   private readonly commands: IdempotentCommandExecutor;
 
-  constructor(private readonly prisma: PrismaClient, private readonly treasury: PosShiftTreasuryReadPort) {
+  constructor(private readonly prisma: PrismaClient, private readonly treasury: PosShiftTreasuryReadPort,
+    private readonly variancePosting: PosShiftVariancePostingPort) {
     this.commands = new IdempotentCommandExecutor(prisma);
   }
 
@@ -126,12 +152,14 @@ export class PosShiftService {
   close(context: ActorContext, shiftId: bigint, input: PosShiftCloseInput, idempotencyKey: string) {
     const countedCash = money(input.countedCash);
     const closingNote = input.closingNote?.trim() || null;
+    const requestedDate = input.documentDate ? isoDate(input.documentDate) : null;
     return this.commands.execute(
       {
         context,
         operation: "CLOSE_POS_SHIFT",
         key: idempotencyKey,
-        fingerprint: JSON.stringify({ shiftId: shiftId.toString(), countedCash: countedCash.toFixed(4), closingNote }),
+        fingerprint: JSON.stringify({ shiftId: shiftId.toString(), countedCash: countedCash.toFixed(4), closingNote,
+          documentDate: requestedDate?.toISOString().slice(0, 10) ?? null }),
         errors: {
           mismatch: () => new PosError("IDEMPOTENCY_MISMATCH"),
           inProgress: () => new PosError("IDEMPOTENCY_IN_PROGRESS"),
@@ -151,6 +179,24 @@ export class PosShiftService {
         const expectedCash = shift.openingFloat.add(totals.salesTotal).sub(totals.refundsTotal);
         const variance = countedCash.sub(expectedCash);
         if (!variance.isZero() && !closingNote) throw new PosError("SHIFT_VARIANCE_NOTE_REQUIRED");
+        // ADR-091: lock order stays slot -> period -> sequence -> document -> accounts, the same as checkout.
+        let varianceDocumentId: bigint | null = null;
+        if (!variance.isZero()) {
+          const account = await this.treasury.cashAccount(tx, context.companyId, shift.cashBankAccountId);
+          if (!account) throw new PosError("INVALID_SHIFT_CASH_ACCOUNT");
+          const company = await tx.company.findUniqueOrThrow({ where: { id: context.companyId }, select: { timezone: true } });
+          const documentDate = requestedDate ?? isoDate(localToday(new Date(), company.timezone));
+          const posted = await this.variancePosting.post(tx, {
+            companyId: context.companyId,
+            actorUserId: context.userId,
+            shiftId: shift.id,
+            documentDate,
+            cashLedgerAccountId: account.ledgerAccountId,
+            variance,
+            description: `${variance.isNegative() ? "عجز" : "زيادة"} نقدية وردية نقاط البيع رقم ${shift.id.toString()}: ${closingNote ?? ""}`.slice(0, 500),
+          });
+          varianceDocumentId = posted.documentId;
+        }
         const updated = await tx.posShift.updateMany({
           where: { id: shift.id, companyId: context.companyId, status: "OPEN", version: shift.version },
           data: {
@@ -165,6 +211,7 @@ export class PosShiftService {
             countedCash,
             variance,
             closingNote,
+            varianceDocumentId,
             version: { increment: 1 },
           },
         });
@@ -181,6 +228,7 @@ export class PosShiftService {
               expectedCash: expectedCash.toFixed(4),
               countedCash: countedCash.toFixed(4),
               variance: variance.toFixed(4),
+              varianceDocumentId: varianceDocumentId?.toString() ?? null,
             },
           },
         });
@@ -219,6 +267,12 @@ export class PosShiftService {
       countedCash: fixed(row.countedCash),
       variance: fixed(row.variance),
       closingNote: row.closingNote,
+      varianceJournal: row.varianceDocument ? {
+        documentId: row.varianceDocument.id.toString(),
+        documentNumber: row.varianceDocument.documentNumber,
+        documentDate: row.varianceDocument.documentDate.toISOString().slice(0, 10),
+        status: row.varianceDocument.status,
+      } : null,
       version: row.version,
     };
   }

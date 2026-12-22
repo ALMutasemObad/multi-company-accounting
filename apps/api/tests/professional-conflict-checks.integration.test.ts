@@ -5,6 +5,7 @@ import { ProfessionalProjectService } from "../src/projects/professional-project
 import { ProfessionalCustomerAdapter } from "../src/sales/professional-customer-adapter.js";
 import { ProfessionalPeopleAdapter } from "../src/users/professional-people-adapter.js";
 import { ProfessionalEmployeeAdapter } from "../src/hr/professional-employee-adapter.js";
+import { ProfessionalOpportunityAdapter } from "../src/crm/professional-opportunity-adapter.js";
 
 const enabled = process.env.RUN_DB_TESTS === "true" && Boolean(process.env.DATABASE_URL);
 const prisma = enabled ? createDatabase(process.env.DATABASE_URL!) : null;
@@ -45,7 +46,7 @@ describe.runIf(enabled)("conflict-of-interest checks before a legal matter (ADR-
     customerId = (await prisma!.customer.create({ data: { companyId, receivableAccountId: arId, code: "IT-CC-CLIENT", nameAr: "شركة الواحة للمقاولات" } })).id;
     otherCustomerId = (await prisma!.customer.create({ data: { companyId, receivableAccountId: arId, code: "IT-CC-OTHER", nameAr: "مؤسسة الرّمال الذهبية", nameEn: "Golden Sands Est" } })).id;
     checks = new ProfessionalConflictCheckService(prisma!, new ProfessionalCustomerAdapter(prisma!), () => now);
-    projects = new ProfessionalProjectService(prisma!, new ProfessionalCustomerAdapter(prisma!), new ProfessionalPeopleAdapter(prisma!), new ProfessionalEmployeeAdapter(prisma!));
+    projects = new ProfessionalProjectService(prisma!, new ProfessionalCustomerAdapter(prisma!), new ProfessionalPeopleAdapter(prisma!), new ProfessionalEmployeeAdapter(prisma!), new ProfessionalOpportunityAdapter());
   });
 
   afterAll(async () => {
