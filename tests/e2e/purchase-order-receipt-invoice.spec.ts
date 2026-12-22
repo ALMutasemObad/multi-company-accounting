@@ -28,8 +28,10 @@ const account = { id: "44", code: "E2E-PC-ACC", nameAr: "حساب الاختبا
 const currency = { id: "1", code: "SAR", nameAr: "ريال سعودي", nameEn: "Saudi Riyal", decimals: 2, isBase: true };
 const period = { id: "45", fiscalYearId: "1", periodNumber: 1, name: "E2E-PC Period", startDate: "2026-01-01", endDate: "2026-12-31", status: "OPEN", closedAt: null, reopenedAt: null, reopenReason: null, version: 0 };
 
+// Every pick here is in the purchase order dialog; the open purchase-order
+// backlog (ADR-084) below the list has its own Supplier filter.
 async function pickReference(page: Page, label: string, optionName: string) {
-  await page.getByRole("combobox", { name: label, exact: true }).click();
+  await page.getByRole("dialog").getByRole("combobox", { name: label, exact: true }).click();
   await page.getByRole("option", { name: optionName, exact: true }).click();
 }
 

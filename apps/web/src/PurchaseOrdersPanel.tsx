@@ -3,6 +3,7 @@ import { api, idempotencyKey } from "./api";
 import { useAuthorization } from "./authorization-context";
 import { formatMoney, statusLabel } from "./domain";
 import { localizedReferenceName, translate as t, type TranslationKey } from "./i18n";
+import { PurchaseOrderBacklogSection } from "./PurchaseOrderBacklogSection";
 import { PurchaseOrderPrint } from "./PurchaseOrderPrint";
 import { ReferenceCombobox } from "./ReferenceCombobox";
 import type { Account, Currency, FiscalPeriod, InventoryItem, ListResponse, Supplier, Warehouse } from "./types";
@@ -109,6 +110,7 @@ export function PurchaseOrdersPanel({ periods, currencies, notify, onInvoiceCrea
         <tbody>{orders.map((order) => <tr key={order.id}><td><bdi>{order.code}</bdi></td><td>{order.supplierName}</td><td><bdi>{order.orderDate}</bdi></td><td>{orderStatus(order.status)}</td><td><bdi>{formatMoney(order.total)} {order.currency.code}</bdi></td>
           <td><Button variant="secondary" onClick={() => setSelected(order)}>{t("purchaseOrders.open")}</Button></td></tr>)}</tbody>
       </table></div>}
+    {expanded && <PurchaseOrderBacklogSection notify={notify} />}
     {creating && <OrderForm currencies={currencies} onClose={() => setCreating(false)} onSaved={(order) => { setCreating(false); setSelected(order); refresh(); notify(t("purchaseOrders.saved")); }} />}
     {selected && <OrderDetails order={selected} periods={periods} canManage={canManage} canInvoice={canInvoice} canReceive={canReceive} onClose={() => setSelected(null)} onCommand={(action) => void command(selected, action)}
       onReceived={(order) => { setSelected(order); refresh(); notify(t("purchaseOrders.received")); }} onCancelReceipt={(receipt) => void cancelReceipt(selected, receipt)}

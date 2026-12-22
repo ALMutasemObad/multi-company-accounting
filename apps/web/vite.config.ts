@@ -59,6 +59,10 @@ function discoverLocales() {
   return entries;
 }
 
+// ADR-087: a single locale chunk may reach 640 KiB uncompressed. Devanagari
+// costs three UTF-8 bytes a letter, so Hindi reaches the limit first.
+export const LOCALE_CHUNK_LIMIT_BYTES = 640 * 1024;
+
 export function localeManifestPlugin(): Plugin {
   return {
     name: "locale-file-manifest",
@@ -80,11 +84,11 @@ export function localeManifestPlugin(): Plugin {
           this.error(`Locale dictionaries were merged into ${output.fileName}: ${localeModules.join(", ")}`);
         }
         const outputBytes = uncompressedUtf8Bytes(output.code);
-        if (localeModules.length === 1 && outputBytes > 500 * 1024) {
-          this.error(`Locale chunk ${output.fileName} exceeds the 500 KiB uncompressed limit.`);
+        if (localeModules.length === 1 && outputBytes > LOCALE_CHUNK_LIMIT_BYTES) {
+          this.error(`Locale chunk ${output.fileName} exceeds the ${LOCALE_CHUNK_LIMIT_BYTES / 1024} KiB uncompressed limit.`);
         }
         const legacySharedLocaleModules = Object.keys(output.modules).filter((id) =>
-          /[/\\]i18n[/\\]locales[/\\]/u.test(id) && !id.endsWith(".locale.ts") && outputBytes > 500 * 1024,
+          /[/\\]i18n[/\\]locales[/\\]/u.test(id) && !id.endsWith(".locale.ts") && outputBytes > LOCALE_CHUNK_LIMIT_BYTES,
         );
         if (legacySharedLocaleModules.length) {
           this.error(`Large shared locale chunk detected in ${output.fileName}; locale files must remain self-contained.`);

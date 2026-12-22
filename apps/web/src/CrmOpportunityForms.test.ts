@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ConflictCheck } from "./ConflictChecksPanel";
-import { checksForCustomer, openProjectBody, opportunityActions } from "./CrmOpportunityForms";
+import { checksForCustomer, estimateFields, openProjectBody, opportunityActions } from "./CrmOpportunityForms";
 
 const all = new Set(["crm.manage", "crm.reopen", "crm.convert", "professional_projects.manage"]);
 
@@ -50,5 +50,14 @@ describe("CRM opportunity outcome actions (ADR-082)", () => {
   it("lists only checks cleared for the opportunity's customer", () => {
     const check = (id: string, customerId: string | null) => ({ id, customer: customerId ? { id: customerId, code: "C", nameAr: "ع" } : null }) as ConflictCheck;
     expect(checksForCustomer([check("1", "9"), check("2", "10"), check("3", null)], "9").map((row) => row.id)).toEqual(["1"]);
+  });
+
+  it("sends an estimate with its currency, or neither (ADR-086)", () => {
+    const data = new FormData();
+    data.set("estimatedAmount", " 250.5 ");
+    data.set("currencyId", "3");
+    expect(estimateFields(data)).toEqual({ estimatedAmount: "250.5", currencyId: "3" });
+    data.set("estimatedAmount", "");
+    expect(estimateFields(data)).toEqual({ estimatedAmount: null, currencyId: null });
   });
 });
