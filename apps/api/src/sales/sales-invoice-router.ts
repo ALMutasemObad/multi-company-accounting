@@ -4,6 +4,8 @@ import { z, ZodError } from "zod";
 import type { AuthService } from "../auth/auth-service.js";
 import { openApiRequestBodySchemas as bodies } from "../generated/openapi-request-guards.js";
 import { SalesInvoiceError, SalesInvoiceService } from "./sales-invoice-service.js";
+import type { ReportService } from "../reports/report-service.js";
+import { agingTable, reportExportContent, reportExportContentType } from "../reports/financial-statement-exporter.js";
 
 const id = z.string().regex(/^[1-9][0-9]*$/).transform(BigInt);
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
@@ -25,7 +27,7 @@ function sid(request: Request) {
   return Object.fromEntries((request.headers.cookie ?? "").split(";").map((value) => value.trim().split("=", 2)).filter(([key, value]) => key && value)).sid;
 }
 
-export function createSalesInvoiceRouter(auth: AuthService, service: SalesInvoiceService) {
+export function createSalesInvoiceRouter(auth: AuthService, service: SalesInvoiceService, reports?: Pick<ReportService, "recordExport" | "companyName">) {
   const router = Router();
   const authorize = (request: Request, permission: string, csrf: boolean) => auth.authorize({ sid: sid(request), csrfToken: request.header("X-CSRF-Token") ?? undefined, permission, requireCsrf: csrf });
   const idempotencyKey = (request: Request) => z.string().min(8).max(200).parse(request.header("Idempotency-Key"));
@@ -75,6 +77,24 @@ export function createSalesInvoiceRouter(auth: AuthService, service: SalesInvoic
     const parsed = z.object({ asOf: isoDate, customerId: id.optional() }).parse(request.query);
     response.json(await service.receivablesAging(context, parsed));
   });
+  if (reports) {
+    router.get("/reports/receivables-aging/export/:format", async (request, response) => {
+      const context = await authorize(request, "reports.financial_statements.export", false);
+      const format = z.enum(["csv", "xlsx", "pdf"]).parse(request.params.format);
+      const parameters = z.object({ asOf: isoDate, customerId: id.optional() }).parse(request.query);
+      const report = await service.receivablesAging(context, parameters);
+      const companyName = await reports.companyName(context);
+      const table = agingTable(report, companyName, "receivables", (row) => {
+        const party = row as typeof report.data[number];
+        return { code: party.customerCode, name: party.customerName };
+      });
+      const content = await reportExportContent(table, format, "أعمار الذمم المدينة", `أعمار الذمم المدينة كما في ${report.asOf}`, companyName);
+      await reports.recordExport(context, "RECEIVABLES_AGING", format.toUpperCase(), parameters);
+      response.setHeader("Content-Type", reportExportContentType(format));
+      response.setHeader("Content-Disposition", `attachment; filename="receivables-aging-${report.asOf}.${format}"`);
+      response.send(content);
+    });
+  }
 
   const errors: ErrorRequestHandler = (error, _request, response, next) => {
     if (error instanceof ZodError) {

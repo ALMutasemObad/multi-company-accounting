@@ -2,7 +2,7 @@ openapi: 3.1.0
 jsonSchemaDialect: https://json-schema.org/draft/2020-12/schema
 info:
   title: Core Accounting MVP API
-  version: 1.86.0
+  version: 1.88.0
   description: 'مواصفات REST API للنواة المحاسبية القابلة للتوسع.
 
 
@@ -7520,6 +7520,22 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
       x-permission: collections.view
       security: [{ SessionCookie: [] }]
+  /collections/overview/export/{format}:
+    get:
+      tags: [Sales]
+      summary: تصدير لوحة التحصيل والمتأخرات
+      description: ADR-078. نفس أرقام لوحة التحصيل ومعاملاتها، ويُسجل التصدير في سجل التدقيق.
+      operationId: exportCollectionsOverview
+      parameters:
+      - { name: format, in: path, required: true, schema: { type: string, enum: [csv, xlsx, pdf] } }
+      - { name: asOf, in: query, required: true, schema: { type: string, format: date } }
+      responses:
+        '200': { description: ملف لوحة التحصيل }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+      x-permission: collections.view
+      security: [{ SessionCookie: [] }]
   /customers/{customerId}/collection-follow-ups:
     get:
       tags: [Sales]
@@ -9404,6 +9420,74 @@ paths:
       x-permission: fixed_assets.view
       security:
       - SessionCookie: []
+  /reports/fixed-asset-depreciation-forecast:
+    get:
+      tags:
+      - Fixed Assets
+      summary: توقع إهلاك الأصول الثابتة
+      description: ADR-102. للقراءة فقط ولا ينشئ تشغيلًا. لكل بطاقة نشطة قابلة للإهلاك ضمن فروع المستخدم يُسقط الإهلاك الشهري الذي كان محرك التشغيل (ADR-046) سيرحّله، شهرًا بشهر، حتى يبلغ صافي القيمة الدفترية قيمة الخردة أو ينتهي النطاق. الافتراضي أن يبدأ من الشهر التالي لآخر تشغيل مرحّل، والمجمع الابتدائي هو الافتتاحي زائد خطوط التشغيلات المرحّلة قبل شهر البداية.
+      operationId: getFixedAssetDepreciationForecast
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - name: fromMonth
+        in: query
+        schema: { type: string, pattern: '^[0-9]{4}-(0[1-9]|1[0-2])$' }
+      - name: months
+        in: query
+        schema: { type: integer, minimum: 1, maximum: 60, default: 12 }
+      - name: branchId
+        in: query
+        schema: { type: string, pattern: '^[1-9][0-9]*$' }
+      - name: categoryId
+        in: query
+        schema: { type: string, pattern: '^[1-9][0-9]*$' }
+      responses:
+        '200':
+          description: توقع الإهلاك وإجمالياته بالشهر والفئة والفرع
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FixedAssetDepreciationForecast' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+        '500': { $ref: '#/components/responses/InternalError' }
+      x-permission: fixed_assets.view
+      security: [{ SessionCookie: [] }]
+  /reports/fixed-asset-depreciation-forecast.xlsx:
+    get:
+      tags:
+      - Fixed Assets
+      summary: تنزيل توقع إهلاك الأصول الثابتة بصيغة Excel
+      description: ADR-102. التوقع نفسه ملف Excel، للقراءة فقط.
+      operationId: exportFixedAssetDepreciationForecastXlsx
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - name: fromMonth
+        in: query
+        schema: { type: string, pattern: '^[0-9]{4}-(0[1-9]|1[0-2])$' }
+      - name: months
+        in: query
+        schema: { type: integer, minimum: 1, maximum: 60, default: 12 }
+      - name: branchId
+        in: query
+        schema: { type: string, pattern: '^[1-9][0-9]*$' }
+      - name: categoryId
+        in: query
+        schema: { type: string, pattern: '^[1-9][0-9]*$' }
+      responses:
+        '200':
+          description: ملف Excel لتوقع الإهلاك
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema: { type: string, format: binary }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+        '500': { $ref: '#/components/responses/InternalError' }
+      x-permission: fixed_assets.view
+      security: [{ SessionCookie: [] }]
   /fixed-asset-disposals:
     get:
       tags:
@@ -10092,7 +10176,7 @@ paths:
       summary: معاينة استيراد سجل الأصول الافتتاحي من Excel أو CSV دون كتابة
       description: >-
         يقرأ الملف ويتحقق من كل صف (الفئة، الفرع وصلاحية المستخدم عليه، الرقم
-        التسلسلي، تاريخ ومبلغ الاقتناء) ويعيد الأخطاء برقم صف الجدول. الصفوف التي
+        التسلسلي، تاريخ ومبلغ الاقتناء، وحقول الإهلاك الاختيارية) ويعيد الأخطاء برقم صف الجدول. الصفوف التي
         استُوردت مفاتيحها سابقًا تُتخطى. لا يكتب أي بطاقة ولا أي قيد.
       operationId: previewFixedAssetImport
       requestBody:
@@ -10102,7 +10186,7 @@ paths:
             schema: { $ref: '#/components/schemas/FixedAssetImportRequest' }
       responses:
         '200':
-          description: ملخص الصفوف مع أخطاء التحقق وإجمالي تكلفة البطاقات الجديدة.
+          description: ملخص الصفوف مع أخطاء التحقق وإجمالي تكلفة البطاقات الجديدة ومجمع إهلاكها الافتتاحي.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/FixedAssetImportPreview' }
@@ -12012,6 +12096,82 @@ paths:
         '500': { $ref: '#/components/responses/InternalError' }
       x-permission: inventory_catalog.view
       security: [{ SessionCookie: [] }]
+  /reports/inventory-abc:
+    get:
+      tags: [Inventory]
+      summary: تقرير تصنيف ABC للمخزون
+      description: ADR-104. للقراءة فقط ولا يخزن شيئًا على الصنف. يرتب الأصناف بقيمة تكلفة كميتها الصادرة في النطاق (صرف ومبيعات وتسوية بالخصم؛ التحويل بين المستودعات لا يعد استهلاكًا)، ويحسب حصة كل صنف وحصته التراكمية وتصنيفه A أو B أو C بالعتبتين التراكميتين. الأصناف بلا قيمة صادرة في النطاق تسرد منفصلة بلا حركة. ضمن نطاق فروع المستخدم عبر مستودع الصرف.
+      operationId: getInventoryAbcReport
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - name: from
+        in: query
+        required: true
+        schema: { type: string, format: date }
+      - name: to
+        in: query
+        required: true
+        schema: { type: string, format: date }
+      - name: warehouseId
+        in: query
+        schema: { type: string, pattern: '^[1-9][0-9]*$' }
+      - name: aPercent
+        in: query
+        schema: { type: number, exclusiveMinimum: 0, maximum: 100, default: 80 }
+      - name: bPercent
+        in: query
+        schema: { type: number, exclusiveMinimum: 0, maximum: 100, default: 95 }
+      responses:
+        '200':
+          description: تقرير تصنيف ABC وإجمالياته والأصناف بلا حركة
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/InventoryAbcReport' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+        '500': { $ref: '#/components/responses/InternalError' }
+      x-permission: inventory_movements.view
+      security: [{ SessionCookie: [] }]
+  /reports/inventory-abc.xlsx:
+    get:
+      tags: [Inventory]
+      summary: تنزيل تقرير تصنيف ABC للمخزون بصيغة Excel
+      description: ADR-104. التقرير نفسه ملف Excel، للقراءة فقط.
+      operationId: exportInventoryAbcReportXlsx
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - name: from
+        in: query
+        required: true
+        schema: { type: string, format: date }
+      - name: to
+        in: query
+        required: true
+        schema: { type: string, format: date }
+      - name: warehouseId
+        in: query
+        schema: { type: string, pattern: '^[1-9][0-9]*$' }
+      - name: aPercent
+        in: query
+        schema: { type: number, exclusiveMinimum: 0, maximum: 100, default: 80 }
+      - name: bPercent
+        in: query
+        schema: { type: number, exclusiveMinimum: 0, maximum: 100, default: 95 }
+      responses:
+        '200':
+          description: ملف Excel لتقرير تصنيف ABC
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema: { type: string, format: binary }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+        '500': { $ref: '#/components/responses/InternalError' }
+      x-permission: inventory_movements.view
+      security: [{ SessionCookie: [] }]
   /inventory-bin-locations:
     get:
       tags: [Inventory]
@@ -12941,6 +13101,43 @@ paths:
         '504': { $ref: '#/components/responses/RequestDeadlineExceeded' }
       x-permission: inventory_movements.create
       security: [{ SessionCookie: [], CsrfToken: [] }]
+  /inventory-movements.xlsx:
+    get:
+      tags: [Inventory]
+      summary: تنزيل دفتر حركات المخزون بصيغة Excel
+      description: التصدير بفلاتر قائمة الحركات نفسها (البحث والنوع والتاريخ والمستودع والصنف)، صف لكل سطر حركة في الحركات المطابقة، بحد 20,000 صف؛ فوقه يرفض بـ422. يكتب قيد تدقيق للتصدير كتصديرات الجرد.
+      operationId: exportInventoryMovementsXlsx
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/Search'
+      - name: movementType
+        in: query
+        schema: { $ref: '#/components/schemas/InventoryMovementType' }
+      - name: dateFrom
+        in: query
+        schema: { type: string, format: date }
+      - name: dateTo
+        in: query
+        schema: { type: string, format: date }
+      - name: warehouseId
+        in: query
+        schema: { type: string, pattern: '^[1-9][0-9]*$' }
+      - name: inventoryItemId
+        in: query
+        schema: { type: string, pattern: '^[1-9][0-9]*$' }
+      responses:
+        '200':
+          description: ملف Excel لحركات المخزون، صف لكل سطر
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema: { type: string, format: binary }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+        '500': { $ref: '#/components/responses/InternalError' }
+      x-permission: inventory_movements.view
+      security: [{ SessionCookie: [] }]
   /inventory-balances/{balanceId}/initialize-valuation:
     post:
       tags: [Inventory]
@@ -16306,6 +16503,23 @@ paths:
         '400': { $ref: '#/components/responses/ValidationError' }
       x-permission: reports.receivables.view
       security: [{ SessionCookie: [] }]
+  /reports/receivables-aging/export/{format}:
+    get:
+      tags: [Reports]
+      summary: تصدير أعمار الذمم المدينة
+      operationId: exportReceivablesAging
+      parameters:
+      - { name: format, in: path, required: true, schema: { type: string, enum: [csv, xlsx, pdf] } }
+      - { name: asOf, in: query, required: true, schema: { type: string, format: date } }
+      - { name: customerId, in: query, schema: { type: string, pattern: '^[1-9][0-9]*$' } }
+      responses:
+        '200': { description: ملف أعمار الذمم المدينة }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+      x-permission: reports.financial_statements.export
+      security: [{ SessionCookie: [] }]
   /purchase-tax-rates:
     get:
       tags: [Taxes]
@@ -16364,6 +16578,23 @@ paths:
         '200': { description: نجاح, content: { application/json: { schema: { $ref: '#/components/schemas/PayablesAgingReport' } } } }
         '400': { $ref: '#/components/responses/ValidationError' }
       x-permission: reports.payables.view
+      security: [{ SessionCookie: [] }]
+  /reports/payables-aging/export/{format}:
+    get:
+      tags: [Reports]
+      summary: تصدير أعمار الذمم الدائنة
+      operationId: exportPayablesAging
+      parameters:
+      - { name: format, in: path, required: true, schema: { type: string, enum: [csv, xlsx, pdf] } }
+      - { name: asOf, in: query, required: true, schema: { type: string, format: date } }
+      - { name: supplierId, in: query, schema: { type: string, pattern: '^[1-9][0-9]*$' } }
+      responses:
+        '200': { description: ملف أعمار الذمم الدائنة }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+      x-permission: reports.financial_statements.export
       security: [{ SessionCookie: [] }]
   /receipts:
     get:
@@ -17675,6 +17906,26 @@ paths:
         CsrfToken: []
       parameters:
       - $ref: '#/components/parameters/RequestId'
+  /cheques/export/{format}:
+    get:
+      tags: [Treasury]
+      summary: تصدير سجل الشيكات الآجلة
+      description: ADR-071. كل الشيكات المطابقة لمرشحات الشاشة، ويُسجل التصدير في سجل التدقيق.
+      operationId: exportCheques
+      parameters:
+      - { name: format, in: path, required: true, schema: { type: string, enum: [csv, xlsx, pdf] } }
+      - { name: direction, in: query, schema: { $ref: '#/components/schemas/ChequeDirection' } }
+      - { name: status, in: query, schema: { $ref: '#/components/schemas/ChequeStatus' } }
+      - { name: dueFrom, in: query, schema: { type: string, format: date } }
+      - { name: dueTo, in: query, schema: { type: string, format: date } }
+      - { name: search, in: query, schema: { type: string, minLength: 1 } }
+      responses:
+        '200': { description: ملف سجل الشيكات }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+      x-permission: cheques.view
+      security: [{ SessionCookie: [] }]
   /cheques/{chequeId}:
     get:
       tags:
@@ -18490,6 +18741,24 @@ paths:
       x-permission: reports.trial_balance.view
       security:
       - SessionCookie: []
+  /reports/trial-balance/export/{format}:
+    get:
+      tags: [Reports]
+      summary: تصدير ميزان المراجعة
+      operationId: exportTrialBalance
+      parameters:
+      - { name: format, in: path, required: true, schema: { type: string, enum: [csv, xlsx, pdf] } }
+      - $ref: '#/components/parameters/BranchFilter'
+      - { name: dateFrom, in: query, required: true, schema: { type: string, format: date } }
+      - { name: dateTo, in: query, required: true, schema: { type: string, format: date } }
+      responses:
+        '200': { description: ملف ميزان المراجعة }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+      x-permission: reports.financial_statements.export
+      security: [{ SessionCookie: [] }]
   /audit-logs:
     get:
       tags:
@@ -19457,6 +19726,31 @@ paths:
         '500': { $ref: '#/components/responses/InternalError' }
       x-permission: budgets.approve
       security: [{ SessionCookie: [], CsrfToken: [] }]
+  /budgets/{budgetId}/copy:
+    post:
+      tags: [Fiscal]
+      summary: نسخ موازنة معتمدة إلى سنة مالية أخرى
+      description: ADR-085. ينشئ مسودة جديدة في السنة الهدف بنفس البنود مرتبة برقم الفترة ونفس نطاق الفرع، مع نسبة تعديل اختيارية تُقرّب مبالغها إلى 4 منازل. يُرفض اختلاف عدد الفترات، والنسخ إلى السنة نفسها، ووجود موازنة بالاسم والنطاق نفسيهما في السنة الهدف. التكرار بنفس مفتاح العملية يعيد النسخة نفسها.
+      operationId: copyBudget
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/BudgetId'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/BudgetCopyRequest' } } }
+      responses:
+        '201': { description: أُنشئت النسخة مسودة, content: { application/json: { schema: { $ref: '#/components/schemas/Budget' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+      x-permission: budgets.manage
+      security: [{ SessionCookie: [], CsrfToken: [] }]
   /budgets/{budgetId}/variance:
     get:
       tags: [Fiscal]
@@ -19889,6 +20183,17 @@ components:
       properties:
         version: { type: integer, minimum: 0 }
         reason: { type: string, x-trim: true, minLength: 3, maxLength: 500 }
+    BudgetCopyRequest:
+      type: object
+      additionalProperties: false
+      required: [targetFiscalYearId]
+      properties:
+        targetFiscalYearId: { $ref: '#/components/schemas/BudgetBigIntId' }
+        name: { type: string, x-trim: true, minLength: 1, maxLength: 120 }
+        adjustmentPercent:
+          type: string
+          pattern: '^-?[0-9]{1,4}(\.[0-9]{1,4})?$'
+          description: نسبة تعديل عشرية من -100 إلى 1000؛ الافتراضي صفر.
     BudgetLinesReplaceRequest:
       type: object
       additionalProperties: false
@@ -25289,6 +25594,71 @@ components:
               $ref: '#/components/schemas/Money'
         meta:
           $ref: '#/components/schemas/PaginationMeta'
+    FixedAssetDepreciationForecastRow:
+      type: object
+      required: [id, code, nameAr, nameEn, branch, category, status, residualValue, netBookValueAtStart, monthlyAmounts, totalForecast, netBookValueAtEnd]
+      properties:
+        id: { type: string, pattern: '^[1-9][0-9]*$' }
+        code: { type: string }
+        nameAr: { type: string }
+        nameEn: { type: [string, 'null'] }
+        branch: { $ref: '#/components/schemas/FixedAssetReference' }
+        category: { $ref: '#/components/schemas/FixedAssetReference' }
+        status: { $ref: '#/components/schemas/FixedAssetActiveStatus' }
+        residualValue: { $ref: '#/components/schemas/Money' }
+        netBookValueAtStart: { $ref: '#/components/schemas/BudgetMoney' }
+        monthlyAmounts:
+          type: array
+          maxItems: 60
+          items: { $ref: '#/components/schemas/Money' }
+          description: مبلغ كل شهر في monthList بالترتيب نفسه؛ الصفر قبل بدء الإهلاك وبعد بلوغ قيمة الخردة.
+        totalForecast: { $ref: '#/components/schemas/Money' }
+        netBookValueAtEnd: { $ref: '#/components/schemas/BudgetMoney' }
+    FixedAssetDepreciationForecast:
+      type: object
+      required: [fromMonth, months, monthList, generatedAt, data, totals]
+      properties:
+        fromMonth: { type: string, pattern: '^[0-9]{4}-(0[1-9]|1[0-2])$' }
+        months: { type: integer, minimum: 1, maximum: 60 }
+        monthList:
+          type: array
+          maxItems: 60
+          items: { type: string, pattern: '^[0-9]{4}-(0[1-9]|1[0-2])$' }
+        generatedAt: { type: string, format: date-time }
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/FixedAssetDepreciationForecastRow' }
+        totals:
+          type: object
+          required: [rowCount, totalForecast, byMonth, byCategory, byBranch]
+          properties:
+            rowCount: { type: integer, minimum: 0 }
+            totalForecast: { $ref: '#/components/schemas/Money' }
+            byMonth:
+              type: array
+              maxItems: 60
+              items:
+                type: object
+                required: [month, amount]
+                properties:
+                  month: { type: string, pattern: '^[0-9]{4}-(0[1-9]|1[0-2])$' }
+                  amount: { $ref: '#/components/schemas/Money' }
+            byCategory:
+              type: array
+              items:
+                type: object
+                required: [category, amount]
+                properties:
+                  category: { $ref: '#/components/schemas/FixedAssetReference' }
+                  amount: { $ref: '#/components/schemas/Money' }
+            byBranch:
+              type: array
+              items:
+                type: object
+                required: [branch, amount]
+                properties:
+                  branch: { $ref: '#/components/schemas/FixedAssetReference' }
+                  amount: { $ref: '#/components/schemas/Money' }
     FixedAssetDisposalCreateRequest:
       type: object
       additionalProperties: false
@@ -26463,13 +26833,14 @@ components:
     FixedAssetImportPreview:
       type: object
       additionalProperties: false
-      required: [previewHash, rowCount, createCount, skipCount, createCost, errors, rows]
+      required: [previewHash, rowCount, createCount, skipCount, createCost, createOpeningDepreciation, errors, rows]
       properties:
         previewHash: { type: string }
         rowCount: { type: integer, minimum: 0 }
         createCount: { type: integer, minimum: 0 }
         skipCount: { type: integer, minimum: 0 }
         createCost: { $ref: '#/components/schemas/Money' }
+        createOpeningDepreciation: { $ref: '#/components/schemas/Money' }
         errors:
           type: array
           items:
@@ -26849,6 +27220,53 @@ components:
           properties:
             rowCount: { type: integer, minimum: 0, maximum: 5000 }
             warehouseCount: { type: integer, minimum: 0, maximum: 5000 }
+    InventoryAbcReportRow:
+      type: object
+      additionalProperties: false
+      required: [rank, inventoryItem, outboundQuantity, outboundValue, sharePercent, cumulativePercent, classification]
+      properties:
+        rank: { type: integer, minimum: 1 }
+        inventoryItem: { $ref: '#/components/schemas/InventoryItemReference' }
+        outboundQuantity: { type: string, pattern: '^[0-9]{1,13}\.[0-9]{6}$' }
+        outboundValue: { $ref: '#/components/schemas/Money' }
+        sharePercent: { type: string, pattern: '^[0-9]{1,3}\.[0-9]{4}$' }
+        cumulativePercent: { type: string, pattern: '^[0-9]{1,3}\.[0-9]{4}$' }
+        classification: { type: string, enum: [A, B, C] }
+    InventoryAbcReport:
+      type: object
+      additionalProperties: false
+      required: [from, to, aPercent, bPercent, generatedAt, rows, noMovement, totals]
+      properties:
+        from: { type: string, format: date }
+        to: { type: string, format: date }
+        aPercent: { type: number, exclusiveMinimum: 0, maximum: 100 }
+        bPercent: { type: number, exclusiveMinimum: 0, maximum: 100 }
+        generatedAt: { type: string, format: date-time }
+        rows:
+          type: array
+          items: { $ref: '#/components/schemas/InventoryAbcReportRow' }
+        noMovement:
+          type: array
+          items: { $ref: '#/components/schemas/InventoryItemReference' }
+          description: أصناف نشطة بلا قيمة صادرة في النطاق.
+        totals:
+          type: object
+          additionalProperties: false
+          required: [totalOutboundValue, byClassification]
+          properties:
+            totalOutboundValue: { $ref: '#/components/schemas/Money' }
+            byClassification:
+              type: array
+              minItems: 3
+              maxItems: 3
+              items:
+                type: object
+                additionalProperties: false
+                required: [classification, itemCount, outboundValue]
+                properties:
+                  classification: { type: string, enum: [A, B, C] }
+                  itemCount: { type: integer, minimum: 0 }
+                  outboundValue: { $ref: '#/components/schemas/Money' }
     InventoryStockCardBalance:
       type: object
       additionalProperties: false

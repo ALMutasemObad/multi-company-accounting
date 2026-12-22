@@ -41,6 +41,22 @@ export function createCollectionFollowUpRouter(auth: AuthService, service: Colle
     const { asOf } = z.object({ asOf: isoDate }).parse(req.query);
     res.json(await service.overview(context, { asOf }));
   });
+  router.get("/collections/overview/export/:format", async (req, res) => {
+    const context = await authorize(req, "collections.view", false);
+    const format = z.enum(["csv", "xlsx", "pdf"]).parse(req.params.format);
+    const { asOf } = z.object({ asOf: isoDate }).parse(req.query);
+    const exported = await service.exportOverview(context, { asOf }, format);
+    res.setHeader(
+      "Content-Type",
+      format === "csv"
+        ? "text/csv; charset=utf-8"
+        : format === "xlsx"
+          ? "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+          : "application/pdf",
+    );
+    res.setHeader("Content-Disposition", `attachment; filename="${exported.filename}"`);
+    res.send(exported.content);
+  });
   router.get("/customers/:customerId/collection-follow-ups", async (req, res) => {
     const context = await authorize(req, "collections.view", false);
     const q = listQuery.parse(req.query);

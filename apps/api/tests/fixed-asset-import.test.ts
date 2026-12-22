@@ -74,7 +74,7 @@ describe("opening fixed-asset import file", () => {
     for (const bad of ["1,500", "-5", "1.23456", "01", "1e3", ""]) expect(importAmount(bad)).toBeNull();
   });
 
-  it("refuses unknown columns such as depreciation and names missing required ones", async () => {
+  it("refuses unknown columns and names missing required ones", async () => {
     await expect(parseFixedAssetImportFile(csv("source_key,name_ar,accumulated_depreciation\na,حاسب,10\n")))
       .rejects.toMatchObject({
         reason: "INVALID_HEADERS",
@@ -105,6 +105,34 @@ describe("opening fixed-asset import file", () => {
       { row: 4, column: "acquisition_cost", code: "REQUIRED" },
     ]));
     expect(parsed.errors).not.toContainEqual(expect.objectContaining({ row: 2, column: "acquisition_cost" }));
+  });
+
+  it("reads the depreciation columns and refuses values the card itself would refuse", async () => {
+    const columns = `${header},depreciation_start_date,useful_life_months,residual_value,opening_accumulated_depreciation`;
+    const parsed = await parseFixedAssetImportFile(csv([
+      columns,
+      "a,حاسب,FAC-001,,,2024-01-15,1000,2024-02-01,60,100,900",
+      "b,حاسب,FAC-001,,,2024-01-15,1000,,,,",
+      "c,حاسب,FAC-001,,,2024-01-15,1000,2024-02-30,0,1000.01,",
+      "d,حاسب,FAC-001,,,2024-01-15,1000,,1201,100,900.0001",
+      "e,حاسب,FAC-001,,,2024-01-15,1000,,1.5,-1,\"1,0\"",
+    ].join("\n")));
+    expect(parsed.rows[0]).toMatchObject({
+      depreciationStartDate: "2024-02-01", usefulLifeMonths: 60, residualValue: "100.0000", openingAccumulatedDepreciation: "900.0000",
+    });
+    expect(parsed.rows[1]).toMatchObject({
+      depreciationStartDate: null, usefulLifeMonths: null, residualValue: "0.0000", openingAccumulatedDepreciation: "0.0000",
+    });
+    expect(parsed.errors).toEqual([
+      { row: 4, column: "depreciation_start_date", code: "INVALID_START_DATE" },
+      { row: 4, column: "useful_life_months", code: "INVALID_USEFUL_LIFE" },
+      { row: 4, column: "residual_value", code: "RESIDUAL_EXCEEDS_COST" },
+      { row: 5, column: "useful_life_months", code: "INVALID_USEFUL_LIFE" },
+      { row: 5, column: "opening_accumulated_depreciation", code: "OPENING_EXCEEDS_DEPRECIABLE" },
+      { row: 6, column: "useful_life_months", code: "INVALID_USEFUL_LIFE" },
+      { row: 6, column: "residual_value", code: "INVALID_AMOUNT" },
+      { row: 6, column: "opening_accumulated_depreciation", code: "INVALID_AMOUNT" },
+    ]);
   });
 
   it("limits the file to 500 assets", async () => {
@@ -190,6 +218,23 @@ describe("opening fixed-asset import service", () => {
     expect(tx.fixedAsset.create).toHaveBeenCalledTimes(2);
   });
 
+  it("writes the depreciation fields on the card and totals the opening depreciation", async () => {
+    const { service, tx } = harness();
+    const input = csv([
+      `${header},depreciation_start_date,useful_life_months,residual_value,opening_accumulated_depreciation`,
+      "a,حاسب,FAC-001,,,2023-05-01,4200,2023-06-01,48,200,1500.25",
+      "b,طابعة,FAC-001,,,2022-01-10,800,,,,",
+    ].join("\n"));
+    const preview = await service.preview(context, input);
+    expect(preview).toMatchObject({ createCost: "5000.0000", createOpeningDepreciation: "1500.2500", errors: [] });
+    await service.commit(context, input, preview.previewHash);
+    const first = tx.fixedAsset.create.mock.calls[0]![0].data;
+    expect(first).toMatchObject({ depreciationStartDate: new Date("2023-06-01T00:00:00.000Z"), usefulLifeMonths: 48 });
+    expect(String(first.residualValue)).toBe("200");
+    expect(String(first.openingAccumulatedDepreciation)).toBe("1500.25");
+    expect(tx.fixedAsset.create.mock.calls[1]![0].data).toMatchObject({ depreciationStartDate: null, usefulLifeMonths: null });
+  });
+
   it("creates the head office when the company has none yet", async () => {
     const { service, tx } = harness({ headOffice: null });
     const input = csv(`${header}\na,حاسب,FAC-001,,,2024-01-01,100\n`);
@@ -233,7 +278,7 @@ describe("opening fixed-asset import router", () => {
 
   it("needs asset management with CSRF and passes the previewed hash to commit", async () => {
     const preview = vi.fn().mockResolvedValue({
-      previewHash: "a".repeat(64), rowCount: 1, createCount: 1, skipCount: 0, createCost: "100.0000", errors: [],
+      previewHash: "a".repeat(64), rowCount: 1, createCount: 1, skipCount: 0, createCost: "100.0000", createOpeningDepreciation: "0.0000", errors: [],
       rows: [{ row: 2, sourceKey: "a", nameAr: "حاسب", status: "CREATE" }],
     });
     const commit = vi.fn().mockResolvedValue({ created: 1, skipped: 0, createCost: "100.0000" });
