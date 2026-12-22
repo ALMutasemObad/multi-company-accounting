@@ -13,6 +13,7 @@ import { reserveMasterDataCode } from "../platform/master-data-code-service.js";
 import { TransactionExecutor } from "../platform/transaction-executor.js";
 import { HrError } from "./hr-service.js";
 import {
+  effectiveCarryOverCap,
   formatWeekendDays,
   initialGrant,
   isHalfDayMultiple,
@@ -63,9 +64,9 @@ export function leaveTypeJson(type: HrLeaveType) {
     longServiceEntitlementDays: days(type.longServiceEntitlementDays),
     longServiceYears: type.longServiceYears,
     carryOverCapDays: type.carryOverCapDays === null ? null : days(type.carryOverCapDays),
-    effectiveCarryOverCapDays: type.carryOverCapDays === null
-      ? days(type.annualEntitlementDays) / 2
-      : days(type.carryOverCapDays),
+    effectiveCarryOverCapDays: effectiveCarryOverCap(
+      type.carryOverCapDays === null ? null : days(type.carryOverCapDays), days(type.annualEntitlementDays),
+    ),
     allowNegativeBalance: type.allowNegativeBalance,
     negativeBalanceLimitDays: days(type.negativeBalanceLimitDays),
     allowHalfDay: type.allowHalfDay,

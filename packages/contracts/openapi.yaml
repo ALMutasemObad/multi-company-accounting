@@ -2,7 +2,7 @@ openapi: 3.1.0
 jsonSchemaDialect: https://json-schema.org/draft/2020-12/schema
 info:
   title: Core Accounting MVP API
-  version: 1.90.0
+  version: 1.91.0
   description: 'مواصفات REST API للنواة المحاسبية القابلة للتوسع.
 
 
@@ -6161,6 +6161,44 @@ paths:
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+      x-permission: hr.leave.manage
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+      x-idempotency-scope: user + company + operation + key
+  /hr/leave/year-closings:
+    get:
+      tags: [Human Resources]
+      summary: معاينة إغلاق سنة إجازة وما يُرحَّل وما ينتهي
+      operationId: previewHrLeaveYearClosing
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - { name: leaveYear, in: query, required: true, schema: { type: integer, minimum: 2000, maximum: 2099 } }
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200': { description: الأرصدة التي لم تُغلق بعد, content: { application/json: { schema: { $ref: '#/components/schemas/HrLeaveYearClosingPreview' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+      x-permission: hr.leave.manage
+      security: [{ SessionCookie: [] }]
+    post:
+      tags: [Human Resources]
+      summary: إغلاق سنة إجازة منتهية على دفعات قابلة للإعادة
+      description: يغلق دفعة محدودة من الموظفين في كل أمر. كرّر الأمر بمفتاح جديد ما دام remainingBalances أكبر من صفر.
+      operationId: closeHrLeaveYear
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/CloseHrLeaveYearRequest' } } }
+      responses:
+        '200': { description: ما أُغلق في هذه الدفعة, content: { application/json: { schema: { $ref: '#/components/schemas/HrLeaveYearClosingResult' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '409': { $ref: '#/components/responses/Conflict' }
         '422': { $ref: '#/components/responses/BusinessRuleViolation' }
       x-permission: hr.leave.manage
@@ -35368,6 +35406,53 @@ components:
       properties:
         balance: { $ref: '#/components/schemas/HrLeaveBalance' }
         data: { type: array, items: { $ref: '#/components/schemas/HrLeaveBalanceMovement' } }
+    CloseHrLeaveYearRequest:
+      type: object
+      additionalProperties: false
+      required: [leaveYear]
+      properties:
+        leaveYear: { type: integer, minimum: 2000, maximum: 2099 }
+    HrLeaveYearClosingResult:
+      type: object
+      additionalProperties: false
+      required: [leaveYear, closedBalances, carriedDays, expiredDays, remainingBalances]
+      properties:
+        leaveYear: { type: integer, minimum: 2000, maximum: 2099 }
+        closedBalances: { type: integer, minimum: 0 }
+        carriedDays: { type: number, multipleOf: 0.5 }
+        expiredDays: { type: number, minimum: 0, multipleOf: 0.5 }
+        remainingBalances: { type: integer, minimum: 0 }
+    HrLeaveYearClosingPreview:
+      type: object
+      additionalProperties: false
+      required: [leaveYear, periodEnd, ended, pendingRequests, data, meta]
+      properties:
+        leaveYear: { type: integer, minimum: 2000, maximum: 2099 }
+        periodEnd: { type: string, format: date }
+        ended: { type: boolean }
+        pendingRequests: { type: integer, minimum: 0, description: Requests waiting for a decision that touch this year; closing waits for them. }
+        data:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [balanceId, employee, leaveType, remainingDays, carryDays, expiryDays]
+            properties:
+              balanceId: { type: string, format: uuid }
+              employee: { $ref: '#/components/schemas/EmployeeReference' }
+              leaveType:
+                type: object
+                additionalProperties: false
+                required: [id, code, nameAr, nameEn]
+                properties:
+                  id: { type: string, format: uuid }
+                  code: { type: string, maxLength: 40 }
+                  nameAr: { type: string, maxLength: 160 }
+                  nameEn: { type: [string, 'null'], maxLength: 160 }
+              remainingDays: { type: number, multipleOf: 0.5 }
+              carryDays: { type: number, multipleOf: 0.5 }
+              expiryDays: { type: number, minimum: 0, multipleOf: 0.5 }
+        meta: { $ref: '#/components/schemas/PaginationMeta' }
     GrantHrLeaveRequest:
       type: object
       additionalProperties: false
