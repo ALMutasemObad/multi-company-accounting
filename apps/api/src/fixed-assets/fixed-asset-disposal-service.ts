@@ -9,6 +9,7 @@ import { IdempotentCommandExecutor } from "../platform/idempotent-command-execut
 import { TransactionExecutor } from "../platform/transaction-executor.js";
 import { monthOf } from "./fixed-asset-depreciation-calculator.js";
 import { DisposalPlanError, disposalEntry, disposalFigures, type DisposalFigures } from "./fixed-asset-disposal-plan.js";
+import { branchDocumentSequence } from "../branches/branch-reference.js";
 import { assertNoOpenMaintenance, branchAccess, FixedAssetError } from "./fixed-asset-service.js";
 
 /**
@@ -152,7 +153,7 @@ export class FixedAssetDisposalService {
               companyId: context.companyId,
               fiscalPeriodId: period.id,
               documentType: DOCUMENT_TYPE,
-              documentNumber: await this.reserveInTransaction(tx, context.companyId, period.fiscalYearId),
+              documentNumber: await this.reserveInTransaction(tx, context.companyId, period.fiscalYearId, asset.branchId),
               documentDate: date,
               description: input.description?.trim()
                 || `${input.disposalKind === "SALE" ? "بيع" : "شطب"} الأصل ${asset.code}`,
@@ -332,8 +333,8 @@ export class FixedAssetDisposalService {
         actorUserId: context.userId,
         reversalDate: toDate(input.reversalDate),
         description: (original) => `عكس ${original.documentNumber}: ${input.reason.trim()}`,
-        reserveDocumentNumber: (sequenceTx, period) =>
-          this.reserveInTransaction(sequenceTx, context.companyId, period.fiscalYearId),
+        reserveDocumentNumber: (sequenceTx, period, _type, branchId) =>
+          this.reserveInTransaction(sequenceTx, context.companyId, period.fiscalYearId, branchId),
         error: (reason) => this.postingError(reason),
       });
       await tx.fixedAsset.updateMany({
@@ -517,14 +518,25 @@ export class FixedAssetDisposalService {
     return disposal;
   }
 
-  private async reserveInTransaction(tx: Prisma.TransactionClient, companyId: bigint, fiscalYearId: bigint) {
+  private async reserveInTransaction(
+    tx: Prisma.TransactionClient,
+    companyId: bigint,
+    fiscalYearId: bigint,
+    branchId: bigint | null,
+  ) {
     const year = await tx.fiscalYear.findFirst({ where: { id: fiscalYearId, companyId } });
     if (!year) throw new FixedAssetError("NOT_FOUND");
-    const prefix = `${isoDate(year.startDate).replaceAll("-", "")}-${isoDate(year.endDate).replaceAll("-", "")}-`;
+    const { documentType, prefix } = await branchDocumentSequence(
+      tx,
+      companyId,
+      branchId,
+      DOCUMENT_TYPE,
+      `${isoDate(year.startDate).replaceAll("-", "")}-${isoDate(year.endDate).replaceAll("-", "")}-`,
+    );
     const sequence = await tx.documentSequence.upsert({
-      where: { fiscalYearId_documentType: { fiscalYearId, documentType: DOCUMENT_TYPE }, companyId },
+      where: { fiscalYearId_documentType: { fiscalYearId, documentType }, companyId },
       update: {},
-      create: { companyId, fiscalYearId, documentType: DOCUMENT_TYPE, prefix },
+      create: { companyId, fiscalYearId, documentType, prefix },
     });
     await tx.$executeRaw`UPDATE document_sequences SET next_number=LAST_INSERT_ID(next_number + 1), updated_at=CURRENT_TIMESTAMP(3) WHERE id=${sequence.id}`;
     const rows = await tx.$queryRaw<Array<{ value: bigint }>>`SELECT LAST_INSERT_ID() AS value`;
