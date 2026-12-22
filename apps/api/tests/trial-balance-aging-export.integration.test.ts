@@ -154,6 +154,7 @@ describe.runIf(enabled)("trial balance and aging exports with MariaDB", () => {
       "/api/v1/reports/payables-aging/export/xlsx?asOf=2058-07-31",
       "/api/v1/reports/payables-aging/export/pdf?asOf=2058-07-31",
     ]) {
+      // Binary exports need an explicit buffer parse; supertest otherwise leaves body empty for XLSX.
       const exported = await request(app).get(path)
         .buffer(true)
         .parse((res, callback) => {
