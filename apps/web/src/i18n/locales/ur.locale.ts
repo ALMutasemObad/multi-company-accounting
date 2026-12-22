@@ -593,6 +593,7 @@ export const localeDictionary = {
   "employeeAdvances.loading": "ایڈوانس لوڈ ہو رہے ہیں",
   "employeeAdvances.empty": "کوئی ایڈوانس نہیں",
   "employeeAdvances.emptyHint": "ایڈوانس اور تحویل کی رقوم یہاں نظر آتی ہیں۔",
+  "employeeAdvances.export": "ایڈوانس رجسٹر برآمد کریں",
   "defaultMappings.key.EMPLOYEE_ADVANCES": "ملازمین کے ایڈوانس",
   "errors.ADVANCE_NOT_FOUND": "ایڈوانس نہیں ملا۔",
   "errors.SETTLEMENT_NOT_FOUND": "اس ایڈوانس پر تصفیہ نہیں ملا۔",
