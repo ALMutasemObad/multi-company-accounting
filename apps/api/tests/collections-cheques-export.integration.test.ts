@@ -157,6 +157,7 @@ describe.runIf(enabled)("collections and cheques exports with MariaDB", () => {
       "/api/v1/cheques/export/xlsx",
       "/api/v1/cheques/export/pdf",
     ]) {
+      // Binary exports need an explicit buffer parse; supertest otherwise leaves body empty for XLSX.
       const exported = await request(app).get(path)
         .buffer(true)
         .parse((res, callback) => {
