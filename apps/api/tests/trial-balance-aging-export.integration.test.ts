@@ -143,9 +143,9 @@ describe.runIf(enabled)("trial balance and aging exports with MariaDB", () => {
     expect(trialCsv.text).toContain('"1110","ذمم العملاء","أصول","500.0000","0.0000","500.0000"');
     expect(trialCsv.text).not.toContain("999.0000");
     const receivablesCsv = await request(app).get(`/api/v1/reports/receivables-aging/export/csv?asOf=2058-07-31&customerId=${customerId}`).expect(200);
-    expect(receivablesCsv.text).toContain('"CUS-EXP","عميل التصدير","1","0.0000","0.0000","500.0000"');
+    expect(receivablesCsv.text).toContain('"CUS-EXP","عميل التصدير","1","0.0000","0.0000","0.0000","500.0000","0.0000","500.0000"');
     const payablesCsv = await request(app).get(`/api/v1/reports/payables-aging/export/csv?asOf=2058-07-31&supplierId=${supplierId}`).expect(200);
-    expect(payablesCsv.text).toContain('"SUP-EXP","مورد التصدير","1","0.0000","0.0000","500.0000"');
+    expect(payablesCsv.text).toContain('"SUP-EXP","مورد التصدير","1","0.0000","0.0000","0.0000","500.0000","0.0000","500.0000"');
     for (const path of [
       "/api/v1/reports/trial-balance/export/xlsx?dateFrom=2058-01-01&dateTo=2058-12-31",
       "/api/v1/reports/trial-balance/export/pdf?dateFrom=2058-01-01&dateTo=2058-12-31",

@@ -255,26 +255,29 @@ export function trialBalanceTable(report: {
   ] satisfies Cell[][];
 }
 
-type AgingExportRow = {
+type AgingBuckets = {
   current: string; days1To30: string; days31To60: string; days61To90: string; daysOver90: string; total: string;
+};
+
+type AgingExportRow = AgingBuckets & {
   invoices: Array<{ documentNumber: string }>;
 };
 
 export function agingTable(
-  report: { asOf: string; baseCurrency: { code: string }; data: AgingExportRow[]; totals: Record<string, string> },
+  report: { asOf: string; baseCurrency: { code: string }; data: AgingExportRow[]; totals: Partial<AgingBuckets> },
   companyName: string,
   kind: "receivables" | "payables",
   partyOf: (row: AgingExportRow) => { code: string; name: string },
 ) {
   const title = kind === "receivables" ? "أعمار الذمم المدينة" : "أعمار الذمم الدائنة";
   const party = kind === "receivables" ? "العميل" : "المورد";
-  const buckets = (row: Record<string, string>, style: number) => [
-    { value: row.current, numeric: true, style },
-    { value: row.days1To30, numeric: true, style },
-    { value: row.days31To60, numeric: true, style },
-    { value: row.days61To90, numeric: true, style },
-    { value: row.daysOver90, numeric: true, style },
-    { value: row.total, numeric: true, style },
+  const buckets = (row: Partial<AgingBuckets>, style: number) => [
+    { value: row.current ?? "0.0000", numeric: true, style },
+    { value: row.days1To30 ?? "0.0000", numeric: true, style },
+    { value: row.days31To60 ?? "0.0000", numeric: true, style },
+    { value: row.days61To90 ?? "0.0000", numeric: true, style },
+    { value: row.daysOver90 ?? "0.0000", numeric: true, style },
+    { value: row.total ?? "0.0000", numeric: true, style },
   ];
   return [
     [{ value: companyName, style: 1 }],
