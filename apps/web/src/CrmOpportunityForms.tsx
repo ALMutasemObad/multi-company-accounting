@@ -27,7 +27,10 @@ export function opportunityActions(opportunity: OpportunityOutcome, permissions:
   };
 }
 
-/** The new project's request: the won opportunity's customer, and a conflict check only for a legal matter (ADR-081). */
+/**
+ * The new project's request: the won opportunity's customer, a conflict check only for a
+ * legal matter (ADR-081), and, when ticked, opening it behind the ethical wall (ADR-089).
+ */
 export function openProjectBody(opportunity: { id: string; customerId: string }, data: FormData): Body {
   const kind = String(data.get("kind") ?? "");
   return {
@@ -39,6 +42,7 @@ export function openProjectBody(opportunity: { id: string; customerId: string },
     targetEndDate: String(data.get("targetEndDate") ?? "") || null,
     conflictCheckId: kind === "LEGAL_MATTER" ? String(data.get("conflictCheckId") ?? "") || null : null,
     opportunityId: opportunity.id,
+    ...(data.get("restricted") === "on" ? { accessMode: "RESTRICTED" } : {}),
   };
 }
 
@@ -75,9 +79,10 @@ export function ReopenForm({ version, busy, onClose, onSubmit }: { version: numb
   </fieldset></form></Modal>;
 }
 
-export function OpenProjectForm({ opportunity, canSeeChecks, busy, onClose, onSubmit }: {
+export function OpenProjectForm({ opportunity, canSeeChecks, canRestrict, busy, onClose, onSubmit }: {
   opportunity: { id: string; title: string; customerId: string };
   canSeeChecks: boolean;
+  canRestrict: boolean;
   busy: boolean;
   onClose: () => void;
   onSubmit: (body: Body) => void;
@@ -109,6 +114,7 @@ export function OpenProjectForm({ opportunity, canSeeChecks, busy, onClose, onSu
       <option value="">{t("conflictChecks.noCheck")}</option>
       {checks.map((check) => <option key={check.id} value={check.id}>{check.code} · {check.subject}</option>)}
     </select><small>{t("crm.openProjectChecksHint")}</small></label>}
+    {canRestrict && <label className="check-field full"><input key={kind} name="restricted" type="checkbox" defaultChecked={kind === "LEGAL_MATTER"} /><span>{t("professional.restrictedAtOpen")}<small>{t("professional.restrictedAtOpenHint")}</small></span></label>}
     <div className="modal-actions full"><Button type="button" variant="ghost" onClick={onClose}>{t("common.cancel")}</Button><Button type="submit" disabled={busy}>{t("crm.openProject")}</Button></div>
   </fieldset></form></Modal>;
 }

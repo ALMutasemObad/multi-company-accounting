@@ -8,19 +8,19 @@ import { CrmWorkforceAdapter } from "../src/hr/crm-workforce-adapter.js";
 const enabled = process.env.RUN_DB_TESTS === "true" && Boolean(process.env.DATABASE_URL);
 const prisma = enabled ? createDatabase(process.env.DATABASE_URL!) : null;
 
-describe.runIf(enabled)("CRM direct opportunities, edits, lead disqualification and activity cancel (ADR-086) with MariaDB", () => {
+describe.runIf(enabled)("CRM direct opportunities, edits, lead disqualification and activity cancel (ADR-086, ADR-088) with MariaDB", () => {
   let companyId: bigint, userId: bigint, customerId: bigint, inactiveCustomerId: bigint, currencyId: bigint;
   let ownerPublicId: string, otherOwnerPublicId: string;
   let crm: CrmService;
   const context = () => ({ companyId, userId });
-  const operations = ["crm.create-opportunity", "crm.update-opportunity", "crm.disqualify-lead", "crm.cancel-activity", "crm.create-activity", "crm.lose-opportunity"];
+  const operations = ["crm.create-opportunity", "crm.update-opportunity", "crm.disqualify-lead", "crm.cancel-activity", "crm.update-lead", "crm.update-activity", "crm.create-activity", "crm.lose-opportunity"];
 
   async function clean() {
     await prisma!.crmActivity.deleteMany({ where: { companyId, subject: { startsWith: "IT-REC-" } } });
     await prisma!.crmOpportunity.deleteMany({ where: { companyId, title: { startsWith: "IT-REC-" } } });
     await prisma!.crmLead.deleteMany({ where: { companyId, displayName: { startsWith: "IT-REC-" } } });
     await prisma!.idempotencyRecord.deleteMany({ where: { companyId, operation: { in: operations } } });
-    await prisma!.auditLog.deleteMany({ where: { companyId, action: { in: ["CRM_OPPORTUNITY_UPDATED", "CRM_LEAD_DISQUALIFIED", "CRM_ACTIVITY_CANCELLED"] } } });
+    await prisma!.auditLog.deleteMany({ where: { companyId, action: { in: ["CRM_OPPORTUNITY_UPDATED", "CRM_LEAD_DISQUALIFIED", "CRM_ACTIVITY_CANCELLED", "CRM_LEAD_UPDATED", "CRM_ACTIVITY_UPDATED"] } } });
     await prisma!.employee.deleteMany({ where: { companyId, employeeNumber: { in: ["IT-REC-OWNER", "IT-REC-OTHER"] } } });
     await prisma!.customer.deleteMany({ where: { companyId, code: { in: ["IT-REC-CLIENT", "IT-REC-GONE"] } } });
     await prisma!.account.deleteMany({ where: { companyId, code: "IT-REC-AR" } });
@@ -112,5 +112,40 @@ describe.runIf(enabled)("CRM direct opportunities, edits, lead disqualification 
     expect(cancelled.activity.assignee).toMatchObject({ nameAr: "مالك أول" });
     await expect(crm.completeActivity(context(), activity.id, { version: 1, idempotencyKey: "it-rec-complete-key-1" })).rejects.toMatchObject({ reason: "INVALID_STATE_TRANSITION" });
     await expect(crm.cancelActivity(context(), activity.id, { version: 1, reason: "مجددًا", idempotencyKey: "it-rec-cancel-key-002" })).rejects.toMatchObject({ reason: "INVALID_STATE_TRANSITION" });
+  });
+
+  it("edits a lead still being worked, clears an optional field, and leaves a disqualified one alone (ADR-088)", async () => {
+    const owner = await prisma!.employee.findFirstOrThrow({ where: { publicId: ownerPublicId } });
+    const lead = await prisma!.crmLead.create({ data: {
+      companyId, code: "IT-REC-L3", kind: "INDIVIDUAL", displayName: "IT-REC-محتمل للتعديل", phone: "0500000000", source: "MANUAL", status: "CONTACTED",
+      ownerEmployeeId: owner.id, createdById: userId, updatedById: userId,
+    } });
+    const edited = await crm.updateLead(context(), lead.publicId, {
+      version: 0, kind: "ORGANIZATION", displayName: " IT-REC-مؤسسة النور ", phone: null, email: "info@example.com", ownerEmployeeId: otherOwnerPublicId, idempotencyKey: "it-rec-lead-edit-001",
+    });
+    expect(edited.lead).toMatchObject({ kind: "ORGANIZATION", displayName: "IT-REC-مؤسسة النور", phone: null, email: "info@example.com", source: "MANUAL", status: "CONTACTED", version: 1 });
+    expect(edited.lead.owner).toMatchObject({ nameAr: "مالك ثان" });
+    const replay = await crm.updateLead(context(), lead.publicId, {
+      version: 0, kind: "ORGANIZATION", displayName: " IT-REC-مؤسسة النور ", phone: null, email: "info@example.com", ownerEmployeeId: otherOwnerPublicId, idempotencyKey: "it-rec-lead-edit-001",
+    });
+    expect(replay.lead.version).toBe(1);
+    await expect(crm.updateLead(context(), lead.publicId, { version: 0, summary: "قديم", idempotencyKey: "it-rec-lead-edit-002" })).rejects.toMatchObject({ reason: "VERSION_CONFLICT" });
+    await expect(crm.updateLead(context(), lead.publicId, { version: 1, ownerEmployeeId: "00000000-0000-4000-8000-000000000000", idempotencyKey: "it-rec-lead-edit-003" })).rejects.toMatchObject({ reason: "OWNER_NOT_ASSIGNABLE" });
+    await crm.disqualifyLead(context(), lead.publicId, { version: 1, reason: "لا يناسب", idempotencyKey: "it-rec-lead-edit-004" });
+    await expect(crm.updateLead(context(), lead.publicId, { version: 2, summary: "بعد الاستبعاد", idempotencyKey: "it-rec-lead-edit-005" })).rejects.toMatchObject({ reason: "INVALID_STATE_TRANSITION" });
+    const audit = await prisma!.auditLog.findFirstOrThrow({ where: { companyId, action: "CRM_LEAD_UPDATED", entityId: lead.publicId } });
+    expect(audit.details).toMatchObject({ fields: ["kind", "displayName", "phone", "email", "ownerEmployeeId"] });
+  });
+
+  it("edits an open activity's subject, assignee and time, but not a completed one (ADR-088)", async () => {
+    const { opportunity } = await crm.createOpportunity(context(), { customerId, title: "IT-REC-تعديل نشاط", ownerEmployeeId: ownerPublicId, probabilityBps: 1000, idempotencyKey: "it-rec-create-key-07" });
+    const { activity } = await crm.createActivity(context(), { parentType: "OPPORTUNITY", parentId: opportunity.id, type: "CALL", subject: "IT-REC-اتصال أول", details: "تفاصيل", assignedEmployeeId: ownerPublicId, idempotencyKey: "it-rec-activity-key-2" });
+    const edited = await crm.updateActivity(context(), activity.id, {
+      version: 0, type: "MEETING", subject: " IT-REC-اجتماع ", details: null, assignedEmployeeId: otherOwnerPublicId, scheduledFor: "2048-02-01T09:30:00.000Z", idempotencyKey: "it-rec-activity-edit-1",
+    });
+    expect(edited.activity).toMatchObject({ type: "MEETING", subject: "IT-REC-اجتماع", details: null, status: "OPEN", version: 1, scheduledFor: "2048-02-01T09:30:00.000Z" });
+    expect(edited.activity.assignee).toMatchObject({ nameAr: "مالك ثان" });
+    await crm.completeActivity(context(), activity.id, { version: 1, idempotencyKey: "it-rec-complete-key-2" });
+    await expect(crm.updateActivity(context(), activity.id, { version: 2, subject: "IT-REC-بعد الإكمال", idempotencyKey: "it-rec-activity-edit-2" })).rejects.toMatchObject({ reason: "INVALID_STATE_TRANSITION" });
   });
 });

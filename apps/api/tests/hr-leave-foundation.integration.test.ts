@@ -254,7 +254,7 @@ describe.runIf(enabled)("HR leave foundation with MariaDB (ADR-050)", () => {
   });
 
   it("reports every balance of a year with movements that add up to it", async () => {
-    const [{ leaveYear }] = await prisma!.hrLeaveBalance.findMany({ where: { companyId: context().companyId }, orderBy: { id: "asc" }, take: 1 }) as [{ leaveYear: number }];
+    const { leaveYear } = await prisma!.hrLeaveBalance.findFirstOrThrow({ where: { companyId }, orderBy: { id: "asc" } });
     const rows = await leave.balanceReport(context(), leaveYear);
     expect(rows).toHaveLength((await leave.listBalances(context(), { leaveYear })).data.length);
     for (const row of rows) {
