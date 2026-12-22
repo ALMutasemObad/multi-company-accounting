@@ -79,6 +79,7 @@ Professional Projects ──> Sales customer query port and Identity people quer
 Professional Projects ──> Human Resources employee query port
 Professional Projects ──> Tenant currency query port and Sales professional-billing application/query port
 Human Resources ────────> Identity membership query port
+Human Resources ────────> Approvals subject application port (LEAVE_REQUEST)
 Employee Expenses ─────> Human Resources employee, Core Accounting cost-center, Tenant currency query ports
 Employee Expenses ─────> Approvals subject application port
 Workforce Access workflow ──> Human Resources employee-account port + Identity account port

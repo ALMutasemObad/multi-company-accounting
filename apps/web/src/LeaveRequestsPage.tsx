@@ -1,4 +1,4 @@
-import { type FormEvent, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { api, idempotencyKey } from "./api";
 import { allows, type PermissionPolicy } from "./authorization";
 import { useAuthorization } from "./authorization-context";
@@ -92,7 +92,7 @@ function LeaveWorkspace({ notify }: { notify: Notice }) {
   }, [canRequest, canView, page, revision, status, t]);
 
   // The same command body keeps its key, so a retry after a lost answer cannot act twice.
-  const send: Send = useCallback(async ({ path, method = "POST", body }) => {
+  const send: Send = async ({ path, method = "POST", body }) => {
     const payload = JSON.stringify(body);
     const attempt = `${method} ${path} ${payload}`;
     const key = keys.current.get(attempt) ?? idempotencyKey("hr-leave", crypto.randomUUID());
@@ -107,7 +107,7 @@ function LeaveWorkspace({ notify }: { notify: Notice }) {
     setRevision((value) => value + 1);
     notify(t("leaveRequests.saved"));
     return null;
-  }, [notify, t]);
+  };
 
   async function act(request: LeaveRequest, action: Action) {
     if (action === "edit" || action === "cancel" || action === "return") { setOpen({ action, request }); return; }

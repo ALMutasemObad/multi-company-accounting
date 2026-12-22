@@ -6,8 +6,8 @@ const requestId = "22222222-2222-4222-8222-222222222222";
 const employee = { id: "7", employeeNumber: "EMP-7", nameAr: "سارة", nameEn: "Sara" };
 const leaveType = { id: "3", code: "ANNUAL", nameAr: "سنوية", nameEn: "Annual leave" };
 
-test("requests leave, withdraws it, sends it again and records an early return (ADR-050)", async ({ page }) => {
-  let status: "NONE" | "DRAFT" | "PENDING_APPROVAL" | "APPROVED" = "NONE";
+test("requests leave, sends and withdraws it, and records an early return (ADR-050)", async ({ page }) => {
+  let status: "NONE" | "DRAFT" | "PENDING_APPROVAL" | "APPROVED" | "CANCELLED" = "NONE";
   let version = 0;
   let actualEndDate: string | null = null;
   let loseNextAnswer = true;
@@ -46,7 +46,7 @@ test("requests leave, withdraws it, sends it again and records an early return (
       else {
         version += 1;
         if (path === "/approval-requests") status = "PENDING_APPROVAL";
-        else if (path === "/approval-requests/cancel") status = "DRAFT";
+        else if (path === "/approval-requests/cancel") status = "CANCELLED";
         else actualEndDate = "2020-01-07";
       }
       await respond.json({ id: requestId, version }, path === "/hr/leave/requests" ? 201 : 200);
@@ -76,7 +76,9 @@ test("requests leave, withdraws it, sends it again and records an early return (
   await expect(mine).toContainText("4.5");
   await mine.getByRole("button", { name: "Send for approval", exact: true }).click();
   await mine.getByRole("button", { name: "Withdraw", exact: true }).click();
-  await expect(mine.getByRole("button", { name: "Send for approval", exact: true })).toBeVisible();
+  // Withdrawing is final; a correction is a new request.
+  await expect(mine).toContainText("Cancelled");
+  await expect(mine.getByRole("button")).toHaveCount(0);
   expect(posts.slice(2).map((post) => [post.path, post.body])).toEqual([
     ["/approval-requests", { subjectType: "LEAVE_REQUEST", subjectId: requestId, subjectVersion: 0 }],
     ["/approval-requests/cancel", { subjectType: "LEAVE_REQUEST", subjectId: requestId, subjectVersion: 1 }],
