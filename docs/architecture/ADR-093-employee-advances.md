@@ -69,6 +69,8 @@ DRAFT -> CANCELLED
 
 - `employee_advances.view` للعرض، و`employee_advances.manage` للمسودات، و`employee_advances.post`
   للصرف والتسوية والعكس. من ينشئ المسودة لا يصرفها دون الإذن الثالث.
+- السجل على مستوى الشركة كالموظفين: من له `employee_advances.view` يرى سلف كل الفروع، بينما
+  يقتصر الصرف والرد على صناديق فروعه.
 - كل أمر بمفتاح عدم تكرار و`version`. ترتيب الأقفال: Idempotency، ثم الموظف عند الإنشاء أو
   صف السلفة، ثم الفترة والمستند والحسابات داخل Core Accounting. لا أثر لاحق فلا Outbox.
 
