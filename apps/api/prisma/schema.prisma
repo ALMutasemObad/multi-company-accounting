@@ -5851,6 +5851,11 @@ model FixedAsset {
   openingAccumulatedDepreciation Decimal   @default(0) @map("opening_accumulated_depreciation") @db.Decimal(19, 4)
   location        String?               @db.VarChar(200)
   custodianName   String?               @map("custodian_name") @db.VarChar(160)
+  // ADR-103: warranty and insurance cover on the card; all four are optional.
+  warrantyEndDate       DateTime? @map("warranty_end_date") @db.Date
+  insurerName           String?   @map("insurer_name") @db.VarChar(160)
+  insurancePolicyNumber String?   @map("insurance_policy_number") @db.VarChar(80)
+  insuranceEndDate      DateTime? @map("insurance_end_date") @db.Date
   importSourceKey String?               @map("import_source_key") @db.VarChar(120)
   // ADR-048: the posted purchase invoice line the card was created from.
   purchaseInvoiceLineId       BigInt? @map("purchase_invoice_line_id") @db.UnsignedBigInt
@@ -5882,6 +5887,8 @@ model FixedAsset {
   @@index([branchId, companyId])
   @@index([categoryId, companyId])
   @@index([companyId, nameAr])
+  @@index([companyId, warrantyEndDate], map: "fixed_assets_company_warranty_end_idx")
+  @@index([companyId, insuranceEndDate], map: "fixed_assets_company_insurance_end_idx")
   @@map("fixed_assets")
 }
 

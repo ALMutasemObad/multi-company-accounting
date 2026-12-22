@@ -4995,6 +4995,7 @@ export const localeDictionary = {
   "errors.INVENTORY_MOVEMENTS_EXPORT_TOO_LARGE": "حركات المخزون المطلوب تصديرها أكثر من الحد المسموح. ضيّق المرشحات.",
   "errors.FIXED_ASSET_DEPRECIATION_FORECAST_TOO_LARGE": "توقع الإهلاك يشمل أصولًا أكثر من الحد المسموح. ضيّق المرشحات.",
   "errors.FIXED_ASSET_REGISTER_REPORT_TOO_LARGE": "تقرير سجل الأصول أكبر من الحد المسموح. ضيّق المرشحات.",
+  "errors.FIXED_ASSET_EXPIRIES_REPORT_TOO_LARGE": "الانتهاءات أكثر من 5,000. ضيّق الفلاتر ثم أعد المحاولة.",
   "errors.FORMAT_MISMATCH": "صيغة الملف لا تطابق الصيغة المتوقعة.",
   "errors.FULLY_DEPRECIATED": "الأصل مُهلك بالكامل.",
   "errors.FULL_MONTH_REQUIRED": "يلزم شهر كامل لهذا الحساب.",
