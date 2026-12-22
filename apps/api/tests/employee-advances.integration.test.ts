@@ -197,4 +197,22 @@ describe.runIf(enabled)("ADR-093 employee advances", () => {
     expect(results.filter((item) => item.status === "fulfilled")).toHaveLength(1);
     expect((await find(id)).outstandingAmount).toBe("20.0000");
   });
+
+  it("exports the register with the screen filters and figures, without payroll data", async () => {
+    const csv = await advances.exportList(actor(), { status: "PAID", search: "ADV-1" }, "csv");
+    expect(csv.filename).toBe("employee-advances.csv");
+    expect(csv.rowCount).toBe(1);
+    const text = csv.content.toString("utf8");
+    expect(text).toContain("100.0000");
+    expect(text).toContain("80.0000");
+    expect(text).toContain("20.0000");
+    expect(text).not.toContain("1000.0000");
+    const settled = await advances.exportList(actor(), { status: "SETTLED" }, "csv");
+    expect(settled.content.toString("utf8")).toContain("1000.0000");
+    const xlsx = await advances.exportList(actor(), {}, "xlsx");
+    expect(xlsx.content.subarray(0, 2).toString()).toBe("PK");
+    const pdf = await advances.exportList(actor(), {}, "pdf");
+    expect(pdf.content.subarray(0, 4).toString()).toBe("%PDF");
+    expect((await advances.exportList({ companyId: 1n, userId }, {}, "csv")).rowCount).toBe(0);
+  });
 });

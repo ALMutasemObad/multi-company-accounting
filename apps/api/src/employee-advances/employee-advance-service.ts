@@ -6,6 +6,7 @@ import {
   type SourceAccrualPort,
 } from "../core-accounting/source-accruals/source-accrual-port.js";
 import type { ActorContext } from "../platform/actor-context.js";
+import { tableToCsv, tableToPdf, tableToXlsx } from "../reports/financial-statement-exporter.js";
 import { IdempotentCommandExecutor } from "../platform/idempotent-command-executor.js";
 import { TransactionExecutor } from "../platform/transaction-executor.js";
 import type {
@@ -110,15 +111,13 @@ export class EmployeeAdvanceService {
     this.commands = new IdempotentCommandExecutor(prisma, new TransactionExecutor(prisma));
   }
 
-  async list(context: ActorContext, input: {
-    page: number;
-    pageSize: number;
+  private listWhere(context: ActorContext, input: {
     status?: "DRAFT" | "PAID" | "SETTLED" | "CANCELLED" | undefined;
     search?: string | undefined;
-  }) {
+  }): Prisma.EmployeeAdvanceWhereInput {
     // SETTLED is a PAID advance with nothing left; the row keeps one lifecycle state.
     const settled = this.prisma.employeeAdvance.fields.settledAmount;
-    const where: Prisma.EmployeeAdvanceWhereInput = {
+    return {
       companyId: context.companyId,
       ...(input.status === "SETTLED" ? { status: "PAID", amount: { equals: settled } }
         : input.status === "PAID" ? { status: "PAID", amount: { gt: settled } }
@@ -128,6 +127,15 @@ export class EmployeeAdvanceService {
         { employeeNumberSnapshot: { contains: input.search } },
       ] } : {}),
     };
+  }
+
+  async list(context: ActorContext, input: {
+    page: number;
+    pageSize: number;
+    status?: "DRAFT" | "PAID" | "SETTLED" | "CANCELLED" | undefined;
+    search?: string | undefined;
+  }) {
+    const where = this.listWhere(context, input);
     return this.prisma.$transaction(async (tx) => {
       const rows = await tx.employeeAdvance.findMany({
         where,
@@ -142,6 +150,56 @@ export class EmployeeAdvanceService {
         meta: { page: input.page, pageSize: input.pageSize, total, totalPages: Math.ceil(total / input.pageSize) },
       };
     }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
+  }
+
+  /**
+   * CSV/XLSX/PDF of every advance matching the screen filters, with the same
+   * amount, settled and outstanding figures as the list. No payroll or salary
+   * data: only the advance register itself.
+   */
+  async exportList(
+    context: ActorContext,
+    input: { status?: "DRAFT" | "PAID" | "SETTLED" | "CANCELLED" | undefined; search?: string | undefined },
+    format: "csv" | "xlsx" | "pdf",
+  ) {
+    const [rows, company] = await Promise.all([
+      this.prisma.employeeAdvance.findMany({
+        where: this.listWhere(context, input),
+        include: { document: { select: { documentNumber: true } } },
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      }),
+      this.prisma.company.findUniqueOrThrow({ where: { id: context.companyId }, select: { name: true } }),
+    ]);
+    const status = (row: (typeof rows)[number]) => row.status === "PAID" && row.amount.equals(row.settledAmount)
+      ? "مسوّاة"
+      : { DRAFT: "مسودة", PAID: "مصروفة وعليها رصيد", CANCELLED: "ملغاة" }[row.status];
+    // The first three rows are the banner the shared PDF exporter reserves.
+    const table = [
+      [{ value: company.name, style: 1 }],
+      [{ value: "سجل السلف والعهد", style: 1 }],
+      [{ value: `${rows.length} سلفة أو عهدة` }],
+      ["رقم الموظف", "الموظف", "النوع", "الغرض", "الحالة", "العملة", "المبلغ", "المسوّى", "المتبقي", "تاريخ الصرف", "موعد التسوية", "المستند"]
+        .map((value) => ({ value, style: 2 })),
+      ...rows.map((row) => [
+        { value: row.employeeNumberSnapshot },
+        { value: row.employeeNameSnapshot },
+        { value: row.kind === "ADVANCE" ? "سلفة" : "عهدة" },
+        { value: row.purpose },
+        { value: status(row) },
+        { value: row.currencyCode },
+        { value: row.amount.toFixed(4), numeric: true, style: 4 },
+        { value: row.settledAmount.toFixed(4), numeric: true, style: 4 },
+        // Only money that left the cash account is owed back, as on screen.
+        { value: (row.status === "PAID" ? row.amount.sub(row.settledAmount) : new Prisma.Decimal(0)).toFixed(4), numeric: true, style: 4 },
+        { value: row.paidOn ? dateString(row.paidOn) : "" },
+        { value: row.dueOn ? dateString(row.dueOn) : "" },
+        { value: row.document?.documentNumber ?? "" },
+      ]),
+    ];
+    const content = format === "csv" ? tableToCsv(table)
+      : format === "xlsx" ? tableToXlsx(table, "سجل السلف والعهد")
+        : await tableToPdf(table, "سجل السلف والعهد", company.name);
+    return { content, filename: `employee-advances.${format}`, rowCount: rows.length };
   }
 
   /** What each employee still owes, from paid advances that are not fully settled. */

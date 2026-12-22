@@ -12,6 +12,7 @@ function testApp() {
   const result = { id, version: 1 };
   const service = Object.fromEntries(["list", "balances", "options", "create", "cancel", "pay", "reverse", "settle", "reverseSettlement"]
     .map((name) => [name, vi.fn().mockResolvedValue(result)]));
+  service.exportList = vi.fn().mockResolvedValue({ content: Buffer.from("csv"), filename: "employee-advances.csv", rowCount: 1 });
   const app = express();
   app.use(express.json());
   app.use(createEmployeeAdvanceRouter({ authorize } as never, service as never));
@@ -42,6 +43,17 @@ describe("employee advance routes (ADR-093)", () => {
     await request(app).get("/employee-advances?status=OPEN").expect(400);
     expect(service.list).toHaveBeenCalledExactlyOnceWith(context, { page: 1, pageSize: 25, status: "SETTLED", search: "Ali" });
     expect(service.options).toHaveBeenCalledWith(context, undefined);
+    expect(new Set(authorize.mock.calls.map(([input]) => input.permission))).toEqual(new Set(["employee_advances.view"]));
+  });
+
+  it("exports with the view permission and the screen filters", async () => {
+    const { app, authorize, service } = testApp();
+    const response = await request(app).get("/employee-advances/export/csv?status=PAID&search=%20Ali%20").expect(200);
+    expect(response.headers["content-type"]).toContain("text/csv");
+    expect(response.headers["content-disposition"]).toBe('attachment; filename="employee-advances.csv"');
+    expect(service.exportList).toHaveBeenCalledExactlyOnceWith(context, { status: "PAID", search: "Ali" }, "csv");
+    await request(app).get("/employee-advances/export/docx").expect(400);
+    await request(app).get("/employee-advances/export/pdf?status=OPEN").expect(400);
     expect(new Set(authorize.mock.calls.map(([input]) => input.permission))).toEqual(new Set(["employee_advances.view"]));
   });
 
