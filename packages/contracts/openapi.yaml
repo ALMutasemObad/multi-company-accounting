@@ -2,7 +2,7 @@ openapi: 3.1.0
 jsonSchemaDialect: https://json-schema.org/draft/2020-12/schema
 info:
   title: Core Accounting MVP API
-  version: 1.85.0
+  version: 1.86.0
   description: 'مواصفات REST API للنواة المحاسبية القابلة للتوسع.
 
 
@@ -9404,6 +9404,74 @@ paths:
       x-permission: fixed_assets.view
       security:
       - SessionCookie: []
+  /reports/fixed-asset-depreciation-forecast:
+    get:
+      tags:
+      - Fixed Assets
+      summary: توقع إهلاك الأصول الثابتة
+      description: ADR-102. للقراءة فقط ولا ينشئ تشغيلًا. لكل بطاقة نشطة قابلة للإهلاك ضمن فروع المستخدم يُسقط الإهلاك الشهري الذي كان محرك التشغيل (ADR-046) سيرحّله، شهرًا بشهر، حتى يبلغ صافي القيمة الدفترية قيمة الخردة أو ينتهي النطاق. الافتراضي أن يبدأ من الشهر التالي لآخر تشغيل مرحّل، والمجمع الابتدائي هو الافتتاحي زائد خطوط التشغيلات المرحّلة قبل شهر البداية.
+      operationId: getFixedAssetDepreciationForecast
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - name: fromMonth
+        in: query
+        schema: { type: string, pattern: '^[0-9]{4}-(0[1-9]|1[0-2])$' }
+      - name: months
+        in: query
+        schema: { type: integer, minimum: 1, maximum: 60, default: 12 }
+      - name: branchId
+        in: query
+        schema: { type: string, pattern: '^[1-9][0-9]*$' }
+      - name: categoryId
+        in: query
+        schema: { type: string, pattern: '^[1-9][0-9]*$' }
+      responses:
+        '200':
+          description: توقع الإهلاك وإجمالياته بالشهر والفئة والفرع
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FixedAssetDepreciationForecast' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+        '500': { $ref: '#/components/responses/InternalError' }
+      x-permission: fixed_assets.view
+      security: [{ SessionCookie: [] }]
+  /reports/fixed-asset-depreciation-forecast.xlsx:
+    get:
+      tags:
+      - Fixed Assets
+      summary: تنزيل توقع إهلاك الأصول الثابتة بصيغة Excel
+      description: ADR-102. التوقع نفسه ملف Excel، للقراءة فقط.
+      operationId: exportFixedAssetDepreciationForecastXlsx
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - name: fromMonth
+        in: query
+        schema: { type: string, pattern: '^[0-9]{4}-(0[1-9]|1[0-2])$' }
+      - name: months
+        in: query
+        schema: { type: integer, minimum: 1, maximum: 60, default: 12 }
+      - name: branchId
+        in: query
+        schema: { type: string, pattern: '^[1-9][0-9]*$' }
+      - name: categoryId
+        in: query
+        schema: { type: string, pattern: '^[1-9][0-9]*$' }
+      responses:
+        '200':
+          description: ملف Excel لتوقع الإهلاك
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema: { type: string, format: binary }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+        '500': { $ref: '#/components/responses/InternalError' }
+      x-permission: fixed_assets.view
+      security: [{ SessionCookie: [] }]
   /fixed-asset-disposals:
     get:
       tags:
@@ -25211,6 +25279,71 @@ components:
               $ref: '#/components/schemas/Money'
         meta:
           $ref: '#/components/schemas/PaginationMeta'
+    FixedAssetDepreciationForecastRow:
+      type: object
+      required: [id, code, nameAr, nameEn, branch, category, status, residualValue, netBookValueAtStart, monthlyAmounts, totalForecast, netBookValueAtEnd]
+      properties:
+        id: { type: string, pattern: '^[1-9][0-9]*$' }
+        code: { type: string }
+        nameAr: { type: string }
+        nameEn: { type: [string, 'null'] }
+        branch: { $ref: '#/components/schemas/FixedAssetReference' }
+        category: { $ref: '#/components/schemas/FixedAssetReference' }
+        status: { $ref: '#/components/schemas/FixedAssetActiveStatus' }
+        residualValue: { $ref: '#/components/schemas/Money' }
+        netBookValueAtStart: { $ref: '#/components/schemas/BudgetMoney' }
+        monthlyAmounts:
+          type: array
+          maxItems: 60
+          items: { $ref: '#/components/schemas/Money' }
+          description: مبلغ كل شهر في monthList بالترتيب نفسه؛ الصفر قبل بدء الإهلاك وبعد بلوغ قيمة الخردة.
+        totalForecast: { $ref: '#/components/schemas/Money' }
+        netBookValueAtEnd: { $ref: '#/components/schemas/BudgetMoney' }
+    FixedAssetDepreciationForecast:
+      type: object
+      required: [fromMonth, months, monthList, generatedAt, data, totals]
+      properties:
+        fromMonth: { type: string, pattern: '^[0-9]{4}-(0[1-9]|1[0-2])$' }
+        months: { type: integer, minimum: 1, maximum: 60 }
+        monthList:
+          type: array
+          maxItems: 60
+          items: { type: string, pattern: '^[0-9]{4}-(0[1-9]|1[0-2])$' }
+        generatedAt: { type: string, format: date-time }
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/FixedAssetDepreciationForecastRow' }
+        totals:
+          type: object
+          required: [rowCount, totalForecast, byMonth, byCategory, byBranch]
+          properties:
+            rowCount: { type: integer, minimum: 0 }
+            totalForecast: { $ref: '#/components/schemas/Money' }
+            byMonth:
+              type: array
+              maxItems: 60
+              items:
+                type: object
+                required: [month, amount]
+                properties:
+                  month: { type: string, pattern: '^[0-9]{4}-(0[1-9]|1[0-2])$' }
+                  amount: { $ref: '#/components/schemas/Money' }
+            byCategory:
+              type: array
+              items:
+                type: object
+                required: [category, amount]
+                properties:
+                  category: { $ref: '#/components/schemas/FixedAssetReference' }
+                  amount: { $ref: '#/components/schemas/Money' }
+            byBranch:
+              type: array
+              items:
+                type: object
+                required: [branch, amount]
+                properties:
+                  branch: { $ref: '#/components/schemas/FixedAssetReference' }
+                  amount: { $ref: '#/components/schemas/Money' }
     FixedAssetDisposalCreateRequest:
       type: object
       additionalProperties: false

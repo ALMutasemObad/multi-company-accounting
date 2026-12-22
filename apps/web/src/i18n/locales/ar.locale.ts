@@ -4746,6 +4746,7 @@ export const localeDictionary = {
   "errors.FILE_TOO_LARGE": "الملف أكبر من الحد المسموح.",
   "errors.FINANCIAL_POSTING_UNAVAILABLE": "الترحيل المالي غير متاح حاليًا.",
   "errors.FIXED_ASSET_LINKED": "توجد بطاقة أصل مرتبطة بهذا السطر.",
+  "errors.FIXED_ASSET_DEPRECIATION_FORECAST_TOO_LARGE": "توقع الإهلاك يشمل أصولًا أكثر من الحد المسموح. ضيّق المرشحات.",
   "errors.FIXED_ASSET_REGISTER_REPORT_TOO_LARGE": "تقرير سجل الأصول أكبر من الحد المسموح. ضيّق المرشحات.",
   "errors.FORMAT_MISMATCH": "صيغة الملف لا تطابق الصيغة المتوقعة.",
   "errors.FULLY_DEPRECIATED": "الأصل مُهلك بالكامل.",
