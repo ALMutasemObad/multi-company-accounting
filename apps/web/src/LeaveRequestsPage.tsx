@@ -38,7 +38,10 @@ type Send = (command: Command) => Promise<string | null>;
 type Open = { action: "new" | "newForEmployee" } | { action: "edit" | "cancel" | "return"; request: LeaveRequest };
 
 const policy = (permission: string): PermissionPolicy => ({ permission });
-const localToday = () => new Intl.DateTimeFormat("en-CA").format(new Date());
+const localToday = () => {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+};
 
 /** Commands the state allows; the server checks the same rules against the company's own date. */
 export function leaveActions(request: Pick<LeaveRequest, "status" | "startDate" | "actualEndDate" | "ownedByMe">, can: { request: boolean; manage: boolean }, today = localToday()): Action[] {
@@ -136,10 +139,10 @@ function LeaveWorkspace({ notify }: { notify: Notice }) {
   const ready = (!canRequest || mine) && (!canView || all);
   return <section className="workspace-page leave-requests-workspace">
     <PageHeader kicker={t("nav.humanResources")} title={t("leaveRequests.title")} description={t("leaveRequests.pageDescription")}
-      actions={<>
+      actions={<div className="page-actions">
         {canPickEmployee && <Button variant="secondary" onClick={() => setOpen({ action: "newForEmployee" })}>{t("leaveRequests.newForEmployee")}</Button>}
         {mine?.employee && <Button icon="plus" onClick={() => setOpen({ action: "new" })}>{t("leaveRequests.new")}</Button>}
-      </>} />
+      </div>} />
 
     {error ? <div className="error-panel" role="alert"><p>{error}</p><Button variant="secondary" onClick={() => setRevision((value) => value + 1)}>{t("leaveRequests.retry")}</Button></div>
       : !ready ? <Spinner label={t("leaveRequests.loading")} /> : <>

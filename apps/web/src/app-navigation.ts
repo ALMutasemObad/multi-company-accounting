@@ -122,7 +122,7 @@ export const navigationItems: NavigationItem[] = [
   { view: "payroll", icon: "wallet", label: "nav.payroll", module: 'PAYROLL' },
   { view: "humanResources", icon: "building", label: "nav.humanResources", module: 'HUMAN_RESOURCES' },
   { view: "employeeExpenses", icon: "wallet", label: "nav.employeeExpenses", module: 'HUMAN_RESOURCES' },
-  { view: "leaveRequests", icon: "fiscal", label: "nav.leaveRequests", module: 'HUMAN_RESOURCES' },
+  { view: "leaveRequests", icon: "calendar", label: "nav.leaveRequests", module: 'HUMAN_RESOURCES' },
   { view: "employeeAdvances", icon: "wallet", label: "nav.employeeAdvances", module: 'HUMAN_RESOURCES' },
   { view: "sales", icon: "document", label: "nav.sales", module: 'SALES' },
   { view: "receipts", icon: "receipts", label: "nav.receipts", module: 'TREASURY' },

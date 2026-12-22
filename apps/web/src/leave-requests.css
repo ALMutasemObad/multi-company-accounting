@@ -2,3 +2,4 @@
 .leave-requests-workspace > div { display: grid; gap: .8rem; }
 .leave-requests-workspace h2 { margin: 0; font-size: 1.15rem; }
 .leave-requests-workspace td small { display: block; }
+.status-chip.pending_approval { background: var(--gold-soft); color: var(--green-950); }
