@@ -2,7 +2,7 @@ openapi: 3.1.0
 jsonSchemaDialect: https://json-schema.org/draft/2020-12/schema
 info:
   title: Core Accounting MVP API
-  version: 1.84.0
+  version: 1.85.0
   description: 'مواصفات REST API للنواة المحاسبية القابلة للتوسع.
 
 
@@ -12011,6 +12011,82 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '500': { $ref: '#/components/responses/InternalError' }
       x-permission: inventory_catalog.view
+      security: [{ SessionCookie: [] }]
+  /reports/inventory-abc:
+    get:
+      tags: [Inventory]
+      summary: تقرير تصنيف ABC للمخزون
+      description: ADR-104. للقراءة فقط ولا يخزن شيئًا على الصنف. يرتب الأصناف بقيمة تكلفة كميتها الصادرة في النطاق (صرف ومبيعات وتسوية بالخصم؛ التحويل بين المستودعات لا يعد استهلاكًا)، ويحسب حصة كل صنف وحصته التراكمية وتصنيفه A أو B أو C بالعتبتين التراكميتين. الأصناف بلا قيمة صادرة في النطاق تسرد منفصلة بلا حركة. ضمن نطاق فروع المستخدم عبر مستودع الصرف.
+      operationId: getInventoryAbcReport
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - name: from
+        in: query
+        required: true
+        schema: { type: string, format: date }
+      - name: to
+        in: query
+        required: true
+        schema: { type: string, format: date }
+      - name: warehouseId
+        in: query
+        schema: { type: string, pattern: '^[1-9][0-9]*$' }
+      - name: aPercent
+        in: query
+        schema: { type: number, exclusiveMinimum: 0, maximum: 100, default: 80 }
+      - name: bPercent
+        in: query
+        schema: { type: number, exclusiveMinimum: 0, maximum: 100, default: 95 }
+      responses:
+        '200':
+          description: تقرير تصنيف ABC وإجمالياته والأصناف بلا حركة
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/InventoryAbcReport' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+        '500': { $ref: '#/components/responses/InternalError' }
+      x-permission: inventory_movements.view
+      security: [{ SessionCookie: [] }]
+  /reports/inventory-abc.xlsx:
+    get:
+      tags: [Inventory]
+      summary: تنزيل تقرير تصنيف ABC للمخزون بصيغة Excel
+      description: ADR-104. التقرير نفسه ملف Excel، للقراءة فقط.
+      operationId: exportInventoryAbcReportXlsx
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - name: from
+        in: query
+        required: true
+        schema: { type: string, format: date }
+      - name: to
+        in: query
+        required: true
+        schema: { type: string, format: date }
+      - name: warehouseId
+        in: query
+        schema: { type: string, pattern: '^[1-9][0-9]*$' }
+      - name: aPercent
+        in: query
+        schema: { type: number, exclusiveMinimum: 0, maximum: 100, default: 80 }
+      - name: bPercent
+        in: query
+        schema: { type: number, exclusiveMinimum: 0, maximum: 100, default: 95 }
+      responses:
+        '200':
+          description: ملف Excel لتقرير تصنيف ABC
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema: { type: string, format: binary }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+        '500': { $ref: '#/components/responses/InternalError' }
+      x-permission: inventory_movements.view
       security: [{ SessionCookie: [] }]
   /inventory-bin-locations:
     get:
@@ -26708,6 +26784,53 @@ components:
           properties:
             rowCount: { type: integer, minimum: 0, maximum: 5000 }
             warehouseCount: { type: integer, minimum: 0, maximum: 5000 }
+    InventoryAbcReportRow:
+      type: object
+      additionalProperties: false
+      required: [rank, inventoryItem, outboundQuantity, outboundValue, sharePercent, cumulativePercent, classification]
+      properties:
+        rank: { type: integer, minimum: 1 }
+        inventoryItem: { $ref: '#/components/schemas/InventoryItemReference' }
+        outboundQuantity: { type: string, pattern: '^[0-9]{1,13}\.[0-9]{6}$' }
+        outboundValue: { $ref: '#/components/schemas/Money' }
+        sharePercent: { type: string, pattern: '^[0-9]{1,3}\.[0-9]{4}$' }
+        cumulativePercent: { type: string, pattern: '^[0-9]{1,3}\.[0-9]{4}$' }
+        classification: { type: string, enum: [A, B, C] }
+    InventoryAbcReport:
+      type: object
+      additionalProperties: false
+      required: [from, to, aPercent, bPercent, generatedAt, rows, noMovement, totals]
+      properties:
+        from: { type: string, format: date }
+        to: { type: string, format: date }
+        aPercent: { type: number, exclusiveMinimum: 0, maximum: 100 }
+        bPercent: { type: number, exclusiveMinimum: 0, maximum: 100 }
+        generatedAt: { type: string, format: date-time }
+        rows:
+          type: array
+          items: { $ref: '#/components/schemas/InventoryAbcReportRow' }
+        noMovement:
+          type: array
+          items: { $ref: '#/components/schemas/InventoryItemReference' }
+          description: أصناف نشطة بلا قيمة صادرة في النطاق.
+        totals:
+          type: object
+          additionalProperties: false
+          required: [totalOutboundValue, byClassification]
+          properties:
+            totalOutboundValue: { $ref: '#/components/schemas/Money' }
+            byClassification:
+              type: array
+              minItems: 3
+              maxItems: 3
+              items:
+                type: object
+                additionalProperties: false
+                required: [classification, itemCount, outboundValue]
+                properties:
+                  classification: { type: string, enum: [A, B, C] }
+                  itemCount: { type: integer, minimum: 0 }
+                  outboundValue: { $ref: '#/components/schemas/Money' }
     InventoryStockCardBalance:
       type: object
       additionalProperties: false
