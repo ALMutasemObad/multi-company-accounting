@@ -19,7 +19,7 @@
 - كون القاموس literal ذاتيًا، وتساوي مفاتيحه مع العربية، وتساوي placeholders، وعدم وجود قيم فارغة أو علامات ترحيل.
 - عدم وجود runtime imports داخل ملف اللغة، واستخدام core للـglob واستخدام registry للـmanifest.
 
-ويتحقق plugin أثناء إنتاج bundle من عدم جمع ملفي لغة في chunk واحد ومن بقاء كل chunk لغة دون 500KiB. يقاس الحد ببايتات UTF-8 الفعلية (`Buffer.byteLength`) المطابقة للحجم غير المضغوط الذي يطبعه Vite، لا بعدد UTF-16 code units في JavaScript. هذا حد رجوع معماري وليس ترخيصًا لحشو القاموس حتى الحد.
+ويتحقق plugin أثناء إنتاج bundle من عدم جمع ملفي لغة في chunk واحد ومن بقاء كل chunk لغة دون 640KiB (كان 500KiB حتى ADR-087). يقاس الحد ببايتات UTF-8 الفعلية (`Buffer.byteLength`) المطابقة للحجم غير المضغوط الذي يطبعه Vite، لا بعدد UTF-16 code units في JavaScript. هذا حد رجوع معماري وليس ترخيصًا لحشو القاموس حتى الحد.
 
 ## حدود الخادم
 
@@ -45,4 +45,4 @@
 4. أُنتج البناء مع manifest، وأثبت الفحص المباشر النتيجة التالية: `{"source":"src/i18n/locales/de-DE.locale.ts","file":"assets/de-DE.locale-Cob9MwMy.js","isDynamicEntry":true,"selectorLabel":"Deutsch (Deutschland)","lazyOnly":true}`. كانت `Sprache` غائبة عن entry chunks وموجودة في chunk الديناميكي للغة وحده.
 5. حُذف ملف اللغة والاختبار المؤقتان، ثم أعيدت البوابات النهائية على اللغات الأربع فقط. لا يشحن هذا التغيير ترجمة ألمانية.
 
-اختبار القياس `npm test -w @mcap/web -- vite.config.test.ts` يثبت كذلك أن حارس 500KiB يستخدم UTF-8، وأن النص غير اللاتيني يقاس بعدد بايتات أكبر من عدد code units، وأن payload مصطنعًا بحجم `500KiB + 1` يتجاوز الحد.
+اختبار القياس `npm test -w @mcap/web -- vite.config.test.ts` يثبت كذلك أن حارس 640KiB (ADR-087) يستخدم UTF-8، وأن النص غير اللاتيني يقاس بعدد بايتات أكبر من عدد code units، وأن payload مصطنعًا بحجم الحد + 1 يتجاوزه.

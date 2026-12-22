@@ -5,6 +5,7 @@ import { formatMoney, statusLabel } from "./domain";
 import { localizedReferenceName, translate as t, type TranslationKey } from "./i18n";
 import { ReferenceCombobox } from "./ReferenceCombobox";
 import { SalesDeliveryNotePrint } from "./SalesDeliveryNotePrint";
+import { SalesOrderBacklogSection } from "./SalesOrderBacklogSection";
 import { SalesQuotationPrint } from "./SalesQuotationPrint";
 import type { Account, Currency, Customer, FiscalPeriod, InventoryItem, ListResponse, Warehouse } from "./types";
 import { Button, Modal, Spinner } from "./ui";
@@ -116,6 +117,7 @@ export function SalesOrdersPanel({ periods, currencies, today, notify, onInvoice
           <td>{orderStatus(order.status)}{quotationExpired(order, today) && <small> · {t("salesOrders.expired")}</small>}</td><td><bdi>{formatMoney(order.total)} {order.currency.code}</bdi></td>
           <td><Button variant="secondary" onClick={() => setSelected(order)}>{t("salesOrders.open")}</Button></td></tr>)}</tbody>
       </table></div>}
+    {expanded && <SalesOrderBacklogSection notify={notify} />}
     {creating && <OrderForm currencies={currencies} today={today} onClose={() => setCreating(false)} onSaved={(order) => { setCreating(false); setSelected(order); refresh(); notify(t("salesOrders.saved")); }} />}
     {selected && <OrderDetails order={selected} periods={periods} today={today} canManage={canManage} canInvoice={canInvoice} canDeliver={canDeliver} onClose={() => setSelected(null)} onCommand={(action) => void command(selected, action)}
       onInvoiced={(order) => { setSelected(order); refresh(); onInvoiceCreated(); notify(t("salesOrders.invoiced")); }}
