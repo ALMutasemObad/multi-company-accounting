@@ -13,6 +13,10 @@ const listQuery = z.object({
   status: z.enum(["DRAFT", "PAID", "SETTLED", "CANCELLED"]).optional(),
   search,
 });
+const exportQuery = z.object({
+  status: z.enum(["DRAFT", "PAID", "SETTLED", "CANCELLED"]).optional(),
+  search,
+});
 
 function sid(request: Request) {
   return Object.fromEntries((request.headers.cookie ?? "")
@@ -35,6 +39,15 @@ export function createEmployeeAdvanceRouter(auth: AuthService, advances: Employe
   router.get("/employee-advances", async (request, response) => {
     const context = await authorize(request, "employee_advances.view", false);
     response.json(await advances.list(context, listQuery.parse(request.query)));
+  });
+  router.get("/employee-advances/export/:format", async (request, response) => {
+    const context = await authorize(request, "employee_advances.view", false);
+    const format = z.enum(["csv", "xlsx", "pdf"]).parse(request.params.format);
+    const exported = await advances.exportList(context, exportQuery.parse(request.query), format);
+    response.setHeader("Content-Type", format === "csv" ? "text/csv; charset=utf-8"
+      : format === "xlsx" ? "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" : "application/pdf");
+    response.setHeader("Content-Disposition", `attachment; filename="${exported.filename}"`);
+    response.send(exported.content);
   });
   router.get("/employee-advances/balances", async (request, response) => {
     const context = await authorize(request, "employee_advances.view", false);

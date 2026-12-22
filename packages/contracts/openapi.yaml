@@ -6820,6 +6820,24 @@ paths:
         '400': { $ref: '#/components/responses/ValidationError' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
+  /employee-advances/export/{format}:
+    get:
+      tags: [Employee Advances]
+      operationId: exportEmployeeAdvances
+      summary: تصدير سجل السلف والعهد
+      description: ADR-093. كل السلف والعهد المطابقة لمرشحات الشاشة وبنفس أرقامها (المبلغ والمسوّى والمتبقي)، بلا بيانات مسير أو رواتب.
+      x-permission: employee_advances.view
+      security: [{ SessionCookie: [] }]
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - { name: format, in: path, required: true, schema: { type: string, enum: [csv, xlsx, pdf] } }
+      - $ref: '#/components/parameters/Search'
+      - { name: status, in: query, description: SETTLED تعني مصروفة بلا رصيد متبق وPAID تعني مصروفة برصيد متبق, schema: { type: string, enum: [DRAFT, PAID, SETTLED, CANCELLED] } }
+      responses:
+        '200': { description: ملف سجل السلف والعهد }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
   /employee-advances/{advanceId}/cancel:
     post:
       tags: [Employee Advances]

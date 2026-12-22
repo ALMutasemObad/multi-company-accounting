@@ -1,5 +1,5 @@
 import { type FormEvent, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
-import { api, idempotencyKey } from "./api";
+import { api, downloadFile, idempotencyKey } from "./api";
 import { allows, type PermissionPolicy } from "./authorization";
 import { useAuthorization } from "./authorization-context";
 import { formatCurrencyDecimal } from "./decimal-format";
@@ -48,6 +48,11 @@ export function advanceActions(advance: Pick<EmployeeAdvance, "status" | "outsta
   if (advance.status === "DRAFT") return [...(can.post ? ["pay" as const] : []), ...(can.manage ? ["cancel" as const] : [])];
   if (advance.status !== "PAID" || !can.post) return [];
   return [...(isZero(advance.outstandingAmount) ? [] : ["settle" as const]), ...(isZero(advance.settledAmount) ? ["reverse" as const] : [])];
+}
+
+/** The export carries the screen's status filter, so the file matches the list. */
+export function employeeAdvancesExportPath(status: string, format: "csv" | "xlsx" | "pdf") {
+  return `/employee-advances/export/${format}${status ? `?status=${encodeURIComponent(status)}` : ""}`;
 }
 
 /** An advance is late when money is still owed after its due date. */
@@ -134,6 +139,11 @@ function AdvancesWorkspace({ notify }: { notify: Notice }) {
         <option value="">{t("employeeAdvances.status.ALL")}</option>
         {(["DRAFT", "PAID", "SETTLED", "CANCELLED"] as const).map((value) => <option key={value} value={value}>{t(`employeeAdvances.status.${value}`)}</option>)}
       </select></label>
+      <div className="report-export-actions" role="group" aria-label={t("employeeAdvances.export")}>
+        {(["csv", "xlsx", "pdf"] as const).map((format) => <Button key={format} variant="secondary"
+          onClick={() => void downloadFile(employeeAdvancesExportPath(status, format), `employee-advances.${format}`)}>
+          {format === "xlsx" ? "Excel" : format.toUpperCase()}</Button>)}
+      </div>
     </div>
 
     {error ? <div className="error-panel" role="alert"><p>{error}</p><Button variant="secondary" onClick={() => setRevision((value) => value + 1)}>{t("employeeAdvances.retry")}</Button></div>
