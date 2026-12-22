@@ -188,6 +188,8 @@ describe.runIf(enabled)("HR leave requests with MariaDB (ADR-050)", () => {
     const input = { subjectType: "LEAVE_REQUEST" as const, subjectId: row.id, subjectVersion: sent.approvalRequest.subjectVersion };
     await expect(approvals.cancel(as(hrUserId), { ...input, idempotencyKey: key() })).rejects.toMatchObject({ reason: "NOT_REQUESTER" });
     await expect(approvals.cancel(as(staffUserId), { ...input, subjectVersion: 0, idempotencyKey: key() })).rejects.toMatchObject({ reason: "VERSION_CONFLICT" });
+    expect((await requests.get(as(staffUserId), row.id)).request.ownedByMe).toBe(true);
+    expect((await requests.get(as(hrUserId), row.id)).request.ownedByMe).toBe(false);
     const cancelKey = key();
     const cancelled = await approvals.cancel(as(staffUserId), { ...input, idempotencyKey: cancelKey });
     expect(cancelled.approvalRequest).toMatchObject({ status: "CANCELLED", decision: null });
@@ -254,8 +256,8 @@ describe.runIf(enabled)("HR leave requests with MariaDB (ADR-050)", () => {
 
   it("validates drafts and leaves unpaid types without a balance", async () => {
     await expect(draft("2027-01-08", "2027-01-09")).rejects.toMatchObject({ reason: "LEAVE_NO_COUNTED_DAYS" });
-    await expect(draft("2027-01-05", "2027-01-04")).rejects.toMatchObject({ reason: "INVALID_DATE_RANGE" });
-    await expect(draft("2024-12-30", "2025-01-04")).rejects.toMatchObject({ reason: "INVALID_DATE_RANGE" });
+    await expect(draft("2027-01-05", "2027-01-04")).rejects.toMatchObject({ reason: "LEAVE_INVALID_DATES" });
+    await expect(draft("2024-12-30", "2025-01-04")).rejects.toMatchObject({ reason: "LEAVE_INVALID_DATES" });
     await expect(draft("2027-01-04", "2027-01-04", { leaveTypeId: unpaidId, endHalf: true })).rejects.toMatchObject({ reason: "LEAVE_HALF_DAY_NOT_ALLOWED" });
     await approved("2027-01-03", "2027-02-28", { leaveTypeId: unpaidId });
     expect(await db.hrLeaveBalance.count({ where: { companyId } })).toBe(0);

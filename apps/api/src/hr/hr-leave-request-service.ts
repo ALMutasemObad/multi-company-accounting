@@ -49,7 +49,8 @@ const snapshot = (row: RequestRow) => createHash("sha256").update(JSON.stringify
   row.startHalf, row.endHalf, row.days.toFixed(2), row.countMode, row.weekendDays, row.leaveType.deductsBalance,
 ])).digest();
 
-function requestJson(row: RequestRow) {
+/** ownedByMe: this user may edit the draft, or withdraw what they sent. */
+function requestJson(row: RequestRow, userId: bigint) {
   return {
     id: row.publicId,
     employee: {
@@ -71,6 +72,7 @@ function requestJson(row: RequestRow) {
     actualEndHalf: row.actualEndHalf,
     actualDays: row.actualDays?.toNumber() ?? null,
     returnReason: row.returnReason,
+    ownedByMe: row.status === "DRAFT" ? row.createdById === userId || row.employee.userId === userId : row.submittedById === userId,
     version: row.version,
     createdAt: row.createdAt.toISOString(),
   };
@@ -103,7 +105,7 @@ export class HrLeaveRequestService {
       });
       const total = await tx.hrLeaveRequest.count({ where });
       return {
-        data: rows.map(requestJson),
+        data: rows.map((row) => requestJson(row, context.userId)),
         meta: { page: input.page, pageSize: input.pageSize, total, totalPages: Math.ceil(total / input.pageSize) },
       };
     }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
@@ -112,7 +114,7 @@ export class HrLeaveRequestService {
   async get(context: ActorContext, publicId: string) {
     const row = await this.prisma.hrLeaveRequest.findFirst({ where: { publicId, companyId: context.companyId }, include: requestInclude });
     if (!row) throw new HrError("LEAVE_REQUEST_NOT_FOUND");
-    return { request: requestJson(row) };
+    return { request: requestJson(row, context.userId) };
   }
 
   /** What the signed-in employee needs to ask for leave: own balances, own requests and the active types. */
@@ -140,7 +142,7 @@ export class HrLeaveRequestService {
         employee: { id: employee.publicId, employeeNumber: employee.employeeNumber, nameAr: employee.nameAr, nameEn: employee.nameEn },
         leaveTypes: types.map(leaveTypeJson),
         balances: balances.map((row) => ({ ...balanceJson(row), pendingDays: pending.get(`${row.leaveTypeId}:${row.leaveYear}`) ?? 0 })),
-        requests: requests.map(requestJson),
+        requests: requests.map((row) => requestJson(row, context.userId)),
       };
     }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
   }
@@ -285,7 +287,7 @@ export class HrLeaveRequestService {
     if (!type) throw new HrError("REFERENCE_NOT_FOUND");
     if (!type.isActive) throw new HrError("REFERENCE_INACTIVE");
     const span: LeaveSpan = { start: asDate(input.startDate), end: asDate(input.endDate), startHalf: input.startHalf, endHalf: input.endHalf };
-    if (span.end < span.start || span.end >= addDays(span.start, MAX_SPAN_DAYS) || span.start < hireDate) throw new HrError("INVALID_DATE_RANGE");
+    if (span.end < span.start || span.end >= addDays(span.start, MAX_SPAN_DAYS) || span.start < hireDate) throw new HrError("LEAVE_INVALID_DATES");
     if ((span.startHalf || span.endHalf) && !type.allowHalfDay) throw new HrError("LEAVE_HALF_DAY_NOT_ALLOWED");
     const days = leaveDays(span, { countMode: type.countMode, weekendDays: parseWeekendDays(company.hrWeekendDays) });
     if (days === 0) throw new HrError("LEAVE_NO_COUNTED_DAYS");

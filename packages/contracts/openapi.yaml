@@ -35193,7 +35193,7 @@ components:
     HrLeaveRequest:
       type: object
       additionalProperties: false
-      required: [id, employee, leaveType, status, startDate, endDate, startHalf, endHalf, days, reason, decidedBy, decisionReason, cancelReason, actualEndDate, actualEndHalf, actualDays, returnReason, version, createdAt]
+      required: [id, employee, leaveType, status, startDate, endDate, startHalf, endHalf, days, reason, decidedBy, decisionReason, cancelReason, actualEndDate, actualEndHalf, actualDays, returnReason, ownedByMe, version, createdAt]
       properties:
         id: { type: string, format: uuid }
         employee: { $ref: '#/components/schemas/EmployeeReference' }
@@ -35220,6 +35220,7 @@ components:
         actualEndHalf: { type: boolean }
         actualDays: { type: [number, 'null'], multipleOf: 0.5 }
         returnReason: { type: [string, 'null'], maxLength: 500 }
+        ownedByMe: { type: boolean, description: The current user may edit this draft or withdraw this pending request. }
         version: { type: integer, minimum: 0 }
         createdAt: { type: string, format: date-time }
     HrLeaveRequestResponse:

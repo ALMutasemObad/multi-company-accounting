@@ -1,0 +1,4 @@
+.leave-requests-workspace { display: grid; gap: 1.4rem; align-content: start; }
+.leave-requests-workspace > div { display: grid; gap: .8rem; }
+.leave-requests-workspace h2 { margin: 0; font-size: 1.15rem; }
+.leave-requests-workspace td small { display: block; }
