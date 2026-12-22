@@ -2,7 +2,7 @@ openapi: 3.1.0
 jsonSchemaDialect: https://json-schema.org/draft/2020-12/schema
 info:
   title: Core Accounting MVP API
-  version: 1.86.0
+  version: 1.85.0
   description: 'مواصفات REST API للنواة المحاسبية القابلة للتوسع.
 
 
@@ -16306,23 +16306,6 @@ paths:
         '400': { $ref: '#/components/responses/ValidationError' }
       x-permission: reports.receivables.view
       security: [{ SessionCookie: [] }]
-  /reports/receivables-aging/export/{format}:
-    get:
-      tags: [Reports]
-      summary: تصدير أعمار الذمم المدينة
-      operationId: exportReceivablesAging
-      parameters:
-      - { name: format, in: path, required: true, schema: { type: string, enum: [csv, xlsx, pdf] } }
-      - { name: asOf, in: query, required: true, schema: { type: string, format: date } }
-      - { name: customerId, in: query, schema: { type: string, pattern: '^[1-9][0-9]*$' } }
-      responses:
-        '200': { description: ملف أعمار الذمم المدينة }
-        '400': { $ref: '#/components/responses/ValidationError' }
-        '401': { $ref: '#/components/responses/Unauthenticated' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/NotFound' }
-      x-permission: reports.financial_statements.export
-      security: [{ SessionCookie: [] }]
   /purchase-tax-rates:
     get:
       tags: [Taxes]
@@ -16381,23 +16364,6 @@ paths:
         '200': { description: نجاح, content: { application/json: { schema: { $ref: '#/components/schemas/PayablesAgingReport' } } } }
         '400': { $ref: '#/components/responses/ValidationError' }
       x-permission: reports.payables.view
-      security: [{ SessionCookie: [] }]
-  /reports/payables-aging/export/{format}:
-    get:
-      tags: [Reports]
-      summary: تصدير أعمار الذمم الدائنة
-      operationId: exportPayablesAging
-      parameters:
-      - { name: format, in: path, required: true, schema: { type: string, enum: [csv, xlsx, pdf] } }
-      - { name: asOf, in: query, required: true, schema: { type: string, format: date } }
-      - { name: supplierId, in: query, schema: { type: string, pattern: '^[1-9][0-9]*$' } }
-      responses:
-        '200': { description: ملف أعمار الذمم الدائنة }
-        '400': { $ref: '#/components/responses/ValidationError' }
-        '401': { $ref: '#/components/responses/Unauthenticated' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/NotFound' }
-      x-permission: reports.financial_statements.export
       security: [{ SessionCookie: [] }]
   /receipts:
     get:
@@ -18524,24 +18490,6 @@ paths:
       x-permission: reports.trial_balance.view
       security:
       - SessionCookie: []
-  /reports/trial-balance/export/{format}:
-    get:
-      tags: [Reports]
-      summary: تصدير ميزان المراجعة
-      operationId: exportTrialBalance
-      parameters:
-      - { name: format, in: path, required: true, schema: { type: string, enum: [csv, xlsx, pdf] } }
-      - $ref: '#/components/parameters/BranchFilter'
-      - { name: dateFrom, in: query, required: true, schema: { type: string, format: date } }
-      - { name: dateTo, in: query, required: true, schema: { type: string, format: date } }
-      responses:
-        '200': { description: ملف ميزان المراجعة }
-        '400': { $ref: '#/components/responses/ValidationError' }
-        '401': { $ref: '#/components/responses/Unauthenticated' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/NotFound' }
-      x-permission: reports.financial_statements.export
-      security: [{ SessionCookie: [] }]
   /audit-logs:
     get:
       tags:
