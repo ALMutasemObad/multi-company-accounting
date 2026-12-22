@@ -584,9 +584,9 @@ export function createApp(config: AppConfig, services: AppServices = {}) {
   if (services.auth && services.collections) app.use('/api/v1', createCollectionFollowUpRouter(services.auth, services.collections));
   if (services.auth && services.costing) app.use('/api/v1', createCostingRouter(services.auth, services.costing));
   if (services.auth && services.taxes) app.use('/api/v1', createTaxRouter(services.auth, services.taxes));
-  if (services.auth && services.salesInvoices) app.use('/api/v1', createSalesInvoiceRouter(services.auth, services.salesInvoices));
+  if (services.auth && services.salesInvoices) app.use('/api/v1', createSalesInvoiceRouter(services.auth, services.salesInvoices, services.reports));
   if (services.auth && services.recurringSalesInvoices) app.use('/api/v1', createRecurringSalesInvoiceRouter(services.auth, services.recurringSalesInvoices));
-  if (services.auth && services.purchaseInvoices) app.use('/api/v1', createPurchaseInvoiceRouter(services.auth, services.purchaseInvoices));
+  if (services.auth && services.purchaseInvoices) app.use('/api/v1', createPurchaseInvoiceRouter(services.auth, services.purchaseInvoices, services.reports));
   if (services.auth && services.purchaseOrders) app.use('/api/v1', createPurchaseOrderRouter(services.auth, services.purchaseOrders));
   if (services.auth && services.salesOrders) app.use('/api/v1', createSalesOrderRouter(services.auth, services.salesOrders));
   if (services.auth && services.purchaseRequests) app.use('/api/v1', createPurchaseRequestRouter(services.auth, services.purchaseRequests));
