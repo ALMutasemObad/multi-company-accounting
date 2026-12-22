@@ -4,6 +4,7 @@ import { IdempotentCommandExecutor } from "../platform/idempotent-command-execut
 import type { ActorContext } from "../platform/actor-context.js";
 import { reserveMasterDataCode } from "../platform/master-data-code-service.js";
 import type { SalesInvoiceImportPort } from "./sales-invoice-ports.js";
+import { exportSalesOrderBacklog, salesOrderBacklog, type SalesOrderBacklogQuery } from "./sales-order-backlog.js";
 
 /**
  * ADR-075: a quotation is a customer offer; confirming it turns the same record
@@ -143,6 +144,15 @@ export class SalesOrderService {
       this.prisma.salesOrder.count({ where }),
     ]);
     return { data: rows.map(SalesOrderService.json), total };
+  }
+
+  /** ADR-083: the open sales-order backlog report and its export. */
+  backlog(context: ActorContext, query: SalesOrderBacklogQuery) {
+    return salesOrderBacklog(this.prisma, context, query);
+  }
+
+  exportBacklog(context: ActorContext, query: SalesOrderBacklogQuery, format: "csv" | "xlsx" | "pdf") {
+    return exportSalesOrderBacklog(this.prisma, context, query, format);
   }
 
   async get(context: ActorContext, id: bigint) {

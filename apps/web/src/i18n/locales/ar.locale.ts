@@ -666,6 +666,7 @@ export const localeDictionary = {
   "errors.INVOICE_EXCEEDS_RECEIPT": "كمية الفوترة تتجاوز الكمية المستلمة من أمر الشراء.",
   "errors.RECEIPT_EXCEEDS_ORDER": "كمية الاستلام تتجاوز كمية أمر الشراء.",
   "errors.INVOICE_EXCEEDS_ORDER": "كمية الفوترة تتجاوز كمية الأمر.",
+  "errors.BRANCH_ACCESS_DENIED": "ليست لك صلاحية على هذا الفرع.",
   "errors.INVALID_PARTY": "بيانات الأطراف غير صالحة، ويلزم طرف موكل واحد على الأقل.",
   "errors.CONFLICT_CHECK_NOT_FOUND": "فحص التعارض غير موجود.",
   "errors.CONFLICT_CHECK_NOT_CLEARED": "لم يُسمح بعد بفتح قضية بهذا الفحص.",
