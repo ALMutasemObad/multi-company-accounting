@@ -10160,7 +10160,7 @@ paths:
       summary: معاينة استيراد سجل الأصول الافتتاحي من Excel أو CSV دون كتابة
       description: >-
         يقرأ الملف ويتحقق من كل صف (الفئة، الفرع وصلاحية المستخدم عليه، الرقم
-        التسلسلي، تاريخ ومبلغ الاقتناء) ويعيد الأخطاء برقم صف الجدول. الصفوف التي
+        التسلسلي، تاريخ ومبلغ الاقتناء، وحقول الإهلاك الاختيارية) ويعيد الأخطاء برقم صف الجدول. الصفوف التي
         استُوردت مفاتيحها سابقًا تُتخطى. لا يكتب أي بطاقة ولا أي قيد.
       operationId: previewFixedAssetImport
       requestBody:
@@ -10170,7 +10170,7 @@ paths:
             schema: { $ref: '#/components/schemas/FixedAssetImportRequest' }
       responses:
         '200':
-          description: ملخص الصفوف مع أخطاء التحقق وإجمالي تكلفة البطاقات الجديدة.
+          description: ملخص الصفوف مع أخطاء التحقق وإجمالي تكلفة البطاقات الجديدة ومجمع إهلاكها الافتتاحي.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/FixedAssetImportPreview' }
@@ -26518,13 +26518,14 @@ components:
     FixedAssetImportPreview:
       type: object
       additionalProperties: false
-      required: [previewHash, rowCount, createCount, skipCount, createCost, errors, rows]
+      required: [previewHash, rowCount, createCount, skipCount, createCost, createOpeningDepreciation, errors, rows]
       properties:
         previewHash: { type: string }
         rowCount: { type: integer, minimum: 0 }
         createCount: { type: integer, minimum: 0 }
         skipCount: { type: integer, minimum: 0 }
         createCost: { $ref: '#/components/schemas/Money' }
+        createOpeningDepreciation: { $ref: '#/components/schemas/Money' }
         errors:
           type: array
           items:

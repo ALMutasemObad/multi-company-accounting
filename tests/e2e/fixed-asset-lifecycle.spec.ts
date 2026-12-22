@@ -217,16 +217,10 @@ test("moves an asset to another location and custodian, sees the movement in its
   await expect(openRow).toContainText("Open — under maintenance");
   await expect(openRow).toContainText("Status before maintenance: In storage");
 
-  // Known defect, documented in the PR and out of this task's new-files-only
-  // scope: saving the send form leaves its dialog open (stuck on "Saving",
-  // and neither Escape nor its Close button dismisses it) and duplicates
-  // the maintenance section, because the section is keyed by the register's
-  // reload counter. Reloading the page remounts a single section, as a user
-  // would have to do today.
-  await page.reload();
-  await page.getByRole("tab", { name: "Asset register" }).click();
-  await expect(assetRow().locator(".status-chip")).toHaveText("Under maintenance");
-  await page.getByRole("button", { name: "Maintenance", exact: true }).click();
+  // Saving closes the dialog and leaves one maintenance section, also while
+  // the movement history of the same asset is open below it.
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: /Asset movements: FA-E2E-LC-0001/u })).toHaveCount(1);
   await expect(page.getByRole("heading", { name: /Asset maintenance log: FA-E2E-LC-0001/u })).toHaveCount(1);
 
   // Return it: the previous status comes back on the card.
