@@ -1866,7 +1866,7 @@ model AccountingDocument {
   fiscalPeriodId         BigInt                   @map("fiscal_period_id") @db.UnsignedBigInt
   // ADR-035 phase 2: the branch the document belongs to. Nullable until the
   // contract migration; the posting engine always sets it.
-  branchId               BigInt                   @map("branch_id") @db.UnsignedBigInt
+  branchId               BigInt?                  @map("branch_id") @db.UnsignedBigInt
   documentType           AccountingDocumentType   @map("document_type")
   documentNumber         String                   @map("document_number") @db.VarChar(60)
   documentDate           DateTime                 @map("document_date") @db.Date
@@ -1881,7 +1881,7 @@ model AccountingDocument {
   updatedAt              DateTime                 @updatedAt @map("updated_at")
   company                Company                  @relation(fields: [companyId], references: [id])
   fiscalPeriod           FiscalPeriod             @relation(fields: [fiscalPeriodId, companyId], references: [id, companyId])
-  branch                 Branch                   @relation(fields: [branchId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  branch                 Branch?                  @relation(fields: [branchId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
   creator                User                     @relation("DocumentCreatedBy", fields: [createdBy], references: [id])
   poster                 User?                    @relation("DocumentPostedBy", fields: [postedBy], references: [id], onDelete: Restrict, onUpdate: Restrict)
   reversedByDocument     AccountingDocument?      @relation("DocumentReversal", fields: [reversedByDocumentId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
@@ -3677,7 +3677,7 @@ model SessionBranchSelection {
 model Warehouse {
   id                         BigInt                  @id @default(autoincrement()) @db.UnsignedBigInt
   companyId                  BigInt                  @map("company_id") @db.UnsignedBigInt
-  branchId                   BigInt                  @map("branch_id") @db.UnsignedBigInt
+  branchId                   BigInt?                 @map("branch_id") @db.UnsignedBigInt
   code                       String                  @db.VarChar(40)
   nameAr                     String                  @map("name_ar") @db.VarChar(160)
   nameEn                     String?                 @map("name_en") @db.VarChar(160)
@@ -3687,7 +3687,7 @@ model Warehouse {
   createdAt                  DateTime                @default(now()) @map("created_at")
   updatedAt                  DateTime                @updatedAt @map("updated_at")
   company                    Company                 @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  branch                     Branch                  @relation(fields: [branchId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  branch                     Branch?                 @relation(fields: [branchId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
   salesInvoices              SalesInvoice[]
   purchaseInvoices           PurchaseInvoice[]
   movementLinesFrom          InventoryMovementLine[] @relation("InventoryMovementFromWarehouse")
