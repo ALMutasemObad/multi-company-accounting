@@ -1,4 +1,4 @@
--- ADR-108: advances recovered through payroll.
+-- ADR-109: advances recovered through payroll.
 -- Expand-only: two nullable columns and one lookup index; no existing row changes.
 ALTER TABLE `employee_advances`
   ADD COLUMN `installment_amount` DECIMAL(19, 4) NULL,

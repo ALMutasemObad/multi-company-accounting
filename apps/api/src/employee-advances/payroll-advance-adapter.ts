@@ -1,7 +1,7 @@
 import { PayrollAdvanceError, type PayrollAdvancePort } from "../payroll/payroll-advance-port.js";
 import { EmployeeAdvanceError, type EmployeeAdvanceService } from "./employee-advance-service.js";
 
-/** ADR-108: lets a payroll run recover advances and undo that with the run. */
+/** ADR-109: lets a payroll run recover advances and undo that with the run. */
 export class PayrollAdvanceAdapter implements PayrollAdvancePort {
   constructor(private readonly advances: EmployeeAdvanceService) {}
 

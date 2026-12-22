@@ -1,4 +1,4 @@
--- Expand-only operational rollback (ADR-108).
+-- Expand-only operational rollback (ADR-109).
 -- Deploy the previous application binary and keep the columns and index in
 -- place: the previous binary does not reference them. Dropping them would lose
 -- which payroll run each salary deduction came from. The previous binary cannot

@@ -286,7 +286,7 @@ export class EmployeeAdvanceService {
     });
   }
 
-  /** ADR-108: paid advances with a balance, for the payroll run to withhold from. */
+  /** ADR-109: paid advances with a balance, for the payroll run to withhold from. */
   async openForPayroll(tx: Prisma.TransactionClient, companyId: bigint, paidOnOrBefore: Date) {
     const rows = await tx.employeeAdvance.findMany({
       where: { companyId, kind: "ADVANCE", status: "PAID", paidOn: { lte: paidOnOrBefore }, amount: { gt: this.prisma.employeeAdvance.fields.settledAmount } },
@@ -305,7 +305,7 @@ export class EmployeeAdvanceService {
     }));
   }
 
-  /** ADR-108: one SALARY_DEDUCTION settlement per advance, in the transaction that posts the payroll run. */
+  /** ADR-109: one SALARY_DEDUCTION settlement per advance, in the transaction that posts the payroll run. */
   async recoverFromPayroll(tx: Prisma.TransactionClient, context: ActorContext, input: {
     payrollRunId: string; settledOn: Date; description: string; recoveries: readonly { advanceId: string; employeeId: string; amount: string }[];
   }) {
@@ -321,7 +321,7 @@ export class EmployeeAdvanceService {
     }
   }
 
-  /** ADR-108: reverses what a payroll run recovered, with the run's own reversal. */
+  /** ADR-109: reverses what a payroll run recovered, with the run's own reversal. */
   async undoPayrollRecovery(tx: Prisma.TransactionClient, context: ActorContext, input: { payrollRunId: string; reversalDate: Date }) {
     const linked = await tx.employeeAdvance.findMany({
       where: { companyId: context.companyId, settlements: { some: { payrollRunPublicId: input.payrollRunId, reversedOn: null } } },

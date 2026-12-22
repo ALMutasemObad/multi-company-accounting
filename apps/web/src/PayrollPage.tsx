@@ -19,7 +19,7 @@ type DetailEmployee = Employee & { employeeId: string; agreementId: string; agre
   fixedDeduction?: string | null; adjustments?: PayslipEmployee["adjustments"]; grossEarnings?: string; totalDeductions?: string; netPayable: string };
 type Detail = { run: Run; financial: SourceFinancialState; adjustments?: Adjustment[] | null; details: null | { schemaVersion: 1 | 2; currencyCode: string; grossEarnings: string;
   expenseReductions?: string; withholdings?: string; totalDeductions?: string; netPayable: string; employees: DetailEmployee[] } };
-// ADVANCE_RECOVERY is missing on purpose: it always comes from an open advance (ADR-108).
+// ADVANCE_RECOVERY is missing on purpose: it always comes from an open advance (ADR-109).
 const ADJUSTMENT_CATEGORIES: AdjustmentCategory[] = ["BONUS", "OVERTIME", "OTHER_EARNING", "ABSENCE", "PENALTY", "WITHHOLDING"];
 type Approval = { id: string; subjectId: string; subjectVersion: number; status: string; version: number; requestedBy: { id: string } };
 type List<T> = { data: T[]; meta: { page: number; pageSize: number; total: number; totalPages: number } };

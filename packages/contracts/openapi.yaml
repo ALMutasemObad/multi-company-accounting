@@ -375,7 +375,7 @@ paths:
     get:
       tags: [Payroll]
       operationId: listPayrollRunOpenAdvances
-      summary: Open advances of the run's employees with the amount to withhold this month (owner only, ADR-108)
+      summary: Open advances of the run's employees with the amount to withhold this month (owner only, ADR-109)
       x-permission: payroll.runs.manage
       security: [{ SessionCookie: [] }]
       parameters:

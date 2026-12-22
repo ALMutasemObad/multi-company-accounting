@@ -43,7 +43,7 @@ type PayrollSnapshot = z.infer<typeof snapshotSchema>;
 const accrualTotals = (snapshot: PayrollSnapshot) => snapshot.schemaVersion === 1
   ? { grossEarnings: snapshot.grossEarnings, expenseReductions: "0", withholdings: "0", netPayable: snapshot.netPayable }
   : { grossEarnings: snapshot.grossEarnings, expenseReductions: snapshot.expenseReductions, withholdings: snapshot.withholdings, netPayable: snapshot.netPayable };
-/** The part of each employee's withholdings that recovers an advance (ADR-108). */
+/** The part of each employee's withholdings that recovers an advance (ADR-109). */
 const advanceRecoveries = (snapshot: PayrollSnapshot) => snapshot.schemaVersion === 1 ? [] : snapshot.employees.flatMap(row =>
   row.adjustments.flatMap(item => item.advanceId ? [{ advanceId: item.advanceId, employeeId: row.employeeId, amount: item.amount }] : []));
 const lastDay = (run: PayrollRun) => new Date(run.periodEndExclusive.getTime() - 86_400_000);
@@ -118,7 +118,7 @@ export class PayrollService {
       // ADR-090: expense net of absence/penalty, payable net, withholdings to their liability.
       const lines = payrollAccrualLines(accrualTotals(snapshot), await this.branchAllocations(tx, context.companyId, snapshot));
       if (!lines.length) throw new PayrollError("NOTHING_TO_POST");
-      // ADR-108: advance rows are locked before the period and documents, as every advance command does.
+      // ADR-109: advance rows are locked before the period and documents, as every advance command does.
       const recoveries = advanceRecoveries(snapshot);
       if (recoveries.length) await this.advances().recover(tx, context, { payrollRunId: publicId, settledOn: documentDate,
         description: `Payroll ${period}`, recoveries });
@@ -247,7 +247,7 @@ export class PayrollService {
   }
 
   /**
-   * ADR-108: balances this run may still recover. What other unposted runs plan to
+   * ADR-109: balances this run may still recover. What other unposted runs plan to
    * recover is taken off, because an approved run can no longer be changed.
    */
   private async recoverableAdvances(tx: Prisma.TransactionClient, companyId: bigint, run: PayrollRun, currencyCode: string) {
@@ -277,7 +277,7 @@ export class PayrollService {
     }
   }
 
-  /** ADR-108: open advances of the run's employees, with the amount to withhold this month. */
+  /** ADR-109: open advances of the run's employees, with the amount to withhold this month. */
   openAdvances(context: ActorContext, publicId: string) {
     return this.prisma.$transaction(async tx => {
       const config = await this.configuration(tx, context, true);

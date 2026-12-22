@@ -118,7 +118,7 @@
       "toPaths": ["apps/api/src/payroll/payroll-advance-port.ts"],
       "typeOnly": false,
       "status": "implemented",
-      "reason": "ADR-108: Payroll owns the port; Employee Advances owns the balances and settles them, or undoes that, inside the transaction that posts or reverses the payroll run."
+      "reason": "ADR-109: Payroll owns the port; Employee Advances owns the balances and settles them, or undoes that, inside the transaction that posts or reverses the payroll run."
     },
     {
       "id": "professional-reference-adapters",

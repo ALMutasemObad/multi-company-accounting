@@ -3440,7 +3440,7 @@ model EmployeeAdvance {
   currencyCode           String                      @map("currency_code") @db.Char(3)
   currencyDecimals       Int                         @map("currency_decimals") @db.UnsignedTinyInt
   amount                 Decimal                     @db.Decimal(19, 4)
-  /// ADR-108: what payroll suggests to recover each month; null means the whole balance.
+  /// ADR-109: what payroll suggests to recover each month; null means the whole balance.
   installmentAmount      Decimal?                    @map("installment_amount") @db.Decimal(19, 4)
   /// Sum of the live settlements, maintained under the row lock.
   settledAmount          Decimal                     @default(0) @map("settled_amount") @db.Decimal(19, 4)
@@ -3481,7 +3481,7 @@ model EmployeeAdvanceSettlement {
   cashBankAccountId BigInt?                       @map("cash_bank_account_id") @db.UnsignedBigInt
   costCenterId      BigInt?                       @map("cost_center_id") @db.UnsignedBigInt
   documentId        BigInt                        @map("document_id") @db.UnsignedBigInt
-  /// ADR-108: the payroll run that recovered this amount; it is undone only with that run.
+  /// ADR-109: the payroll run that recovered this amount; it is undone only with that run.
   payrollRunPublicId String?                      @map("payroll_run_public_id") @db.Char(36)
   reversedOn        DateTime?                     @map("reversed_on") @db.Date
   createdById       BigInt                        @map("created_by_id") @db.UnsignedBigInt
