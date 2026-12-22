@@ -4944,6 +4944,7 @@ export const localeDictionary = {
   "errors.INVENTORY_MOVEMENTS_EXPORT_TOO_LARGE": "Too many inventory movements to export. Narrow the filters.",
   "errors.FIXED_ASSET_DEPRECIATION_FORECAST_TOO_LARGE": "The depreciation forecast covers too many assets. Narrow the filters.",
   "errors.FIXED_ASSET_REGISTER_REPORT_TOO_LARGE": "The fixed asset register report is too large. Narrow the filters.",
+  "errors.FIXED_ASSET_EXPIRIES_REPORT_TOO_LARGE": "More than 5,000 expiries match. Narrow the filters and try again.",
   "errors.FORMAT_MISMATCH": "The file format does not match the expected format.",
   "errors.FULLY_DEPRECIATED": "The asset is fully depreciated.",
   "errors.FULL_MONTH_REQUIRED": "A full month is required for this calculation.",
