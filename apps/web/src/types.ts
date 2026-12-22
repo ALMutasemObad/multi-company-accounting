@@ -1814,6 +1814,7 @@ export type HrLeaveBalance = {
   createdAt: string;
   updatedAt: string;
 };
+export type HrCompanyHoliday = { id: string; date: string; nameAr: string; nameEn: string | null };
 export type HrLeaveYearClosingPreview = ListResponse<{
   balanceId: string;
   employee: EmployeeReference;

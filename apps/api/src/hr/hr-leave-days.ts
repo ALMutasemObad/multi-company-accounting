@@ -4,12 +4,13 @@
 const DAY_MS = 86_400_000;
 
 export type LeaveSpan = { start: Date; end: Date; startHalf: boolean; endHalf: boolean };
-export type LeaveCounting = { countMode: "WORKING_DAYS" | "CALENDAR_DAYS"; weekendDays: readonly number[] };
+export type LeaveCounting = { countMode: "WORKING_DAYS" | "CALENDAR_DAYS"; weekendDays: readonly number[]; holidays: ReadonlySet<string> };
 
 export const addDays = (date: Date, days: number) => new Date(date.getTime() + days * DAY_MS);
 
 const isCounted = (day: Date, counting: LeaveCounting) =>
-  counting.countMode === "CALENDAR_DAYS" || !counting.weekendDays.includes(day.getUTCDay());
+  counting.countMode === "CALENDAR_DAYS"
+  || (!counting.weekendDays.includes(day.getUTCDay()) && !counting.holidays.has(day.toISOString().slice(0, 10)));
 
 /** Morning and afternoon taken on one day. A single day with both flags is half a day whose side is unknown. */
 function halvesTaken(day: Date, span: LeaveSpan) {

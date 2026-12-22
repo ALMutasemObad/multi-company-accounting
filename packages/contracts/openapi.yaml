@@ -6166,6 +6166,57 @@ paths:
       x-permission: hr.leave.manage
       security: [{ SessionCookie: [], CsrfToken: [] }]
       x-idempotency-scope: user + company + operation + key
+  /hr/leave/holidays:
+    get:
+      tags: [Human Resources]
+      summary: عرض العطل الرسمية للشركة في سنة ميلادية
+      operationId: listHrCompanyHolidays
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - { name: year, in: query, required: true, schema: { type: integer, minimum: 2000, maximum: 2100 } }
+      responses:
+        '200': { description: العطل بترتيب التاريخ, content: { application/json: { schema: { $ref: '#/components/schemas/HrCompanyHolidayListResponse' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+      x-permission: hr.leave.view
+      security: [{ SessionCookie: [] }]
+    post:
+      tags: [Human Resources]
+      summary: إضافة عطلة رسمية ليوم أو أيام متتالية حتى 31 يومًا
+      operationId: createHrCompanyHolidays
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/CreateHrCompanyHolidaysRequest' } } }
+      responses:
+        '201': { description: الأيام المضافة, content: { application/json: { schema: { $ref: '#/components/schemas/CreateHrCompanyHolidaysResponse' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+      x-permission: hr.leave.manage
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+      x-idempotency-scope: user + company + operation + key
+  /hr/leave/holidays/{holidayId}:
+    delete:
+      tags: [Human Resources]
+      summary: حذف يوم عطلة رسمية؛ لا يغيّر الطلبات المرسلة
+      operationId: deleteHrCompanyHoliday
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - { name: holidayId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '204': { description: حُذف اليوم }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+      x-permission: hr.leave.manage
+      security: [{ SessionCookie: [], CsrfToken: [] }]
   /hr/leave/year-closings:
     get:
       tags: [Human Resources]
@@ -35406,6 +35457,37 @@ components:
       properties:
         balance: { $ref: '#/components/schemas/HrLeaveBalance' }
         data: { type: array, items: { $ref: '#/components/schemas/HrLeaveBalanceMovement' } }
+    HrCompanyHoliday:
+      type: object
+      additionalProperties: false
+      required: [id, date, nameAr, nameEn]
+      properties:
+        id: { type: string, format: uuid }
+        date: { type: string, format: date }
+        nameAr: { type: string, maxLength: 160 }
+        nameEn: { type: [string, 'null'], maxLength: 160 }
+    HrCompanyHolidayListResponse:
+      type: object
+      additionalProperties: false
+      required: [data]
+      properties:
+        data: { type: array, items: { $ref: '#/components/schemas/HrCompanyHoliday' } }
+    CreateHrCompanyHolidaysRequest:
+      type: object
+      additionalProperties: false
+      required: [startDate, endDate, nameAr]
+      properties:
+        startDate: { type: string, format: date }
+        endDate: { type: string, format: date }
+        nameAr: { type: string, minLength: 1, maxLength: 160 }
+        nameEn: { type: [string, 'null'], maxLength: 160 }
+    CreateHrCompanyHolidaysResponse:
+      type: object
+      additionalProperties: false
+      required: [data, sentRequests]
+      properties:
+        data: { type: array, items: { $ref: '#/components/schemas/HrCompanyHoliday' } }
+        sentRequests: { type: integer, minimum: 0, description: Requests already sent that cover these days; they keep the count they were sent with. }
     CloseHrLeaveYearRequest:
       type: object
       additionalProperties: false

@@ -110,6 +110,7 @@ import { ProfessionalCustomerAdapter } from './sales/professional-customer-adapt
 import { ProfessionalPeopleAdapter } from './users/professional-people-adapter.js';
 import { HrService } from './hr/hr-service.js';
 import { HrLeaveApprovalAdapter } from './hr/hr-leave-approval-adapter.js';
+import { HrCompanyHolidayService } from './hr/hr-company-holiday-service.js';
 import { HrLeaveRequestService } from './hr/hr-leave-request-service.js';
 import { HrLeaveYearClosing } from './hr/hr-leave-year-closing.js';
 import { HrLeaveService } from './hr/hr-leave-service.js';
@@ -413,6 +414,7 @@ const accountingDefaultMappings = new AccountingDefaultMappingService(database);
 const fixedAssetDisposals = new FixedAssetDisposalService(database, accountReferenceLocks, accountQueries);
 const hrLeaveRequests = new HrLeaveRequestService(database);
 const hrLeaveYears = new HrLeaveYearClosing(database);
+const hrHolidays = new HrCompanyHolidayService(database);
 const hrLeaveStatusSync = config.HR_LEAVE_STATUS_SYNC_ENABLED ? new HrLeaveStatusSync(database) : undefined;
 const approvals = new ApprovalService(database, {
   ...(payroll ? { PAYROLL_RUN: new PayrollApprovalAdapter(payroll) } : {}),
@@ -516,7 +518,7 @@ async function startServer() {
     professionalBilling,
     hr,
     hrLeave,
-    hrLeaveRequests, hrLeaveYears,
+    hrLeaveRequests, hrLeaveYears, hrHolidays,
     serviceCatalog,
     ...(payroll ? { payroll } : {}),
     employeeExpenses,

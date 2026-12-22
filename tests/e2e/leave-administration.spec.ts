@@ -1,10 +1,11 @@
 import { expect, test } from "@playwright/test";
 import { mockWave4Api } from "./wave4-api-mock.js";
 
-/** ADR-050 year closing through the real UI with a mocked API whose state lives only in this test. */
-test("previews what a leave year carries and expires, then closes it in batches (ADR-050)", async ({ page }) => {
+/** ADR-050 holidays and year closing through the real UI with a mocked API whose state lives only in this test. */
+test("keeps public holidays, previews a leave year and closes it in batches (ADR-050)", async ({ page }) => {
   let left = 30;
   let failNext = false;
+  let holiday: { id: string; date: string; nameAr: string; nameEn: null } | null = null;
   const posts: Array<{ body: Record<string, unknown>; key: string | undefined }> = [];
   await mockWave4Api(page, {
     permissions: ["hr.leave.view", "hr.leave.manage"],
@@ -13,6 +14,13 @@ test("previews what a leave year carries and expires, then closes it in batches 
       if (method === "GET" && path === "/hr/leave/types") { await respond.json({ data: [] }); return true; }
       if (method === "GET" && path === "/hr/leave/settings") { await respond.json({ settings: { leaveYearStartMonth: 1, weekendDays: [5, 6], timezone: "Asia/Riyadh" } }); return true; }
       if (method === "GET" && path === "/hr/leave/balances") { await respond.json({ data: [] }); return true; }
+      if (path === "/hr/leave/holidays" && method === "GET") { await respond.json({ data: holiday && url.searchParams.get("year") === "2020" ? [holiday] : [] }); return true; }
+      if (path === "/hr/leave/holidays") {
+        holiday = { id: "44444444-4444-4444-8444-444444444444", date: "2020-09-23", nameAr: String(body.nameAr), nameEn: null };
+        await respond.json({ data: [holiday], sentRequests: 2 }, 201);
+        return true;
+      }
+      if (method === "DELETE") { holiday = null; await respond.empty(); return true; }
       if (path !== "/hr/leave/year-closings") return false;
       if (method === "GET") {
         const leaveYear = Number(url.searchParams.get("leaveYear"));
@@ -47,6 +55,14 @@ test("previews what a leave year carries and expires, then closes it in batches 
   await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
 
   await year.fill("2020");
+  await page.getByLabel("From", { exact: true }).fill("2020-09-23");
+  await page.getByLabel("To", { exact: true }).fill("2020-09-23");
+  await page.getByLabel("Holiday name in Arabic").fill("اليوم الوطني");
+  await page.getByRole("button", { name: "Add holiday" }).click();
+  await expect(page.getByText(/Review the balances behind the sent requests that cover it: 2/u)).toBeVisible();
+  await page.getByRole("button", { name: "Remove 2020-09-23" }).click();
+  await expect(page.getByText("No public holidays in this year.")).toBeVisible();
+
   await open.click();
   await expect(dialog.getByRole("row", { name: /EMP-7/u })).toContainText("10.5");
   await dialog.getByRole("button", { name: "Confirm closing" }).click();

@@ -471,6 +471,8 @@ export const localeDictionary = {
   "errors.LEAVE_SELF_DECISION": "لا يقرر الموظف في إجازته.",
   "errors.LEAVE_YEAR_HAS_PENDING_REQUESTS": "في السنة طلبات إجازة بانتظار الاعتماد. يلزم البت فيها أولاً.",
   "errors.LEAVE_YEAR_NOT_ENDED": "لا تُغلق سنة الإجازة قبل انتهائها.",
+  "errors.HOLIDAY_ALREADY_EXISTS": "في هذه المدة يوم مسجل عطلة رسمية.",
+  "errors.HOLIDAY_INVALID_DATES": "مدة العطلة غير صحيحة. الحد 31 يومًا في المرة الواحدة.",
   "errors.EMPLOYEE_ON_APPROVED_LEAVE": "الموظف في إجازة معتمدة. سجّل عودته المبكرة من طلبات الإجازة.",
   "errors.NOT_REQUESTER": "يسحب الطلب من قدّمه فقط.",
   "errors.CANCEL_NOT_SUPPORTED": "هذا النوع من الطلبات لا يُسحب. اطلب رفضه من المعتمد.",

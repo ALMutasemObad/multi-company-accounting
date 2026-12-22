@@ -11,6 +11,7 @@ import type {
   ListResponse,
 } from "../types";
 import { Button, Modal, Spinner } from "../ui";
+import { HrHolidays } from "./HrHolidays";
 import { HrLeaveYearClosing } from "./HrLeaveYearClosing";
 
 type Notice = (message: string, tone?: "success" | "error") => void;
@@ -302,6 +303,8 @@ export function HrLeavePanel({ notify, canManage, canViewEmployees }: {
         </li>)}
       </ul>}
     </article>
+
+    <HrHolidays year={leaveYear} copy={copy} canManage={canManage} notify={notify} />
 
     {typeModal && canManage && <Modal
       title={editingType ? copy["hrLeave.editType"] : copy["hrLeave.addType"]}

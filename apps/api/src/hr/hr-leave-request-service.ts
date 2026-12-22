@@ -34,8 +34,8 @@ type CompanyPolicy = { hrLeaveYearStartMonth: number; hrWeekendDays: string; tim
 
 const asDate = (value: string) => new Date(`${value}T00:00:00.000Z`);
 const dateString = (value: Date) => value.toISOString().slice(0, 10);
-const countingOf = (row: Pick<RequestRow, "countMode" | "weekendDays">): LeaveCounting => ({
-  countMode: row.countMode, weekendDays: parseWeekendDays(row.weekendDays),
+const countingOf = (row: Pick<RequestRow, "countMode" | "weekendDays" | "holidayDates">): LeaveCounting => ({
+  countMode: row.countMode, weekendDays: parseWeekendDays(row.weekendDays), holidays: new Set(row.holidayDates.split(",").filter(Boolean)),
 });
 type SpanRow = Pick<RequestRow, "startDate" | "endDate" | "startHalf" | "endHalf" | "actualEndDate" | "actualEndHalf">;
 const plannedSpan = (row: SpanRow): LeaveSpan => ({ start: row.startDate, end: row.endDate, startHalf: row.startHalf, endHalf: row.endHalf });
@@ -47,6 +47,8 @@ const effectiveSpan = (row: SpanRow): LeaveSpan => row.actualEndDate
 const snapshot = (row: RequestRow) => createHash("sha256").update(JSON.stringify([
   row.publicId, row.employee.publicId, row.leaveType.publicId, dateString(row.startDate), dateString(row.endDate),
   row.startHalf, row.endHalf, row.days.toFixed(2), row.countMode, row.weekendDays, row.leaveType.deductsBalance,
+  // Left out when empty, so requests sent before holidays existed keep their hash.
+  ...(row.holidayDates ? [row.holidayDates] : []),
 ])).digest();
 
 /** ownedByMe: this user may edit the draft, or withdraw what they sent. */
@@ -160,7 +162,7 @@ export class HrLeaveRequestService {
         data: {
           companyId: context.companyId,
           employeeId: employee.id,
-          ...this.terms(input, type, await this.company(tx, context), employee.hireDate),
+          ...await this.terms(tx, context, input, type, await this.company(tx, context), employee.hireDate),
           createdById: context.userId,
           updatedById: context.userId,
         },
@@ -177,7 +179,7 @@ export class HrLeaveRequestService {
       if (row.status !== "DRAFT") throw new HrError("LEAVE_REQUEST_INVALID_STATE");
       const type = await tx.hrLeaveType.findFirst({ where: { companyId: context.companyId, publicId: input.leaveTypeId } });
       return this.save(tx, context, row, "HR_LEAVE_REQUEST_UPDATED",
-        this.terms(input, type, await this.company(tx, context), row.employee.hireDate));
+        await this.terms(tx, context, input, type, await this.company(tx, context), row.employee.hireDate));
     });
   }
 
@@ -242,7 +244,7 @@ export class HrLeaveRequestService {
     if (row.employee.status === "TERMINATED") throw new HrError("EMPLOYEE_TERMINATED");
     const company = await this.company(tx, context);
     // Company or type settings may have changed since the draft was saved; from here on they are frozen.
-    const terms = this.terms({
+    const terms = await this.terms(tx, context, {
       leaveTypeId: row.leaveType.publicId, startDate: dateString(row.startDate), endDate: dateString(row.endDate),
       startHalf: row.startHalf, endHalf: row.endHalf, reason: row.reason,
     }, row.leaveType, company, row.employee.hireDate);
@@ -283,17 +285,21 @@ export class HrLeaveRequestService {
     await this.save(tx, context, row, "HR_LEAVE_REQUEST_WITHDRAWN", { status: "CANCELLED", cancelledAt: this.now() });
   }
 
-  private terms(input: LeaveRequestInput, type: HrLeaveType | null, company: CompanyPolicy, hireDate: Date) {
+  private async terms(tx: Prisma.TransactionClient, context: ActorContext, input: LeaveRequestInput, type: HrLeaveType | null, company: CompanyPolicy, hireDate: Date) {
     if (!type) throw new HrError("REFERENCE_NOT_FOUND");
     if (!type.isActive) throw new HrError("REFERENCE_INACTIVE");
     const span: LeaveSpan = { start: asDate(input.startDate), end: asDate(input.endDate), startHalf: input.startHalf, endHalf: input.endHalf };
     if (span.end < span.start || span.end >= addDays(span.start, MAX_SPAN_DAYS) || span.start < hireDate) throw new HrError("LEAVE_INVALID_DATES");
     if ((span.startHalf || span.endHalf) && !type.allowHalfDay) throw new HrError("LEAVE_HALF_DAY_NOT_ALLOWED");
-    const days = leaveDays(span, { countMode: type.countMode, weekendDays: parseWeekendDays(company.hrWeekendDays) });
+    const holidays = await tx.hrCompanyHoliday.findMany({
+      where: { companyId: context.companyId, holidayDate: { gte: span.start, lte: span.end } }, select: { holidayDate: true }, orderBy: { holidayDate: "asc" },
+    });
+    const counting = { countMode: type.countMode, weekendDays: company.hrWeekendDays, holidayDates: holidays.map((row) => dateString(row.holidayDate)).join(",") };
+    const days = leaveDays(span, countingOf(counting));
     if (days === 0) throw new HrError("LEAVE_NO_COUNTED_DAYS");
     return {
       leaveTypeId: type.id, startDate: span.start, endDate: span.end, startHalf: span.startHalf, endHalf: span.endHalf,
-      days, countMode: type.countMode, weekendDays: company.hrWeekendDays, reason: input.reason?.trim() || null,
+      days, ...counting, reason: input.reason?.trim() || null,
     };
   }
 

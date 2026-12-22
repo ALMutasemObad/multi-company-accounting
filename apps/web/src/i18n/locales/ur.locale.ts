@@ -471,6 +471,8 @@ export const localeDictionary = {
   "errors.LEAVE_SELF_DECISION": "ملازم اپنی چھٹی پر فیصلہ نہیں کر سکتا۔",
   "errors.LEAVE_YEAR_HAS_PENDING_REQUESTS": "اس سال کی چھٹی کی درخواستیں فیصلے کی منتظر ہیں۔ پہلے ان پر فیصلہ کریں۔",
   "errors.LEAVE_YEAR_NOT_ENDED": "چھٹی کا سال ختم ہونے کے بعد ہی بند کیا جا سکتا ہے۔",
+  "errors.HOLIDAY_ALREADY_EXISTS": "اس مدت کا ایک دن پہلے سے سرکاری تعطیل ہے۔",
+  "errors.HOLIDAY_INVALID_DATES": "تعطیل کی مدت درست نہیں۔ ایک بار میں 31 دن تک شامل کریں۔",
   "errors.EMPLOYEE_ON_APPROVED_LEAVE": "ملازم منظور شدہ چھٹی پر ہے۔ چھٹی کی درخواستوں میں جلد واپسی درج کریں۔",
   "errors.NOT_REQUESTER": "صرف درخواست بھیجنے والا ہی اسے واپس لے سکتا ہے۔",
   "errors.CANCEL_NOT_SUPPORTED": "اس قسم کی درخواست واپس نہیں لی جا سکتی۔ منظور کنندہ سے مسترد کرنے کو کہیں۔",

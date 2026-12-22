@@ -883,6 +883,7 @@ model Company {
   hrLeaveBalances                   HrLeaveBalance[]
   hrLeaveBalanceMovements           HrLeaveBalanceMovement[]
   hrLeaveRequests                   HrLeaveRequest[]
+  hrCompanyHolidays                 HrCompanyHoliday[]
   hrPositions                       HrPosition[]
   employees                         Employee[]
   employmentContracts               EmploymentContract[]
@@ -1145,6 +1146,7 @@ model User {
   hrLeaveBalancesCreated               HrLeaveBalance[]                   @relation("HrLeaveBalanceCreatedBy")
   hrLeaveBalancesUpdated               HrLeaveBalance[]                   @relation("HrLeaveBalanceUpdatedBy")
   hrLeaveMovementsCreated              HrLeaveBalanceMovement[]           @relation("HrLeaveMovementCreatedBy")
+  hrCompanyHolidaysCreated              HrCompanyHoliday[]
   hrLeaveRequestsCreated                HrLeaveRequest[]                   @relation("HrLeaveRequestCreatedBy")
   hrLeaveRequestsUpdated                HrLeaveRequest[]                   @relation("HrLeaveRequestUpdatedBy")
   hrLeaveRequestsSubmitted              HrLeaveRequest[]                   @relation("HrLeaveRequestSubmittedBy")
@@ -3314,6 +3316,23 @@ model HrLeaveBalanceMovement {
   @@map("hr_leave_balance_movements")
 }
 
+/// ADR-050: one public holiday of a company. Working-day leave does not count it.
+model HrCompanyHoliday {
+  id          BigInt   @id @default(autoincrement()) @db.UnsignedBigInt
+  publicId    String   @unique @default(uuid()) @map("public_id") @db.Char(36)
+  companyId   BigInt   @map("company_id") @db.UnsignedBigInt
+  holidayDate DateTime @map("holiday_date") @db.Date
+  nameAr      String   @map("name_ar") @db.VarChar(160)
+  nameEn      String?  @map("name_en") @db.VarChar(160)
+  createdById BigInt   @map("created_by_id") @db.UnsignedBigInt
+  createdAt   DateTime @default(now()) @map("created_at")
+  company     Company  @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  createdBy   User     @relation(fields: [createdById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([companyId, holidayDate])
+  @@map("hr_company_holidays")
+}
+
 /// ADR-050: a planned absence. Days and counting parameters are frozen when it is sent for approval.
 model HrLeaveRequest {
   id                       BigInt               @id @default(autoincrement()) @db.UnsignedBigInt
@@ -3329,6 +3348,8 @@ model HrLeaveRequest {
   days                     Decimal              @db.Decimal(7, 2)
   countMode                HrLeaveCountMode     @map("count_mode")
   weekendDays              String               @map("weekend_days") @db.VarChar(20)
+  /// Comma-separated dates inside the request that were public holidays when it was counted.
+  holidayDates             String               @default("") @map("holiday_dates") @db.VarChar(4100)
   reason                   String?              @db.VarChar(500)
   activeSnapshotHashSha256 Bytes?               @map("active_snapshot_hash_sha256") @db.Binary(32)
   submittedAt              DateTime?            @map("submitted_at")

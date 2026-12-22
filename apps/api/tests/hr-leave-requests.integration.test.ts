@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { ApprovalService } from "../src/approvals/approval-service.js";
 import { createDatabase } from "../src/database.js";
+import { HrCompanyHolidayService } from "../src/hr/hr-company-holiday-service.js";
 import { HrLeaveApprovalAdapter } from "../src/hr/hr-leave-approval-adapter.js";
 import { HrLeaveRequestService } from "../src/hr/hr-leave-request-service.js";
 import { HrLeaveService } from "../src/hr/hr-leave-service.js";
@@ -67,6 +68,7 @@ describe.runIf(enabled)("HR leave requests with MariaDB (ADR-050)", () => {
     await db.hrLeaveRequest.deleteMany({ where: { companyId } });
     await db.hrLeaveBalanceMovement.deleteMany({ where: { companyId } });
     await db.hrLeaveBalance.deleteMany({ where: { companyId } });
+    await db.hrCompanyHoliday.deleteMany({ where: { companyId } });
   }
 
   beforeAll(async () => {
@@ -321,6 +323,29 @@ describe.runIf(enabled)("HR leave requests with MariaDB (ADR-050)", () => {
     const results = await Promise.all([1, 2].map(() => years.close(as(hrUserId), { leaveYear: 2027, idempotencyKey: key() })));
     expect(results.reduce((sum, item) => sum + item.closedBalances, 0)).toBe(1);
     expect([await balance(2027), await balance(2028)]).toEqual([0, 31.5]);
+    await ledgerMatches();
+  });
+
+  it("leaves public holidays out and keeps the count a request was sent with", async () => {
+    const holidays = new HrCompanyHolidayService(db);
+    const add = (startDate: string, endDate: string) => holidays.create(as(hrUserId), { startDate, endDate, nameAr: "عطلة", idempotencyKey: key() });
+    expect(await add("2027-01-04", "2027-01-05")).toMatchObject({ data: [{ date: "2027-01-04" }, { date: "2027-01-05" }], sentRequests: 0 });
+    await expect(add("2027-01-05", "2027-01-06")).rejects.toMatchObject({ reason: "HOLIDAY_ALREADY_EXISTS" });
+    await expect(add("2027-02-01", "2027-03-04")).rejects.toMatchObject({ reason: "HOLIDAY_INVALID_DATES" });
+    await expect(draft("2027-01-04", "2027-01-05")).rejects.toMatchObject({ reason: "LEAVE_NO_COUNTED_DAYS" });
+
+    const row = await approved("2027-01-03", "2027-01-07");
+    expect(row.days).toBe(3);
+    expect(await balance(2027)).toBe(18);
+    // Announced after approval: the request keeps its count and the answer says who may be owed a day.
+    expect(await add("2027-01-06", "2027-01-06")).toMatchObject({ sentRequests: 1 });
+    const { data } = await holidays.list(as(hrUserId), 2027);
+    await holidays.remove(as(hrUserId), data[0]!.id);
+    await expect(holidays.remove({ companyId: foreignCompanyId, userId: hrUserId }, data[1]!.id)).rejects.toMatchObject({ reason: "NOT_FOUND" });
+    now = new Date("2027-01-07T09:00:00.000Z");
+    // Sunday and Wednesday were taken; Monday and Tuesday are still holidays for this request.
+    await requests.recordReturn(as(hrUserId), row.id, { version: row.version, lastLeaveDate: "2027-01-06", lastHalf: false, reason: "عاد مبكرًا", idempotencyKey: key() });
+    expect(await balance(2027)).toBe(19);
     await ledgerMatches();
   });
 });
