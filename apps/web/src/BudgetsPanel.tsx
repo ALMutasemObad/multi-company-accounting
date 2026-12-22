@@ -1,5 +1,5 @@
-import { type FormEvent, useCallback, useEffect, useMemo, useState } from "react";
-import { api, downloadFile } from "./api";
+import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { api, downloadFile, idempotencyKey } from "./api";
 import { allows, requestIfAllowed, requestValue } from "./authorization";
 import { Can, useAuthorization } from "./authorization-context";
 import { endpointPermissionPolicies } from "./endpoint-permissions";
@@ -85,6 +85,23 @@ export function budgetVarianceExportPath(budgetId: string, format: BudgetVarianc
   return `/budgets/${budgetId}/variance/export/${format}${throughPeriod ? `?throughPeriod=${throughPeriod}` : ""}`;
 }
 
+const PERCENT = /^-?\d{1,4}(\.\d{1,4})?$/;
+/** True for an adjustment percent the API accepts: a decimal string from -100 to 1000. */
+export function budgetCopyPercentValid(value: string) {
+  const trimmed = value.trim();
+  if (!PERCENT.test(trimmed)) return false;
+  const scaled = Math.round(Number(trimmed) * 10_000);
+  return scaled >= -1_000_000 && scaled <= 10_000_000;
+}
+/** The copy request body; a blank percent means no adjustment. */
+export function budgetCopyBody(targetFiscalYearId: string, name: string, adjustmentPercent: string) {
+  return {
+    targetFiscalYearId,
+    ...(name.trim() ? { name: name.trim() } : {}),
+    adjustmentPercent: adjustmentPercent.trim() || "0",
+  };
+}
+
 const message = (cause: unknown) => cause instanceof Error ? cause.message : t("budgets.error");
 const statusText = (status: BudgetStatus) => status === "APPROVED" ? t("budgets.approved") : t("budgets.draft");
 const branchText = (budget: Budget) => budget.branch ? `${budget.branch.code} — ${localizedReferenceName(budget.branch)}` : t("budgets.wholeCompany");
@@ -103,6 +120,7 @@ export function BudgetsPanel({ notify }: { notify: Notice }) {
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<Budget | null>(null);
   const [viewing, setViewing] = useState<Budget | null>(null);
+  const [copying, setCopying] = useState<Budget | null>(null);
   const [busy, setBusy] = useState("");
 
   useEffect(() => {
@@ -178,12 +196,14 @@ export function BudgetsPanel({ notify }: { notify: Notice }) {
             {item.status === "DRAFT" && <Can policy={policies.manage}><Button variant="ghost" icon="edit" onClick={() => setEditing(item)}>{t("budgets.editLines")}</Button></Can>}
             {item.status === "DRAFT" && <Can policy={policies.approve}><Button variant="secondary" icon="check" disabled={busy === item.id || item.lineCount === 0} onClick={() => void command(item, "approve")}>{t("budgets.approve")}</Button></Can>}
             {item.status === "APPROVED" && <Can policy={policies.approve}><Button variant="secondary" icon="reverse" disabled={busy === item.id} onClick={() => void command(item, "reopen")}>{t("budgets.reopen")}</Button></Can>}
+            {item.status === "APPROVED" && <Can policy={policies.manage}><Button variant="ghost" icon="document" disabled={busy === item.id} onClick={() => setCopying(item)}>{t("budgets.copy")}</Button></Can>}
             {item.status === "DRAFT" && <Can policy={policies.manage}><Button variant="ghost" icon="trash" disabled={busy === item.id} onClick={() => void command(item, "delete")}>{t("budgets.delete")}</Button></Can>}
           </td>
         </tr>)}</tbody>
       </table></div>}
     {creating && year && allows(permissionSet, policies.manage) && <BudgetForm year={year} branches={branches} onClose={() => setCreating(false)} onSaved={(budget) => { setCreating(false); notify(t("budgets.createdNotice")); load(); setEditing(budget); }} />}
     {editing && year && allows(permissionSet, policies.manage) && <BudgetLinesEditor budget={editing} year={year} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); notify(t("budgets.savedNotice")); load(); }} />}
+    {copying && allows(permissionSet, policies.manage) && <BudgetCopyForm budget={copying} years={years} onClose={() => setCopying(null)} onSaved={() => { setCopying(null); notify(t("budgets.copiedNotice")); load(); }} />}
     {viewing && <BudgetVarianceView budget={viewing} periodCount={year?.periods.length ?? 0} notify={notify} onClose={() => setViewing(null)} />}
   </div>;
 }
@@ -214,6 +234,46 @@ function BudgetForm({ year, branches, onClose, onSaved }: { year: FiscalYear; br
       </select></label>
       <label><span>{t("budgets.notes")}</span><textarea value={notes} maxLength={1000} rows={2} onChange={(event) => setNotes(event.target.value)} /></label>
       <div className="form-actions"><Button type="button" variant="ghost" onClick={onClose}>{t("pages.accounts.065")}</Button><Button type="submit" disabled={saving}>{saving ? t("pages.accounts.066") : t("budgets.create")}</Button></div>
+    </form>
+  </Modal>;
+}
+
+// ADR-085: copy an approved budget into another fiscal year as a draft.
+function BudgetCopyForm({ budget, years, onClose, onSaved }: { budget: Budget; years: FiscalYear[]; onClose: () => void; onSaved: () => void }) {
+  const targets = years.filter((item) => item.id !== budget.fiscalYearId);
+  const [targetYearId, setTargetYearId] = useState(targets[0]?.id ?? "");
+  const [name, setName] = useState(budget.name);
+  const [percent, setPercent] = useState("0");
+  const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
+  const attempt = useRef<{ body: string; key: string } | null>(null);
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (!targetYearId || !budgetCopyPercentValid(percent)) { setError(t("budgets.copyPercentHint")); return; }
+    const body = JSON.stringify(budgetCopyBody(targetYearId, name, percent));
+    // A retry of the same request keeps its key; any change makes a new attempt.
+    if (attempt.current?.body !== body) attempt.current = { body, key: idempotencyKey("budget-copy", crypto.randomUUID()) };
+    setSaving(true); setError("");
+    try {
+      await api<Budget>(`/budgets/${budget.id}/copy`, { method: "POST", body, idempotencyKey: attempt.current.key });
+      attempt.current = null;
+      onSaved();
+    } catch (cause) { setError(message(cause)); }
+    finally { setSaving(false); }
+  }
+  return <Modal title={t("budgets.copyTitle")} description={t("budgets.copyDescription")} onClose={onClose}>
+    <form className="document-form" onSubmit={(event) => void submit(event)}>
+      {error && <div className="form-error" role="alert">{error}</div>}
+      {!targets.length ? <p>{t("budgets.copyNoOtherYear")}</p> : <>
+        <label><span>{t("budgets.copyTargetYear")}</span><select value={targetYearId} onChange={(event) => setTargetYearId(event.target.value)} required>
+          {targets.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+        </select></label>
+        <label><span>{t("budgets.copyName")}</span><input value={name} maxLength={120} onChange={(event) => setName(event.target.value)} /></label>
+        <label><span>{t("budgets.copyPercent")}</span><input dir="ltr" inputMode="decimal" value={percent} onChange={(event) => setPercent(event.target.value)} required />
+          <small>{t("budgets.copyPercentHint")}</small></label>
+      </>}
+      <div className="form-actions"><Button type="button" variant="ghost" onClick={onClose}>{t("pages.accounts.065")}</Button>
+        <Button type="submit" disabled={saving || !targets.length}>{saving ? t("pages.accounts.066") : t("budgets.copy")}</Button></div>
     </form>
   </Modal>;
 }

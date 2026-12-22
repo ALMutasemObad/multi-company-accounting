@@ -94,6 +94,13 @@ export function createBudgetRouter(auth: AuthService, service: BudgetService) {
       BudgetService.json(await service.reopen(context, id.parse(req.params.budgetId), body.version, body.reason)),
     );
   });
+  // ADR-085: copy an approved budget to another fiscal year as a draft.
+  router.post("/budgets/:budgetId/copy", async (req, res) => {
+    const context = await authorize(req, "budgets.manage", true);
+    const key = z.string().min(16).max(100).parse(req.header("Idempotency-Key"));
+    const body = bodies.copyBudget.parse(req.body);
+    res.status(201).json(await service.copy(context, id.parse(req.params.budgetId), body, key));
+  });
   router.get("/budgets/:budgetId/variance", async (req, res) => {
     const context = await authorize(req, "budgets.view", false);
     const q = varianceQuery.parse(req.query);
@@ -127,7 +134,7 @@ export function createBudgetRouter(auth: AuthService, service: BudgetService) {
           ? 404
           : error.reason === "BRANCH_ACCESS_DENIED"
             ? 403
-            : ["VERSION_CONFLICT", "DUPLICATE_NAME"].includes(error.reason)
+            : ["VERSION_CONFLICT", "DUPLICATE_NAME", "IDEMPOTENCY_MISMATCH", "IDEMPOTENCY_IN_PROGRESS"].includes(error.reason)
               ? 409
               : 422;
       res.status(status).json({ status, code: "BUSINESS_RULE_VIOLATION", reason: error.reason });
