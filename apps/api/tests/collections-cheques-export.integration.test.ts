@@ -157,8 +157,16 @@ describe.runIf(enabled)("collections and cheques exports with MariaDB", () => {
       "/api/v1/cheques/export/xlsx",
       "/api/v1/cheques/export/pdf",
     ]) {
-      const exported = await request(app).get(path).expect(200);
-      expect(exported.body.length).toBeGreaterThan(100);
+      const exported = await request(app).get(path)
+        .buffer(true)
+        .parse((res, callback) => {
+          const chunks: Buffer[] = [];
+          res.on("data", (chunk: Buffer) => chunks.push(chunk));
+          res.on("end", () => callback(null, Buffer.concat(chunks)));
+        })
+        .expect(200);
+      expect((exported.body as Buffer).length).toBeGreaterThan(100);
+      expect((exported.body as Buffer).subarray(0, path.endsWith("pdf") ? 4 : 2).toString()).toBe(path.endsWith("pdf") ? "%PDF" : "PK");
     }
     expect(authorize).toHaveBeenCalledWith(expect.objectContaining({ permission: "collections.view" }));
     expect(authorize).toHaveBeenCalledWith(expect.objectContaining({ permission: "cheques.view" }));
