@@ -30,8 +30,10 @@ const account = { id: "31", code: "E2E-QO-REV", nameAr: "إيراد الاختب
 const currency = { id: "1", code: "SAR", nameAr: "ريال سعودي", nameEn: "Saudi Riyal", decimals: 2, isBase: true };
 const period = { id: "45", fiscalYearId: "1", periodNumber: 1, name: "E2E-QO Period", startDate: "2026-01-01", endDate: "2026-12-31", status: "OPEN", closedAt: null, reopenedAt: null, reopenReason: null, version: 0 };
 
+// Every pick here is in the quotation dialog; the open sales-order backlog
+// (ADR-083) below the list has its own Customer filter.
 async function pickReference(page: Page, label: string, optionName: string, nth = 0) {
-  await page.getByRole("combobox", { name: label, exact: true }).nth(nth).click();
+  await page.getByRole("dialog").getByRole("combobox", { name: label, exact: true }).nth(nth).click();
   await page.getByRole("option", { name: optionName, exact: true }).click();
 }
 
