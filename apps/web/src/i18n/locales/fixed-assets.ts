@@ -13,6 +13,7 @@ export const fixedAssetsCopy = {
     voidPrompt: "سبب إلغاء البطاقة {code}؟ الإلغاء للبطاقات المدخلة بالخطأ فقط، وليس للأصل المباع أو التالف.",
     editAssetTitle: "تعديل بطاقة الأصل", assetFormDescription: "الفرع والموقع والعهدة تتغير بزر «نقل» وتُسجَّل في سجل الحركات.", editCategoryTitle: "تعديل فئة الأصول", categoryFormDescription: "حساب الأصل إلزامي. حسابا الإهلاك اختياريان حتى تُعتمد سياسة الإهلاك.",
     categoryLocked: "لا يمكن تغيير حساب الأصل لفئة تحمل أصولًا.", accountsHint: "تظهر الحسابات الفعالة القابلة للترحيل فقط.",
+    coverSection: "الضمان والتأمين", warrantyEndDate: "انتهاء الضمان", insurerName: "شركة التأمين", insurancePolicyNumber: "رقم وثيقة التأمين", insuranceEndDate: "انتهاء وثيقة التأمين", warrantyUntil: "ضمان حتى", insuranceUntil: "تأمين حتى",
   },
   en: {
     printLabels: "Print labels", printLabel: "Label", printLabelsHint: "A PDF with one label per asset matching the search and filters, up to 300, on the company label size.", noLabels: "No matching assets to print labels for.", tooManyLabels: "More than 300 assets match. Narrow the search by branch or category, then print.", labelTooWide: "The asset code is wider than the label. Choose 75 x 50 in the label settings.", labelsError: "Could not download the labels.",
@@ -27,6 +28,7 @@ export const fixedAssetsCopy = {
     voidPrompt: "Reason for voiding card {code}? Voiding is only for cards entered by mistake, not for a sold or damaged asset.",
     editAssetTitle: "Edit asset card", assetFormDescription: "Branch, location and custodian change through the Move button and are recorded in the movement history.", editCategoryTitle: "Edit asset category", categoryFormDescription: "The asset account is required. The depreciation accounts are optional until a depreciation policy is set.",
     categoryLocked: "The asset account of a category that holds assets cannot change.", accountsHint: "Only active posting accounts are listed.",
+    coverSection: "Warranty and insurance", warrantyEndDate: "Warranty end date", insurerName: "Insurer", insurancePolicyNumber: "Insurance policy number", insuranceEndDate: "Insurance end date", warrantyUntil: "Warranty until", insuranceUntil: "Insurance until",
   },
   ur: {
     printLabels: "لیبل پرنٹ کریں", printLabel: "لیبل", printLabelsHint: "تلاش اور فلٹرز سے مطابقت رکھنے والے ہر اثاثے کا ایک لیبل، زیادہ سے زیادہ 300، کمپنی کے لیبل سائز پر PDF میں۔", noLabels: "لیبل پرنٹ کرنے کے لیے کوئی مطابقت رکھنے والا اثاثہ نہیں۔", tooManyLabels: "300 سے زیادہ اثاثے مطابقت رکھتے ہیں۔ شاخ یا قسم سے تلاش محدود کریں، پھر پرنٹ کریں۔", labelTooWide: "اثاثے کا کوڈ لیبل کی چوڑائی سے لمبا ہے۔ لیبل کی ترتیبات میں 75 x 50 منتخب کریں۔", labelsError: "لیبل ڈاؤن لوڈ نہیں ہو سکے۔",
@@ -41,6 +43,7 @@ export const fixedAssetsCopy = {
     voidPrompt: "کارڈ {code} منسوخ کرنے کی وجہ؟ منسوخی صرف غلطی سے درج کارڈ کے لیے ہے، فروخت شدہ یا خراب اثاثے کے لیے نہیں۔",
     editAssetTitle: "اثاثہ کارڈ میں ترمیم", assetFormDescription: "شاخ، مقام اور تحویل دار «منتقل کریں» بٹن سے بدلتے ہیں اور نقل کی تاریخ میں درج ہوتے ہیں۔", editCategoryTitle: "اثاثہ قسم میں ترمیم", categoryFormDescription: "اثاثہ اکاؤنٹ لازمی ہے۔ فرسودگی کے اکاؤنٹ پالیسی طے ہونے تک اختیاری ہیں۔",
     categoryLocked: "جس قسم میں اثاثے ہوں اس کا اثاثہ اکاؤنٹ نہیں بدل سکتا۔", accountsHint: "صرف فعال قابل پوسٹنگ اکاؤنٹس دکھائے جاتے ہیں۔",
+    coverSection: "وارنٹی اور بیمہ", warrantyEndDate: "وارنٹی ختم ہونے کی تاریخ", insurerName: "بیمہ کمپنی", insurancePolicyNumber: "بیمہ پالیسی نمبر", insuranceEndDate: "بیمہ ختم ہونے کی تاریخ", warrantyUntil: "وارنٹی تک", insuranceUntil: "بیمہ تک",
   },
   hi: {
     printLabels: "लेबल प्रिंट करें", printLabel: "लेबल", printLabelsHint: "खोज और फ़िल्टर से मेल खाने वाली हर परिसंपत्ति का एक लेबल, अधिकतम 300, कंपनी के लेबल आकार पर PDF में।", noLabels: "लेबल प्रिंट करने के लिए कोई मेल खाती परिसंपत्ति नहीं है।", tooManyLabels: "300 से अधिक परिसंपत्तियाँ मेल खाती हैं। शाखा या श्रेणी से खोज सीमित करें, फिर प्रिंट करें।", labelTooWide: "परिसंपत्ति का कोड लेबल की चौड़ाई से लंबा है। लेबल सेटिंग में 75 x 50 चुनें।", labelsError: "लेबल डाउनलोड नहीं हो सके।",
@@ -55,5 +58,6 @@ export const fixedAssetsCopy = {
     voidPrompt: "कार्ड {code} रद्द करने का कारण? रद्द करना केवल गलती से दर्ज कार्ड के लिए है, बेची या खराब परिसंपत्ति के लिए नहीं।",
     editAssetTitle: "परिसंपत्ति कार्ड संपादित करें", assetFormDescription: "शाखा, स्थान और संरक्षक «स्थानांतरित करें» बटन से बदलते हैं और स्थानांतरण इतिहास में दर्ज होते हैं।", editCategoryTitle: "परिसंपत्ति श्रेणी संपादित करें", categoryFormDescription: "परिसंपत्ति खाता आवश्यक है। मूल्यह्रास खाते नीति तय होने तक वैकल्पिक हैं।",
     categoryLocked: "जिस श्रेणी में परिसंपत्तियाँ हैं उसका परिसंपत्ति खाता नहीं बदल सकता।", accountsHint: "केवल सक्रिय पोस्टिंग खाते दिखाए जाते हैं।",
+    coverSection: "वारंटी और बीमा", warrantyEndDate: "वारंटी समाप्ति तिथि", insurerName: "बीमा कंपनी", insurancePolicyNumber: "बीमा पॉलिसी नंबर", insuranceEndDate: "बीमा समाप्ति तिथि", warrantyUntil: "वारंटी तक", insuranceUntil: "बीमा तक",
   },
 } as const;

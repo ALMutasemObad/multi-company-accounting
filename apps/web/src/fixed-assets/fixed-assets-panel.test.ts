@@ -57,6 +57,24 @@ describe("fixed-asset register screen", () => {
     expect(fixedAssetPayload(base)).not.toHaveProperty("residualValue");
   });
 
+  // ADR-103: warranty and insurance cover on the card form.
+  it("sends the cover fields, empty meaning no warranty or policy", () => {
+    const base = {
+      categoryId: "4", branchId: "", nameAr: "خادم", nameEn: "", description: "", serialNumber: "",
+      acquisitionDate: "2026-01-15", acquisitionCost: "2600", location: "", custodianName: "",
+    };
+    expect(fixedAssetPayload({
+      ...base, warrantyEndDate: "2027-01-10", insurerName: " شركة التأمين ",
+      insurancePolicyNumber: " POL-1 ", insuranceEndDate: "2026-12-31",
+    })).toMatchObject({
+      warrantyEndDate: "2027-01-10", insurerName: "شركة التأمين",
+      insurancePolicyNumber: "POL-1", insuranceEndDate: "2026-12-31",
+    });
+    expect(fixedAssetPayload({ ...base, warrantyEndDate: "", insurerName: "", insurancePolicyNumber: "", insuranceEndDate: "" }))
+      .toMatchObject({ warrantyEndDate: null, insurerName: null, insurancePolicyNumber: null, insuranceEndDate: null });
+    expect(fixedAssetPayload(base)).not.toHaveProperty("warrantyEndDate");
+  });
+
   it("needs its own permission to run depreciation", () => {
     expect(fixedAssetDepreciationAccess(new Set(["fixed_assets.view"]))).toEqual({ canView: true, canDepreciate: false });
     expect(fixedAssetDepreciationAccess(new Set(["fixed_assets.depreciate"]))).toEqual({ canView: false, canDepreciate: false });
