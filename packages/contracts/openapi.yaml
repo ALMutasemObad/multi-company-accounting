@@ -2,7 +2,7 @@ openapi: 3.1.0
 jsonSchemaDialect: https://json-schema.org/draft/2020-12/schema
 info:
   title: Core Accounting MVP API
-  version: 1.98.0
+  version: 1.99.0
   description: 'مواصفات REST API للنواة المحاسبية القابلة للتوسع.
 
 
@@ -6668,6 +6668,58 @@ paths:
         '400': { $ref: '#/components/responses/ValidationError' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
+  /attendance/month/close:
+    post:
+      tags: [Attendance]
+      operationId: closeAttendanceMonth
+      summary: إقفال شهر حضور انتهى وتثبيت مجاميعه
+      description: ADR-110. لا يتغير بعد الإقفال سجل يوم من الشهر ولا مجاميعه. لا أثر على الرواتب ولا الدفاتر.
+      x-permission: attendance.close
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/CloseAttendanceMonth' } } }
+      responses:
+        '200':
+          description: Successful response
+          content: { application/json: { schema: { $ref: '#/components/schemas/AttendanceMonthState' } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+        '503': { $ref: '#/components/responses/ConcurrencyRetryExhausted' }
+        '504': { $ref: '#/components/responses/RequestDeadlineExceeded' }
+      x-idempotency-scope: user + company + operation + key
+  /attendance/month/reopen:
+    post:
+      tags: [Attendance]
+      operationId: reopenAttendanceMonth
+      summary: إعادة فتح شهر حضور مقفل بسبب مكتوب
+      description: ADR-110. تُحذف المجاميع المثبتة ويُحسب الشهر من سجلاته من جديد.
+      x-permission: attendance.close
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/ReopenAttendanceMonth' } } }
+      responses:
+        '200':
+          description: Successful response
+          content: { application/json: { schema: { $ref: '#/components/schemas/AttendanceMonthState' } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+        '503': { $ref: '#/components/responses/ConcurrencyRetryExhausted' }
+        '504': { $ref: '#/components/responses/RequestDeadlineExceeded' }
+      x-idempotency-scope: user + company + operation + key
   /attendance/month.xlsx:
     get:
       tags: [Attendance]
@@ -21449,11 +21501,15 @@ components:
     SettleEmployeeAdvance: {"type":"object","additionalProperties":false,"required":["version","kind","amount","settledOn","description"],"properties":{"version":{"type":"integer","minimum":0},"kind":{"type":"string","enum":["CASH_RETURN","SALARY_DEDUCTION","EXPENSE"]},"amount":{"type":"string","pattern":"^(?:0|[1-9][0-9]{0,14})(?:\\.[0-9]{1,4})?$"},"settledOn":{"type":"string","format":"date"},"description":{"type":"string","minLength":3,"maxLength":500},"cashBankAccountId":{"type":"string","pattern":"^[1-9][0-9]*$"},"costCenterId":{"type":"string","pattern":"^[1-9][0-9]*$"}}}
     ReverseEmployeeAdvanceSettlement: {"type":"object","additionalProperties":false,"required":["version","reversalDate"],"properties":{"version":{"type":"integer","minimum":0},"reversalDate":{"type":"string","format":"date"}}}
     AttendanceStatus: {"type":"string","enum":["PRESENT","LATE","ABSENT"]}
-    AttendanceDaySheet: {"type":"object","additionalProperties":false,"required":["date","today","dayType","holidayName","data","meta"],"properties":{"date":{"type":"string","format":"date"},"today":{"type":"string","format":"date"},"dayType":{"type":"string","enum":["WORKDAY","WEEKEND","HOLIDAY"]},"holidayName":{"type":["string","null"]},"data":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["employee","own","leaveShare","record"],"properties":{"employee":{"$ref":"#/components/schemas/EmployeeReference"},"own":{"type":"boolean"},"leaveShare":{"type":"number","enum":[0,0.5,1]},"record":{"oneOf":[{"$ref":"#/components/schemas/AttendanceRecord"},{"type":"null"}]}}}},"meta":{"$ref":"#/components/schemas/PaginationMeta"}}}
+    AttendanceDaySheet: {"type":"object","additionalProperties":false,"required":["date","today","dayType","holidayName","closed","data","meta"],"properties":{"date":{"type":"string","format":"date"},"today":{"type":"string","format":"date"},"dayType":{"type":"string","enum":["WORKDAY","WEEKEND","HOLIDAY"]},"holidayName":{"type":["string","null"]},"closed":{"type":"boolean"},"data":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["employee","own","leaveShare","record"],"properties":{"employee":{"$ref":"#/components/schemas/EmployeeReference"},"own":{"type":"boolean"},"leaveShare":{"type":"number","enum":[0,0.5,1]},"record":{"oneOf":[{"$ref":"#/components/schemas/AttendanceRecord"},{"type":"null"}]}}}},"meta":{"$ref":"#/components/schemas/PaginationMeta"}}}
     AttendanceRecord: {"type":"object","additionalProperties":false,"required":["status","checkIn","checkOut","note","workedMinutes","version"],"properties":{"status":{"$ref":"#/components/schemas/AttendanceStatus"},"checkIn":{"type":["string","null"],"pattern":"^([01][0-9]|2[0-3]):[0-5][0-9]$"},"checkOut":{"type":["string","null"],"pattern":"^([01][0-9]|2[0-3]):[0-5][0-9]$"},"note":{"type":["string","null"]},"workedMinutes":{"type":["integer","null"],"minimum":0},"version":{"type":"integer","minimum":0}}}
     SaveAttendanceDay: {"type":"object","additionalProperties":false,"required":["date","entries"],"properties":{"date":{"type":"string","format":"date"},"entries":{"type":"array","minItems":1,"maxItems":100,"items":{"type":"object","additionalProperties":false,"required":["employeeId","version","status"],"properties":{"employeeId":{"type":"string","format":"uuid"},"version":{"type":["integer","null"],"minimum":0},"status":{"type":["string","null"],"enum":["PRESENT","LATE","ABSENT",null]},"checkIn":{"type":["string","null"],"pattern":"^([01][0-9]|2[0-3]):[0-5][0-9]$"},"checkOut":{"type":["string","null"],"pattern":"^([01][0-9]|2[0-3]):[0-5][0-9]$"},"note":{"type":["string","null"],"maxLength":300}}}}}}
     AttendanceDaySaved: {"type":"object","additionalProperties":false,"required":["date","saved"],"properties":{"date":{"type":"string","format":"date"},"saved":{"type":"integer","minimum":0}}}
-    AttendanceMonth: {"type":"object","additionalProperties":false,"required":["month","through","data","meta"],"properties":{"month":{"type":"string"},"through":{"type":["string","null"],"format":"date"},"data":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["employee","workdays","presentDays","lateDays","absentDays","leaveDays","unrecordedDays","workedMinutes"],"properties":{"employee":{"$ref":"#/components/schemas/EmployeeReference"},"workdays":{"type":"integer","minimum":0},"presentDays":{"type":"integer","minimum":0},"lateDays":{"type":"integer","minimum":0},"absentDays":{"type":"number","minimum":0,"multipleOf":0.5},"leaveDays":{"type":"number","minimum":0,"multipleOf":0.5},"unrecordedDays":{"type":"integer","minimum":0},"workedMinutes":{"type":"integer","minimum":0}}}},"meta":{"$ref":"#/components/schemas/PaginationMeta"}}}
+    CloseAttendanceMonth: {"type":"object","additionalProperties":false,"required":["month"],"properties":{"month":{"type":"string","pattern":"^(19|20)[0-9]{2}-(0[1-9]|1[0-2])$"}}}
+    ReopenAttendanceMonth: {"type":"object","additionalProperties":false,"required":["month","reason"],"properties":{"month":{"type":"string","pattern":"^(19|20)[0-9]{2}-(0[1-9]|1[0-2])$"},"reason":{"type":"string","minLength":3,"maxLength":500}}}
+    AttendanceMonthState: {"type":"object","additionalProperties":false,"required":["month","closed"],"properties":{"month":{"type":"string"},"closed":{"type":"boolean"}}}
+    AttendanceMonthClosure: {"type":"object","additionalProperties":false,"required":["closedAt","closedBy"],"properties":{"closedAt":{"type":"string","format":"date-time"},"closedBy":{"type":"string"}}}
+    AttendanceMonth: {"type":"object","additionalProperties":false,"required":["month","through","closable","closure","data","meta"],"properties":{"month":{"type":"string"},"through":{"type":["string","null"],"format":"date"},"closable":{"type":"boolean"},"closure":{"oneOf":[{"$ref":"#/components/schemas/AttendanceMonthClosure"},{"type":"null"}]},"data":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["employee","workdays","presentDays","lateDays","absentDays","leaveDays","unrecordedDays","workedMinutes"],"properties":{"employee":{"$ref":"#/components/schemas/EmployeeReference"},"workdays":{"type":"integer","minimum":0},"presentDays":{"type":"integer","minimum":0},"lateDays":{"type":"integer","minimum":0},"absentDays":{"type":"number","minimum":0,"multipleOf":0.5},"leaveDays":{"type":"number","minimum":0,"multipleOf":0.5},"unrecordedDays":{"type":"integer","minimum":0},"workedMinutes":{"type":"integer","minimum":0}}}},"meta":{"$ref":"#/components/schemas/PaginationMeta"}}}
     EmployeeAdvanceCommandResult: {"type":"object","additionalProperties":false,"required":["id","version"],"properties":{"id":{"type":"string","format":"uuid"},"version":{"type":"integer","minimum":0}}}
     EmployeeAdvanceSettlement: {"type":"object","additionalProperties":false,"required":["id","kind","amount","settledOn","description","documentNumber","reversedOn","fromPayroll"],"properties":{"id":{"type":"string","format":"uuid"},"kind":{"type":"string","enum":["CASH_RETURN","SALARY_DEDUCTION","EXPENSE"]},"amount":{"type":"string","pattern":"^[0-9]+\\.[0-9]{4}$"},"settledOn":{"type":"string","format":"date"},"description":{"type":"string"},"documentNumber":{"type":"string"},"reversedOn":{"type":["string","null"],"format":"date"},"fromPayroll":{"type":"boolean"}}}
     EmployeeAdvance: {"type":"object","additionalProperties":false,"required":["id","employee","kind","status","currency","amount","installmentAmount","settledAmount","outstandingAmount","purpose","dueOn","paidOn","documentNumber","cancelReason","version","createdAt","settlements"],"properties":{"id":{"type":"string","format":"uuid"},"employee":{"type":"object","additionalProperties":false,"required":["employeeNumber","nameAr"],"properties":{"employeeNumber":{"type":"string"},"nameAr":{"type":"string"}}},"kind":{"type":"string","enum":["ADVANCE","CUSTODY"]},"status":{"type":"string","enum":["DRAFT","PAID","CANCELLED"]},"currency":{"type":"object","additionalProperties":false,"required":["code","decimals"],"properties":{"code":{"type":"string"},"decimals":{"type":"integer","minimum":0}}},"amount":{"type":"string","pattern":"^[0-9]+\\.[0-9]{4}$"},"installmentAmount":{"type":["string","null"],"pattern":"^[0-9]+\\.[0-9]{4}$"},"settledAmount":{"type":"string","pattern":"^[0-9]+\\.[0-9]{4}$"},"outstandingAmount":{"type":"string","pattern":"^[0-9]+\\.[0-9]{4}$"},"purpose":{"type":"string"},"dueOn":{"type":["string","null"],"format":"date"},"paidOn":{"type":["string","null"],"format":"date"},"documentNumber":{"type":["string","null"]},"cancelReason":{"type":["string","null"]},"version":{"type":"integer","minimum":0},"createdAt":{"type":"string","format":"date-time"},"settlements":{"type":"array","items":{"$ref":"#/components/schemas/EmployeeAdvanceSettlement"}}}}

@@ -46,6 +46,17 @@ export function createAttendanceRouter(auth: AuthService, attendance: Attendance
     response.json(await attendance.month(context, monthQuery.parse(request.query)));
   });
 
+  router.post("/attendance/month/close", async (request, response) => {
+    const context = await authorize(request, "attendance.close", true);
+    response.json(await attendance.closeMonth(context, {
+      ...bodies.closeAttendanceMonth.parse(request.body), idempotencyKey: idempotencyKey(request) }));
+  });
+  router.post("/attendance/month/reopen", async (request, response) => {
+    const context = await authorize(request, "attendance.close", true);
+    response.json(await attendance.reopenMonth(context, {
+      ...bodies.reopenAttendanceMonth.parse(request.body), idempotencyKey: idempotencyKey(request) }));
+  });
+
   router.get("/attendance/month.xlsx", async (request, response) => {
     const context = await authorize(request, "attendance.view", false);
     const month = await attendance.monthReport(context, monthReportQuery.parse(request.query));

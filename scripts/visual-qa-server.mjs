@@ -48,6 +48,7 @@ const visualQaPermissions = [
   "customers.view",
   "dashboard.view",
   "data_imports.view",
+  "attendance.close",
   "attendance.manage",
   "attendance.view",
   "employee_advances.manage",
@@ -720,8 +721,8 @@ export function responseFor(url, method, headers = {}) {
     { stage: "NEGOTIATION", currencyId: "currency-sar", opportunityCount: 1, estimatedAmount: "92000.0000", weightedAmount: "69000.0000" },
     { stage: "WON", currencyId: "currency-sar", opportunityCount: 3, estimatedAmount: "260000.0000", weightedAmount: "260000.0000" },
   ] };
-  if (pathname === "/attendance/day") return { ...list(attendanceDay), date: "2026-01-05", today: "2026-01-05", dayType: "WORKDAY", holidayName: null };
-  if (pathname === "/attendance/month") return { ...list(attendanceMonth), month: "2026-01", through: "2026-01-05" };
+  if (pathname === "/attendance/day") return { ...list(attendanceDay), date: "2026-01-05", today: "2026-01-05", dayType: "WORKDAY", holidayName: null, closed: false };
+  if (pathname === "/attendance/month") return { ...list(attendanceMonth), month: "2026-01", through: "2026-01-05", closable: false, closure: null };
   if (pathname === "/employee-advances") return list(employeeAdvances);
   if (pathname === "/employee-advances/balances") return { data: [{ employee: staffMember, currency: { code: "SAR", decimals: 2 }, openCount: 1, outstandingAmount: "600.0000", earliestDueOn: "2026-01-31" }] };
   if (pathname === "/hr/leave/my") return { employee: staffMember, leaveTypes: [annualLeave], balances: [{ id: "1", leaveType: annualLeave, leaveYear: 2026, entitlementDays: 30, currentBalanceDays: 21.5, pendingDays: 3 }], requests: leaveRequests };
