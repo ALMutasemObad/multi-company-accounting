@@ -176,7 +176,7 @@ const routers = [
   { prefix: '', router: createFixedAssetImportRouter(stub, stub) },
   { prefix: '', router: createReportRouter(stub, stub, stub, stub, stub, stub) },
   { prefix: '', router: createDataImportRouter(stub, stub) },
-  { prefix: '', router: createPosRouter(stub, stub, undefined, stub) },
+  { prefix: '', router: createPosRouter(stub, stub, undefined, stub, stub) },
   { prefix: '', router: createCashierContextRouter(stub, stub) },
 ] as const;
 

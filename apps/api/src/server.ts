@@ -85,6 +85,7 @@ import { PrismaPosSaleQueryAdapter } from './pos/adapters/prisma-pos-sale-query-
 import { PrismaPosShiftTreasuryAdapter } from "./pos/adapters/prisma-pos-shift-treasury-adapter.js";
 import { SourceAccrualPosVarianceAdapter } from "./pos/adapters/source-accrual-pos-variance-adapter.js";
 import { PosShiftService } from "./pos/shift-service.js";
+import { PosSettingsService } from "./pos/pos-settings-service.js";
 import { PurchaseOrderService } from "./purchases/purchase-order-service.js";
 import { PurchaseRequestService } from "./purchases/purchase-request-service.js";
 import { PurchaseRequestApprovalAdapter } from "./purchases/purchase-request-approval-adapter.js";
@@ -348,13 +349,15 @@ const {
   accountReferences: accountReferenceLocks,
 });
 const posSaleQueries = new PrismaPosSaleQueryAdapter(database);
-const pos = new PosService(database, salesInvoices, receipts, posSaleQueries, { credits: salesInvoices, refunds: receipts, detail: posSaleQueries });
+const posShiftTreasury = new PrismaPosShiftTreasuryAdapter();
+const posSettings = new PosSettingsService(database, posShiftTreasury);
+const pos = new PosService(database, salesInvoices, receipts, posSaleQueries, { credits: salesInvoices, refunds: receipts, detail: posSaleQueries }, posSettings);
 const purchaseOrders = new PurchaseOrderService(database, purchaseInvoices);
 const purchaseRequests = new PurchaseRequestService(database, purchaseOrders);
 const salesOrders = new SalesOrderService(database, salesInvoices);
 const branches = new BranchService(database);
 const branchAccess = new BranchAccessService(database);
-const posShifts = new PosShiftService(database, new PrismaPosShiftTreasuryAdapter(), new SourceAccrualPosVarianceAdapter(new SourceAccrualPostingService()));
+const posShifts = new PosShiftService(database, posShiftTreasury, new SourceAccrualPosVarianceAdapter(new SourceAccrualPostingService()));
 const posRecovery = new PosRecoveryService(new PrismaPosRecoveryQueryAdapter(database));
 const dataImports = new DataImportService(database, customers, suppliers, salesInvoices, purchaseInvoices, outboxAppender);
 const fiscal = new FiscalService(database);
@@ -558,6 +561,7 @@ async function startServer() {
     pos,
     posRecovery,
     posShifts,
+    posSettings,
     purchaseOrders,
     purchaseRequests,
     salesOrders,

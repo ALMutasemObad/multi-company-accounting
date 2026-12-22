@@ -182,3 +182,53 @@ export async function resolveDocumentBranch(
   });
   return first?.id ?? headOffice;
 }
+
+/**
+ * ADR-035 phase 3b: an AccountingDocument filter that keeps a restricted user
+ * to documents of their branches; empty for users with every branch. Source
+ * contexts merge it into their list and load queries, so a document of
+ * another branch reads as not found.
+ */
+export async function documentBranchScope(
+  tx: Prisma.TransactionClient,
+  context: { companyId: bigint; userId: bigint },
+): Promise<{ branchId?: { in: bigint[] } }> {
+  const scope = await userBranchScope(tx, context.companyId, context.userId);
+  return scope === null ? {} : { branchId: { in: scope } };
+}
+
+/**
+ * ADR-035 phase 3b: an InventoryMovement filter that keeps a restricted user
+ * to movements touching a warehouse of their branches (movements need not
+ * have an accounting document, so the warehouse decides).
+ */
+export async function inventoryMovementBranchScope(
+  tx: Prisma.TransactionClient,
+  context: { companyId: bigint; userId: bigint },
+): Promise<Prisma.InventoryMovementWhereInput> {
+  const scope = await userBranchScope(tx, context.companyId, context.userId);
+  if (scope === null) return {};
+  const inScope = { is: { branchId: { in: scope } } };
+  return { lines: { some: { OR: [{ fromWarehouse: inScope }, { toWarehouse: inScope }] } } };
+}
+
+/**
+ * ADR-035 phase 3b-2 (owner decision 2026-12-18): every branch numbers its
+ * documents in its own sequence, in every company. A sequence row is keyed by
+ * the document type plus the branch id, and its prefix starts with a short
+ * branch token (BR-000002 → "BR2-"), so numbers never collide across branches.
+ */
+export async function branchDocumentSequence(
+  tx: Prisma.TransactionClient,
+  companyId: bigint,
+  branchId: bigint | null | undefined,
+  documentType: string,
+  basePrefix: string,
+): Promise<{ documentType: string; prefix: string; branchId: bigint }> {
+  const id = branchId ?? await ensureHeadOfficeBranch(tx, companyId);
+  const branch = await tx.branch.findFirst({ where: { id, companyId }, select: { id: true, code: true } });
+  if (!branch) throw new BranchReferenceError("BRANCH_NOT_FOUND");
+  const digits = /(\d+)$/u.exec(branch.code ?? "")?.[1];
+  const token = `BR${digits ? BigInt(digits).toString() : branch.id.toString()}`;
+  return { documentType: `${documentType}@${branch.id}`, prefix: `${token}-${basePrefix}`, branchId: branch.id };
+}
