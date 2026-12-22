@@ -2,7 +2,7 @@ openapi: 3.1.0
 jsonSchemaDialect: https://json-schema.org/draft/2020-12/schema
 info:
   title: Core Accounting MVP API
-  version: 1.85.0
+  version: 1.86.0
   description: 'مواصفات REST API للنواة المحاسبية القابلة للتوسع.
 
 
@@ -29703,6 +29703,12 @@ components:
             example: '1001'
             description: معرّف BIGINT يُنقل كنص لتجنب فقدان الدقة في JavaScript.
           - type: 'null'
+        branchId:
+          description: ADR-035. The branch the document is filed under; null only for rows written before branches.
+          oneOf:
+          - type: string
+            pattern: ^[1-9][0-9]*$
+          - type: 'null'
     JournalLineInput:
       type: object
       additionalProperties: false
@@ -34413,6 +34419,7 @@ components:
       - terminationDate
       - terminationReason
       - workLocation
+      - branch
       - department
       - position
       - manager
@@ -34432,6 +34439,11 @@ components:
         terminationDate: { type: [string, 'null'], format: date }
         terminationReason: { type: [string, 'null'], maxLength: 500 }
         workLocation: { type: [string, 'null'], maxLength: 160 }
+        branch:
+          description: ADR-035 phase 3b-3. The branch that carries the employee's payroll and expense costs; null means the head office.
+          oneOf:
+          - { $ref: '#/components/schemas/BranchSummary' }
+          - { type: 'null' }
         department:
           oneOf:
           - { $ref: '#/components/schemas/HrStructureReference' }
@@ -34476,6 +34488,11 @@ components:
         employmentType: { $ref: '#/components/schemas/HrEmploymentType' }
         hireDate: { type: string, format: date }
         workLocation: { type: [string, 'null'], x-trim: true, maxLength: 160 }
+        branchId:
+          description: ADR-035 phase 3b-3. An active branch of the company; null means the head office.
+          oneOf:
+          - { $ref: '#/components/schemas/Id' }
+          - { type: 'null' }
     UpdateEmployeeRequest:
       type: object
       additionalProperties: false
@@ -34491,6 +34508,11 @@ components:
         employmentType: { $ref: '#/components/schemas/HrEmploymentType' }
         hireDate: { type: string, format: date }
         workLocation: { type: [string, 'null'], x-trim: true, maxLength: 160 }
+        branchId:
+          description: ADR-035 phase 3b-3. An active branch of the company; null means the head office.
+          oneOf:
+          - { $ref: '#/components/schemas/Id' }
+          - { type: 'null' }
     TransitionEmployeeRequest:
       type: object
       additionalProperties: false

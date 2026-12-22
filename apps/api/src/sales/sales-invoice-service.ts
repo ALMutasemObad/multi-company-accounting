@@ -85,6 +85,7 @@ const decimal = (value: Prisma.Decimal.Value) => new Prisma.Decimal(value);
 const money = (value: Prisma.Decimal.Value) => decimal(value).toDecimalPlaces(4, Prisma.Decimal.ROUND_HALF_UP);
 
 const documentJson = (value: AccountingDocument) => ({
+  branchId: value.branchId?.toString() ?? null,
   id: value.id.toString(),
   documentType: value.documentType,
   documentNumber: value.documentNumber,

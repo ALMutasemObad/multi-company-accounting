@@ -1795,6 +1795,7 @@ export const localeDictionary = {
   "hr.hireDate": "تاريخ الالتحاق",
   "hr.manager": "المدير المباشر",
   "hr.workLocation": "موقع العمل",
+  "hr.branch": "الفرع",
   "hr.linkedUser": "حساب الدخول",
   "hr.notLinked": "غير مرتبط",
   "hr.notAssigned": "غير مسند",

@@ -1071,6 +1071,8 @@ export type DocumentHeader = {
   version: number;
   createdAt: string;
   postedAt: string | null;
+  /** ADR-035: the branch the document is filed under. */
+  branchId?: string | null;
 };
 
 export type JournalLine = {
@@ -1750,6 +1752,8 @@ export type Employee = EmployeeReference & {
   terminationDate: string | null;
   terminationReason: string | null;
   workLocation: string | null;
+  /** ADR-035 phase 3b-3: null means the head office. */
+  branch: BranchSummary | null;
   department: HrStructureReference | null;
   position: HrStructureReference | null;
   manager: EmployeeReference | null;

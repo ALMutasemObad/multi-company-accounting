@@ -36,6 +36,7 @@ export type FixedAssetDisposalInput = {
 };
 
 const documentJson = (v: AccountingDocument) => ({
+  branchId: v.branchId?.toString() ?? null,
   id: v.id.toString(),
   documentType: v.documentType,
   documentNumber: v.documentNumber,

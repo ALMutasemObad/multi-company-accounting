@@ -7,6 +7,7 @@ import {
   type PrismaClient,
 } from "@prisma/client";
 import { appendAudit } from "../audit/prisma-audit-append-adapter.js";
+import { BranchReferenceError, resolveOptionalBranch } from "../branches/branch-reference.js";
 import type { ActorContext } from "../platform/actor-context.js";
 import { IdempotentCommandExecutor } from "../platform/idempotent-command-executor.js";
 import { reserveMasterDataCode } from "../platform/master-data-code-service.js";
@@ -78,6 +79,7 @@ const employeeInclude = {
   department: true,
   position: true,
   manager: true,
+  branch: { select: { id: true, code: true, nameAr: true, nameEn: true, isHeadOffice: true } },
   contracts: { where: { status: "ACTIVE" as const }, select: { id: true }, take: 1 },
 } satisfies Prisma.EmployeeInclude;
 type EmployeeWithReferences = Prisma.EmployeeGetPayload<{ include: typeof employeeInclude }>;
@@ -94,6 +96,7 @@ function employeeJson(employee: EmployeeWithReferences, linkedUser: HrIdentityRe
     terminationDate: employee.terminationDate ? dateString(employee.terminationDate) : null,
     terminationReason: employee.terminationReason,
     workLocation: employee.workLocation,
+    branch: employee.branch ? { ...employee.branch, id: employee.branch.id.toString() } : null,
     department: employee.department ? structureJson(employee.department) : null,
     position: employee.position ? structureJson(employee.position) : null,
     manager: employee.manager ? employeeReferenceJson(employee.manager) : null,
@@ -251,6 +254,23 @@ export class HrService {
     return { employee: employeeJson(employee, linkedUser) };
   }
 
+  /**
+   * ADR-035 phase 3b-3: validates the branch an employee belongs to. undefined
+   * leaves it unchanged; null means the head office.
+   */
+  private async employeeBranch(tx: Prisma.TransactionClient, companyId: bigint, branchId: bigint | null | undefined) {
+    if (branchId === undefined) return undefined;
+    if (branchId === null) return null;
+    try {
+      return await resolveOptionalBranch(tx, companyId, branchId);
+    } catch (error) {
+      if (error instanceof BranchReferenceError) {
+        throw new HrError(error.reason === "BRANCH_INACTIVE" ? "REFERENCE_INACTIVE" : "REFERENCE_NOT_FOUND");
+      }
+      throw error;
+    }
+  }
+
   async createEmployee(context: ActorContext, input: {
     nameAr: string;
     nameEn?: string | null;
@@ -260,6 +280,7 @@ export class HrService {
     employmentType: EmploymentType;
     hireDate: string;
     workLocation?: string | null;
+    branchId?: bigint | null;
     idempotencyKey: string;
   }) {
     try {
@@ -268,6 +289,7 @@ export class HrService {
         const position = input.positionId ? await this.requirePosition(tx, context.companyId, input.positionId, true) : null;
         if (input.managerEmployeeId) await this.lockEmployeeHierarchy(tx, context.companyId);
         const manager = input.managerEmployeeId ? await this.requireManager(tx, context.companyId, input.managerEmployeeId) : null;
+        const branchId = await this.employeeBranch(tx, context.companyId, input.branchId);
         const employee = await tx.employee.create({
           data: {
             companyId: context.companyId,
@@ -280,6 +302,7 @@ export class HrService {
             employmentType: input.employmentType,
             hireDate: asDate(input.hireDate),
             workLocation: input.workLocation ?? null,
+            branchId: branchId ?? null,
             createdById: context.userId,
             updatedById: context.userId,
           },
@@ -307,6 +330,7 @@ export class HrService {
     employmentType?: EmploymentType;
     hireDate?: string;
     workLocation?: string | null;
+    branchId?: bigint | null;
   }) {
     try {
       return await this.transactions.execute({ operation: "UPDATE_EMPLOYEE", companyId: context.companyId }, async (tx) => {
@@ -323,6 +347,7 @@ export class HrService {
           ? undefined
           : input.managerEmployeeId === null ? null : await this.requireManager(tx, context.companyId, input.managerEmployeeId);
         if (manager) await this.assertNoManagerCycle(tx, context.companyId, employee.id, manager.id);
+        const branchId = await this.employeeBranch(tx, context.companyId, input.branchId);
         if (input.hireDate !== undefined) {
           const earlierContract = await tx.employmentContract.findFirst({
             where: { employeeId: employee.id, companyId: context.companyId, startDate: { lt: asDate(input.hireDate) } },
@@ -341,6 +366,7 @@ export class HrService {
             ...(input.employmentType !== undefined ? { employmentType: input.employmentType } : {}),
             ...(input.hireDate !== undefined ? { hireDate: asDate(input.hireDate) } : {}),
             ...(input.workLocation !== undefined ? { workLocation: input.workLocation } : {}),
+            ...(branchId !== undefined ? { branchId } : {}),
             updatedById: context.userId,
             version: { increment: 1 },
           },

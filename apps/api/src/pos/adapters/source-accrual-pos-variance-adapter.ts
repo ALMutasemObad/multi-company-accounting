@@ -21,6 +21,7 @@ export class SourceAccrualPosVarianceAdapter implements PosShiftVariancePostingP
         documentType: "POS_CASH_VARIANCE",
         documentDate: input.documentDate,
         description: input.description,
+        branchId: input.branchId,
         lines: shortage
           ? [
             { key: "POS_CASH_OVER_SHORT", side: "DEBIT", amount },

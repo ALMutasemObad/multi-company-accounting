@@ -1532,6 +1532,7 @@ export const localeDictionary = {
   "hr.hireDate": "नियुक्ति तिथि",
   "hr.manager": "प्रत्यक्ष प्रबंधक",
   "hr.workLocation": "कार्य स्थान",
+  "hr.branch": "शाखा",
   "hr.linkedUser": "लॉगिन खाता",
   "hr.notLinked": "लिंक नहीं",
   "hr.notAssigned": "निर्धारित नहीं",

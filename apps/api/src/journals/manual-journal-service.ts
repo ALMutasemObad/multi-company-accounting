@@ -69,6 +69,7 @@ export type JournalUpdateInput = {
 };
 const date = (value: string) => new Date(`${value}T00:00:00.000Z`);
 const serializeDocument = (v: AccountingDocument) => ({
+  branchId: v.branchId?.toString() ?? null,
   id: v.id.toString(),
   documentType: v.documentType,
   documentNumber: v.documentNumber,

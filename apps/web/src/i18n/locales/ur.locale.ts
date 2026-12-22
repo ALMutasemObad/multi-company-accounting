@@ -1532,6 +1532,7 @@ export const localeDictionary = {
   "hr.hireDate": "تقرری کی تاریخ",
   "hr.manager": "براہ راست مدیر",
   "hr.workLocation": "کام کی جگہ",
+  "hr.branch": "برانچ",
   "hr.linkedUser": "لاگ اِن اکاؤنٹ",
   "hr.notLinked": "منسلک نہیں",
   "hr.notAssigned": "مقرر نہیں",
