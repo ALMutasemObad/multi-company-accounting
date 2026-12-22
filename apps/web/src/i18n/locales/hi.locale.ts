@@ -599,6 +599,7 @@ export const localeDictionary = {
   "employeeAdvances.loading": "अग्रिम लोड हो रहे हैं",
   "employeeAdvances.empty": "कोई अग्रिम नहीं",
   "employeeAdvances.emptyHint": "अग्रिम और अभिरक्षा राशियाँ यहाँ दिखती हैं।",
+  "employeeAdvances.export": "अग्रिम रजिस्टर निर्यात करें",
   "defaultMappings.key.EMPLOYEE_ADVANCES": "कर्मचारी अग्रिम",
   "errors.ADVANCE_NOT_FOUND": "अग्रिम नहीं मिला।",
   "errors.SETTLEMENT_NOT_FOUND": "इस अग्रिम पर निपटान नहीं मिला।",

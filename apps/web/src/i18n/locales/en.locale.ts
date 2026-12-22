@@ -599,6 +599,7 @@ export const localeDictionary = {
   "employeeAdvances.loading": "Loading advances",
   "employeeAdvances.empty": "No advances",
   "employeeAdvances.emptyHint": "Advances and custody amounts appear here.",
+  "employeeAdvances.export": "Export the advances register",
   "defaultMappings.key.EMPLOYEE_ADVANCES": "Employee advances",
   "errors.ADVANCE_NOT_FOUND": "The advance was not found.",
   "errors.SETTLEMENT_NOT_FOUND": "The settlement was not found on this advance.",

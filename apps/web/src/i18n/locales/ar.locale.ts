@@ -599,6 +599,7 @@ export const localeDictionary = {
   "employeeAdvances.loading": "جارٍ تحميل السلف",
   "employeeAdvances.empty": "لا توجد سلف",
   "employeeAdvances.emptyHint": "تظهر هنا السلف والعهد.",
+  "employeeAdvances.export": "تصدير سجل السلف والعهد",
   "defaultMappings.key.EMPLOYEE_ADVANCES": "سلف الموظفين",
   "errors.ADVANCE_NOT_FOUND": "السلفة غير موجودة.",
   "errors.SETTLEMENT_NOT_FOUND": "التسوية غير موجودة على هذه السلفة.",
