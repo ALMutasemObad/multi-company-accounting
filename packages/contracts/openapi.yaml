@@ -2,7 +2,7 @@ openapi: 3.1.0
 jsonSchemaDialect: https://json-schema.org/draft/2020-12/schema
 info:
   title: Core Accounting MVP API
-  version: 1.80.0
+  version: 1.84.0
   description: 'مواصفات REST API للنواة المحاسبية القابلة للتوسع.
 
 
@@ -6413,6 +6413,7 @@ paths:
         PAYROLL_RUN: payroll.runs.manage
         STOCK_COUNT_SESSION: inventory_counts.manage
         FIXED_ASSET_DISPOSAL: fixed_assets.dispose
+        PURCHASE_REQUEST: purchase_requests.manage
       security: [{ SessionCookie: [], CsrfToken: [] }]
       x-idempotency-scope: user + company + operation + key
   /approval-requests/{approvalRequestId}:
@@ -11720,6 +11721,79 @@ paths:
         '500': { $ref: '#/components/responses/InternalError' }
       x-permission: inventory_movements.view
       security: [{ SessionCookie: [] }]
+  /reports/inventory-stock-card:
+    get:
+      tags: [Reports]
+      summary: بطاقة صنف برصيد جارٍ بين تاريخين
+      description: ADR-100. للقراءة فقط، من أسطر الحركات المرحّلة؛ الحركة المعكوسة وعكسها يظهران معًا، والتحويل بين مستودعين داخل النطاق يظهر سطر خروج وسطر دخول عند غياب warehouseId. نطاق فروع المستخدم يصفّي المستودعات.
+      operationId: getInventoryStockCard
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - name: inventoryItemId
+        in: query
+        required: true
+        schema: { type: string, pattern: '^[1-9][0-9]*$' }
+      - name: warehouseId
+        in: query
+        schema: { type: string, pattern: '^[1-9][0-9]*$' }
+      - name: from
+        in: query
+        required: true
+        schema: { type: string, format: date }
+      - name: to
+        in: query
+        required: true
+        schema: { type: string, format: date }
+      responses:
+        '200':
+          description: بطاقة الصنف برصيد افتتاحي وأسطر ورصيد ختامي
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/InventoryStockCard' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+        '500': { $ref: '#/components/responses/InternalError' }
+      x-permission: inventory_movements.view
+      security: [{ SessionCookie: [] }]
+  /reports/inventory-stock-card.xlsx:
+    get:
+      tags: [Reports]
+      summary: تنزيل بطاقة الصنف بصيغة Excel
+      operationId: exportInventoryStockCardXlsx
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - name: inventoryItemId
+        in: query
+        required: true
+        schema: { type: string, pattern: '^[1-9][0-9]*$' }
+      - name: warehouseId
+        in: query
+        schema: { type: string, pattern: '^[1-9][0-9]*$' }
+      - name: from
+        in: query
+        required: true
+        schema: { type: string, format: date }
+      - name: to
+        in: query
+        required: true
+        schema: { type: string, format: date }
+      responses:
+        '200':
+          description: ملف Excel لبطاقة الصنف
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema: { type: string, format: binary }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+        '500': { $ref: '#/components/responses/InternalError' }
+      x-permission: inventory_movements.view
+      security: [{ SessionCookie: [] }]
   /inventory-reorder-levels:
     get:
       tags: [Inventory]
@@ -15124,7 +15198,7 @@ paths:
     post:
       tags: [Point of Sale]
       summary: إغلاق الوردية بالنقد المعدود وتسجيل الفرق
-      description: ADR-032. Freezes the Z report; a non-zero variance requires a note. No cash movement is written.
+      description: ADR-032 and ADR-091. Freezes the Z report; a non-zero variance requires a note and is posted as a POS_CASH_VARIANCE journal through PostingEngine (shortage debits POS_CASH_OVER_SHORT, overage credits it). If the journal cannot be posted the shift stays open.
       operationId: closePosShift
       parameters:
       - $ref: '#/components/parameters/PosExpectedUserId'
@@ -15511,6 +15585,106 @@ paths:
         '504': { $ref: '#/components/responses/RequestDeadlineExceeded' }
       x-permission: sales_invoices.print
       security: [{ SessionCookie: [] }]
+  /purchase-requests:
+    get:
+      tags: [Purchase Invoices]
+      summary: قائمة طلبات الشراء
+      description: ADR-092.
+      operationId: listPurchaseRequests
+      parameters:
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PageSize'
+      - { name: status, in: query, schema: { $ref: '#/components/schemas/PurchaseRequestStatus' } }
+      - { name: search, in: query, schema: { type: string, minLength: 1, maxLength: 100 } }
+      responses:
+        '200': { description: قائمة طلبات الشراء, content: { application/json: { schema: { type: object, required: [data, meta], properties: { data: { type: array, items: { $ref: '#/components/schemas/PurchaseRequest' } }, meta: { $ref: '#/components/schemas/PaginationMeta' } } } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+      x-permission: purchase_requests.view
+      security: [{ SessionCookie: [] }]
+    post:
+      tags: [Purchase Invoices]
+      summary: إنشاء مسودة طلب شراء
+      description: ADR-092. No ledger, stock or supplier effect. Send it for approval through POST /approval-requests with subjectType PURCHASE_REQUEST and the request publicId as subjectId.
+      operationId: createPurchaseRequest
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/PurchaseRequestRequest' } } } }
+      responses:
+        '201': { description: تم الإنشاء, content: { application/json: { schema: { $ref: '#/components/schemas/PurchaseRequest' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+      x-permission: purchase_requests.manage
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+  /purchase-requests/{requestId}:
+    get:
+      tags: [Purchase Invoices]
+      summary: عرض طلب شراء
+      operationId: getPurchaseRequest
+      parameters:
+      - { name: requestId, in: path, required: true, schema: { type: string, pattern: '^[1-9][0-9]*$' } }
+      responses:
+        '200': { description: نجاح, content: { application/json: { schema: { $ref: '#/components/schemas/PurchaseRequest' } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+      x-permission: purchase_requests.view
+      security: [{ SessionCookie: [] }]
+    patch:
+      tags: [Purchase Invoices]
+      summary: تعديل مسودة طلب شراء
+      operationId: updatePurchaseRequest
+      parameters:
+      - { name: requestId, in: path, required: true, schema: { type: string, pattern: '^[1-9][0-9]*$' } }
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/PurchaseRequestUpdateRequest' } } } }
+      responses:
+        '200': { description: نجاح, content: { application/json: { schema: { $ref: '#/components/schemas/PurchaseRequest' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+      x-permission: purchase_requests.manage
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+  /purchase-requests/{requestId}/cancel:
+    post:
+      tags: [Purchase Invoices]
+      summary: إلغاء طلب شراء مسودة أو معتمد لم يتحول لأمر
+      operationId: cancelPurchaseRequest
+      parameters:
+      - { name: requestId, in: path, required: true, schema: { type: string, pattern: '^[1-9][0-9]*$' } }
+      requestBody: { required: true, content: { application/json: { schema: { type: object, additionalProperties: false, required: [version, reason], properties: { version: { type: integer, minimum: 1 }, reason: { type: string, x-trim: true, minLength: 3, maxLength: 500 } } } } } }
+      responses:
+        '200': { description: نجاح, content: { application/json: { schema: { $ref: '#/components/schemas/PurchaseRequest' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+      x-permission: purchase_requests.manage
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+  /purchase-requests/{requestId}/purchase-order:
+    post:
+      tags: [Purchase Invoices]
+      summary: تحويل طلب شراء معتمد إلى مسودة أمر شراء
+      description: ADR-092. Requires purchase_requests.view as well. Every request line is ordered once with its quantity; the buyer supplies supplier, currency, prices and accounts.
+      operationId: createPurchaseRequestOrder
+      parameters:
+      - { name: requestId, in: path, required: true, schema: { type: string, pattern: '^[1-9][0-9]*$' } }
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/PurchaseRequestOrderRequest' } } } }
+      responses:
+        '201':
+          description: أُنشئت مسودة أمر الشراء
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [purchaseOrderId, request]
+                properties:
+                  purchaseOrderId: { type: string }
+                  request: { $ref: '#/components/schemas/PurchaseRequest' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+        '503': { $ref: '#/components/responses/ConcurrencyRetryExhausted' }
+        '504': { $ref: '#/components/responses/RequestDeadlineExceeded' }
+      x-permission: purchase_orders.manage
+      security: [{ SessionCookie: [], CsrfToken: [] }]
   /purchase-orders:
     get:
       tags: [Purchase Invoices]
@@ -23063,7 +23237,7 @@ components:
           items: { $ref: '#/components/schemas/EmployeeExpenseCostCenter' }
     ApprovalSubjectType:
       type: string
-      enum: [FINANCIAL_CLOSE_RUN, PROFESSIONAL_TIMESHEET, EMPLOYEE_EXPENSE_CLAIM, PAYROLL_RUN, STOCK_COUNT_SESSION, FIXED_ASSET_DISPOSAL]
+      enum: [FINANCIAL_CLOSE_RUN, PROFESSIONAL_TIMESHEET, EMPLOYEE_EXPENSE_CLAIM, PAYROLL_RUN, STOCK_COUNT_SESSION, FIXED_ASSET_DISPOSAL, PURCHASE_REQUEST]
     ApprovalRequestStatus:
       type: string
       enum: [PENDING, APPROVED, REJECTED, CANCELLED]
@@ -26388,6 +26562,65 @@ components:
           properties:
             rowCount: { type: integer, minimum: 0, maximum: 5000 }
             warehouseCount: { type: integer, minimum: 0, maximum: 5000 }
+    InventoryStockCardBalance:
+      type: object
+      additionalProperties: false
+      required: [quantity, valueBase]
+      properties:
+        quantity: { type: string, pattern: '^-?[0-9]{1,13}\.[0-9]{6}$' }
+        valueBase: { type: string, pattern: '^-?[0-9]{1,15}\.[0-9]{4}$' }
+    InventoryStockCardRow:
+      type: object
+      additionalProperties: false
+      required: [date, movementId, movementNumber, movementType, status, sourceType, sourceDocumentNumber, warehouse, direction, quantityIn, quantityOut, unitCostBase, valueBase, isCostInitialized, runningQuantity, runningValueBase]
+      properties:
+        date: { type: string, format: date }
+        movementId: { type: string, pattern: '^[1-9][0-9]*$' }
+        movementNumber: { type: string, maxLength: 40 }
+        movementType: { $ref: '#/components/schemas/InventoryMovementType' }
+        status: { type: string, enum: [POSTED, REVERSED] }
+        sourceType:
+          oneOf:
+          - { type: string, enum: [SALES_INVOICE, SALES_CREDIT_NOTE, PURCHASE_INVOICE, PURCHASE_DEBIT_NOTE] }
+          - { type: 'null' }
+        sourceDocumentNumber: { type: [string, 'null'], maxLength: 40 }
+        warehouse: { $ref: '#/components/schemas/InventoryWarehouseReference' }
+        direction: { type: string, enum: [IN, OUT] }
+        quantityIn: { type: string, pattern: '^[0-9]{1,13}\.[0-9]{6}$' }
+        quantityOut: { type: string, pattern: '^[0-9]{1,13}\.[0-9]{6}$' }
+        unitCostBase: { type: string, pattern: '^[0-9]{1,11}\.[0-9]{8}$' }
+        valueBase: { type: string, pattern: '^-?[0-9]{1,15}\.[0-9]{4}$' }
+        isCostInitialized: { type: boolean }
+        runningQuantity: { type: string, pattern: '^-?[0-9]{1,13}\.[0-9]{6}$' }
+        runningValueBase: { type: string, pattern: '^-?[0-9]{1,15}\.[0-9]{4}$' }
+    InventoryStockCard:
+      type: object
+      additionalProperties: false
+      required: [inventoryItem, warehouse, from, to, opening, rows, closing, totals]
+      properties:
+        inventoryItem: { $ref: '#/components/schemas/InventoryItemReference' }
+        warehouse:
+          oneOf:
+          - { $ref: '#/components/schemas/InventoryWarehouseReference' }
+          - { type: 'null' }
+        from: { type: string, format: date }
+        to: { type: string, format: date }
+        opening: { $ref: '#/components/schemas/InventoryStockCardBalance' }
+        rows:
+          type: array
+          maxItems: 20000
+          items: { $ref: '#/components/schemas/InventoryStockCardRow' }
+        closing: { $ref: '#/components/schemas/InventoryStockCardBalance' }
+        totals:
+          type: object
+          additionalProperties: false
+          required: [rowCount, quantityIn, quantityOut, valueInBase, valueOutBase]
+          properties:
+            rowCount: { type: integer, minimum: 0, maximum: 20000 }
+            quantityIn: { type: string, pattern: '^[0-9]{1,13}\.[0-9]{6}$' }
+            quantityOut: { type: string, pattern: '^[0-9]{1,13}\.[0-9]{6}$' }
+            valueInBase: { type: string, pattern: '^[0-9]{1,15}\.[0-9]{4}$' }
+            valueOutBase: { type: string, pattern: '^[0-9]{1,15}\.[0-9]{4}$' }
     InventoryBinLocationSetRequest:
       type: object
       additionalProperties: false
@@ -28161,6 +28394,107 @@ components:
             displayName: { type: string, maxLength: 160 }
         invoice: { $ref: '#/components/schemas/PosSaleInvoiceSummary' }
         receipt: { $ref: '#/components/schemas/PosSaleDocumentSummary' }
+    PurchaseRequestStatus:
+      type: string
+      enum: [DRAFT, AWAITING_APPROVAL, APPROVED, ORDERED, CANCELLED]
+    PurchaseRequestLineRequest:
+      type: object
+      additionalProperties: false
+      required: [description, quantity, estimatedUnitPrice]
+      properties:
+        inventoryItemId: { type: [string, 'null'], pattern: '^[1-9][0-9]*$' }
+        description: { type: string, x-trim: true, minLength: 1, maxLength: 500 }
+        quantity: { type: string, pattern: '^(0|[1-9][0-9]{0,12})(\.[0-9]{1,6})?$' }
+        estimatedUnitPrice: { type: string, pattern: '^(0|[1-9][0-9]{0,14})(\.[0-9]{1,4})?$' }
+        costCenterId: { type: [string, 'null'], pattern: '^[1-9][0-9]*$' }
+    PurchaseRequestRequest:
+      type: object
+      additionalProperties: false
+      required: [requestDate, purpose, lines]
+      properties:
+        requestDate: { type: string, format: date }
+        neededBy: { type: [string, 'null'], format: date }
+        warehouseId: { type: [string, 'null'], pattern: '^[1-9][0-9]*$' }
+        suggestedSupplierId: { type: [string, 'null'], pattern: '^[1-9][0-9]*$' }
+        purpose: { type: string, x-trim: true, minLength: 3, maxLength: 1000 }
+        lines: { type: array, minItems: 1, maxItems: 200, items: { $ref: '#/components/schemas/PurchaseRequestLineRequest' } }
+    PurchaseRequestUpdateRequest:
+      type: object
+      additionalProperties: false
+      required: [version, requestDate, purpose, lines]
+      properties:
+        version: { type: integer, minimum: 1 }
+        requestDate: { type: string, format: date }
+        neededBy: { type: [string, 'null'], format: date }
+        warehouseId: { type: [string, 'null'], pattern: '^[1-9][0-9]*$' }
+        suggestedSupplierId: { type: [string, 'null'], pattern: '^[1-9][0-9]*$' }
+        purpose: { type: string, x-trim: true, minLength: 3, maxLength: 1000 }
+        lines: { type: array, minItems: 1, maxItems: 200, items: { $ref: '#/components/schemas/PurchaseRequestLineRequest' } }
+    PurchaseRequestOrderRequest:
+      type: object
+      additionalProperties: false
+      required: [version, supplierId, currencyId, orderDate, lines]
+      properties:
+        version: { type: integer, minimum: 1 }
+        supplierId: { type: string, pattern: '^[1-9][0-9]*$' }
+        currencyId: { type: string, pattern: '^[1-9][0-9]*$' }
+        orderDate: { type: string, format: date }
+        expectedDate: { type: [string, 'null'], format: date }
+        notes: { type: [string, 'null'], x-trim: true, maxLength: 1000 }
+        lines:
+          type: array
+          minItems: 1
+          maxItems: 200
+          items:
+            type: object
+            additionalProperties: false
+            required: [lineNumber, unitPrice, discountAmount, debitAccountId]
+            properties:
+              lineNumber: { type: integer, minimum: 1, maximum: 200 }
+              unitPrice: { type: string, pattern: '^(0|[1-9][0-9]{0,14})(\.[0-9]{1,4})?$' }
+              discountAmount: { type: string, pattern: '^(0|[1-9][0-9]{0,14})(\.[0-9]{1,4})?$' }
+              debitAccountId: { type: string, pattern: '^[1-9][0-9]*$' }
+              costCenterId: { type: [string, 'null'], pattern: '^[1-9][0-9]*$' }
+              taxRateId: { type: [string, 'null'], pattern: '^[1-9][0-9]*$' }
+    PurchaseRequest:
+      type: object
+      additionalProperties: false
+      required: [id, publicId, code, status, requestDate, neededBy, warehouse, suggestedSupplier, purpose, estimatedTotal, requestedBy, submittedAt, approvedBy, approvedAt, lastRejectionReason, purchaseOrder, orderedAt, cancelledAt, cancelReason, version, lines]
+      properties:
+        id: { type: string }
+        publicId: { type: string, format: uuid, description: Use as subjectId when sending the request for approval. }
+        code: { type: string }
+        status: { $ref: '#/components/schemas/PurchaseRequestStatus' }
+        requestDate: { type: string, format: date }
+        neededBy: { type: [string, 'null'], format: date }
+        warehouse: { type: [object, 'null'], additionalProperties: false, required: [id, code, nameAr], properties: { id: { type: string }, code: { type: string }, nameAr: { type: string } } }
+        suggestedSupplier: { type: [object, 'null'], additionalProperties: false, required: [id, code, nameAr], properties: { id: { type: string }, code: { type: string }, nameAr: { type: string } } }
+        purpose: { type: string }
+        estimatedTotal: { type: string }
+        requestedBy: { type: object, additionalProperties: false, required: [id, displayName], properties: { id: { type: string }, displayName: { type: string } } }
+        submittedAt: { type: [string, 'null'], format: date-time }
+        approvedBy: { type: [object, 'null'], additionalProperties: false, required: [id, displayName], properties: { id: { type: string }, displayName: { type: string } } }
+        approvedAt: { type: [string, 'null'], format: date-time }
+        lastRejectionReason: { type: [string, 'null'] }
+        purchaseOrder: { type: [object, 'null'], additionalProperties: false, required: [id, code, status], properties: { id: { type: string }, code: { type: string }, status: { type: string, enum: [DRAFT, APPROVED, CLOSED, CANCELLED] } } }
+        orderedAt: { type: [string, 'null'], format: date-time }
+        cancelledAt: { type: [string, 'null'], format: date-time }
+        cancelReason: { type: [string, 'null'] }
+        version: { type: integer }
+        lines:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [lineNumber, inventoryItemId, description, quantity, estimatedUnitPrice, estimatedAmount, costCenterId]
+            properties:
+              lineNumber: { type: integer }
+              inventoryItemId: { type: [string, 'null'] }
+              description: { type: string }
+              quantity: { type: string }
+              estimatedUnitPrice: { type: string }
+              estimatedAmount: { type: string }
+              costCenterId: { type: [string, 'null'] }
     PurchaseOrderLineRequest:
       type: object
       additionalProperties: false
@@ -28490,9 +28824,13 @@ components:
       properties:
         countedCash: { type: string, pattern: '^(0|[1-9][0-9]{0,14})(\.[0-9]{1,4})?$' }
         closingNote: { type: [string, 'null'], x-trim: true, maxLength: 500 }
+        documentDate:
+          type: [string, 'null']
+          format: date
+          description: ADR-091. Business date of the over/short journal. Defaults to today in the company time zone.
     PosShift:
       type: object
-      required: [id, status, cashBankAccount, openedBy, openedAt, openingFloat, closedBy, closedAt, salesCount, salesTotal, returnsCount, refundsTotal, expectedCash, countedCash, variance, closingNote, version]
+      required: [id, status, cashBankAccount, openedBy, openedAt, openingFloat, closedBy, closedAt, salesCount, salesTotal, returnsCount, refundsTotal, expectedCash, countedCash, variance, closingNote, varianceJournal, version]
       properties:
         id: { type: string }
         status: { type: string, enum: [OPEN, CLOSED] }
@@ -28527,6 +28865,18 @@ components:
         countedCash: { type: [string, 'null'] }
         variance: { type: [string, 'null'] }
         closingNote: { type: [string, 'null'] }
+        varianceJournal:
+          description: ADR-091. The over/short journal posted at close; null when there was no variance or the shift closed before ADR-091.
+          oneOf:
+          - type: 'null'
+          - type: object
+            additionalProperties: false
+            required: [documentId, documentNumber, documentDate, status]
+            properties:
+              documentId: { type: string }
+              documentNumber: { type: string }
+              documentDate: { type: string, format: date }
+              status: { type: string, enum: [DRAFT, POSTED, REVERSED, CANCELLED] }
         version: { type: integer, minimum: 1 }
     PosReturnRequest:
       type: object

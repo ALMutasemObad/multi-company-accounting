@@ -61,6 +61,7 @@ import { InventoryAgingReportService } from './inventory/inventory-aging-report/
 import { PrismaInventoryAgingReportPort } from './inventory/inventory-aging-report/prisma-inventory-aging-report-port.js';
 import { InventoryBinLocationService } from './inventory/bin-locations/bin-location-service.js';
 import { InventoryReorderLevelService } from './inventory/reorder-levels/reorder-level-service.js';
+import { InventoryStockCardService } from './inventory/stock-card/stock-card-service.js';
 import { BankStatementParser } from './treasury/reconciliation/bank-statement-parser.js';
 import { PrismaReconciliationLedgerQueryAdapter } from './treasury/reconciliation/adapters/prisma-reconciliation-ledger-query-adapter.js';
 import { BankReconciliationService } from './treasury/reconciliation/reconciliation-service.js';
@@ -81,8 +82,11 @@ import { PosRecoveryService } from './pos/recovery-service.js';
 import { PrismaPosRecoveryQueryAdapter } from './platform/prisma-pos-recovery-query-adapter.js';
 import { PrismaPosSaleQueryAdapter } from './pos/adapters/prisma-pos-sale-query-adapter.js';
 import { PrismaPosShiftTreasuryAdapter } from "./pos/adapters/prisma-pos-shift-treasury-adapter.js";
+import { SourceAccrualPosVarianceAdapter } from "./pos/adapters/source-accrual-pos-variance-adapter.js";
 import { PosShiftService } from "./pos/shift-service.js";
 import { PurchaseOrderService } from "./purchases/purchase-order-service.js";
+import { PurchaseRequestService } from "./purchases/purchase-request-service.js";
+import { PurchaseRequestApprovalAdapter } from "./purchases/purchase-request-approval-adapter.js";
 import { SalesOrderService } from "./sales/sales-order-service.js";
 import { BranchService } from "./branches/branch-service.js";
 import { BranchAccessService } from "./branches/branch-access-service.js";
@@ -336,10 +340,11 @@ const {
 const posSaleQueries = new PrismaPosSaleQueryAdapter(database);
 const pos = new PosService(database, salesInvoices, receipts, posSaleQueries, { credits: salesInvoices, refunds: receipts, detail: posSaleQueries });
 const purchaseOrders = new PurchaseOrderService(database, purchaseInvoices);
+const purchaseRequests = new PurchaseRequestService(database, purchaseOrders);
 const salesOrders = new SalesOrderService(database, salesInvoices);
 const branches = new BranchService(database);
 const branchAccess = new BranchAccessService(database);
-const posShifts = new PosShiftService(database, new PrismaPosShiftTreasuryAdapter());
+const posShifts = new PosShiftService(database, new PrismaPosShiftTreasuryAdapter(), new SourceAccrualPosVarianceAdapter(new SourceAccrualPostingService()));
 const posRecovery = new PosRecoveryService(new PrismaPosRecoveryQueryAdapter(database));
 const dataImports = new DataImportService(database, customers, suppliers, salesInvoices, purchaseInvoices, outboxAppender);
 const fiscal = new FiscalService(database);
@@ -395,6 +400,7 @@ const approvals = new ApprovalService(database, {
   EMPLOYEE_EXPENSE_CLAIM: new EmployeeExpenseApprovalAdapter(employeeExpenses),
   STOCK_COUNT_SESSION: new StockCountApprovalAdapter(inventoryMovements),
   FIXED_ASSET_DISPOSAL: new FixedAssetDisposalApprovalAdapter(fixedAssetDisposals),
+  PURCHASE_REQUEST: new PurchaseRequestApprovalAdapter(purchaseRequests),
 }, outboxAppender);
 const notifications = new NotificationService(database);
 const hr = new HrService(database, new HrIdentityAdapter(database));
@@ -507,6 +513,7 @@ async function startServer() {
     inventoryAgingReport,
     inventoryBinLocations: new InventoryBinLocationService(database),
     inventoryReorderLevels: new InventoryReorderLevelService(database),
+    inventoryStockCard: new InventoryStockCardService(database),
     receipts,
     suppliers,
     payments,
@@ -528,6 +535,7 @@ async function startServer() {
     posRecovery,
     posShifts,
     purchaseOrders,
+    purchaseRequests,
     salesOrders,
     branches,
     branchAccess,

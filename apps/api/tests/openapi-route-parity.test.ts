@@ -19,6 +19,7 @@ import { createBarcodeLabelRouter } from '../src/printing/barcode-label-router.j
 import { createPurchaseInvoiceRouter } from '../src/purchases/purchase-invoice-router.js';
 import { createPurchaseOrderRouter } from '../src/purchases/purchase-order-router.js';
 import { createSalesOrderRouter } from '../src/sales/sales-order-router.js';
+import { createPurchaseRequestRouter } from '../src/purchases/purchase-request-router.js';
 import { createBranchRouter } from '../src/branches/branch-router.js';
 import { createFixedAssetRouter } from '../src/fixed-assets/fixed-asset-router.js';
 import { createFixedAssetCountRouter } from '../src/fixed-assets/fixed-asset-count-router.js';
@@ -54,6 +55,7 @@ import { createInventoryMovementRouter } from '../src/inventory/inventory-moveme
 import { createInventoryAgingReportRouter } from '../src/inventory/inventory-aging-report/inventory-aging-report-router.js';
 import { createInventoryBinLocationRouter } from '../src/inventory/bin-locations/bin-location-router.js';
 import { createInventoryReorderLevelRouter } from '../src/inventory/reorder-levels/reorder-level-router.js';
+import { createInventoryStockCardRouter } from '../src/inventory/stock-card/stock-card-router.js';
 import { createProductImageRouter } from '../src/inventory/product-image-router.js';
 import { createBankReconciliationRouter } from '../src/treasury/reconciliation/reconciliation-router.js';
 import { createPosRouter } from '../src/pos/pos-router.js';
@@ -133,6 +135,7 @@ const routers = [
   { prefix: '', router: createInventoryAgingReportRouter(stub, stub) },
   { prefix: '', router: createInventoryBinLocationRouter(stub, stub) },
   { prefix: '', router: createInventoryReorderLevelRouter(stub, stub) },
+  { prefix: '', router: createInventoryStockCardRouter(stub, stub) },
   { prefix: '', router: createProductImageRouter(stub, stub, 1024) },
   { prefix: '', router: createReceiptRouter(stub, stub) },
   { prefix: '', router: createSupplierRouter(stub, stub) },
@@ -149,6 +152,7 @@ const routers = [
   { prefix: '', router: createPurchaseInvoiceRouter(stub, stub) },
   { prefix: '', router: createPurchaseOrderRouter(stub, stub) },
   { prefix: '', router: createSalesOrderRouter(stub, stub) },
+  { prefix: '', router: createPurchaseRequestRouter(stub, stub) },
   { prefix: '', router: createBranchRouter(stub, stub, stub) },
   { prefix: '', router: createFixedAssetRouter(stub, stub) },
   { prefix: '', router: createFixedAssetCountRouter(stub, stub) },

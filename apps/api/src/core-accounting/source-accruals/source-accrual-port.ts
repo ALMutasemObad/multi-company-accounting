@@ -6,10 +6,16 @@ import type { AccountingDefaultMappingKey, Prisma } from "@prisma/client";
  * Callers describe the accrual by mapping key; Core Accounting resolves the
  * accounts, reserves the document number and posts through PostingEngine.
  */
-export type SourceAccrualDocumentType = "PAYROLL_ACCRUAL" | "EMPLOYEE_EXPENSE_ACCRUAL";
+export type SourceAccrualDocumentType = "PAYROLL_ACCRUAL" | "EMPLOYEE_EXPENSE_ACCRUAL" | "POS_CASH_VARIANCE";
 
-export type SourceAccrualLine = {
-  key: AccountingDefaultMappingKey;
+/**
+ * A line names its account either by mapping key, or (ADR-091) by the ledger
+ * account of a Treasury cash/bank account the source already references.
+ */
+export type SourceAccrualLine = (
+  | { key: AccountingDefaultMappingKey; accountId?: never }
+  | { accountId: bigint; key?: never }
+) & {
   side: "DEBIT" | "CREDIT";
   /** Base-currency amount as a decimal string; must be positive. */
   amount: string;

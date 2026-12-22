@@ -60,6 +60,8 @@ import { createSellingProfileRouter } from './sales/selling-profile-router.js';
 import type { PurchaseInvoiceService } from './purchases/purchase-invoice-service.js';
 import { createPurchaseInvoiceRouter } from './purchases/purchase-invoice-router.js';
 import { createPurchaseOrderRouter } from './purchases/purchase-order-router.js';
+import { createPurchaseRequestRouter } from './purchases/purchase-request-router.js';
+import type { PurchaseRequestService } from './purchases/purchase-request-service.js';
 import { createBranchRouter } from './branches/branch-router.js';
 import type { BranchService } from './branches/branch-service.js';
 import type { BranchAccessService } from './branches/branch-access-service.js';
@@ -146,6 +148,8 @@ import type { InventoryBinLocationService } from './inventory/bin-locations/bin-
 import { createInventoryBinLocationRouter } from './inventory/bin-locations/bin-location-router.js';
 import type { InventoryReorderLevelService } from './inventory/reorder-levels/reorder-level-service.js';
 import { createInventoryReorderLevelRouter } from './inventory/reorder-levels/reorder-level-router.js';
+import type { InventoryStockCardService } from './inventory/stock-card/stock-card-service.js';
+import { createInventoryStockCardRouter } from './inventory/stock-card/stock-card-router.js';
 import type { BankReconciliationService } from './treasury/reconciliation/reconciliation-service.js';
 import { createBankReconciliationRouter } from './treasury/reconciliation/reconciliation-router.js';
 import { BankReconciliationRolloutPolicy } from './treasury/reconciliation/reconciliation-rollout.js';
@@ -294,6 +298,7 @@ export type AppServices = {
   inventoryAgingReport?: InventoryAgingReportService;
   inventoryBinLocations?: InventoryBinLocationService;
   inventoryReorderLevels?: InventoryReorderLevelService;
+  inventoryStockCard?: InventoryStockCardService;
   receipts?: ReceiptService;
   suppliers?: SupplierService;
   payments?: PaymentService;
@@ -313,6 +318,7 @@ export type AppServices = {
   purchaseInvoices?: PurchaseInvoiceService;
   purchaseOrders?: PurchaseOrderService;
   salesOrders?: SalesOrderService;
+  purchaseRequests?: PurchaseRequestService;
   branches?: BranchService;
   branchAccess?: BranchAccessService;
   fixedAssets?: FixedAssetService;
@@ -560,6 +566,7 @@ export function createApp(config: AppConfig, services: AppServices = {}) {
   if (services.auth && services.inventoryAgingReport) app.use('/api/v1', createInventoryAgingReportRouter(services.auth, services.inventoryAgingReport));
   if (services.auth && services.inventoryBinLocations) app.use('/api/v1', createInventoryBinLocationRouter(services.auth, services.inventoryBinLocations));
   if (services.auth && services.inventoryReorderLevels) app.use('/api/v1', createInventoryReorderLevelRouter(services.auth, services.inventoryReorderLevels));
+  if (services.auth && services.inventoryStockCard) app.use('/api/v1', createInventoryStockCardRouter(services.auth, services.inventoryStockCard));
   if (services.auth && services.receipts) app.use('/api/v1', createReceiptRouter(services.auth, services.receipts));
   if (services.auth && services.suppliers) app.use('/api/v1', createSupplierRouter(services.auth, services.suppliers));
   if (services.auth && services.payments) app.use('/api/v1', createPaymentRouter(services.auth, services.payments));
@@ -574,6 +581,7 @@ export function createApp(config: AppConfig, services: AppServices = {}) {
   if (services.auth && services.purchaseInvoices) app.use('/api/v1', createPurchaseInvoiceRouter(services.auth, services.purchaseInvoices));
   if (services.auth && services.purchaseOrders) app.use('/api/v1', createPurchaseOrderRouter(services.auth, services.purchaseOrders));
   if (services.auth && services.salesOrders) app.use('/api/v1', createSalesOrderRouter(services.auth, services.salesOrders));
+  if (services.auth && services.purchaseRequests) app.use('/api/v1', createPurchaseRequestRouter(services.auth, services.purchaseRequests));
   if (services.auth && services.branches) app.use('/api/v1', createBranchRouter(services.auth, services.branches, services.branchAccess));
   if (services.auth && services.fixedAssetImport) app.use('/api/v1', createFixedAssetImportRouter(services.auth, services.fixedAssetImport));
   if (services.auth && services.fixedAssetAcquisitions) app.use('/api/v1', createFixedAssetAcquisitionRouter(services.auth, services.fixedAssetAcquisitions));
