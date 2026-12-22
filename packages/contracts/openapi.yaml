@@ -2,7 +2,7 @@ openapi: 3.1.0
 jsonSchemaDialect: https://json-schema.org/draft/2020-12/schema
 info:
   title: Core Accounting MVP API
-  version: 1.85.0
+  version: 1.86.0
   description: 'مواصفات REST API للنواة المحاسبية القابلة للتوسع.
 
 
@@ -12941,6 +12941,43 @@ paths:
         '504': { $ref: '#/components/responses/RequestDeadlineExceeded' }
       x-permission: inventory_movements.create
       security: [{ SessionCookie: [], CsrfToken: [] }]
+  /inventory-movements.xlsx:
+    get:
+      tags: [Inventory]
+      summary: تنزيل دفتر حركات المخزون بصيغة Excel
+      description: التصدير بفلاتر قائمة الحركات نفسها (البحث والنوع والتاريخ والمستودع والصنف)، صف لكل سطر حركة في الحركات المطابقة، بحد 20,000 صف؛ فوقه يرفض بـ422. يكتب قيد تدقيق للتصدير كتصديرات الجرد.
+      operationId: exportInventoryMovementsXlsx
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/Search'
+      - name: movementType
+        in: query
+        schema: { $ref: '#/components/schemas/InventoryMovementType' }
+      - name: dateFrom
+        in: query
+        schema: { type: string, format: date }
+      - name: dateTo
+        in: query
+        schema: { type: string, format: date }
+      - name: warehouseId
+        in: query
+        schema: { type: string, pattern: '^[1-9][0-9]*$' }
+      - name: inventoryItemId
+        in: query
+        schema: { type: string, pattern: '^[1-9][0-9]*$' }
+      responses:
+        '200':
+          description: ملف Excel لحركات المخزون، صف لكل سطر
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema: { type: string, format: binary }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+        '500': { $ref: '#/components/responses/InternalError' }
+      x-permission: inventory_movements.view
+      security: [{ SessionCookie: [] }]
   /inventory-balances/{balanceId}/initialize-valuation:
     post:
       tags: [Inventory]
