@@ -4760,6 +4760,8 @@ export const localeDictionary = {
   "errors.FILE_TOO_LARGE": "फ़ाइल अनुमत सीमा से बड़ी है।",
   "errors.FINANCIAL_POSTING_UNAVAILABLE": "वित्तीय पोस्टिंग अभी उपलब्ध नहीं है।",
   "errors.FIXED_ASSET_LINKED": "इस पंक्ति से परिसंपत्ति कार्ड जुड़ा है।",
+  "errors.INVENTORY_ABC_REPORT_TOO_LARGE": "ABC रिपोर्ट में बहुत अधिक वस्तुएँ हैं। फ़िल्टर संकीर्ण करें।",
+  "errors.INVENTORY_MOVEMENTS_EXPORT_TOO_LARGE": "निर्यात के लिए बहुत अधिक स्टॉक गतिविधियाँ हैं। फ़िल्टर संकीर्ण करें।",
   "errors.FIXED_ASSET_DEPRECIATION_FORECAST_TOO_LARGE": "मूल्यह्रास पूर्वानुमान में बहुत अधिक परिसंपत्तियाँ हैं। फ़िल्टर संकीर्ण करें।",
   "errors.FIXED_ASSET_REGISTER_REPORT_TOO_LARGE": "परिसंपत्ति रजिस्टर रिपोर्ट बहुत बड़ी है। फ़िल्टर संकीर्ण करें।",
   "errors.FORMAT_MISMATCH": "फ़ाइल प्रारूप अपेक्षित प्रारूप से मेल नहीं खाता।",

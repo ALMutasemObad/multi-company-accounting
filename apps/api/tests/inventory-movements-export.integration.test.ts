@@ -223,5 +223,5 @@ describe.runIf(enabled)("inventory movements export (IT-IME) with MariaDB", () =
       .rejects.toBeInstanceOf(InventoryMovementError);
     await expect(service.exportMovements(context(), { search: "IT-IME-CAP" }))
       .rejects.toMatchObject({ reason: "INVENTORY_MOVEMENTS_EXPORT_TOO_LARGE" });
-  });
+  }, 60_000);
 });

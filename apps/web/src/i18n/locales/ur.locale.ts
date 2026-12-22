@@ -4760,6 +4760,8 @@ export const localeDictionary = {
   "errors.FILE_TOO_LARGE": "فائل اجازت شدہ حد سے بڑی ہے۔",
   "errors.FINANCIAL_POSTING_UNAVAILABLE": "مالی پوسٹنگ اس وقت دستیاب نہیں ہے۔",
   "errors.FIXED_ASSET_LINKED": "اس سطر سے اثاثہ کارڈ منسلک ہے۔",
+  "errors.INVENTORY_ABC_REPORT_TOO_LARGE": "ABC رپورٹ میں بہت زیادہ اشیاء ہیں۔ فلٹر محدود کریں۔",
+  "errors.INVENTORY_MOVEMENTS_EXPORT_TOO_LARGE": "برآمد کے لیے اسٹاک کی حرکات بہت زیادہ ہیں۔ فلٹر محدود کریں۔",
   "errors.FIXED_ASSET_DEPRECIATION_FORECAST_TOO_LARGE": "فرسودگی کی پیش گوئی میں بہت زیادہ اثاثے ہیں۔ فلٹر محدود کریں۔",
   "errors.FIXED_ASSET_REGISTER_REPORT_TOO_LARGE": "اثاثہ رجسٹر رپورٹ بہت بڑی ہے۔ فلٹر محدود کریں۔",
   "errors.FORMAT_MISMATCH": "فائل فارمیٹ متوقع فارمیٹ سے مطابقت نہیں رکھتا۔",

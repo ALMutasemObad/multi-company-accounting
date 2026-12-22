@@ -164,7 +164,7 @@ describe.runIf(enabled)("trial balance and aging exports with MariaDB", () => {
         })
         .expect(200);
       expect((exported.body as Buffer).length).toBeGreaterThan(100);
-      expect((exported.body as Buffer).subarray(0, path.endsWith("pdf") ? 4 : 2).toString()).toBe(path.endsWith("pdf") ? "%PDF" : "PK");
+      expect((exported.body as Buffer).subarray(0, path.includes("/export/pdf") ? 4 : 2).toString()).toBe(path.includes("/export/pdf") ? "%PDF" : "PK");
     }
     expect(authorize).toHaveBeenCalledWith(expect.objectContaining({ permission: "reports.financial_statements.export" }));
     const audits = await prisma!.auditLog.findMany({

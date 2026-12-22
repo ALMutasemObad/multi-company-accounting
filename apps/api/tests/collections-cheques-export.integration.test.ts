@@ -80,7 +80,7 @@ describe.runIf(enabled)("collections and cheques exports with MariaDB", () => {
     const receipt = await prisma!.receipt.create({
       data: {
         companyId: company.id, accountingDocumentId: document.id, customerId: customer.id,
-        counterAccountId: ledger.id, cashBankAccountId: holding.id,
+        cashBankAccountId: holding.id,
         paymentMethodId: (await prisma!.paymentMethod.findFirstOrThrow({ where: { isActive: true } })).id,
         currencyId: company.baseCurrencyId, exchangeRate: "1.00000000",
         amount, baseAmount: amount, counterpartyNameSnapshot: customer.nameAr,
@@ -167,7 +167,7 @@ describe.runIf(enabled)("collections and cheques exports with MariaDB", () => {
         })
         .expect(200);
       expect((exported.body as Buffer).length).toBeGreaterThan(100);
-      expect((exported.body as Buffer).subarray(0, path.endsWith("pdf") ? 4 : 2).toString()).toBe(path.endsWith("pdf") ? "%PDF" : "PK");
+      expect((exported.body as Buffer).subarray(0, path.includes("/export/pdf") ? 4 : 2).toString()).toBe(path.includes("/export/pdf") ? "%PDF" : "PK");
     }
     expect(authorize).toHaveBeenCalledWith(expect.objectContaining({ permission: "collections.view" }));
     expect(authorize).toHaveBeenCalledWith(expect.objectContaining({ permission: "cheques.view" }));

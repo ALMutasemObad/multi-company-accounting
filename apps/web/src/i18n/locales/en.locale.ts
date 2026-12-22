@@ -4760,6 +4760,8 @@ export const localeDictionary = {
   "errors.FILE_TOO_LARGE": "The file is larger than the allowed limit.",
   "errors.FINANCIAL_POSTING_UNAVAILABLE": "Financial posting is not available right now.",
   "errors.FIXED_ASSET_LINKED": "A fixed asset card is linked to this line.",
+  "errors.INVENTORY_ABC_REPORT_TOO_LARGE": "The ABC report covers too many items. Narrow the filters.",
+  "errors.INVENTORY_MOVEMENTS_EXPORT_TOO_LARGE": "Too many inventory movements to export. Narrow the filters.",
   "errors.FIXED_ASSET_DEPRECIATION_FORECAST_TOO_LARGE": "The depreciation forecast covers too many assets. Narrow the filters.",
   "errors.FIXED_ASSET_REGISTER_REPORT_TOO_LARGE": "The fixed asset register report is too large. Narrow the filters.",
   "errors.FORMAT_MISMATCH": "The file format does not match the expected format.",
