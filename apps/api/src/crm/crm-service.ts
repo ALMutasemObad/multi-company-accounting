@@ -153,7 +153,7 @@ export class CrmService {
         data: { status: "CONTACTED", version: { increment: 1 }, updatedById: context.userId },
       });
       if (changed.count !== 1) throw new CrmError("VERSION_CONFLICT");
-      const updated = await tx.crmLead.findUniqueOrThrow({ where: { id: lead.id } });
+      const updated = await tx.crmLead.findFirstOrThrow({ where: { id: lead.id, companyId: context.companyId } });
       await this.appendAudit(tx, context, "CRM_LEAD_CONTACTED", "CRM_LEAD", publicId, { from: "NEW", to: "CONTACTED" });
       return { lead: this.serializeLead(updated) };
     });
@@ -445,8 +445,8 @@ export class CrmService {
         data: { stage: input.stage, probabilityBps: input.probabilityBps, version: { increment: 1 }, updatedById: context.userId },
       });
       if (changed.count !== 1) throw new CrmError("VERSION_CONFLICT");
-      const updated = await tx.crmOpportunity.findUniqueOrThrow({
-        where: { id: current.id },
+      const updated = await tx.crmOpportunity.findFirstOrThrow({
+        where: { id: current.id, companyId: context.companyId },
         include: opportunityInclude,
       });
       await this.appendAudit(tx, context, "CRM_OPPORTUNITY_STAGE_CHANGED", "CRM_OPPORTUNITY", publicId, { from: current.stage, to: input.stage });
@@ -631,8 +631,8 @@ export class CrmService {
         data: { status: "COMPLETED", completedAt: new Date(), version: { increment: 1 }, updatedById: context.userId },
       });
       if (changed.count !== 1) throw new CrmError("VERSION_CONFLICT");
-      const updated = await tx.crmActivity.findUniqueOrThrow({
-        where: { id: activity.id },
+      const updated = await tx.crmActivity.findFirstOrThrow({
+        where: { id: activity.id, companyId: context.companyId },
         include: {
           lead: { select: { publicId: true } },
           opportunity: { select: { publicId: true } },
