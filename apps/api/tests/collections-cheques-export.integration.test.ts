@@ -23,6 +23,10 @@ describe.runIf(enabled)("collections and cheques exports with MariaDB", () => {
   async function cleanupCompany(target: bigint) {
     await prisma!.auditLog.deleteMany({ where: { companyId: target } });
     await prisma!.cheque.deleteMany({ where: { companyId: target } });
+    await prisma!.receipt.deleteMany({ where: { companyId: target } });
+    await prisma!.accountingDocument.deleteMany({ where: { companyId: target } });
+    await prisma!.fiscalPeriod.deleteMany({ where: { companyId: target } });
+    await prisma!.fiscalYear.deleteMany({ where: { companyId: target } });
     await prisma!.customerCollectionFollowUp.deleteMany({ where: { companyId: target } });
     await prisma!.customer.deleteMany({ where: { companyId: target } });
     await prisma!.cashBankAccount.deleteMany({ where: { companyId: target } });
@@ -56,9 +60,35 @@ describe.runIf(enabled)("collections and cheques exports with MariaDB", () => {
         nextFollowUpOn: new Date("2058-07-21T00:00:00.000Z"), createdById: userId,
       },
     });
+    // An incoming cheque must hang off a receipt (cheques_source_chk).
+    const year = await prisma!.fiscalYear.create({
+      data: {
+        companyId: company.id, name: "2058",
+        startDate: new Date("2058-01-01T00:00:00.000Z"), endDate: new Date("2058-12-31T00:00:00.000Z"),
+        periods: { create: { periodNumber: 1, name: "2058", startDate: new Date("2058-01-01T00:00:00.000Z"), endDate: new Date("2058-12-31T00:00:00.000Z") } },
+      },
+      include: { periods: true },
+    });
+    const document = await prisma!.accountingDocument.create({
+      data: {
+        companyId: company.id, fiscalPeriodId: year.periods[0]!.id, documentType: "RECEIPT",
+        documentNumber: `RC-${chequeNumber}`, documentDate: new Date("2058-07-15T00:00:00.000Z"),
+        description: "سند قبض شيك اختبار التصدير", status: "POSTED",
+        createdBy: userId, postedBy: userId, postedAt: new Date(),
+      },
+    });
+    const receipt = await prisma!.receipt.create({
+      data: {
+        companyId: company.id, accountingDocumentId: document.id, customerId: customer.id,
+        counterAccountId: ledger.id, cashBankAccountId: holding.id,
+        paymentMethodId: (await prisma!.paymentMethod.findFirstOrThrow({ where: { isActive: true } })).id,
+        currencyId: company.baseCurrencyId, exchangeRate: "1.00000000",
+        amount, baseAmount: amount, counterpartyNameSnapshot: customer.nameAr,
+      },
+    });
     await prisma!.cheque.create({
       data: {
-        companyId: company.id, direction: "INCOMING", status: "PENDING",
+        companyId: company.id, direction: "INCOMING", status: "PENDING", receiptId: receipt.id,
         chequeNumber, bankName: "بنك الاختبار",
         dueDate: new Date("2058-08-15T00:00:00.000Z"),
         currencyId: company.baseCurrencyId, exchangeRate: "1.00000000", amount,
