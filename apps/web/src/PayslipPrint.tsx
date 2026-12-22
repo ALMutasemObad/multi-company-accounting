@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { useI18n, type TranslationKey } from "./i18n";
 
 export type PayslipRunStatus = "DRAFT" | "CALCULATED" | "AWAITING_APPROVAL" | "APPROVED" | "POSTED";
-export type PayslipAdjustmentCategory = "BONUS" | "OVERTIME" | "OTHER_EARNING" | "ABSENCE" | "PENALTY" | "WITHHOLDING";
+export type PayslipAdjustmentCategory = "BONUS" | "OVERTIME" | "OTHER_EARNING" | "ABSENCE" | "PENALTY" | "WITHHOLDING" | "ADVANCE_RECOVERY";
 
 /** The slice of one employee in a sealed run snapshot the payslip reads (ADR-029, ADR-090). */
 export type PayslipEmployee = {

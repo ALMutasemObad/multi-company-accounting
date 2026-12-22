@@ -11,7 +11,7 @@ import "./employee-advances.css";
 type Notice = (message: string, tone?: "success" | "error") => void;
 type Currency = { code: string; decimals: number };
 type SettlementKind = "CASH_RETURN" | "SALARY_DEDUCTION" | "EXPENSE";
-type Settlement = { id: string; kind: SettlementKind; amount: string; settledOn: string; description: string; documentNumber: string; reversedOn: string | null };
+type Settlement = { id: string; kind: SettlementKind; amount: string; settledOn: string; description: string; documentNumber: string; reversedOn: string | null; fromPayroll: boolean };
 export type EmployeeAdvance = {
   id: string;
   employee: { employeeNumber: string; nameAr: string };
@@ -19,6 +19,7 @@ export type EmployeeAdvance = {
   status: "DRAFT" | "PAID" | "CANCELLED";
   currency: Currency;
   amount: string;
+  installmentAmount: string | null;
   settledAmount: string;
   outstandingAmount: string;
   purpose: string;
@@ -213,9 +214,11 @@ function CreateForm({ send, onClose }: { send: Send; onClose: () => void }) {
   const [amount, setAmount] = useState("");
   const [purpose, setPurpose] = useState("");
   const [dueOn, setDueOn] = useState("");
+  const [installmentAmount, setInstallment] = useState("");
   const { employees } = useOptions(search.trim());
   return <AdvanceForm title={t("employeeAdvances.new")} description={t("employeeAdvances.newHint")} onClose={onClose}
-    onSubmit={() => send("/employee-advances", { employeeId, kind, amount: amount.trim(), purpose: purpose.trim(), dueOn: dueOn || null })}>
+    onSubmit={() => send("/employee-advances", { employeeId, kind, amount: amount.trim(), purpose: purpose.trim(), dueOn: dueOn || null,
+      ...(kind === "ADVANCE" && installmentAmount.trim() ? { installmentAmount: installmentAmount.trim() } : {}) })}>
     <label><span>{t("employeeAdvances.searchEmployee")}</span><input value={search} maxLength={100} onChange={(event) => { setSearch(event.target.value); setEmployeeId(""); }} /></label>
     <label><span>{t("employeeAdvances.employee")}</span><select required value={employeeId} onChange={(event) => setEmployeeId(event.target.value)}>
       <option value="">{t("employeeAdvances.choose")}</option>
@@ -225,6 +228,8 @@ function CreateForm({ send, onClose }: { send: Send; onClose: () => void }) {
       {(["ADVANCE", "CUSTODY"] as const).map((value) => <option key={value} value={value}>{t(`employeeAdvances.kind.${value}`)}</option>)}
     </select></label>
     <AmountField value={amount} onChange={setAmount} />
+    {kind === "ADVANCE" && <label><span>{t("employeeAdvances.installment")}</span><input dir="ltr" inputMode="decimal" pattern="(0|[1-9][0-9]{0,14})([.][0-9]{1,4})?"
+      value={installmentAmount} onChange={(event) => setInstallment(event.target.value)} /></label>}
     <label><span>{t("employeeAdvances.dueOn")}</span><input type="date" value={dueOn} onChange={(event) => setDueOn(event.target.value)} /></label>
     <label className="full"><span>{t("employeeAdvances.purpose")}</span><input required minLength={3} maxLength={500} value={purpose} onChange={(event) => setPurpose(event.target.value)} /></label>
   </AdvanceForm>;
@@ -318,11 +323,12 @@ function Details({ advance, canPost, money, send, onClose }: RowForm & { canPost
     const failure = await send(pathOf(advance, `settlements/${encodeURIComponent(settlement.id)}/reverse`), { version: advance.version, reversalDate });
     if (failure) { setError(failure); setBusy(false); }
   }
-  const live = advance.settlements.some((row) => !row.reversedOn);
+  const live = advance.settlements.some((row) => !row.reversedOn && !row.fromPayroll);
   return <Modal wide title={`${t(`employeeAdvances.kind.${advance.kind}`)} — ${advance.employee.nameAr}`} description={advance.purpose} onClose={onClose}>
     <div className="employee-advance-details">
     {error && <div className="form-error" role="alert">{error}</div>}
     <p>{t("employeeAdvances.document")}: <bdi>{advance.documentNumber ?? "—"}</bdi> · {t("employeeAdvances.paidOn")}: <bdi>{advance.paidOn ?? "—"}</bdi></p>
+    {advance.installmentAmount && <p>{t("employeeAdvances.installmentShort")}: <bdi>{money(advance.installmentAmount, advance.currency)}</bdi></p>}
     {advance.cancelReason && <p>{t("employeeAdvances.reason")}: {advance.cancelReason}</p>}
     {advance.settlements.length === 0 ? <p>{t("employeeAdvances.noSettlements")}</p> : <>
       {canPost && live && <label><span>{t("employeeAdvances.reversalDate")}</span><input type="date" required value={reversalDate} onChange={(event) => setReversalDate(event.target.value)} /></label>}
@@ -331,6 +337,7 @@ function Details({ advance, canPost, money, send, onClose }: RowForm & { canPost
         <tbody>{advance.settlements.map((row) => <tr key={row.id}>
           <th scope="row">{t(`employeeAdvances.settlement.${row.kind}`)}</th><td><bdi>{row.settledOn}</bdi></td><td><bdi>{money(row.amount, advance.currency)}</bdi></td><td>{row.description}</td><td><bdi>{row.documentNumber}</bdi></td>
           <td>{row.reversedOn ? <>{t("employeeAdvances.reversedOn")} <bdi>{row.reversedOn}</bdi></>
+            : row.fromPayroll ? t("employeeAdvances.fromPayroll")
             : canPost && <Button variant="ghost" disabled={busy || !reversalDate} onClick={() => void undo(row)}>{t("employeeAdvances.action.reverseSettlement")}</Button>}</td>
         </tr>)}</tbody>
       </table></TableRegion>

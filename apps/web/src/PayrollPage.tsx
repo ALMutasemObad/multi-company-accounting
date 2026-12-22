@@ -11,12 +11,15 @@ type Capabilities = { canReadPrivate: boolean; currencyCode: string; currencyDec
 type Employee = { id: string; employeeNumber: string; nameAr: string };
 type Agreement = Employee & { employeeId: string; startsOn: string; endsBefore: string | null; version: number; basicSalary: string; fixedAllowance: string | null; fixedDeduction: string | null };
 type Run = { id: string; periodStart: string; periodEndExclusive: string; status: "DRAFT" | "CALCULATED" | "AWAITING_APPROVAL" | "APPROVED" | "POSTED"; version: number; employeeCount: number; makerUserId: string; approvedByUserId: string | null };
-type AdjustmentCategory = "BONUS" | "OVERTIME" | "OTHER_EARNING" | "ABSENCE" | "PENALTY" | "WITHHOLDING";
-type Adjustment = { id: string; employeeId: string; employeeNumber: string; nameAr: string; category: AdjustmentCategory; amount: string; note: string | null };
+type AdjustmentCategory = "BONUS" | "OVERTIME" | "OTHER_EARNING" | "ABSENCE" | "PENALTY" | "WITHHOLDING" | "ADVANCE_RECOVERY";
+type Adjustment = { id: string; employeeId: string; employeeNumber: string; nameAr: string; category: AdjustmentCategory; amount: string; note: string | null; advanceId?: string };
+type AdjustmentInput = { employeeId: string; category: AdjustmentCategory; amount: string; note?: string; advanceId?: string };
+type OpenAdvance = { advanceId: string; employeeId: string; employeeNumber: string; nameAr: string; purpose: string; suggestedAmount: string };
 type DetailEmployee = Employee & { employeeId: string; agreementId: string; agreementVersion: number; basicSalary: string; fixedAllowance: string | null;
   fixedDeduction?: string | null; adjustments?: PayslipEmployee["adjustments"]; grossEarnings?: string; totalDeductions?: string; netPayable: string };
 type Detail = { run: Run; financial: SourceFinancialState; adjustments?: Adjustment[] | null; details: null | { schemaVersion: 1 | 2; currencyCode: string; grossEarnings: string;
   expenseReductions?: string; withholdings?: string; totalDeductions?: string; netPayable: string; employees: DetailEmployee[] } };
+// ADVANCE_RECOVERY is missing on purpose: it always comes from an open advance (ADR-107).
 const ADJUSTMENT_CATEGORIES: AdjustmentCategory[] = ["BONUS", "OVERTIME", "OTHER_EARNING", "ABSENCE", "PENALTY", "WITHHOLDING"];
 type Approval = { id: string; subjectId: string; subjectVersion: number; status: string; version: number; requestedBy: { id: string } };
 type List<T> = { data: T[]; meta: { page: number; pageSize: number; total: number; totalPages: number } };
@@ -226,6 +229,7 @@ function PayrollWorkspace({ companyName, userId, permissions, notify }: Props) {
           key={`${run.id}:${run.version}`} saved={detail.data.adjustments} locked={locked} decimals={capability.data.currencyDecimals}
           choices={[...(employees.data?.data ?? []), ...(detail.data.details?.employees ?? [])]}
           onInvalid={() => setWriteError(t("payroll.invalid"))}
+          loadAdvances={async () => (await api<{ data: OpenAdvance[] }>(`/payroll/runs/${run.id}/open-advances`)).data}
           onSave={adjustments => send(`/payroll/runs/${run.id}/adjustments`, { expectedVersion: run.version, adjustments })} />}
         {owner && detail.data?.adjustments && !(canManage && (run.status === "DRAFT" || run.status === "CALCULATED")) && detail.data.adjustments.length > 0
           && <SavedAdjustments rows={detail.data.adjustments} money={money} />}
@@ -302,36 +306,57 @@ function SavedAdjustments({ rows, money }: { rows: Adjustment[]; money: Money })
   </table></TableRegion>;
 }
 
-type DraftAdjustment = { key: string; employeeId: string; category: AdjustmentCategory; amount: string; note: string };
+type DraftAdjustment = { key: string; employeeId: string; category: AdjustmentCategory; amount: string; note: string; advanceId?: string | undefined };
 
-function AdjustmentsEditor({ saved, choices, locked, decimals, onSave, onInvalid }: { saved: Adjustment[]; choices: (Employee | DetailEmployee)[]; locked: boolean;
-  decimals: number; onSave: (rows: { employeeId: string; category: AdjustmentCategory; amount: string; note?: string }[]) => void; onInvalid: () => void }) {
+function AdjustmentsEditor({ saved, choices, locked, decimals, loadAdvances, onSave, onInvalid }: { saved: Adjustment[]; choices: (Employee | DetailEmployee)[]; locked: boolean;
+  decimals: number; loadAdvances: () => Promise<OpenAdvance[]>; onSave: (rows: AdjustmentInput[]) => void; onInvalid: () => void }) {
   const { t } = useI18n();
-  const initial = saved.map(row => ({ key: row.id, employeeId: row.employeeId, category: row.category, amount: row.amount, note: row.note ?? "" }));
+  const initial = saved.map(row => ({ key: row.id, employeeId: row.employeeId, category: row.category, amount: row.amount, note: row.note ?? "", advanceId: row.advanceId }));
   const [rows, setRows] = useState<DraftAdjustment[]>(initial);
-  const options = new Map<string, string>();
+  const [loadingAdvances, setLoadingAdvances] = useState(false);
+  const [advanceNotice, setAdvanceNotice] = useState("");
+  const [advanceLabels, setAdvanceLabels] = useState<ReadonlyMap<string, string>>(new Map());
+  const options = new Map(advanceLabels);
   for (const row of saved) options.set(row.employeeId, `${row.employeeNumber} — ${row.nameAr}`);
   for (const row of choices) options.set("employeeId" in row ? row.employeeId : row.id, `${row.employeeNumber} — ${row.nameAr}`);
   const dirty = JSON.stringify(rows.map(({ key: _key, ...row }) => row)) !== JSON.stringify(initial.map(({ key: _key, ...row }) => row));
   const update = (key: string, change: Partial<DraftAdjustment>) => setRows(current => current.map(row => row.key === key ? { ...row, ...change } : row));
   const validMoney = (value: string) => /^\d+(?:\.\d+)?$/.test(value) && /[1-9]/.test(value) && (value.split(".")[1]?.length ?? 0) <= decimals;
+  async function addAdvances() {
+    setLoadingAdvances(true);
+    setAdvanceNotice("");
+    try {
+      const open = await loadAdvances();
+      const isNew = (current: DraftAdjustment[]) => (advance: OpenAdvance) => !current.some(row => row.advanceId === advance.advanceId);
+      setAdvanceLabels(new Map(open.map(advance => [advance.employeeId, `${advance.employeeNumber} — ${advance.nameAr}`])));
+      setRows(current => [...current, ...open.filter(isNew(current)).slice(0, 400 - current.length).map((advance): DraftAdjustment => ({
+        key: advance.advanceId, employeeId: advance.employeeId, category: "ADVANCE_RECOVERY", amount: advance.suggestedAmount,
+        note: advance.purpose.slice(0, 200), advanceId: advance.advanceId }))]);
+      if (!open.some(isNew(rows))) setAdvanceNotice(t("payroll.noOpenAdvances"));
+    } catch (cause) {
+      setAdvanceNotice(cause instanceof Error ? cause.message : t("payroll.error"));
+    } finally {
+      setLoadingAdvances(false);
+    }
+  }
   function submit(event: FormEvent) {
     event.preventDefault();
     if (locked) return;
     if (rows.some(row => !row.employeeId || !validMoney(row.amount.trim()) || row.note.trim().length > 200)) { onInvalid(); return; }
-    onSave(rows.map(row => ({ employeeId: row.employeeId, category: row.category, amount: row.amount.trim(), ...(row.note.trim() ? { note: row.note.trim() } : {}) })));
+    onSave(rows.map(row => ({ employeeId: row.employeeId, category: row.category, amount: row.amount.trim(), ...(row.note.trim() ? { note: row.note.trim() } : {}),
+      ...(row.advanceId ? { advanceId: row.advanceId } : {}) })));
   }
   return <form onSubmit={submit} aria-labelledby="payroll-adjustments-title"><fieldset disabled={locked}>
     <legend id="payroll-adjustments-title">{t("payroll.adjustments")}</legend>
     <p>{t("payroll.adjustmentsHint")}</p>
     {rows.map((row, index) => <fieldset key={row.key} className="form-grid">
       <legend>{t("payroll.adjustments")} {index + 1}</legend>
-      <label>{t("payroll.employee")}<select required value={row.employeeId} onChange={event => update(row.key, { employeeId: event.target.value })}>
+      <label>{t("payroll.employee")}<select required disabled={Boolean(row.advanceId)} value={row.employeeId} onChange={event => update(row.key, { employeeId: event.target.value })}>
         <option value="">{t("payroll.choose")}</option>
         {[...options].map(([id, label]) => <option key={id} value={id}>{label}</option>)}
       </select></label>
-      <label>{t("payroll.category")}<select value={row.category} onChange={event => update(row.key, { category: event.target.value as AdjustmentCategory })}>
-        {ADJUSTMENT_CATEGORIES.map(category => <option key={category} value={category}>{t(`payroll.category.${category}`)}</option>)}
+      <label>{t("payroll.category")}<select disabled={Boolean(row.advanceId)} value={row.category} onChange={event => update(row.key, { category: event.target.value as AdjustmentCategory })}>
+        {(row.advanceId ? ["ADVANCE_RECOVERY" as const] : ADJUSTMENT_CATEGORIES).map(category => <option key={category} value={category}>{t(`payroll.category.${category}`)}</option>)}
       </select></label>
       <label>{t("payroll.amount")}<input required inputMode="decimal" autoComplete="off" maxLength={24} value={row.amount} onChange={event => update(row.key, { amount: event.target.value })} /></label>
       <label>{t("payroll.note")}<input maxLength={200} value={row.note} onChange={event => update(row.key, { note: event.target.value })} /></label>
@@ -339,8 +364,10 @@ function AdjustmentsEditor({ saved, choices, locked, decimals, onSave, onInvalid
     </fieldset>)}
     <div className="toolbar">
       <Button type="button" variant="secondary" disabled={rows.length >= 400} onClick={() => setRows(current => [...current, { key: crypto.randomUUID(), employeeId: "", category: "BONUS", amount: "", note: "" }])}>{t("payroll.addAdjustment")}</Button>
+      <Button type="button" variant="secondary" disabled={loadingAdvances || rows.length >= 400} onClick={() => void addAdvances()}>{t("payroll.addAdvances")}</Button>
       <Button type="submit" disabled={!dirty}>{t("payroll.saveAdjustments")}</Button>
     </div>
+    {advanceNotice && <p role="status">{advanceNotice}</p>}
     {dirty && <p role="status">{t("payroll.unsavedAdjustments")}</p>}
   </fieldset></form>;
 }

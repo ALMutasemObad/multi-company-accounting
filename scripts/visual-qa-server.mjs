@@ -32,9 +32,9 @@ const attendanceDay = [null, { status: "LATE", checkIn: "08:20", checkOut: "16:3
 const attendanceMonth = [{ employee: staffMember, workdays: 3, presentDays: 2, lateDays: 1, absentDays: 0.5, leaveDays: 0.5, unrecordedDays: 0, workedMinutes: 970 }];
 const employeeAdvances = ["DRAFT", "PAID"].map((status, index) => ({
   id: `advance-${index}`, employee: staffMember, kind: index ? "ADVANCE" : "CUSTODY", status, currency: { code: "SAR", decimals: 2 }, amount: "1000.0000",
-  settledAmount: index ? "400.0000" : "0.0000", outstandingAmount: index ? "600.0000" : "0.0000", purpose: "مصروفات تشغيلية للفرع", dueOn: "2026-01-31",
+  installmentAmount: index ? "400.0000" : null, settledAmount: index ? "400.0000" : "0.0000", outstandingAmount: index ? "600.0000" : "0.0000", purpose: "مصروفات تشغيلية للفرع", dueOn: "2026-01-31",
   paidOn: index ? "2026-01-01" : null, documentNumber: index ? "20260101-20261231-000001" : null, cancelReason: null, version: index, createdAt: "2026-01-01T08:00:00.000Z",
-  settlements: index ? [{ id: "settlement-1", kind: "SALARY_DEDUCTION", amount: "400.0000", settledOn: "2026-01-15", description: "راتب يناير", documentNumber: "20260101-20261231-000002", reversedOn: null }] : [],
+  settlements: index ? [{ id: "settlement-1", kind: "SALARY_DEDUCTION", amount: "400.0000", settledOn: "2026-01-15", description: "راتب يناير", documentNumber: "20260101-20261231-000002", reversedOn: null, fromPayroll: true }] : [],
 }));
 const visualQaPermissions = [
   "accounts.view",
