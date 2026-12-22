@@ -81,7 +81,7 @@ export const viewPermissionPolicies: Record<TenantProtectedView, PermissionPolic
   professionalProjects: { permission: "professional_projects.view" },
   generalProjects: { permission: "general_projects.view" },
   payroll: { permission: "payroll.view" },
-  humanResources: { anyOf: ["hr.employees.view", "hr.structure.view"] },
+  humanResources: { anyOf: ["hr.employees.view", "hr.structure.view", "hr.leave.view"] },
   employeeExpenses: { anyOf: ["employee_expenses.view", "employee_expenses.review"] },
   employeeAdvances: { permission: "employee_advances.view" },
   leaveRequests: { anyOf: ["hr.leave.request", "hr.leave.view"] },

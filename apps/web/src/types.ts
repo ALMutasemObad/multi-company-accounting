@@ -1814,6 +1814,21 @@ export type HrLeaveBalance = {
   createdAt: string;
   updatedAt: string;
 };
+export type HrLeaveYearClosingPreview = ListResponse<{
+  balanceId: string;
+  employee: EmployeeReference;
+  leaveType: HrLeaveBalance["leaveType"];
+  remainingDays: number;
+  carryDays: number;
+  expiryDays: number;
+}> & { leaveYear: number; periodEnd: string; ended: boolean; pendingRequests: number };
+export type HrLeaveYearClosingResult = {
+  leaveYear: number;
+  closedBalances: number;
+  carriedDays: number;
+  expiredDays: number;
+  remainingBalances: number;
+};
 export type HrLeaveBalanceMovement = {
   id: string;
   movementType: HrLeaveMovementType;

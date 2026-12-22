@@ -469,6 +469,8 @@ export const localeDictionary = {
   "errors.LEAVE_RETURN_NOT_EARLIER": "آخری لیا گیا دن چھٹی کے اندر اور منصوبہ بند اختتام سے پہلے ہونا چاہیے۔",
   "errors.LEAVE_NOTHING_CONSUMED": "کوئی شمار شدہ دن نہیں لیا گیا۔ اس کے بجائے چھٹی منسوخ کریں۔",
   "errors.LEAVE_SELF_DECISION": "ملازم اپنی چھٹی پر فیصلہ نہیں کر سکتا۔",
+  "errors.LEAVE_YEAR_HAS_PENDING_REQUESTS": "اس سال کی چھٹی کی درخواستیں فیصلے کی منتظر ہیں۔ پہلے ان پر فیصلہ کریں۔",
+  "errors.LEAVE_YEAR_NOT_ENDED": "چھٹی کا سال ختم ہونے کے بعد ہی بند کیا جا سکتا ہے۔",
   "errors.EMPLOYEE_ON_APPROVED_LEAVE": "ملازم منظور شدہ چھٹی پر ہے۔ چھٹی کی درخواستوں میں جلد واپسی درج کریں۔",
   "errors.NOT_REQUESTER": "صرف درخواست بھیجنے والا ہی اسے واپس لے سکتا ہے۔",
   "errors.CANCEL_NOT_SUPPORTED": "اس قسم کی درخواست واپس نہیں لی جا سکتی۔ منظور کنندہ سے مسترد کرنے کو کہیں۔",

@@ -11,6 +11,7 @@ import type {
   ListResponse,
 } from "../types";
 import { Button, Modal, Spinner } from "../ui";
+import { HrLeaveYearClosing } from "./HrLeaveYearClosing";
 
 type Notice = (message: string, tone?: "success" | "error") => void;
 
@@ -29,7 +30,7 @@ const numberField = (data: FormData, name: string) => {
 /**
  * ADR-050 foundation panel: leave types with policy settings, per-company
  * leave settings, balances with their movement ledger, grants and manual
- * adjustments. Requests/approvals arrive in the next slice.
+ * adjustments. Requests live in LeaveRequestsPage.
  */
 export function HrLeavePanel({ notify, canManage, canViewEmployees }: {
   notify: Notice;
@@ -47,6 +48,7 @@ export function HrLeavePanel({ notify, canManage, canViewEmployees }: {
   const [working, setWorking] = useState(false);
   const [error, setError] = useState("");
   const [typeModal, setTypeModal] = useState<HrLeaveType | "new" | null>(null);
+  const [closingYear, setClosingYear] = useState<number | null>(null);
   const [adjusting, setAdjusting] = useState<HrLeaveBalance | null>(null);
   const [movements, setMovements] = useState<Record<string, HrLeaveBalanceMovement[]>>({});
 
@@ -260,7 +262,9 @@ export function HrLeavePanel({ notify, canManage, canViewEmployees }: {
     </div>
 
     <article className="panel hr-structure-panel">
-      <header><div><h2>{copy["hrLeave.balances"]}</h2><p>{copy["hrLeave.grantDescription"]}</p></div></header>
+      <header><div><h2>{copy["hrLeave.balances"]}</h2><p>{copy["hrLeave.grantDescription"]}</p></div>
+        {canManage && leaveYear >= 2000 && leaveYear < 2100 && <Button variant="secondary" disabled={working} onClick={() => setClosingYear(leaveYear)}>{copy["hrLeave.close"]}</Button>}
+      </header>
       <label><span>{copy["hrLeave.leaveYear"]}</span>
         <input type="number" min={2000} max={2100} value={leaveYear} onChange={(event) => { const year = Number(event.target.value); setLeaveYear(year); if (year >= 2000 && year <= 2100) void load(year); }} />
       </label>
@@ -329,6 +333,9 @@ export function HrLeavePanel({ notify, canManage, canViewEmployees }: {
         </div>
       </form>
     </Modal>}
+
+    {closingYear !== null && canManage && <HrLeaveYearClosing leaveYear={closingYear} copy={copy} notify={notify} onClose={() => setClosingYear(null)}
+      onClosed={() => { setClosingYear(null); setMovements({}); void load(leaveYear); }} />}
 
     {adjusting && canManage && <Modal title={copy["hrLeave.adjust"]} description={localizedReferenceName(adjusting.employee)} onClose={() => setAdjusting(null)}>
       <form className="modal-form form-grid" onSubmit={adjust}>

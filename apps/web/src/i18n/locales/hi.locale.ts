@@ -469,6 +469,8 @@ export const localeDictionary = {
   "errors.LEAVE_RETURN_NOT_EARLIER": "अंतिम लिया गया दिन छुट्टी के भीतर और नियोजित अंत से पहले होना चाहिए।",
   "errors.LEAVE_NOTHING_CONSUMED": "कोई गिना दिन नहीं लिया गया। इसके बजाय छुट्टी रद्द करें।",
   "errors.LEAVE_SELF_DECISION": "कर्मचारी अपनी छुट्टी पर निर्णय नहीं ले सकता।",
+  "errors.LEAVE_YEAR_HAS_PENDING_REQUESTS": "इस वर्ष के छुट्टी अनुरोध निर्णय की प्रतीक्षा में हैं। पहले उन पर निर्णय लें।",
+  "errors.LEAVE_YEAR_NOT_ENDED": "छुट्टी वर्ष समाप्त होने के बाद ही बंद किया जा सकता है।",
   "errors.EMPLOYEE_ON_APPROVED_LEAVE": "कर्मचारी स्वीकृत छुट्टी पर है। छुट्टी अनुरोधों में शीघ्र वापसी दर्ज करें।",
   "errors.NOT_REQUESTER": "केवल अनुरोध भेजने वाला ही इसे वापस ले सकता है।",
   "errors.CANCEL_NOT_SUPPORTED": "इस प्रकार का अनुरोध वापस नहीं लिया जा सकता। स्वीकर्ता से अस्वीकार करने को कहें।",

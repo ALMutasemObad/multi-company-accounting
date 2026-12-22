@@ -469,6 +469,8 @@ export const localeDictionary = {
   "errors.LEAVE_RETURN_NOT_EARLIER": "The last day taken must be inside the leave and before its planned end.",
   "errors.LEAVE_NOTHING_CONSUMED": "No counted day was taken. Cancel the leave instead.",
   "errors.LEAVE_SELF_DECISION": "Employees cannot decide on their own leave.",
+  "errors.LEAVE_YEAR_HAS_PENDING_REQUESTS": "The year has leave requests waiting for a decision. Decide them first.",
+  "errors.LEAVE_YEAR_NOT_ENDED": "A leave year can be closed only after it ends.",
   "errors.EMPLOYEE_ON_APPROVED_LEAVE": "The employee is on approved leave. Record the early return in leave requests.",
   "errors.NOT_REQUESTER": "Only the person who sent the request can withdraw it.",
   "errors.CANCEL_NOT_SUPPORTED": "This kind of request cannot be withdrawn. Ask the approver to reject it.",
