@@ -59,7 +59,7 @@ export function ReportsPage({ canViewFinancialReports = true, canManageInventory
   const availableTabOrder: readonly Tab[] = canViewFinancialReports
     ? (canManageInventoryCounts ? [...reportTabOrder, "inventory"] : reportTabOrder)
     : ["inventory"];
-  useEffect(() => { if (!canViewFinancialReports) setTab("inventory"); }, [canViewFinancialReports]);
+  if (!canViewFinancialReports && tab !== "inventory") setTab("inventory");
   const [dateFrom, setDateFrom] = useState(initial.dateFrom);
   const [dateTo, setDateTo] = useState(initial.dateTo);
   const [compareEnabled, setCompareEnabled] = useState(false);

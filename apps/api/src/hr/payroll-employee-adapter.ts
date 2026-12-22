@@ -13,6 +13,12 @@ export class PayrollEmployeeAdapter implements PayrollEmployeePort {
   find(tx: Prisma.TransactionClient, companyId: bigint, publicId: string) {
     return tx.employee.findFirst({ where: { companyId, publicId }, select });
   }
+  async branches(tx: Prisma.TransactionClient, companyId: bigint, publicIds: readonly string[]) {
+    if (!publicIds.length) return new Map<string, bigint | null>();
+    const rows = await tx.employee.findMany({ where: { companyId, publicId: { in: [...new Set(publicIds)] } },
+      select: { publicId: true, branchId: true } });
+    return new Map(rows.map(row => [row.publicId, row.branchId] as const));
+  }
   async lock(tx: Prisma.TransactionClient, companyId: bigint, ids: readonly bigint[]) {
     if (!ids.length) return [];
     if (ids.length > 200) throw new Error("PAYROLL_EMPLOYEE_LIMIT");

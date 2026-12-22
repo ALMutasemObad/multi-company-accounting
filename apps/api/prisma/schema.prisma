@@ -3165,6 +3165,8 @@ model Employee {
   workLocation              String?                @map("work_location") @db.VarChar(160)
   /// ADR-050: ON_LEAVE set by hand; the leave status sync leaves this employee alone.
   manualLeaveStatus         Boolean                @default(false) @map("manual_leave_status")
+  /// ADR-035 phase 3b-3: the branch whose payroll and expense costs the employee carries. Null means the head office.
+  branchId                  BigInt?                @map("branch_id") @db.UnsignedBigInt
   version                   Int                    @default(0) @db.UnsignedInt
   createdById               BigInt                 @map("created_by_id") @db.UnsignedBigInt
   updatedById               BigInt                 @map("updated_by_id") @db.UnsignedBigInt
@@ -3174,6 +3176,7 @@ model Employee {
   identityAssignment        UserCompany?           @relation(fields: [userId, companyId], references: [userId, companyId], onDelete: Restrict, onUpdate: Restrict)
   department                HrDepartment?          @relation(fields: [departmentId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
   position                  HrPosition?            @relation(fields: [positionId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  branch                    Branch?                @relation(fields: [branchId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
   manager                   Employee?              @relation("EmployeeManager", fields: [managerEmployeeId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
   directReports             Employee[]             @relation("EmployeeManager")
   contracts                 EmploymentContract[]
@@ -3196,6 +3199,7 @@ model Employee {
   @@index([departmentId, companyId, status])
   @@index([positionId, companyId, status])
   @@index([managerEmployeeId, companyId, status])
+  @@index([branchId, companyId])
   @@map("employees")
 }
 
@@ -3629,6 +3633,7 @@ model Branch {
   fixedAssetDepreciationLines FixedAssetDepreciationLine[]
   fixedAssetMovementsFrom   FixedAssetMovement[] @relation("FixedAssetMovementFromBranch")
   fixedAssetMovementsTo     FixedAssetMovement[] @relation("FixedAssetMovementToBranch")
+  employees                 Employee[]
 
   @@unique([companyId, code])
   @@unique([id, companyId])

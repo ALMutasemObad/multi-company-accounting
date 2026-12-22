@@ -12,6 +12,7 @@ import type {
 import { Button, EmptyState, Icon, PageHeader, Spinner } from "./ui";
 import "./organization-owner.css";
 import { CreateGroupCompany } from "./group-company-onboarding/CreateGroupCompany";
+import { useOnChange } from "./use-on-change";
 
 const roles: OrganizationMembershipRole[] = ["OWNER", "ADMIN", "VIEWER"];
 
@@ -259,7 +260,7 @@ function MemberRow({
   const [role, setRole] = useState(member.role);
   const [active, setActive] = useState(member.isActive);
   const editable = canManageOwners || member.role === "VIEWER";
-  useEffect(() => { setRole(member.role); setActive(member.isActive); }, [member]);
+  useOnChange(member, () => { setRole(member.role); setActive(member.isActive); });
   return <tr>
     <td><strong>{member.user.displayName}</strong><small dir="ltr">{member.user.email}</small></td>
     <td><select aria-label={t("organization.members.role")} disabled={!editable || busy} value={role} onChange={(event) => setRole(event.target.value as OrganizationMembershipRole)}>{(canManageOwners ? roles : ["VIEWER" as const]).map((item) => <option key={item} value={item}>{t(`organization.role.${item}`)}</option>)}</select></td>

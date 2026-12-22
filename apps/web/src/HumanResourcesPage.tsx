@@ -2,6 +2,7 @@ import { type FormEvent, type KeyboardEvent, useCallback, useEffect, useMemo, us
 import { api, idempotencyKey } from "./api";
 import { allows } from "./authorization";
 import { useAuthorization } from "./authorization-context";
+import { branchLabel, useActiveBranches } from "./BranchesPanel";
 import { localizedReferenceName, useI18n } from "./i18n";
 import { arHumanResources, enHumanResources, hiHumanResources, urHumanResources } from "./i18n/locales/human-resources";
 import { createLatestRequestLane } from "./human-resources/latest-request";
@@ -52,6 +53,11 @@ function employeePath(input: {
   if (input.status) query.set("status", input.status);
   if (input.departmentId) query.set("departmentId", input.departmentId);
   return `/hr/employees?${query}`;
+}
+
+/** ADR-035 phase 3b-3: the branch field is sent only when the form shows it; empty means the head office. */
+function employeeBranchBody(data: FormData) {
+  return data.has("branchId") ? { branchId: String(data.get("branchId") ?? "") || null } : {};
 }
 
 function dateLabel(value: string, locale: string) {
@@ -240,6 +246,7 @@ export function HumanResourcesPage({ notify }: { notify: Notice }) {
           employmentType: String(data.get("employmentType") ?? "FULL_TIME"),
           hireDate: String(data.get("hireDate") ?? ""),
           workLocation: String(data.get("workLocation") ?? "").trim() || null,
+          ...employeeBranchBody(data),
         }),
       });
       setCreateEmployeeOpen(false);
@@ -276,6 +283,7 @@ export function HumanResourcesPage({ notify }: { notify: Notice }) {
           employmentType: String(data.get("employmentType") ?? "FULL_TIME"),
           hireDate: String(data.get("hireDate") ?? ""),
           workLocation: String(data.get("workLocation") ?? "").trim() || null,
+          ...employeeBranchBody(data),
         }),
       });
       setEditEmployeeOpen(false);
@@ -505,6 +513,7 @@ export function HumanResourcesPage({ notify }: { notify: Notice }) {
                     <div><dt>{t("hr.hireDate")}</dt><dd>{dateLabel(selected.hireDate, intlLocale)}</dd></div>
                     <div><dt>{t("hr.manager")}</dt><dd>{selected.manager ? localizedReferenceName(selected.manager) : t("hr.notAssigned")}</dd></div>
                     <div><dt>{t("hr.workLocation")}</dt><dd>{selected.workLocation ?? t("hr.notAssigned")}</dd></div>
+                    {selected.branch && <div><dt>{t("hr.branch")}</dt><dd>{branchLabel(selected.branch)}</dd></div>}
                     <div><dt>{t("hr.linkedUser")}</dt><dd>{selected.linkedUser?.displayName ?? t("hr.notLinked")}</dd></div>
                   </dl>
                   {selected.status !== "TERMINATED" && canManageEmployees && <div className="row-actions hr-actions"><Button variant="secondary" onClick={() => setEditEmployeeOpen(true)} disabled={working}>{t("hr.editEmployee")}</Button>
@@ -598,6 +607,7 @@ function EmployeeModal({ title, description, employee, employees, departments, p
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
 }) {
   const { t } = useI18n();
+  const branches = useActiveBranches();
   return <Modal title={title} description={description} onClose={onClose} wide><form className="modal-form form-grid" onSubmit={onSubmit}>
     <label><span>{t("hr.nameAr")}</span><input name="nameAr" maxLength={160} defaultValue={employee?.nameAr ?? ""} required /></label>
     <label><span>{t("hr.nameEn")}</span><input name="nameEn" maxLength={160} dir="ltr" defaultValue={employee?.nameEn ?? ""} /></label>
@@ -606,7 +616,12 @@ function EmployeeModal({ title, description, employee, employees, departments, p
     <label><span>{t("hr.manager")}</span><select name="managerEmployeeId" defaultValue={employee?.manager?.id ?? ""}><option value="">{t("hr.notAssigned")}</option>{employees.map((item) => <option key={item.id} value={item.id}>{item.employeeNumber} — {localizedReferenceName(item)}</option>)}</select></label>
     <label><span>{t("hr.typeLabel")}</span><select name="employmentType" defaultValue={employee?.employmentType ?? "FULL_TIME"}>{(["FULL_TIME", "PART_TIME", "CONTRACTOR", "INTERN"] as HrEmploymentType[]).map((value) => <option key={value} value={value}>{t(`hr.employmentType.${value}`)}</option>)}</select></label>
     <label><span>{t("hr.hireDate")}</span><input name="hireDate" type="date" defaultValue={employee?.hireDate ?? today()} required /></label>
-    <label className="form-span-2"><span>{t("hr.workLocation")}</span><input name="workLocation" maxLength={160} defaultValue={employee?.workLocation ?? ""} /></label>
+    <label className={branches.length > 1 ? undefined : "form-span-2"}><span>{t("hr.workLocation")}</span><input name="workLocation" maxLength={160} defaultValue={employee?.workLocation ?? ""} /></label>
+    {branches.length > 1 && <label><span>{t("hr.branch")}</span><select name="branchId" defaultValue={employee?.branch && !employee.branch.isHeadOffice ? employee.branch.id : ""}>
+      <option value="">{branchLabel(branches.find((branch) => branch.isHeadOffice) ?? branches[0]!)}</option>
+      {employee?.branch && !employee.branch.isHeadOffice && !branches.some((branch) => branch.id === employee.branch!.id) && <option value={employee.branch.id}>{branchLabel(employee.branch)}</option>}
+      {branches.filter((branch) => !branch.isHeadOffice).map((branch) => <option key={branch.id} value={branch.id}>{branchLabel(branch)}</option>)}
+    </select></label>}
     <div className="modal-actions form-span-2"><Button variant="secondary" type="button" onClick={onClose}>{t("common.cancel")}</Button><Button type="submit" disabled={working}>{employee ? t("hr.save") : t("hr.newEmployee")}</Button></div>
   </form></Modal>;
 }

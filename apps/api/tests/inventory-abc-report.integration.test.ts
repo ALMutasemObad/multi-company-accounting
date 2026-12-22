@@ -1,3 +1,4 @@
+import { ensureHeadOfficeBranch } from "../src/branches/branch-reference.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createDatabase } from "../src/database.js";
 import { userBranchScope } from "../src/branches/branch-reference.js";
@@ -53,10 +54,10 @@ describe.runIf(enabled)("inventory ABC classification report (IT-ABC) with Maria
       data: { companyId, code: "IT-ABC-U", nameAr: "حبة ABC" },
     })).id;
     warehouseId = (await prisma!.warehouse.create({
-      data: { companyId, code: "IT-ABC-W1", nameAr: "مستودع ABC الأول" },
+      data: { branchId: await ensureHeadOfficeBranch(prisma!, companyId), companyId, code: "IT-ABC-W1", nameAr: "مستودع ABC الأول" },
     })).id;
     otherWarehouseId = (await prisma!.warehouse.create({
-      data: { companyId, code: "IT-ABC-W2", nameAr: "مستودع ABC الثاني" },
+      data: { branchId: await ensureHeadOfficeBranch(prisma!, companyId), companyId, code: "IT-ABC-W2", nameAr: "مستودع ABC الثاني" },
     })).id;
     for (const code of ["A1", "A2", "B1", "C1", "D1"]) {
       const item = await prisma!.inventoryItem.create({

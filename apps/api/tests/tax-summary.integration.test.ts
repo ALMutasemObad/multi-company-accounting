@@ -1,3 +1,4 @@
+import { ensureHeadOfficeBranch } from "../src/branches/branch-reference.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createDatabase } from "../src/database.js";
 import { parseOpenApiResponseBody } from "../src/generated/openapi-request-guards.js";
@@ -28,7 +29,7 @@ describe.runIf(enabled)("tax summary report with MariaDB", () => {
     await prisma!.companyAccountingDefaultMapping.deleteMany({ where: { companyId: targetCompanyId } });
     await prisma!.account.deleteMany({ where: { companyId: targetCompanyId } });
     await prisma!.companyCurrency.deleteMany({ where: { companyId: targetCompanyId } });
-    await prisma!.company.delete({ where: { id: targetCompanyId } });
+    await prisma!.branch.deleteMany({ where: { companyId: targetCompanyId } }); await prisma!.masterDataCodeSequence.deleteMany({ where: { companyId: targetCompanyId } }); await prisma!.company.delete({ where: { id: targetCompanyId } });
   }
 
   async function createFixture(name: string, outputNet: string, outputTax: string, documentDate: string, withPurchase: boolean) {
@@ -49,11 +50,11 @@ describe.runIf(enabled)("tax summary report with MariaDB", () => {
     ]);
     const year = await prisma!.fiscalYear.create({ data: { companyId: company.id, name: "سنة التقرير الضريبي", startDate: new Date("2058-01-01T00:00:00.000Z"), endDate: new Date("2058-12-31T00:00:00.000Z"), periods: { create: { periodNumber: 1, name: "فترة التقرير", startDate: new Date("2058-01-01T00:00:00.000Z"), endDate: new Date("2058-12-31T00:00:00.000Z") } } }, include: { periods: true } });
     const periodId = year.periods[0]!.id;
-    const salesDocument = await prisma!.accountingDocument.create({ data: { companyId: company.id, fiscalPeriodId: periodId, documentType: "SALES_INVOICE", documentNumber: "SI-TAX-1", documentDate: new Date(`${documentDate}T00:00:00.000Z`), description: "فاتورة اختبار التقرير الضريبي", status: "POSTED", createdBy: userId, postedBy: userId, postedAt: new Date() } });
+    const salesDocument = await prisma!.accountingDocument.create({ data: { branchId: await ensureHeadOfficeBranch(prisma!, company.id), companyId: company.id, fiscalPeriodId: periodId, documentType: "SALES_INVOICE", documentNumber: "SI-TAX-1", documentDate: new Date(`${documentDate}T00:00:00.000Z`), description: "فاتورة اختبار التقرير الضريبي", status: "POSTED", createdBy: userId, postedBy: userId, postedAt: new Date() } });
     const sales = await prisma!.salesInvoice.create({ data: { companyId: company.id, accountingDocumentId: salesDocument.id, customerId: customer.id, currencyId: company.baseCurrencyId, exchangeRate: "1.00000000", dueDate: salesDocument.documentDate, subtotal: outputNet, discountTotal: "0.0000", taxableTotal: outputNet, taxTotal: outputTax, total: String(Number(outputNet) + Number(outputTax)), baseTotal: String(Number(outputNet) + Number(outputTax)), customerNameSnapshot: customer.nameAr } });
     await prisma!.salesInvoiceLine.create({ data: { companyId: company.id, salesInvoiceId: sales.id, lineNumber: 1, revenueAccountId: revenue.id, taxRateId: taxRate.id, description: "خدمة خاضعة", quantity: "1.000000", unitPrice: outputNet, discountAmount: "0.0000", netAmount: outputNet, taxRateSnapshot: "15.0000", taxAmount: outputTax, totalAmount: String(Number(outputNet) + Number(outputTax)) } });
     if (withPurchase) {
-      const purchaseDocument = await prisma!.accountingDocument.create({ data: { companyId: company.id, fiscalPeriodId: periodId, documentType: "PURCHASE_INVOICE", documentNumber: "PI-TAX-1", documentDate: new Date("2058-07-12T00:00:00.000Z"), description: "فاتورة مشتريات اختبارية", status: "POSTED", createdBy: userId, postedBy: userId, postedAt: new Date() } });
+      const purchaseDocument = await prisma!.accountingDocument.create({ data: { branchId: await ensureHeadOfficeBranch(prisma!, company.id), companyId: company.id, fiscalPeriodId: periodId, documentType: "PURCHASE_INVOICE", documentNumber: "PI-TAX-1", documentDate: new Date("2058-07-12T00:00:00.000Z"), description: "فاتورة مشتريات اختبارية", status: "POSTED", createdBy: userId, postedBy: userId, postedAt: new Date() } });
       const purchase = await prisma!.purchaseInvoice.create({ data: { companyId: company.id, accountingDocumentId: purchaseDocument.id, supplierId: supplier.id, currencyId: company.baseCurrencyId, exchangeRate: "1.00000000", dueDate: purchaseDocument.documentDate, subtotal: "40.0000", discountTotal: "0.0000", taxableTotal: "40.0000", taxTotal: "6.0000", total: "46.0000", baseTotal: "46.0000", supplierNameSnapshot: supplier.nameAr } });
       await prisma!.purchaseInvoiceLine.create({ data: { companyId: company.id, purchaseInvoiceId: purchase.id, lineNumber: 1, debitAccountId: expense.id, taxRateId: taxRate.id, description: "مصروف خاضع", quantity: "1.000000", unitPrice: "40.0000", discountAmount: "0.0000", netAmount: "40.0000", taxRateSnapshot: "15.0000", taxAmount: "6.0000", totalAmount: "46.0000" } });
     }
@@ -67,7 +68,7 @@ describe.runIf(enabled)("tax summary report with MariaDB", () => {
     for (const company of leaked) await cleanupCompany(company.id);
     const primary = await createFixture(`TAX-SUMMARY-IT-${Date.now()}`, "100.0000", "15.0000", "2058-07-10", true);
     companyId = primary.companyId;
-    const reversal = await prisma!.accountingDocument.create({ data: { companyId, fiscalPeriodId: primary.periodId, documentType: "SALES_INVOICE", documentNumber: "SI-TAX-1-REV", documentDate: new Date("2058-08-10T00:00:00.000Z"), description: "عكس فاتورة التقرير الضريبي", status: "POSTED", createdBy: userId, postedBy: userId, postedAt: new Date() } });
+    const reversal = await prisma!.accountingDocument.create({ data: { branchId: await ensureHeadOfficeBranch(prisma!, companyId), companyId, fiscalPeriodId: primary.periodId, documentType: "SALES_INVOICE", documentNumber: "SI-TAX-1-REV", documentDate: new Date("2058-08-10T00:00:00.000Z"), description: "عكس فاتورة التقرير الضريبي", status: "POSTED", createdBy: userId, postedBy: userId, postedAt: new Date() } });
     await prisma!.accountingDocument.update({ where: { id: primary.salesDocumentId }, data: { status: "REVERSED", reversedByDocumentId: reversal.id } });
     foreignCompanyId = (await createFixture(`TAX-SUMMARY-IT-FOREIGN-${Date.now()}`, "1000.0000", "150.0000", "2058-08-05", false)).companyId;
     service = new TaxSummaryService(prisma!, new PrismaTaxSummaryQueryAdapter());

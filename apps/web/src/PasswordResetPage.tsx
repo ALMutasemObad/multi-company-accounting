@@ -14,7 +14,7 @@ function tokenFromHash() {
 export function PasswordResetPage({ onBackToLogin }: { onBackToLogin: () => void }) {
   const { dir, locale, t } = useI18n();
   const brand = localizedBrand(t);
-  const token = useMemo(tokenFromHash, []);
+  const token = useMemo(() => tokenFromHash(), []);
   const [stage, setStage] = useState<"request" | "sent" | "reset" | "completed">(token ? "reset" : "request");
   const [validationError, setValidationError] = useState("");
   const action = useAuthAction();
