@@ -110,7 +110,15 @@ export type FixedAssetInput = {
   location?: string | null | undefined;
   custodianName?: string | null | undefined;
   status?: ActiveFixedAssetStatus | undefined;
-} & FixedAssetDepreciationFields;
+} & FixedAssetDepreciationFields & FixedAssetCoverFields;
+
+/** ADR-103: warranty and insurance cover on the card; every field is optional. */
+export type FixedAssetCoverFields = {
+  warrantyEndDate?: string | null | undefined;
+  insurerName?: string | null | undefined;
+  insurancePolicyNumber?: string | null | undefined;
+  insuranceEndDate?: string | null | undefined;
+};
 
 /** ADR-046: the asset's own depreciation figures; each falls back to a default. */
 export type FixedAssetDepreciationFields = {
@@ -132,7 +140,7 @@ export type FixedAssetUpdate = {
   acquisitionDate?: string | undefined;
   acquisitionCost?: string | undefined;
   status?: ActiveFixedAssetStatus | undefined;
-} & FixedAssetDepreciationFields;
+} & FixedAssetDepreciationFields & FixedAssetCoverFields;
 
 export type ActiveFixedAssetStatus = Exclude<FixedAssetStatus, "VOIDED" | "DISPOSED">;
 
@@ -417,6 +425,7 @@ export class FixedAssetService {
               ...depreciation,
               location: nullableTrimmed(input.location) ?? null,
               custodianName: nullableTrimmed(input.custodianName) ?? null,
+              ...coverData(input),
               status: input.status ?? "IN_USE",
             },
             include: assetInclude,
@@ -471,6 +480,8 @@ export class FixedAssetService {
               ...(input.acquisitionDate === undefined ? {} : { acquisitionDate: toDate(input.acquisitionDate) }),
               ...(input.acquisitionCost === undefined ? {} : { acquisitionCost: new Prisma.Decimal(input.acquisitionCost) }),
               ...depreciation,
+
+              ...coverData(input),
               ...(input.status === undefined ? {} : { status: input.status }),
               version: { increment: 1 },
             },
@@ -575,6 +586,10 @@ export class FixedAssetService {
       openingAccumulatedDepreciation: value.openingAccumulatedDepreciation.toFixed(4),
       location: value.location,
       custodianName: value.custodianName,
+      warrantyEndDate: value.warrantyEndDate ? dateOnly(value.warrantyEndDate) : null,
+      insurerName: value.insurerName,
+      insurancePolicyNumber: value.insurancePolicyNumber,
+      insuranceEndDate: value.insuranceEndDate ? dateOnly(value.insuranceEndDate) : null,
       status: value.status,
       voidReason: value.voidReason,
       acquisitionSource: value.purchaseInvoiceLine
@@ -786,6 +801,10 @@ function assetFacts(value: {
   openingAccumulatedDepreciation: Prisma.Decimal;
   location: string | null;
   custodianName: string | null;
+  warrantyEndDate: Date | null;
+  insurerName: string | null;
+  insurancePolicyNumber: string | null;
+  insuranceEndDate: Date | null;
   status: FixedAssetStatus;
 }): Facts {
   return {
@@ -803,7 +822,27 @@ function assetFacts(value: {
     openingAccumulatedDepreciation: value.openingAccumulatedDepreciation.toFixed(4),
     location: value.location,
     custodianName: value.custodianName,
+    warrantyEndDate: value.warrantyEndDate ? dateOnly(value.warrantyEndDate) : null,
+    insurerName: value.insurerName,
+    insurancePolicyNumber: value.insurancePolicyNumber,
+    insuranceEndDate: value.insuranceEndDate ? dateOnly(value.insuranceEndDate) : null,
     status: value.status,
+  };
+}
+
+/** ADR-103: the cover fields a create or update writes; undefined keeps the stored value. */
+export function coverData(input: FixedAssetCoverFields) {
+  return {
+    ...(input.warrantyEndDate === undefined
+      ? {}
+      : { warrantyEndDate: input.warrantyEndDate === null ? null : toDate(input.warrantyEndDate) }),
+    ...(input.insurerName === undefined ? {} : { insurerName: nullableTrimmed(input.insurerName) ?? null }),
+    ...(input.insurancePolicyNumber === undefined
+      ? {}
+      : { insurancePolicyNumber: nullableTrimmed(input.insurancePolicyNumber) ?? null }),
+    ...(input.insuranceEndDate === undefined
+      ? {}
+      : { insuranceEndDate: input.insuranceEndDate === null ? null : toDate(input.insuranceEndDate) }),
   };
 }
 

@@ -663,6 +663,11 @@ export type FixedAsset = {
   openingAccumulatedDepreciation: string;
   location: string | null;
   custodianName: string | null;
+  // ADR-103: warranty and insurance cover on the card.
+  warrantyEndDate: string | null;
+  insurerName: string | null;
+  insurancePolicyNumber: string | null;
+  insuranceEndDate: string | null;
   status: FixedAssetStatus;
   voidReason: string | null;
   // ADR-048: the posted purchase invoice line the card was made from.
