@@ -228,7 +228,7 @@ export const localeDictionary = {
   "crm.kicker": "CRM और व्यवसाय विकास",
   "crm.title": "अवसर पाइपलाइन",
   "crm.description": "लीड को पहले संपर्क से अवसर और अगली कार्रवाई तक ले जाएँ, फिर सुरक्षित रूप से Sales ग्राहक में बदलें।",
-  "crm.legalBlocked": "CRM से कानूनी मामला तभी खुलता है जब अवसर जीता गया हो और उसके ग्राहक की F2 टकराव जाँच स्वीकृत हो। ethical-wall gate अभी नहीं बना है।",
+  "crm.legalBlocked": "अवसर जीतने के बाद CRM से कानूनी मामला खुलता है; उसके ग्राहक की स्वीकृत F2 टकराव जाँच जोड़ना अभी वैकल्पिक है। ethical-wall gate अभी नहीं बना है।",
   "crm.newLead": "नई लीड",
   "crm.search": "कोड या नाम से खोजें",
   "crm.searchAction": "खोजें",
