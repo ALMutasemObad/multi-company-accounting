@@ -1,3 +1,4 @@
+import { ensureHeadOfficeBranch } from "../src/branches/branch-reference.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createDatabase } from "../src/database.js";
 import {
@@ -60,7 +61,7 @@ describe.runIf(enabled)("inventory reorder levels and below-minimum report (ADR-
       data: { companyId, code: "IT-IRL-B2", nameAr: "فرع آخر لإعادة الطلب" },
     })).id;
     warehouseId = (await prisma!.warehouse.create({
-      data: { companyId, code: "IT-IRL-W1", nameAr: "مستودع إعادة الطلب" },
+      data: { branchId: await ensureHeadOfficeBranch(prisma!, companyId), companyId, code: "IT-IRL-W1", nameAr: "مستودع إعادة الطلب" },
     })).id;
     branchWarehouseId = (await prisma!.warehouse.create({
       data: { companyId, branchId, code: "IT-IRL-W2", nameAr: "مستودع فرع إعادة الطلب" },

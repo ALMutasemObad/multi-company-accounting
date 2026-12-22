@@ -5,6 +5,7 @@ import {
   createSalesInvoiceService,
 } from '../src/composition/create-financial-document-services.js';
 import { createDatabase } from '../src/database.js';
+import { ensureHeadOfficeBranch } from '../src/branches/branch-reference.js';
 import { TaxService } from '../src/tax/tax-service.js';
 import { PrismaAccountReferenceLockAdapter } from '../src/accounts/prisma-account-reference-lock-adapter.js';
 import { PrismaAccountingAccountQueryAdapter } from '../src/accounts/prisma-account-query-adapter.js';
@@ -20,6 +21,8 @@ const date = (value: string) => new Date(`${value}T00:00:00.000Z`);
 try {
   const currency = await prisma.currency.findUniqueOrThrow({ where: { scopeKey_code: { scopeKey: 'GLOBAL', code: 'SAR' } } });
   const company = await prisma.company.findFirstOrThrow({ where: { organization: { name: 'المؤسسة التجريبية' } } });
+  // ADR-035: demo documents belong to the head office.
+  const headOfficeId = await ensureHeadOfficeBranch(prisma, company.id);
   const admin = await prisma.user.findUniqueOrThrow({ where: { emailNormalized: 'admin@mcap.local' } });
   await prisma.company.update({
     where: { id: company.id },
@@ -196,7 +199,7 @@ try {
     if (existing) return existing;
     const period = periods[Number(input.documentDate.slice(5, 7)) - 1]!;
     return prisma.accountingDocument.create({ data: {
-      companyId: company.id, fiscalPeriodId: period.id, documentType: 'MANUAL_JOURNAL', documentNumber: input.number,
+      companyId: company.id, branchId: headOfficeId, fiscalPeriodId: period.id, documentType: 'MANUAL_JOURNAL', documentNumber: input.number,
       documentDate: date(input.documentDate), description: input.description, status: input.status ?? 'POSTED', createdBy: accountant.id,
       postedBy: input.status === 'DRAFT' ? null : admin.id, postedAt: input.status === 'DRAFT' ? null : postedAt,
       journalEntries: { create: { entryNumber: 1, entryDate: date(input.documentDate), description: input.description,
@@ -356,7 +359,7 @@ try {
     const posted = input.status !== 'DRAFT';
     return prisma.$transaction(async (tx) => {
       const document = await tx.accountingDocument.create({ data: {
-      companyId: company.id, fiscalPeriodId: period.id, documentType: 'RECEIPT', documentNumber: input.number, documentDate: date(input.documentDate), description: input.description,
+      companyId: company.id, branchId: headOfficeId, fiscalPeriodId: period.id, documentType: 'RECEIPT', documentNumber: input.number, documentDate: date(input.documentDate), description: input.description,
       status: posted ? 'POSTED' : 'DRAFT', createdBy: accountant.id, postedBy: posted ? admin.id : null, postedAt: posted ? postedAt : null,
       receipt: { create: { customerId: customer.id, counterAccountId: null, cashBankAccountId: cashAccount.id, paymentMethodId: cashAccount.accountType === 'CASH' ? cashMethod.id : transferMethod.id, currencyId: currency.id, exchangeRate: '1', amount: input.amount, baseAmount: input.amount, referenceNumber: cashAccount.accountType === 'BANK' ? `TR-${input.number}` : null, counterpartyNameSnapshot: customer.nameAr, counterpartyTaxLast4: customer.taxNumberLast4, counterpartyAddressSnapshot: 'المملكة العربية السعودية', notes: 'بيانات تجريبية', ...(input.receivableItemId ? { allocations: { create: { receivableItemId: input.receivableItemId, allocatedAmount: input.amount } } } : {}) } },
       ...(posted ? { journalEntries: { create: { entryNumber: 1, entryDate: date(input.documentDate), description: input.description, lines: { create: [
@@ -386,7 +389,7 @@ try {
     const posted = input.status !== 'DRAFT';
     return prisma.$transaction(async (tx) => {
       const document = await tx.accountingDocument.create({ data: {
-      companyId: company.id, fiscalPeriodId: period.id, documentType: 'PAYMENT', documentNumber: input.number, documentDate: date(input.documentDate), description: input.description,
+      companyId: company.id, branchId: headOfficeId, fiscalPeriodId: period.id, documentType: 'PAYMENT', documentNumber: input.number, documentDate: date(input.documentDate), description: input.description,
       status: posted ? 'POSTED' : 'DRAFT', createdBy: accountant.id, postedBy: posted ? admin.id : null, postedAt: posted ? postedAt : null,
       payment: { create: { supplierId: supplier.id, counterAccountId: null, cashBankAccountId: bankAccount.id, paymentMethodId: transferMethod.id, currencyId: currency.id, exchangeRate: '1', amount: input.amount, baseAmount: input.amount, referenceNumber: `PAY-${input.number}`, counterpartyNameSnapshot: supplier.nameAr, counterpartyTaxLast4: supplier.taxNumberLast4, counterpartyAddressSnapshot: 'المملكة العربية السعودية', notes: 'بيانات تجريبية', ...(input.payableItemId ? { allocations: { create: { payableItemId: input.payableItemId, allocatedAmount: input.amount } } } : {}) } },
       ...(posted ? { journalEntries: { create: { entryNumber: 1, entryDate: date(input.documentDate), description: input.description, lines: { create: [
