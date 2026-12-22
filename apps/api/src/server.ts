@@ -61,6 +61,7 @@ import { InventoryAgingReportService } from './inventory/inventory-aging-report/
 import { PrismaInventoryAgingReportPort } from './inventory/inventory-aging-report/prisma-inventory-aging-report-port.js';
 import { InventoryBinLocationService } from './inventory/bin-locations/bin-location-service.js';
 import { InventoryReorderLevelService } from './inventory/reorder-levels/reorder-level-service.js';
+import { InventoryStockCardService } from './inventory/stock-card/stock-card-service.js';
 import { BankStatementParser } from './treasury/reconciliation/bank-statement-parser.js';
 import { PrismaReconciliationLedgerQueryAdapter } from './treasury/reconciliation/adapters/prisma-reconciliation-ledger-query-adapter.js';
 import { BankReconciliationService } from './treasury/reconciliation/reconciliation-service.js';
@@ -81,8 +82,11 @@ import { PosRecoveryService } from './pos/recovery-service.js';
 import { PrismaPosRecoveryQueryAdapter } from './platform/prisma-pos-recovery-query-adapter.js';
 import { PrismaPosSaleQueryAdapter } from './pos/adapters/prisma-pos-sale-query-adapter.js';
 import { PrismaPosShiftTreasuryAdapter } from "./pos/adapters/prisma-pos-shift-treasury-adapter.js";
+import { SourceAccrualPosVarianceAdapter } from "./pos/adapters/source-accrual-pos-variance-adapter.js";
 import { PosShiftService } from "./pos/shift-service.js";
 import { PurchaseOrderService } from "./purchases/purchase-order-service.js";
+import { PurchaseRequestService } from "./purchases/purchase-request-service.js";
+import { PurchaseRequestApprovalAdapter } from "./purchases/purchase-request-approval-adapter.js";
 import { SalesOrderService } from "./sales/sales-order-service.js";
 import { BranchService } from "./branches/branch-service.js";
 import { BranchAccessService } from "./branches/branch-access-service.js";
@@ -121,6 +125,7 @@ import {
 import { createPlatformOperationsService } from './composition/create-platform-operations-service.js';
 import { PrismaAuditAppendAdapter } from './audit/prisma-audit-append-adapter.js';
 import { ProfessionalEmployeeAdapter } from './hr/professional-employee-adapter.js';
+import { ProfessionalOpportunityAdapter } from './crm/professional-opportunity-adapter.js';
 import { ProfessionalTimesheetApprovalAdapter } from './projects/professional-timesheet-approval-adapter.js';
 import { ProfessionalBillingCurrencyAdapter } from './companies/professional-billing-currency-adapter.js';
 import { ProfessionalBillingService } from './projects/professional-billing-service.js';
@@ -137,6 +142,7 @@ import { ReportingAccountUsageQueryAdapter } from './reports/reporting-account-u
 import { FixedAssetAccountUsageQueryAdapter } from './fixed-assets/fixed-asset-account-usage-query-adapter.js';
 import { FixedAssetService } from './fixed-assets/fixed-asset-service.js';
 import { FixedAssetCountService } from './fixed-assets/fixed-asset-count-service.js';
+import { FixedAssetCountReportService } from './fixed-assets/fixed-asset-count-report-service.js';
 import { FixedAssetDepreciationService } from './fixed-assets/fixed-asset-depreciation-service.js';
 import { FixedAssetAcquisitionService } from './fixed-assets/fixed-asset-acquisition-service.js';
 import { FixedAssetDisposalService } from './fixed-assets/fixed-asset-disposal-service.js';
@@ -335,10 +341,11 @@ const {
 const posSaleQueries = new PrismaPosSaleQueryAdapter(database);
 const pos = new PosService(database, salesInvoices, receipts, posSaleQueries, { credits: salesInvoices, refunds: receipts, detail: posSaleQueries });
 const purchaseOrders = new PurchaseOrderService(database, purchaseInvoices);
+const purchaseRequests = new PurchaseRequestService(database, purchaseOrders);
 const salesOrders = new SalesOrderService(database, salesInvoices);
 const branches = new BranchService(database);
 const branchAccess = new BranchAccessService(database);
-const posShifts = new PosShiftService(database, new PrismaPosShiftTreasuryAdapter());
+const posShifts = new PosShiftService(database, new PrismaPosShiftTreasuryAdapter(), new SourceAccrualPosVarianceAdapter(new SourceAccrualPostingService()));
 const posRecovery = new PosRecoveryService(new PrismaPosRecoveryQueryAdapter(database));
 const dataImports = new DataImportService(database, customers, suppliers, salesInvoices, purchaseInvoices, outboxAppender);
 const fiscal = new FiscalService(database);
@@ -353,6 +360,7 @@ const professionalProjects = new ProfessionalProjectService(
   new ProfessionalCustomerAdapter(database),
   new ProfessionalPeopleAdapter(database),
   new ProfessionalEmployeeAdapter(database),
+  new ProfessionalOpportunityAdapter(),
 );
 const professionalConflictChecks = new ProfessionalConflictCheckService(database, new ProfessionalCustomerAdapter(database));
 const generalProjects = new GeneralProjectService(database, new GeneralProjectEmployeeAdapter(database), new GeneralProjectCustomerAdapter(database));
@@ -393,6 +401,7 @@ const approvals = new ApprovalService(database, {
   EMPLOYEE_EXPENSE_CLAIM: new EmployeeExpenseApprovalAdapter(employeeExpenses),
   STOCK_COUNT_SESSION: new StockCountApprovalAdapter(inventoryMovements),
   FIXED_ASSET_DISPOSAL: new FixedAssetDisposalApprovalAdapter(fixedAssetDisposals),
+  PURCHASE_REQUEST: new PurchaseRequestApprovalAdapter(purchaseRequests),
 }, outboxAppender);
 const notifications = new NotificationService(database);
 const hr = new HrService(database, new HrIdentityAdapter(database));
@@ -505,6 +514,7 @@ async function startServer() {
     inventoryAgingReport,
     inventoryBinLocations: new InventoryBinLocationService(database),
     inventoryReorderLevels: new InventoryReorderLevelService(database),
+    inventoryStockCard: new InventoryStockCardService(database),
     receipts,
     suppliers,
     payments,
@@ -526,12 +536,14 @@ async function startServer() {
     posRecovery,
     posShifts,
     purchaseOrders,
+    purchaseRequests,
     salesOrders,
     branches,
     branchAccess,
     fixedAssets: new FixedAssetService(database, accountReferenceLocks, accountQueries),
     fixedAssetAcquisitions: new FixedAssetAcquisitionService(database),
     fixedAssetCounts: new FixedAssetCountService(database),
+    fixedAssetCountReport: new FixedAssetCountReportService(database),
     fixedAssetLabels: createFixedAssetLabelService(database),
     fixedAssetImport: createFixedAssetImportService(database),
     fixedAssetDepreciation: new FixedAssetDepreciationService(database),

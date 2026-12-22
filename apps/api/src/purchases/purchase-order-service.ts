@@ -4,6 +4,7 @@ import { IdempotentCommandExecutor } from "../platform/idempotent-command-execut
 import type { ActorContext } from "../platform/actor-context.js";
 import { reserveMasterDataCode } from "../platform/master-data-code-service.js";
 import type { PurchaseInvoiceImportPort } from "./purchase-invoice-ports.js";
+import { exportPurchaseOrderBacklog, purchaseOrderBacklog, type PurchaseOrderBacklogQuery } from "./purchase-order-backlog.js";
 
 /**
  * ADR-033: a purchase order is a supplier commitment with no ledger effect.
@@ -130,6 +131,15 @@ export class PurchaseOrderService {
     return { data: rows.map(PurchaseOrderService.json), total };
   }
 
+  /** ADR-084: the open purchase-order backlog report and its export. */
+  backlog(context: ActorContext, query: PurchaseOrderBacklogQuery) {
+    return purchaseOrderBacklog(this.prisma, context, query);
+  }
+
+  exportBacklog(context: ActorContext, query: PurchaseOrderBacklogQuery, format: "csv" | "xlsx" | "pdf") {
+    return exportPurchaseOrderBacklog(this.prisma, context, query, format);
+  }
+
   async get(context: ActorContext, id: bigint) {
     const row = await this.prisma.purchaseOrder.findFirst({ where: { id, companyId: context.companyId }, include });
     if (!row) throw new PurchaseOrderError("NOT_FOUND");
@@ -137,17 +147,23 @@ export class PurchaseOrderService {
   }
 
   async create(context: ActorContext, input: PurchaseOrderInput) {
-    return this.prisma.$transaction(async (tx) => {
-      const prepared = await this.prepare(tx, context.companyId, input);
-      const code = await reserveMasterDataCode(tx, context.companyId, "PURCHASE_ORDER");
-      const created = await tx.purchaseOrder.create({
-        data: { companyId: context.companyId, code, ...prepared.header, createdById: context.userId },
-      });
-      await tx.purchaseOrderLine.createMany({ data: prepared.lines.map((line) => ({ ...line, companyId: context.companyId, purchaseOrderId: created.id })) });
-      const order = await tx.purchaseOrder.findUniqueOrThrow({ where: { id_companyId: { id: created.id, companyId: context.companyId } }, include });
-      await this.audit(tx, context, "PURCHASE_ORDER_CREATED", order.id, { code });
-      return PurchaseOrderService.json(order);
+    return this.prisma.$transaction((tx) => this.createDraftInTransaction(tx, context, input));
+  }
+
+  /**
+   * Creates a draft order on the caller's transaction. ADR-092 uses it to turn an approved
+   * purchase request into an order atomically with the request's own transition.
+   */
+  async createDraftInTransaction(tx: Prisma.TransactionClient, context: ActorContext, input: PurchaseOrderInput, details?: Record<string, string>) {
+    const prepared = await this.prepare(tx, context.companyId, input);
+    const code = await reserveMasterDataCode(tx, context.companyId, "PURCHASE_ORDER");
+    const created = await tx.purchaseOrder.create({
+      data: { companyId: context.companyId, code, ...prepared.header, createdById: context.userId },
     });
+    await tx.purchaseOrderLine.createMany({ data: prepared.lines.map((line) => ({ ...line, companyId: context.companyId, purchaseOrderId: created.id })) });
+    const order = await tx.purchaseOrder.findUniqueOrThrow({ where: { id_companyId: { id: created.id, companyId: context.companyId } }, include });
+    await this.audit(tx, context, "PURCHASE_ORDER_CREATED", order.id, { code, ...details });
+    return PurchaseOrderService.json(order);
   }
 
   async update(context: ActorContext, id: bigint, version: number, input: PurchaseOrderInput) {
