@@ -2,7 +2,7 @@ openapi: 3.1.0
 jsonSchemaDialect: https://json-schema.org/draft/2020-12/schema
 info:
   title: Core Accounting MVP API
-  version: 1.93.0
+  version: 1.94.0
   description: 'مواصفات REST API للنواة المحاسبية القابلة للتوسع.
 
 
@@ -34333,6 +34333,10 @@ components:
           type: [string, 'null']
           format: uuid
           description: ADR-082. A won CRM opportunity of the same customer that no project was opened from yet. The caller also needs crm.convert.
+        accessMode:
+          type: string
+          enum: [COMPANY, RESTRICTED]
+          description: ADR-089. Omitted means COMPANY. RESTRICTED opens the project behind the ethical wall from creation, visible only to its members and explicit grants. The caller also needs professional_access.manage.
     ProfessionalConflictCheckStatus: { type: string, enum: [PENDING, CLEARED, DECLINED] }
     ProfessionalConflictPartyRole: { type: string, enum: [CLIENT, ADVERSE, RELATED] }
     ProfessionalConflictCheckRequest:

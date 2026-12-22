@@ -67,6 +67,8 @@ export function createProfessionalProjectRouter(auth: AuthService, projects: Pro
     const body = bodies.createProfessionalProject.parse(request.body);
     // ADR-082: opening a project from a CRM opportunity also changes the opportunity.
     if (body.opportunityId) await authorize(request, "crm.convert", true);
+    // ADR-089: opening a matter already restricted is an ethical-wall decision.
+    if (body.accessMode === "RESTRICTED") await authorize(request, "professional_access.manage", true);
     response.status(201).json(await projects.createProject(context, {
       ...body,
       idempotencyKey: idempotencyKey(request),
