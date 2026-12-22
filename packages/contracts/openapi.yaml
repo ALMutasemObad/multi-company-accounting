@@ -35327,7 +35327,7 @@ components:
       required: [version, lastLeaveDate, lastHalf, reason]
       properties:
         version: { type: integer, minimum: 0 }
-        lastLeaveDate: { type: string, format: date, description: Last day really taken as leave, not the first day back at work. }
+        lastLeaveDate: { type: string, format: date, description: 'Last day really taken as leave, not the first day back at work.' }
         lastHalf: { type: boolean, description: The employee worked the afternoon of lastLeaveDate. }
         reason: { type: string, minLength: 3, maxLength: 500 }
     CancelApprovalRequestRequest:
