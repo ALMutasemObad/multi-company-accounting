@@ -4657,7 +4657,6 @@ export const localeDictionary = {
   "errors.BASE_CURRENCY_NOT_FOUND": "कंपनी की आधार मुद्रा नहीं मिली।",
   "errors.BILLING_CURRENCY_MISMATCH": "बिलिंग मुद्रा सदस्यता मुद्रा से मेल नहीं खाती।",
   "errors.BOOK_MOVEMENT_ALREADY_MATCHED": "बही गति पहले से मिलान की जा चुकी है।",
-  "errors.BRANCH_ACCESS_DENIED": "आपको इस शाखा तक पहुँच नहीं है।",
   "errors.BRANCH_INACTIVE": "शाखा निष्क्रिय है।",
   "errors.BRANCH_IN_USE": "शाखा मौजूदा रिकॉर्ड में उपयोग में है, इसलिए यह पूरा नहीं हो सकता।",
   "errors.BRANCH_NOT_FOUND": "अनुरोधित शाखा नहीं मिली।",

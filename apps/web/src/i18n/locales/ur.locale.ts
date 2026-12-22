@@ -4657,7 +4657,6 @@ export const localeDictionary = {
   "errors.BASE_CURRENCY_NOT_FOUND": "کمپنی کی بنیادی کرنسی نہیں ملی۔",
   "errors.BILLING_CURRENCY_MISMATCH": "بلنگ کرنسی سبسکرپشن کرنسی سے مطابقت نہیں رکھتی۔",
   "errors.BOOK_MOVEMENT_ALREADY_MATCHED": "دفتر کی حرکت پہلے سے مطابق ہو چکی ہے۔",
-  "errors.BRANCH_ACCESS_DENIED": "آپ کو اس شاخ تک رسائی نہیں ہے۔",
   "errors.BRANCH_INACTIVE": "شاخ غیر فعال ہے۔",
   "errors.BRANCH_IN_USE": "شاخ موجودہ ریکارڈز میں استعمال ہو رہی ہے، اس لیے یہ مکمل نہیں ہو سکتا۔",
   "errors.BRANCH_NOT_FOUND": "درخواست کردہ شاخ نہیں ملی۔",

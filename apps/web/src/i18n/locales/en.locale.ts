@@ -4657,7 +4657,6 @@ export const localeDictionary = {
   "errors.BASE_CURRENCY_NOT_FOUND": "The company's base currency was not found.",
   "errors.BILLING_CURRENCY_MISMATCH": "The billing currency does not match the subscription currency.",
   "errors.BOOK_MOVEMENT_ALREADY_MATCHED": "The book movement is already matched.",
-  "errors.BRANCH_ACCESS_DENIED": "You do not have access to this branch.",
   "errors.BRANCH_INACTIVE": "The branch is inactive.",
   "errors.BRANCH_IN_USE": "The branch is in use by existing records, so this cannot be completed.",
   "errors.BRANCH_NOT_FOUND": "The requested branch was not found.",

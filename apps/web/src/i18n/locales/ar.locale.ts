@@ -4657,7 +4657,6 @@ export const localeDictionary = {
   "errors.BASE_CURRENCY_NOT_FOUND": "العملة الأساسية للشركة غير موجودة.",
   "errors.BILLING_CURRENCY_MISMATCH": "عملة الفوترة لا تطابق عملة الاشتراك.",
   "errors.BOOK_MOVEMENT_ALREADY_MATCHED": "حركة الدفاتر مطابقة من قبل.",
-  "errors.BRANCH_ACCESS_DENIED": "لا تملك صلاحية الوصول إلى هذا الفرع.",
   "errors.BRANCH_INACTIVE": "الفرع غير نشط.",
   "errors.BRANCH_IN_USE": "الفرع مستخدم في سجلات قائمة ولا يمكن إتمام الإجراء.",
   "errors.BRANCH_NOT_FOUND": "الفرع المطلوب غير موجود.",
