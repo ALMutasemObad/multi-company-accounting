@@ -129,7 +129,7 @@ async function httpFixture(context: BrowserContext) {
     if (path === '/organizations/workspaces' && record.method === 'GET') return reply(200, { data: [] });
     if (path === '/notifications' && record.method === 'GET') return reply(200, { data: [], unreadCount: 0 });
     const supportedRead = record.method === 'GET' && (['/pos/context/identity', '/pos/context/period', '/sales/catalog', '/sales/catalog/items/9',
-      '/customers', '/accounts', '/tax-rates', '/pos/sales'].includes(path) || fields.some(field => path === `/pos/context/options/${field}`
+      '/customers', '/accounts', '/tax-rates', '/pos/sales', '/pos/terminals'].includes(path) || fields.some(field => path === `/pos/context/options/${field}`
         || path === `/pos/context/references/${field}/${field === 'currencyId' ? '2' : '1'}`));
     const supportedPost = record.method === 'POST' && ['/inventory-barcodes/resolve', '/pos/checkouts', '/pos/checkouts/recovery'].includes(path);
     if (!supportedRead && !supportedPost) { unexpected.push(`${record.method} ${path}`); return error(501, 'UNEXPECTED_FIXTURE_REQUEST'); }
@@ -154,6 +154,7 @@ async function httpFixture(context: BrowserContext) {
     if (path === '/tax-rates' && record.method === 'GET') return reply(200, scoped(list([])));
     if (path === '/inventory-barcodes/resolve' && record.method === 'POST') return reply(200, scoped({ barcode: { id: '1', symbology: 'CODE_128', isPrimary: true }, inventoryItem: item }));
     if (path === '/pos/sales' && record.method === 'GET') return historyFailures.has(record.page) ? error(503, 'SERVICE_UNAVAILABLE') : reply(200, scoped(list([], 10)));
+    if (path === '/pos/terminals' && record.method === 'GET') return reply(200, scoped({ data: [] }));
     if (path === '/pos/checkouts' && record.method === 'POST') {
       expect(record.key).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
       // Ambiguous response only; the HTTP fixture never creates a financial result.
