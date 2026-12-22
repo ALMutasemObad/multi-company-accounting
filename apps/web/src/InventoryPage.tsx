@@ -34,6 +34,8 @@ import { inventoryReorderLevelsCopy } from "./i18n/locales/inventory-reorder-lev
 import { fixedAssetsCopy } from "./i18n/locales/fixed-assets";
 import { BinLocationsPanel } from "./inventory/BinLocationsPanel";
 import { inventoryBinLocationsCopy } from "./i18n/locales/inventory-bin-locations";
+import { inventoryMovementsExportCopy } from "./i18n/locales/inventory-movements-export";
+import { movementsExportQuery } from "./inventory/movements-export";
 import { StockCardModal } from "./inventory/StockCardPanel";
 import { inventoryStockCardCopy } from "./i18n/locales/inventory-stock-card";
 
@@ -211,6 +213,18 @@ function MovementsPanel({ notify }: { notify: Notice }) {
     if (!canCreateMovement) setCreating(false);
     if (!canReverseMovement) setReversing(null);
   }, [canCreateMovement, canReverseMovement]);
+  const { locale } = useI18n();
+  const exportCopy = localizedCopyFor(inventoryMovementsExportCopy, locale, "ar");
+  async function downloadExport() {
+    try {
+      const query = movementsExportQuery({ search: submittedSearch, movementType: typeFilter });
+      await downloadFile(`/inventory-movements.xlsx${query ? `?${query}` : ""}`, "inventory-movements.xlsx");
+      notify(exportCopy.exported);
+    } catch (cause) {
+      const reason = cause instanceof ApiError ? cause.reason : undefined;
+      notify(reason && reason in exportCopy ? exportCopy[reason as keyof typeof exportCopy] : cause instanceof Error ? cause.message : exportCopy.loadError, "error");
+    }
+  }
   async function showDetail(id: string) {
     try { setDetail(await api<InventoryMovement>(`/inventory-movements/${id}`)); }
     catch (cause) { notify(cause instanceof Error ? cause.message : t("inventory.movements.loadError"), "error"); }
@@ -220,6 +234,7 @@ function MovementsPanel({ notify }: { notify: Notice }) {
     <div className="toolbar treasury-filters inventory-catalog-toolbar">
       <SearchBox value={search} label={t("inventory.movements.search")} onChange={setSearch} onSubmit={() => { setPage(1); setSubmittedSearch(search.trim()); }} />
       <select aria-label={t("inventory.movements.type")} value={typeFilter} onChange={(event) => { setPage(1); setTypeFilter(event.target.value); }}><option value="">{t("inventory.movements.allTypes")}</option>{movementTypes.map((value) => <option key={value} value={value}>{movementTypeLabel(value)}</option>)}</select>
+      <Button variant="secondary" icon="document" onClick={() => void downloadExport()}>{exportCopy.export}</Button>
       <Can policy={inventoryPermissionPolicies.createMovement}><Button icon="plus" disabled={!warehouses.length || !catalog.length} onClick={() => { if (canCreateMovement) setCreating(true); }}>{t("inventory.movements.create")}</Button></Can>
     </div>
     {!loading && (!warehouses.length || !catalog.length) && <div className="inline-notice neutral">{t("inventory.movements.referencesRequired")}</div>}
