@@ -77,6 +77,8 @@ describe.runIf(enabled)("Fixed-asset counts", () => {
       await prisma.fixedAssetCountLine.deleteMany({ where: { companyId, countId: { in: countIds } } });
       await prisma.fixedAssetCount.deleteMany({ where: { companyId, id: { in: countIds } } });
     }
+    // Task 30: a count that applied its moves leaves ADR-064 movement rows.
+    if (assetIds.length) await prisma.fixedAssetMovement.deleteMany({ where: { fixedAssetId: { in: assetIds }, companyId } });
     if (assetIds.length) await prisma.fixedAsset.deleteMany({ where: { id: { in: assetIds }, companyId } });
     if (categoryIds.length) await prisma.fixedAssetCategory.deleteMany({ where: { id: { in: categoryIds }, companyId } });
     if (branchIds.length) await prisma.branch.deleteMany({ where: { id: { in: branchIds }, companyId } });
