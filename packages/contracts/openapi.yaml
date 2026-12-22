@@ -2,7 +2,7 @@ openapi: 3.1.0
 jsonSchemaDialect: https://json-schema.org/draft/2020-12/schema
 info:
   title: Core Accounting MVP API
-  version: 1.84.0
+  version: 1.85.0
   description: 'مواصفات REST API للنواة المحاسبية القابلة للتوسع.
 
 
@@ -9388,96 +9388,6 @@ paths:
       responses:
         '200':
           description: ملف Excel لسجل الأصول كما في التاريخ
-          content:
-            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
-              schema: { type: string, format: binary }
-        '400':
-          $ref: '#/components/responses/ValidationError'
-        '401':
-          $ref: '#/components/responses/Unauthenticated'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '422':
-          $ref: '#/components/responses/BusinessRuleViolation'
-        '500':
-          $ref: '#/components/responses/InternalError'
-      x-permission: fixed_assets.view
-      security:
-      - SessionCookie: []
-  /reports/fixed-asset-expiries:
-    get:
-      tags:
-      - Fixed Assets
-      summary: ضمانات ووثائق تأمين الأصول الثابتة القاربة على الانتهاء
-      description: صف لكل انتهاء ضمان أو وثيقة تأمين ينتهي خلال withinDays يومًا من اليوم (UTC)، الأقرب أولًا، ضمن فروع المستخدم. المنتهي قبل اليوم لا يظهر إلا بـincludeExpired. البطاقات الملغاة والمستبعدة لا تظهر، والأصل الذي ينتهي ضمانه وتأمينه معًا يظهر في صفين (ADR-103).
-      operationId: getFixedAssetExpiriesReport
-      parameters:
-      - $ref: '#/components/parameters/RequestId'
-      - name: withinDays
-        in: query
-        schema: { type: integer, minimum: 0, maximum: 365, default: 60 }
-      - name: includeExpired
-        in: query
-        schema: { type: boolean, default: false }
-      - name: branchId
-        in: query
-        schema:
-          type: string
-          pattern: ^[1-9][0-9]*$
-      - name: categoryId
-        in: query
-        schema:
-          type: string
-          pattern: ^[1-9][0-9]*$
-      - $ref: '#/components/parameters/Page'
-      - $ref: '#/components/parameters/PageSize'
-      responses:
-        '200':
-          description: انتهاءات الضمان والتأمين في النافذة، وإجمالياتها على كل الصفوف المطابقة
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/FixedAssetExpiriesReport'
-        '400':
-          $ref: '#/components/responses/ValidationError'
-        '401':
-          $ref: '#/components/responses/Unauthenticated'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '422':
-          $ref: '#/components/responses/BusinessRuleViolation'
-        '500':
-          $ref: '#/components/responses/InternalError'
-      x-permission: fixed_assets.view
-      security:
-      - SessionCookie: []
-  /reports/fixed-asset-expiries.xlsx:
-    get:
-      tags:
-      - Fixed Assets
-      summary: تنزيل انتهاءات ضمان وتأمين الأصول الثابتة بصيغة Excel
-      operationId: exportFixedAssetExpiriesReportXlsx
-      parameters:
-      - $ref: '#/components/parameters/RequestId'
-      - name: withinDays
-        in: query
-        schema: { type: integer, minimum: 0, maximum: 365, default: 60 }
-      - name: includeExpired
-        in: query
-        schema: { type: boolean, default: false }
-      - name: branchId
-        in: query
-        schema:
-          type: string
-          pattern: ^[1-9][0-9]*$
-      - name: categoryId
-        in: query
-        schema:
-          type: string
-          pattern: ^[1-9][0-9]*$
-      responses:
-        '200':
-          description: ملف Excel لانتهاءات الضمان والتأمين في النافذة
           content:
             application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
               schema: { type: string, format: binary }
@@ -19518,6 +19428,132 @@ paths:
         '500': { $ref: '#/components/responses/InternalError' }
       x-permission: budgets.view
       security: [{ SessionCookie: [] }]
+  /reports/sales-order-backlog:
+    get:
+      tags: [Reports]
+      summary: تقرير أوامر البيع المفتوحة
+      description: ADR-083. كل بند في أمر بيع مؤكد غير مغلق، بالكميات المطلوبة والمسلّمة والمفوترة والمتبقي للتسليم والفوترة وقيمته بعملة الأمر، والإجماليات لكل عملة على حدة. asOf حدّ قطع للتأكيد والتسليم والفوترة، والفرع من مستودع الأمر ضمن نطاق فروع المستخدم.
+      operationId: getSalesOrderBacklog
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - name: asOf
+        in: query
+        description: تاريخ حتى؛ الافتراضي الآن بلا حدّ قطع.
+        schema: { type: string, format: date }
+      - name: customerId
+        in: query
+        description: قصر التقرير على عميل واحد.
+        schema: { type: string, pattern: '^[1-9][0-9]*$' }
+      - name: branchId
+        in: query
+        description: قصر التقرير على أوامر مستودعات فرع واحد ضمن نطاق المستخدم.
+        schema: { type: string, pattern: '^[1-9][0-9]*$' }
+      responses:
+        '200': { description: نجاح, content: { application/json: { schema: { $ref: '#/components/schemas/SalesOrderBacklog' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+      x-permission: sales_orders.view
+      security: [{ SessionCookie: [] }]
+  /reports/sales-order-backlog/export/{format}:
+    get:
+      tags: [Reports]
+      summary: تصدير تقرير أوامر البيع المفتوحة
+      description: ADR-083. نفس معاملات وأرقام تقرير أوامر البيع المفتوحة، ملفًا للتنزيل، مع سجل تدقيق للتصدير.
+      operationId: exportSalesOrderBacklog
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - { name: format, in: path, required: true, schema: { type: string, enum: [csv, xlsx, pdf] } }
+      - name: asOf
+        in: query
+        description: تاريخ حتى؛ الافتراضي الآن بلا حدّ قطع.
+        schema: { type: string, format: date }
+      - name: customerId
+        in: query
+        description: قصر التقرير على عميل واحد.
+        schema: { type: string, pattern: '^[1-9][0-9]*$' }
+      - name: branchId
+        in: query
+        description: قصر التقرير على أوامر مستودعات فرع واحد ضمن نطاق المستخدم.
+        schema: { type: string, pattern: '^[1-9][0-9]*$' }
+      responses:
+        '200': { description: ملف تقرير أوامر البيع المفتوحة }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+      x-permission: sales_orders.view
+      security: [{ SessionCookie: [] }]
+  /reports/purchase-order-backlog:
+    get:
+      tags: [Reports]
+      summary: تقرير أوامر الشراء المفتوحة
+      description: ADR-084. كل بند في أمر شراء معتمد غير مغلق، بالكميات المطلوبة والمستلمة والمفوترة والمتبقي للاستلام والفوترة وقيمته بعملة الأمر، والإجماليات لكل عملة على حدة. asOf حدّ قطع للاعتماد والاستلام والفوترة، والفرع من مستودع الأمر ضمن نطاق فروع المستخدم.
+      operationId: getPurchaseOrderBacklog
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - name: asOf
+        in: query
+        description: تاريخ حتى؛ الافتراضي الآن بلا حدّ قطع.
+        schema: { type: string, format: date }
+      - name: supplierId
+        in: query
+        description: قصر التقرير على مورد واحد.
+        schema: { type: string, pattern: '^[1-9][0-9]*$' }
+      - name: branchId
+        in: query
+        description: قصر التقرير على أوامر مستودعات فرع واحد ضمن نطاق المستخدم.
+        schema: { type: string, pattern: '^[1-9][0-9]*$' }
+      responses:
+        '200': { description: نجاح, content: { application/json: { schema: { $ref: '#/components/schemas/PurchaseOrderBacklog' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+      x-permission: purchase_orders.view
+      security: [{ SessionCookie: [] }]
+  /reports/purchase-order-backlog/export/{format}:
+    get:
+      tags: [Reports]
+      summary: تصدير تقرير أوامر الشراء المفتوحة
+      description: ADR-084. نفس معاملات وأرقام تقرير أوامر الشراء المفتوحة، ملفًا للتنزيل، مع سجل تدقيق للتصدير.
+      operationId: exportPurchaseOrderBacklog
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - { name: format, in: path, required: true, schema: { type: string, enum: [csv, xlsx, pdf] } }
+      - name: asOf
+        in: query
+        description: تاريخ حتى؛ الافتراضي الآن بلا حدّ قطع.
+        schema: { type: string, format: date }
+      - name: supplierId
+        in: query
+        description: قصر التقرير على مورد واحد.
+        schema: { type: string, pattern: '^[1-9][0-9]*$' }
+      - name: branchId
+        in: query
+        description: قصر التقرير على أوامر مستودعات فرع واحد ضمن نطاق المستخدم.
+        schema: { type: string, pattern: '^[1-9][0-9]*$' }
+      responses:
+        '200': { description: ملف تقرير أوامر الشراء المفتوحة }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+      x-permission: purchase_orders.view
+      security: [{ SessionCookie: [] }]
 components:
   securitySchemes:
     SessionCookie:
@@ -24453,10 +24489,6 @@ components:
       - openingAccumulatedDepreciation
       - location
       - custodianName
-      - warrantyEndDate
-      - insurerName
-      - insurancePolicyNumber
-      - insuranceEndDate
       - status
       - voidReason
       - acquisitionSource
@@ -24506,22 +24538,6 @@ components:
           type: [string, 'null']
         custodianName:
           type: [string, 'null']
-        warrantyEndDate:
-          type: [string, 'null']
-          format: date
-          description: تاريخ انتهاء ضمان الأصل (ADR-103)، أو فارغ.
-        insurerName:
-          type: [string, 'null']
-          maxLength: 160
-          description: اسم شركة التأمين (ADR-103)، أو فارغ.
-        insurancePolicyNumber:
-          type: [string, 'null']
-          maxLength: 80
-          description: رقم وثيقة التأمين (ADR-103)، أو فارغ.
-        insuranceEndDate:
-          type: [string, 'null']
-          format: date
-          description: تاريخ انتهاء وثيقة التأمين (ADR-103)، أو فارغ.
         status:
           $ref: '#/components/schemas/FixedAssetStatus'
         voidReason:
@@ -24713,18 +24729,6 @@ components:
         custodianName:
           type: [string, 'null']
           maxLength: 160
-        warrantyEndDate:
-          type: [string, 'null']
-          format: date
-        insurerName:
-          type: [string, 'null']
-          maxLength: 160
-        insurancePolicyNumber:
-          type: [string, 'null']
-          maxLength: 80
-        insuranceEndDate:
-          type: [string, 'null']
-          format: date
         status:
           $ref: '#/components/schemas/FixedAssetActiveStatus'
     FixedAssetUpdateRequest:
@@ -24771,18 +24775,6 @@ components:
           $ref: '#/components/schemas/Money'
         openingAccumulatedDepreciation:
           $ref: '#/components/schemas/Money'
-        warrantyEndDate:
-          type: [string, 'null']
-          format: date
-        insurerName:
-          type: [string, 'null']
-          maxLength: 160
-        insurancePolicyNumber:
-          type: [string, 'null']
-          maxLength: 80
-        insuranceEndDate:
-          type: [string, 'null']
-          format: date
         status:
           $ref: '#/components/schemas/FixedAssetActiveStatus'
     FixedAssetVoidRequest:
@@ -25217,83 +25209,6 @@ components:
               $ref: '#/components/schemas/Money'
             netBookValue:
               $ref: '#/components/schemas/Money'
-        meta:
-          $ref: '#/components/schemas/PaginationMeta'
-    FixedAssetExpiryKind:
-      type: string
-      enum: [WARRANTY, INSURANCE]
-    FixedAssetExpiryRow:
-      type: object
-      required: [id, code, nameAr, nameEn, branch, category, status, kind, endDate, daysRemaining, insurerName, insurancePolicyNumber]
-      properties:
-        id:
-          type: string
-          pattern: ^[1-9][0-9]*$
-        code:
-          type: string
-        nameAr:
-          type: string
-        nameEn:
-          type: [string, 'null']
-        branch:
-          $ref: '#/components/schemas/FixedAssetReference'
-        category:
-          $ref: '#/components/schemas/FixedAssetReference'
-        status:
-          $ref: '#/components/schemas/FixedAssetActiveStatus'
-        kind:
-          $ref: '#/components/schemas/FixedAssetExpiryKind'
-          description: ضمان أم وثيقة تأمين؛ الأصل الواحد قد يظهر في صفين.
-        endDate:
-          type: string
-          format: date
-        daysRemaining:
-          type: integer
-          description: الأيام من اليوم (UTC) حتى الانتهاء؛ السالب منتهٍ قبل اليوم.
-        insurerName:
-          type: [string, 'null']
-          description: في صفوف التأمين فقط؛ فارغ في صفوف الضمان.
-        insurancePolicyNumber:
-          type: [string, 'null']
-          description: في صفوف التأمين فقط؛ فارغ في صفوف الضمان.
-    FixedAssetExpiriesReport:
-      type: object
-      required: [asOf, withinDays, includeExpired, generatedAt, data, totals, meta]
-      properties:
-        asOf:
-          type: string
-          format: date
-          description: يوم التقرير (UTC) الذي تُحسب منه النافذة والأيام المتبقية.
-        withinDays:
-          type: integer
-          minimum: 0
-          maximum: 365
-        includeExpired:
-          type: boolean
-        generatedAt:
-          type: string
-          format: date-time
-        data:
-          type: array
-          maxItems: 100
-          items:
-            $ref: '#/components/schemas/FixedAssetExpiryRow'
-        totals:
-          type: object
-          required: [rowCount, warrantyCount, insuranceCount, expiredCount]
-          properties:
-            rowCount:
-              type: integer
-              minimum: 0
-            warrantyCount:
-              type: integer
-              minimum: 0
-            insuranceCount:
-              type: integer
-              minimum: 0
-            expiredCount:
-              type: integer
-              minimum: 0
         meta:
           $ref: '#/components/schemas/PaginationMeta'
     FixedAssetDisposalCreateRequest:
@@ -29104,6 +29019,116 @@ components:
                   properties:
                     lineNumber: { type: integer }
                     quantity: { type: string }
+    SalesOrderBacklog:
+      type: object
+      additionalProperties: false
+      required: [asOf, rows, totalsByCurrency]
+      properties:
+        asOf: { type: [string, 'null'], format: date }
+        rows:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [orderId, orderCode, quotationCode, customerId, customerName, branch, warehouse, quotationDate, confirmedAt, currency, lineNumber, description, orderedQuantity, deliveredQuantity, invoicedQuantity, remainingDeliveryQuantity, remainingInvoiceQuantity, unitPrice, netAmount, remainingDeliveryValue, remainingValue]
+            properties:
+              orderId: { type: string }
+              orderCode: { type: [string, 'null'] }
+              quotationCode: { type: string }
+              customerId: { type: string }
+              customerName: { type: string }
+              branch:
+                type: [object, 'null']
+                required: [id, code, nameAr, nameEn]
+                properties: { id: { type: string }, code: { type: string }, nameAr: { type: string }, nameEn: { type: [string, 'null'] } }
+              warehouse:
+                type: [object, 'null']
+                required: [id, code, nameAr]
+                properties: { id: { type: string }, code: { type: string }, nameAr: { type: string } }
+              quotationDate: { type: string, format: date }
+              confirmedAt: { type: [string, 'null'], format: date-time }
+              currency:
+                type: object
+                required: [id, code]
+                properties: { id: { type: string }, code: { type: string } }
+              lineNumber: { type: integer, minimum: 1 }
+              description: { type: string }
+              orderedQuantity: { type: string }
+              deliveredQuantity: { type: string }
+              invoicedQuantity: { type: string }
+              remainingDeliveryQuantity: { type: string }
+              remainingInvoiceQuantity: { type: string }
+              unitPrice: { type: string }
+              netAmount: { type: string }
+              remainingDeliveryValue: { type: string }
+              remainingValue: { type: string }
+        totalsByCurrency:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [currencyCode, orderCount, lineCount, remainingDeliveryValue, remainingValue]
+            properties:
+              currencyCode: { type: string }
+              orderCount: { type: integer, minimum: 0 }
+              lineCount: { type: integer, minimum: 0 }
+              remainingDeliveryValue: { type: string }
+              remainingValue: { type: string }
+    PurchaseOrderBacklog:
+      type: object
+      additionalProperties: false
+      required: [asOf, rows, totalsByCurrency]
+      properties:
+        asOf: { type: [string, 'null'], format: date }
+        rows:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [orderId, code, supplierId, supplierName, branch, warehouse, orderDate, expectedDate, approvedAt, currency, lineNumber, description, orderedQuantity, receivedQuantity, invoicedQuantity, remainingReceiptQuantity, remainingInvoiceQuantity, unitPrice, netAmount, remainingReceiptValue, remainingValue]
+            properties:
+              orderId: { type: string }
+              code: { type: string }
+              supplierId: { type: string }
+              supplierName: { type: string }
+              branch:
+                type: [object, 'null']
+                required: [id, code, nameAr, nameEn]
+                properties: { id: { type: string }, code: { type: string }, nameAr: { type: string }, nameEn: { type: [string, 'null'] } }
+              warehouse:
+                type: [object, 'null']
+                required: [id, code, nameAr]
+                properties: { id: { type: string }, code: { type: string }, nameAr: { type: string } }
+              orderDate: { type: string, format: date }
+              expectedDate: { type: [string, 'null'], format: date }
+              approvedAt: { type: [string, 'null'], format: date-time }
+              currency:
+                type: object
+                required: [id, code]
+                properties: { id: { type: string }, code: { type: string } }
+              lineNumber: { type: integer, minimum: 1 }
+              description: { type: string }
+              orderedQuantity: { type: string }
+              receivedQuantity: { type: string }
+              invoicedQuantity: { type: string }
+              remainingReceiptQuantity: { type: string }
+              remainingInvoiceQuantity: { type: string }
+              unitPrice: { type: string }
+              netAmount: { type: string }
+              remainingReceiptValue: { type: string }
+              remainingValue: { type: string }
+        totalsByCurrency:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [currencyCode, orderCount, lineCount, remainingReceiptValue, remainingValue]
+            properties:
+              currencyCode: { type: string }
+              orderCount: { type: integer, minimum: 0 }
+              lineCount: { type: integer, minimum: 0 }
+              remainingReceiptValue: { type: string }
+              remainingValue: { type: string }
     PosShiftOpenRequest:
       type: object
       additionalProperties: false
