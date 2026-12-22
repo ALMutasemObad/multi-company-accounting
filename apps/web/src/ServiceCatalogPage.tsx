@@ -4,6 +4,7 @@ import { useAuthorization } from "./authorization-context";
 import { useI18n, type TranslationKey } from "./i18n";
 import { Button, EmptyState, Modal, PageHeader, Pagination, Spinner } from "./ui";
 import "./service-catalog.css";
+import { useOnChange } from "./use-on-change";
 
 type Notice = (message: string, tone?: "success" | "error") => void;
 type Status = "DRAFT" | "ACTIVE" | "INACTIVE" | "RETIRED";
@@ -228,7 +229,7 @@ function ServiceCatalogWorkspace({ notify }: { notify: Notice }) {
       if (!controller.signal.aborted) setBusy(false);
     }
   };
-  useEffect(() => { setConflict(""); }, [form?.kind, form && (form.kind === "transition" ? form.id : form.item?.id)]);
+  useOnChange(JSON.stringify([form?.kind, form && (form.kind === "transition" ? form.id : form.item?.id)]), () => setConflict(""));
   const conflictAction = conflict && <div role="alert">{conflict}<Button type="button" disabled={busy} onClick={() => void refreshConflict()}>{t("common.retry")}</Button></div>;
   const openTransition = (subject: Form & { kind: "transition" }) => setForm(subject);
   const openOffering = (item?: Offering) => {

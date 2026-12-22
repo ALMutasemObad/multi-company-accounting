@@ -20,6 +20,11 @@ export interface EmployeeExpenseEmployeePort {
     companyId: bigint,
     employeeId: bigint,
   ): Promise<EmployeeExpenseEmployeeReference | null>;
+  /**
+   * ADR-035 phase 3b-3: the branch that carries the employee's expense costs,
+   * read without a lock; null means the head office.
+   */
+  branchOf(tx: Prisma.TransactionClient, companyId: bigint, employeeId: bigint): Promise<bigint | null>;
 }
 
 export type EmployeeExpenseCostCenterReference = {

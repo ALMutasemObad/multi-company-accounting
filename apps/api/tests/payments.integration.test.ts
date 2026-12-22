@@ -1,3 +1,4 @@
+import { ensureHeadOfficeBranch } from "../src/branches/branch-reference.js";
 import { verify } from "argon2";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -303,7 +304,7 @@ describe.runIf(enabled)(
         })
       ).id;
       const invoice = await prisma!.accountingDocument.create({
-        data: {
+        data: { branchId: await ensureHeadOfficeBranch(prisma!, companyId),
           companyId,
           fiscalPeriodId: periodId,
           documentType: "PURCHASE_INVOICE",

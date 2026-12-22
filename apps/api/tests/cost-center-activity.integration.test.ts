@@ -1,3 +1,4 @@
+import { ensureHeadOfficeBranch } from "../src/branches/branch-reference.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createDatabase } from "../src/database.js";
 import { parseOpenApiResponseBody } from "../src/generated/openapi-request-guards.js";
@@ -30,7 +31,7 @@ describe.runIf(enabled)("cost-center activity report with MariaDB", () => {
     await prisma!.companyAccountingDefaultMapping.deleteMany({ where: { companyId: targetCompanyId } });
     await prisma!.account.deleteMany({ where: { companyId: targetCompanyId } });
     await prisma!.companyCurrency.deleteMany({ where: { companyId: targetCompanyId } });
-    await prisma!.company.delete({ where: { id: targetCompanyId } });
+    await prisma!.branch.deleteMany({ where: { companyId: targetCompanyId } }); await prisma!.masterDataCodeSequence.deleteMany({ where: { companyId: targetCompanyId } }); await prisma!.company.delete({ where: { id: targetCompanyId } });
   }
 
   async function createFixture(name: string) {
@@ -54,7 +55,7 @@ describe.runIf(enabled)("cost-center activity report with MariaDB", () => {
   }
 
   async function createDocument(fixture: Awaited<ReturnType<typeof createFixture>>, number: string, date: string, amount: string, costCenterId: bigint, status: "POSTED" | "DRAFT" = "POSTED") {
-    const document = await prisma!.accountingDocument.create({ data: { companyId: fixture.company.id, fiscalPeriodId: fixture.periodId, documentType: "MANUAL_JOURNAL", documentNumber: number, documentDate: new Date(`${date}T00:00:00.000Z`), description: "قيد تقرير مراكز التكلفة", status, createdBy: userId, ...(status === "POSTED" ? { postedBy: userId, postedAt: new Date() } : {}) } });
+    const document = await prisma!.accountingDocument.create({ data: { branchId: await ensureHeadOfficeBranch(prisma!, fixture.company.id), companyId: fixture.company.id, fiscalPeriodId: fixture.periodId, documentType: "MANUAL_JOURNAL", documentNumber: number, documentDate: new Date(`${date}T00:00:00.000Z`), description: "قيد تقرير مراكز التكلفة", status, createdBy: userId, ...(status === "POSTED" ? { postedBy: userId, postedAt: new Date() } : {}) } });
     const entry = await prisma!.journalEntry.create({ data: { companyId: fixture.company.id, accountingDocumentId: document.id, entryNumber: 1, entryDate: document.documentDate, description: document.description } });
     await prisma!.journalLine.createMany({ data: [
       { companyId: fixture.company.id, journalEntryId: entry.id, lineNumber: 1, accountId: fixture.expense.id, costCenterId, currencyId: fixture.company.baseCurrencyId, exchangeRate: "1.00000000", debitAmount: amount, creditAmount: "0.0000", baseDebitAmount: amount, baseCreditAmount: "0.0000" },

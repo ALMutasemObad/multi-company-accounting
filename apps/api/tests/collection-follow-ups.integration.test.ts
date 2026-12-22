@@ -1,3 +1,4 @@
+import { ensureHeadOfficeBranch } from "../src/branches/branch-reference.js";
 import { verify } from "argon2";
 import { randomUUID } from "node:crypto";
 import request from "supertest";
@@ -50,7 +51,7 @@ describe.runIf(enabled)("customer collection follow-ups with MariaDB", () => {
     await prisma!.fiscalYear.deleteMany({ where: { companyId: target } });
     await prisma!.account.deleteMany({ where: { companyId: target } });
     await prisma!.companyCurrency.deleteMany({ where: { companyId: target } });
-    await prisma!.company.delete({ where: { id: target } });
+    await prisma!.branch.deleteMany({ where: { companyId: target } }); await prisma!.masterDataCodeSequence.deleteMany({ where: { companyId: target } }); await prisma!.company.delete({ where: { id: target } });
   }
 
   async function fixture(name: string) {
@@ -79,7 +80,7 @@ describe.runIf(enabled)("customer collection follow-ups with MariaDB", () => {
       prisma!.customer.create({ data: { companyId: company.id, receivableAccountId: receivable.id, code, nameAr: `عميل ${code}` } });
     const invoice = async (customerId: bigint, number: string, status: "POSTED" | "DRAFT") => {
       const document = await prisma!.accountingDocument.create({
-        data: {
+        data: { branchId: await ensureHeadOfficeBranch(prisma!, company.id),
           companyId: company.id,
           fiscalPeriodId: year.periods[0]!.id,
           documentType: "SALES_INVOICE",

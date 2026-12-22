@@ -1,3 +1,4 @@
+import { ensureHeadOfficeBranch } from "../src/branches/branch-reference.js";
 import express from "express";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -32,7 +33,7 @@ describe.runIf(enabled)("collections and cheques exports with MariaDB", () => {
     await prisma!.cashBankAccount.deleteMany({ where: { companyId: target } });
     await prisma!.account.deleteMany({ where: { companyId: target } });
     await prisma!.companyCurrency.deleteMany({ where: { companyId: target } });
-    await prisma!.company.delete({ where: { id: target } });
+    await prisma!.branch.deleteMany({ where: { companyId: target } }); await prisma!.masterDataCodeSequence.deleteMany({ where: { companyId: target } }); await prisma!.company.delete({ where: { id: target } });
   }
 
   async function fixture(name: string, amount: string, chequeNumber: string) {
@@ -70,7 +71,7 @@ describe.runIf(enabled)("collections and cheques exports with MariaDB", () => {
       include: { periods: true },
     });
     const document = await prisma!.accountingDocument.create({
-      data: {
+      data: { branchId: await ensureHeadOfficeBranch(prisma!, company.id),
         companyId: company.id, fiscalPeriodId: year.periods[0]!.id, documentType: "RECEIPT",
         documentNumber: `RC-${chequeNumber}`, documentDate: new Date("2058-07-15T00:00:00.000Z"),
         description: "سند قبض شيك اختبار التصدير", status: "POSTED",

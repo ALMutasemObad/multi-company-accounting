@@ -78,9 +78,7 @@ export function ReferenceCombobox<T extends ReferenceRecord>({
   const [error, setError] = useState("");
   const [activeIndex, setActiveIndex] = useState(-1);
 
-  useEffect(() => {
-    if (isDisabled && open) setOpen(false);
-  }, [isDisabled, open]);
+  if (isDisabled && open) setOpen(false);
 
   useEffect(() => {
     if (!open && !value) {

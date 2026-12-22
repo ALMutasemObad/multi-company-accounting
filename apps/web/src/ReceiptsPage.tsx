@@ -1,3 +1,5 @@
+import { useActiveBranches } from "./BranchesPanel";
+import { DocumentBranchTag } from "./DocumentBranchTag";
 import {
   localizedReferenceName,
   activeIntlLocale,
@@ -73,6 +75,7 @@ const emptyReferences: References = {
 };
 
 export function ReceiptsPage({ notify }: { notify: Notice }) {
+  const branches = useActiveBranches();
   const { permissionSet, selectedCompany } = useAuthorization();
   const permissions = actionPermissionPolicies.receipts;
   const [items, setItems] = useState<Receipt[]>([]);
@@ -260,7 +263,7 @@ export function ReceiptsPage({ notify }: { notify: Notice }) {
               <tbody>
                 {items.map((receipt) => (
                   <tr key={receipt.id}>
-                    <td><button className="text-link strong" dir="ltr" onClick={() => void openDetails(receipt.id)}>{receipt.document.documentNumber}</button></td>
+                    <td><button className="text-link strong" dir="ltr" onClick={() => void openDetails(receipt.id)}>{receipt.document.documentNumber}</button><DocumentBranchTag branchId={receipt.document.branchId} branches={branches} /></td>
                     <td>{new Date(receipt.document.documentDate).toLocaleDateString(activeIntlLocale())}</td>
                     <td>{receipt.counterpartyNameSnapshot}</td>
                     <td className="description-cell">{receipt.document.description}</td>
@@ -324,7 +327,7 @@ function ReceiptForm({
   const [exchangeRate, setExchangeRate] = useState(receipt?.exchangeRate ?? "1.00000000");
   const [methodId, setMethodId] = useState(receipt?.paymentMethodId ?? "");
   const [currencyId, setCurrencyId] = useState(receipt?.currencyId ?? "");
-  const [documentDate, setDocumentDate] = useState(receipt?.document.documentDate ?? new Date().toISOString().slice(0, 10));
+  const [documentDate, setDocumentDate] = useState(() => receipt?.document.documentDate ?? new Date().toISOString().slice(0, 10));
   const [counterpartyName, setCounterpartyName] = useState(
     receipt?.counterpartyNameSnapshot ?? "",
   );
@@ -341,12 +344,10 @@ function ReceiptForm({
     [currencyId, customerId, references.openInvoices],
   );
 
-  useEffect(() => {
-    if (!currencyId && references.currencies[0]) {
-      setCurrencyId(references.currencies[0].id);
-      setExchangeRate(exchangeRateForCurrency(references.currencies[0]));
-    }
-  }, [currencyId, references.currencies]);
+  if (!currencyId && references.currencies[0]) {
+    setCurrencyId(references.currencies[0].id);
+    setExchangeRate(exchangeRateForCurrency(references.currencies[0]));
+  }
 
   async function selectCurrency(id: string, date = documentDate) {
     const selected = references.currencies.find((item) => item.id === id);

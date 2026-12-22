@@ -14,6 +14,7 @@ import type {
 } from "./types";
 import { Button, EmptyState, Icon, Modal, PageHeader, Spinner } from "./ui";
 import { PlatformAnalyticsDashboardView } from "./PlatformAnalyticsDashboard";
+import { useOnChange } from "./use-on-change";
 
 type PlatformTab = "overview" | "companies" | "billing";
 type CompanyTarget = { id: string; name: string };
@@ -167,7 +168,7 @@ function CompanyWorkspace({ company, days, onClose, onChanged }: { company: Comp
     finally { setLoading(false); }
   }, [company.id, days, invoicePage, t]);
   useEffect(() => { void load(); }, [load]);
-  useEffect(() => { setInvoicePage(1); setExpandedInvoice(null); }, [company.id]);
+  useOnChange(company.id, () => { setInvoicePage(1); setExpandedInvoice(null); });
   const changed = async () => { await load(); onChanged(); };
   const voidInvoice = async (invoice: PlatformBillingInvoice) => {
     const reason = window.prompt(t("platform.invoice.voidPrompt"));
@@ -249,7 +250,7 @@ function AccountForm({ companyId, account, defaultCurrency, onClose, onSaved }: 
 }
 
 function InvoiceForm({ companyId, onClose, onSaved }: { companyId: string; onClose: () => void; onSaved: () => Promise<void> }) {
-  const { t } = useI18n(); const range = useMemo(monthRange, []);
+  const { t } = useI18n(); const range = useMemo(() => monthRange(), []);
   const [periodStart, setPeriodStart] = useState(range.start); const [periodEnd, setPeriodEnd] = useState(range.end);
   const [issueDate, setIssueDate] = useState(isoDate()); const [notes, setNotes] = useState("");
   const [subscriptionChangeId, setSubscriptionChangeId] = useState("");

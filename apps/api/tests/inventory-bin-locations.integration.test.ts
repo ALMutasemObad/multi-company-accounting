@@ -1,3 +1,4 @@
+import { ensureHeadOfficeBranch } from "../src/branches/branch-reference.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createDatabase } from "../src/database.js";
 import {
@@ -62,7 +63,7 @@ describe.runIf(enabled)("inventory bin locations (ADR-063) with MariaDB", () => 
       data: { companyId, code: "IT-IBL-B2", nameAr: "فرع آخر لموقع التخزين" },
     })).id;
     warehouseId = (await prisma!.warehouse.create({
-      data: { companyId, code: "IT-IBL-W1", nameAr: "مستودع موقع التخزين", address: "IT-IBL-ADDRESS" },
+      data: { branchId: await ensureHeadOfficeBranch(prisma!, companyId), companyId, code: "IT-IBL-W1", nameAr: "مستودع موقع التخزين", address: "IT-IBL-ADDRESS" },
     })).id;
     branchWarehouseId = (await prisma!.warehouse.create({
       data: { companyId, branchId, code: "IT-IBL-W2", nameAr: "مستودع فرع موقع التخزين" },

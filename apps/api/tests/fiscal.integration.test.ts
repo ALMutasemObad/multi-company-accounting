@@ -1,3 +1,4 @@
+import { ensureHeadOfficeBranch } from "../src/branches/branch-reference.js";
 import { verify } from 'argon2';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -104,11 +105,11 @@ describe.runIf(enabled)('fiscal periods and document sequences with MariaDB', ()
     await agent.patch(`/api/v1/fiscal-years/${created.body.id}`).set('X-CSRF-Token', login.body.csrfToken).send({ startDate: '2031-01-02' }).expect(422);
 
     const company = await prisma!.company.findUniqueOrThrow({ where: { id: companyId } });
-    const draft = await prisma!.accountingDocument.create({ data: { companyId, fiscalPeriodId: BigInt(first.id), documentType: 'MANUAL_JOURNAL', documentNumber: 'TEST-DRAFT-1', documentDate: new Date('2031-02-01T00:00:00.000Z'), description: 'مسودة تمنع الإغلاق', createdBy: userId } });
+    const draft = await prisma!.accountingDocument.create({ data: { branchId: await ensureHeadOfficeBranch(prisma!, companyId), companyId, fiscalPeriodId: BigInt(first.id), documentType: 'MANUAL_JOURNAL', documentNumber: 'TEST-DRAFT-1', documentDate: new Date('2031-02-01T00:00:00.000Z'), description: 'مسودة تمنع الإغلاق', createdBy: userId } });
     await agent.post(`/api/v1/fiscal-periods/${first.id}/close`).set('X-CSRF-Token', login.body.csrfToken).set('Idempotency-Key', 'close-with-draft-2031').send({ version: first.version, reviewConfirmed: true }).expect(422);
     await prisma!.accountingDocument.update({ where: { id: draft.id }, data: { status: 'CANCELLED' } });
 
-    const posted = await prisma!.accountingDocument.create({ data: { companyId, fiscalPeriodId: BigInt(first.id), documentType: 'MANUAL_JOURNAL', documentNumber: 'TEST-POSTED-1', documentDate: new Date('2031-02-02T00:00:00.000Z'), description: 'قيد مصالحة اختباري', status: 'POSTED', createdBy: userId, postedBy: userId, postedAt: new Date() } });
+    const posted = await prisma!.accountingDocument.create({ data: { branchId: await ensureHeadOfficeBranch(prisma!, companyId), companyId, fiscalPeriodId: BigInt(first.id), documentType: 'MANUAL_JOURNAL', documentNumber: 'TEST-POSTED-1', documentDate: new Date('2031-02-02T00:00:00.000Z'), description: 'قيد مصالحة اختباري', status: 'POSTED', createdBy: userId, postedBy: userId, postedAt: new Date() } });
     const entry = await prisma!.journalEntry.create({ data: { companyId, accountingDocumentId: posted.id, entryNumber: 1, entryDate: new Date('2031-02-02T00:00:00.000Z'), description: 'قيد غير متوازن أولاً' } });
     await prisma!.journalLine.createMany({ data: [
       { companyId, journalEntryId: entry.id, lineNumber: 1, accountId: debitAccountId, currencyId: company.baseCurrencyId, exchangeRate: '1.00000000', debitAmount: '100.0000', creditAmount: '0.0000', baseDebitAmount: '100.0000', baseCreditAmount: '0.0000' },

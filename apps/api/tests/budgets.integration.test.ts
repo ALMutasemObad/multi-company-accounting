@@ -1,3 +1,4 @@
+import { ensureHeadOfficeBranch } from "../src/branches/branch-reference.js";
 import { verify } from "argon2";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -47,7 +48,7 @@ describe.runIf(enabled)("budgets with MariaDB", () => {
     await prisma!.branch.deleteMany({ where: { companyId: target } });
     await prisma!.account.deleteMany({ where: { companyId: target } });
     await prisma!.companyCurrency.deleteMany({ where: { companyId: target } });
-    await prisma!.company.delete({ where: { id: target } });
+    await prisma!.branch.deleteMany({ where: { companyId: target } }); await prisma!.masterDataCodeSequence.deleteMany({ where: { companyId: target } }); await prisma!.company.delete({ where: { id: target } });
   }
 
   async function createCompany(name: string) {
@@ -80,7 +81,7 @@ describe.runIf(enabled)("budgets with MariaDB", () => {
     });
     documentNumber += 1;
     const document = await prisma!.accountingDocument.create({
-      data: {
+      data: { branchId: await ensureHeadOfficeBranch(prisma!, companyId),
         companyId,
         fiscalPeriodId: period.id,
         documentType: "MANUAL_JOURNAL",
