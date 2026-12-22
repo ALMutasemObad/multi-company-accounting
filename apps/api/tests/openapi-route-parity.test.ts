@@ -80,6 +80,7 @@ import { createPlatformPaymentRouter } from '../src/platform-operations/payments
 import { createPlatformSubscriptionRouter } from '../src/platform-subscriptions/platform-subscription-router.js';
 import { createSubscriptionUsageRouter } from '../src/platform-subscriptions/subscription-usage-router.js';
 import { createOrganizationOwnerRouter } from '../src/organizations/organization-owner-router.js';
+import { createEmployeeAdvanceRouter } from '../src/employee-advances/employee-advance-router.js';
 import { createEmployeeExpenseRouter } from '../src/employee-expenses/employee-expense-router.js';
 import { createSocialAuthRouter } from '../src/social-auth/social-auth-router.js';
 
@@ -121,6 +122,7 @@ const routers = [
   { prefix: '', router: createHrRouter(stub, stub, stub) },
   { prefix: '', router: createPayrollRouter(stub, stub) },
   { prefix: '', router: createServiceCatalogRouter(stub, stub) },
+  { prefix: '', router: createEmployeeAdvanceRouter(stub, stub) },
   { prefix: '', router: createEmployeeExpenseRouter(stub, stub) },
   { prefix: '', router: createAccountingDefaultMappingRouter(stub, stub) },
   { prefix: '', router: createAccountRouter(stub, stub) },

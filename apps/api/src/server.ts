@@ -169,6 +169,9 @@ import { CrmWorkforceAdapter } from './hr/crm-workforce-adapter.js';
 import { CrmCurrencyAdapter } from './companies/crm-currency-adapter.js';
 import { createOrganizationMembershipService } from './composition/create-organization-membership-service.js';
 import { createGroupCompanyOnboardingService } from './composition/create-group-company-onboarding-service.js';
+import { EmployeeAdvanceService } from './employee-advances/employee-advance-service.js';
+import { EmployeeAdvanceEmployeeAdapter } from './hr/employee-advance-employee-adapter.js';
+import { EmployeeAdvanceCashAdapter } from './treasury/employee-advance-cash-adapter.js';
 import { EmployeeExpenseService } from './employee-expenses/employee-expense-service.js';
 import { EmployeeExpenseApprovalAdapter } from './employee-expenses/employee-expense-approval-adapter.js';
 import { StockCountApprovalAdapter } from './inventory/inventory-count/stock-count-approval-adapter.js';
@@ -392,6 +395,14 @@ const employeeExpenses = new EmployeeExpenseService(
   new EmployeeExpenseCurrencyAdapter(),
   sourceFinancialPorts,
 );
+const employeeAdvances = new EmployeeAdvanceService(
+  database,
+  new EmployeeAdvanceEmployeeAdapter(),
+  new EmployeeExpenseCostCenterAdapter(database),
+  new EmployeeExpenseCurrencyAdapter(),
+  new EmployeeAdvanceCashAdapter(),
+  sourceFinancialPorts.accruals,
+);
 const payrollVault = PayrollVault.fromEnvironment(process.env);
 const payroll = payrollVault ? new PayrollService(database, new PayrollCompanyAdapter(), new PayrollOwnerAdapter(), new PayrollEmployeeAdapter(), payrollVault, sourceFinancialPorts) : undefined;
 const accountingDefaultMappings = new AccountingDefaultMappingService(database);
@@ -500,6 +511,7 @@ async function startServer() {
     serviceCatalog,
     ...(payroll ? { payroll } : {}),
     employeeExpenses,
+    employeeAdvances,
     accountingDefaultMappings,
     accounts: new AccountService(database, accountUsageGuard),
     journals: manualJournals,

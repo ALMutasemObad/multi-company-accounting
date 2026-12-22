@@ -16,7 +16,7 @@ import {
   type SourceAccrualPort,
 } from "./source-accrual-port.js";
 
-const SOURCE_DOCUMENT_TYPES: AccountingDocumentType[] = ["PAYROLL_ACCRUAL", "EMPLOYEE_EXPENSE_ACCRUAL", "POS_CASH_VARIANCE"];
+const SOURCE_DOCUMENT_TYPES: AccountingDocumentType[] = ["PAYROLL_ACCRUAL", "EMPLOYEE_EXPENSE_ACCRUAL", "POS_CASH_VARIANCE", "EMPLOYEE_ADVANCE"];
 const iso = (value: Date) => value.toISOString().slice(0, 10);
 const money = (value: Prisma.Decimal.Value) =>
   new Prisma.Decimal(value).toDecimalPlaces(4, Prisma.Decimal.ROUND_HALF_UP);
@@ -77,6 +77,7 @@ export class SourceAccrualPostingService implements SourceAccrualPort {
         documentDate: input.documentDate,
         description: input.description,
         createdBy: input.actorUserId,
+        branchId: input.branchId ?? null,
       },
     });
 
@@ -168,6 +169,7 @@ export class SourceAccrualPostingService implements SourceAccrualPort {
       documentNumber: document.documentNumber,
       status: document.status,
       documentDate: iso(document.documentDate),
+      branchId: document.branchId,
       liabilityAccountId: creditAccounts.length === 1 ? BigInt(creditAccounts[0]!) : null,
     };
   }

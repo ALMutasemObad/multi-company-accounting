@@ -190,6 +190,8 @@ import type { PayrollService } from './payroll/payroll-service.js';
 import { createPayrollRouter } from './payroll/payroll-router.js';
 import { createServiceCatalogRouter } from './service-catalog/service-catalog-router.js';
 import type { EmployeeExpenseService } from './employee-expenses/employee-expense-service.js';
+import type { EmployeeAdvanceService } from './employee-advances/employee-advance-service.js';
+import { createEmployeeAdvanceRouter } from './employee-advances/employee-advance-router.js';
 import { createEmployeeExpenseRouter } from './employee-expenses/employee-expense-router.js';
 import type { PlatformOperationsService } from './platform-operations/platform-operations-service.js';
 import type { PlatformBillingService } from './platform-operations/platform-billing-service.js';
@@ -287,6 +289,7 @@ export type AppServices = {
   serviceCatalog?: ServiceCatalogService;
   payroll?: PayrollService;
   employeeExpenses?: EmployeeExpenseService;
+  employeeAdvances?: EmployeeAdvanceService;
   accounts?: AccountService;
   journals?: ManualJournalService;
   recurringJournals?: RecurringJournalService;
@@ -545,6 +548,7 @@ export function createApp(config: AppConfig, services: AppServices = {}) {
   if (services.auth && services.serviceCatalog) app.use('/api/v1', createServiceCatalogRouter(services.auth, services.serviceCatalog));
   if (services.auth && services.payroll) app.use('/api/v1', createPayrollRouter(services.auth, services.payroll));
   if (services.auth && services.employeeExpenses) app.use('/api/v1', createEmployeeExpenseRouter(services.auth, services.employeeExpenses));
+  if (services.auth && services.employeeAdvances) app.use('/api/v1', createEmployeeAdvanceRouter(services.auth, services.employeeAdvances));
   if (services.auth && services.accountingDefaultMappings) app.use('/api/v1', createAccountingDefaultMappingRouter(services.auth, services.accountingDefaultMappings));
   if (services.auth && services.accounts) app.use('/api/v1', createAccountRouter(services.auth, services.accounts));
   if (services.auth && services.journals) app.use('/api/v1', createManualJournalRouter(services.auth, services.journals));

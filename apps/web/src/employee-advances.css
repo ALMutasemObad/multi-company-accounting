@@ -1,0 +1,5 @@
+.employee-advances-workspace { display: grid; gap: 1rem; align-content: start; }
+.employee-advances-workspace h2 { margin: 0 0 .6rem; font-size: 1.15rem; }
+.employee-advances-workspace td > .status-chip { justify-self: start; width: fit-content; }
+.employee-advance-details { display: grid; gap: 1rem; padding: 1.2rem 1.7rem; }
+.employee-advance-details p { margin: 0; }

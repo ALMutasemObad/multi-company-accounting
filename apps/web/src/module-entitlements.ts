@@ -56,6 +56,7 @@ const permissionEntitlementPrefixes = [
   ['hr.', 'HUMAN_RESOURCES'],
   ['payroll.', 'PAYROLL'],
   ['employee_expenses.', 'HUMAN_RESOURCES'],
+  ['employee_advances.', 'HUMAN_RESOURCES'],
   ['tax_rates.', 'TAX'],
   ['input_tax_rates.', 'TAX'],
 ] as const satisfies readonly (readonly [string, PermissionEntitlement])[];

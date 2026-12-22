@@ -34,6 +34,8 @@ export const accountingDefaultMappingRules: readonly AccountingDefaultMappingRul
   { key: "POS_CASH_OVER_SHORT", accountClass: "EXPENSE", requiresControlAccount: false, templateKey: "misc-expense" },
   // ADR-090: amounts withheld from salaries and owed to third parties (social insurance and similar).
   { key: "PAYROLL_DEDUCTIONS_PAYABLE", accountClass: "LIABILITY", requiresControlAccount: false, templateKey: "other-payables" },
+  // ADR-093: money employees still owe from advances and custody.
+  { key: "EMPLOYEE_ADVANCES", accountClass: "ASSET", requiresControlAccount: false, templateKey: "employee-advances" },
 ];
 
 /**
@@ -54,6 +56,8 @@ export const activeAccountingDefaultMappingKeys: readonly AccountingDefaultMappi
   "POS_CASH_OVER_SHORT",
   // ADR-090: payroll withholdings.
   "PAYROLL_DEDUCTIONS_PAYABLE",
+  // ADR-093: employee advances and custody.
+  "EMPLOYEE_ADVANCES",
   // ADR-041 (ADM-5A): manual inventory movements, stock count settlement and
   // invoice stock valuation.
   "INVENTORY_ASSET",
