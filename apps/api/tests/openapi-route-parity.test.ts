@@ -23,6 +23,7 @@ import { createPurchaseRequestRouter } from '../src/purchases/purchase-request-r
 import { createBranchRouter } from '../src/branches/branch-router.js';
 import { createFixedAssetRouter } from '../src/fixed-assets/fixed-asset-router.js';
 import { createFixedAssetCountRouter } from '../src/fixed-assets/fixed-asset-count-router.js';
+import { createFixedAssetCountReportRouter } from '../src/fixed-assets/fixed-asset-count-report-router.js';
 import { createFixedAssetImportRouter } from '../src/fixed-assets/fixed-asset-import-router.js';
 import { createFixedAssetLabelRouter } from '../src/fixed-assets/fixed-asset-label-router.js';
 import { createFixedAssetDepreciationRouter } from '../src/fixed-assets/fixed-asset-depreciation-router.js';
@@ -55,6 +56,7 @@ import { createInventoryMovementRouter } from '../src/inventory/inventory-moveme
 import { createInventoryAgingReportRouter } from '../src/inventory/inventory-aging-report/inventory-aging-report-router.js';
 import { createInventoryBinLocationRouter } from '../src/inventory/bin-locations/bin-location-router.js';
 import { createInventoryReorderLevelRouter } from '../src/inventory/reorder-levels/reorder-level-router.js';
+import { createInventoryStockCardRouter } from '../src/inventory/stock-card/stock-card-router.js';
 import { createProductImageRouter } from '../src/inventory/product-image-router.js';
 import { createBankReconciliationRouter } from '../src/treasury/reconciliation/reconciliation-router.js';
 import { createPosRouter } from '../src/pos/pos-router.js';
@@ -134,6 +136,7 @@ const routers = [
   { prefix: '', router: createInventoryAgingReportRouter(stub, stub) },
   { prefix: '', router: createInventoryBinLocationRouter(stub, stub) },
   { prefix: '', router: createInventoryReorderLevelRouter(stub, stub) },
+  { prefix: '', router: createInventoryStockCardRouter(stub, stub) },
   { prefix: '', router: createProductImageRouter(stub, stub, 1024) },
   { prefix: '', router: createReceiptRouter(stub, stub) },
   { prefix: '', router: createSupplierRouter(stub, stub) },
@@ -154,6 +157,7 @@ const routers = [
   { prefix: '', router: createBranchRouter(stub, stub, stub) },
   { prefix: '', router: createFixedAssetRouter(stub, stub) },
   { prefix: '', router: createFixedAssetCountRouter(stub, stub) },
+  { prefix: '', router: createFixedAssetCountReportRouter(stub, stub) },
   { prefix: '', router: createFixedAssetLabelRouter(stub, stub) },
   { prefix: '', router: createFixedAssetDepreciationRouter(stub, stub) },
   { prefix: '', router: createFixedAssetDisposalRouter(stub, stub) },

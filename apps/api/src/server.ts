@@ -61,6 +61,7 @@ import { InventoryAgingReportService } from './inventory/inventory-aging-report/
 import { PrismaInventoryAgingReportPort } from './inventory/inventory-aging-report/prisma-inventory-aging-report-port.js';
 import { InventoryBinLocationService } from './inventory/bin-locations/bin-location-service.js';
 import { InventoryReorderLevelService } from './inventory/reorder-levels/reorder-level-service.js';
+import { InventoryStockCardService } from './inventory/stock-card/stock-card-service.js';
 import { BankStatementParser } from './treasury/reconciliation/bank-statement-parser.js';
 import { PrismaReconciliationLedgerQueryAdapter } from './treasury/reconciliation/adapters/prisma-reconciliation-ledger-query-adapter.js';
 import { BankReconciliationService } from './treasury/reconciliation/reconciliation-service.js';
@@ -124,6 +125,7 @@ import {
 import { createPlatformOperationsService } from './composition/create-platform-operations-service.js';
 import { PrismaAuditAppendAdapter } from './audit/prisma-audit-append-adapter.js';
 import { ProfessionalEmployeeAdapter } from './hr/professional-employee-adapter.js';
+import { ProfessionalOpportunityAdapter } from './crm/professional-opportunity-adapter.js';
 import { ProfessionalTimesheetApprovalAdapter } from './projects/professional-timesheet-approval-adapter.js';
 import { ProfessionalBillingCurrencyAdapter } from './companies/professional-billing-currency-adapter.js';
 import { ProfessionalBillingService } from './projects/professional-billing-service.js';
@@ -140,6 +142,7 @@ import { ReportingAccountUsageQueryAdapter } from './reports/reporting-account-u
 import { FixedAssetAccountUsageQueryAdapter } from './fixed-assets/fixed-asset-account-usage-query-adapter.js';
 import { FixedAssetService } from './fixed-assets/fixed-asset-service.js';
 import { FixedAssetCountService } from './fixed-assets/fixed-asset-count-service.js';
+import { FixedAssetCountReportService } from './fixed-assets/fixed-asset-count-report-service.js';
 import { FixedAssetDepreciationService } from './fixed-assets/fixed-asset-depreciation-service.js';
 import { FixedAssetAcquisitionService } from './fixed-assets/fixed-asset-acquisition-service.js';
 import { FixedAssetDisposalService } from './fixed-assets/fixed-asset-disposal-service.js';
@@ -357,6 +360,7 @@ const professionalProjects = new ProfessionalProjectService(
   new ProfessionalCustomerAdapter(database),
   new ProfessionalPeopleAdapter(database),
   new ProfessionalEmployeeAdapter(database),
+  new ProfessionalOpportunityAdapter(),
 );
 const professionalConflictChecks = new ProfessionalConflictCheckService(database, new ProfessionalCustomerAdapter(database));
 const generalProjects = new GeneralProjectService(database, new GeneralProjectEmployeeAdapter(database), new GeneralProjectCustomerAdapter(database));
@@ -510,6 +514,7 @@ async function startServer() {
     inventoryAgingReport,
     inventoryBinLocations: new InventoryBinLocationService(database),
     inventoryReorderLevels: new InventoryReorderLevelService(database),
+    inventoryStockCard: new InventoryStockCardService(database),
     receipts,
     suppliers,
     payments,
@@ -538,6 +543,7 @@ async function startServer() {
     fixedAssets: new FixedAssetService(database, accountReferenceLocks, accountQueries),
     fixedAssetAcquisitions: new FixedAssetAcquisitionService(database),
     fixedAssetCounts: new FixedAssetCountService(database),
+    fixedAssetCountReport: new FixedAssetCountReportService(database),
     fixedAssetLabels: createFixedAssetLabelService(database),
     fixedAssetImport: createFixedAssetImportService(database),
     fixedAssetDepreciation: new FixedAssetDepreciationService(database),
