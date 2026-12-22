@@ -384,8 +384,6 @@ h1, h2, h3, .brand strong { font-family: "Cairo", "Noto Sans Devanagari", Tahoma
 .date-filter input { width: 145px; }
 
 .data-table-wrap { width: 100%; max-width: 100%; overflow-x: auto; contain: layout paint; overscroll-behavior-inline: contain; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); box-shadow: 0 8px 30px rgba(24,53,45,.045); scrollbar-color: #a9bdb5 transparent; }
-:root[dir="rtl"] .data-table-wrap { direction: ltr; }
-:root[dir="rtl"] .data-table-wrap .data-table { direction: rtl; }
 .data-table-wrap:focus-visible { border-color: var(--focus); }
 .data-table { width: max-content; min-width: 100%; border-collapse: collapse; }
 .data-table th { padding: 13px 16px; border-bottom: 1px solid var(--line); background: #f8faf8; color: #657972; font-size: .76rem; font-weight: 700; text-align: start; white-space: nowrap; }

@@ -2,7 +2,7 @@ openapi: 3.1.0
 jsonSchemaDialect: https://json-schema.org/draft/2020-12/schema
 info:
   title: Core Accounting MVP API
-  version: 1.89.0
+  version: 1.91.0
   description: 'مواصفات REST API للنواة المحاسبية القابلة للتوسع.
 
 
@@ -106,6 +106,7 @@ tags:
   description: المشاريع والقضايا والاستشارات المهنية وأعضاؤها وسجلات الوقت والعقود والأسعار ومصدر فوترة الوقت المعتمد؛ تبقى حقائق الفاتورة والذمم لدى Sales والقيود لدى Core Accounting.
 - name: Human Resources
   description: الهيكل والموظفون والعقود غير المالية؛ الرواتب والهوية الوطنية والحسابات البنكية خارج هذه الشريحة.
+- name: Employee Advances
 - name: Employee Expenses
   description: مطالبات مصروفات الموظفين وبنودها ومراجعتها؛ لا يملك السياق HR أو Treasury أو Ledger، ولا يخزن ملفات الإيصالات.
 - name: Accounts
@@ -6165,6 +6166,169 @@ paths:
       x-permission: hr.leave.manage
       security: [{ SessionCookie: [], CsrfToken: [] }]
       x-idempotency-scope: user + company + operation + key
+  /hr/leave/my:
+    get:
+      tags: [Human Resources]
+      summary: رصيد الموظف الحالي وطلبات إجازته
+      operationId: getMyHrLeave
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      responses:
+        '200': { description: بيانات الموظف المرتبط بالمستخدم أو employee فارغ, content: { application/json: { schema: { $ref: '#/components/schemas/MyHrLeaveResponse' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+      x-permission: hr.leave.request
+      security: [{ SessionCookie: [] }]
+  /hr/leave/requests:
+    get:
+      tags: [Human Resources]
+      summary: عرض طلبات الإجازة
+      operationId: listHrLeaveRequests
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PageSize'
+      - { name: status, in: query, schema: { $ref: '#/components/schemas/HrLeaveRequestStatus' } }
+      - { name: employeeId, in: query, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: طلبات معزولة حسب الشركة, content: { application/json: { schema: { $ref: '#/components/schemas/HrLeaveRequestListResponse' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+      x-permission: hr.leave.view
+      security: [{ SessionCookie: [] }]
+    post:
+      tags: [Human Resources]
+      summary: إنشاء مسودة طلب إجازة
+      description: ADR-050. Without employeeId the request is for the employee linked to the current user; naming an employee needs hr.leave.manage instead. Send it for approval through POST /approval-requests with subjectType LEAVE_REQUEST.
+      operationId: createHrLeaveRequest
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/CreateHrLeaveRequestRequest' } } }
+      responses:
+        '201': { description: أنشئت المسودة, content: { application/json: { schema: { $ref: '#/components/schemas/HrLeaveRequestCommandResult' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+      x-permission: hr.leave.request
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+      x-idempotency-scope: user + company + operation + key
+  /hr/leave/requests/{requestId}:
+    get:
+      tags: [Human Resources]
+      summary: عرض طلب إجازة
+      operationId: getHrLeaveRequest
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - { name: requestId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: الطلب, content: { application/json: { schema: { $ref: '#/components/schemas/HrLeaveRequestResponse' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+      x-permission: hr.leave.view
+      security: [{ SessionCookie: [] }]
+    patch:
+      tags: [Human Resources]
+      summary: تعديل مسودة طلب إجازة
+      operationId: updateHrLeaveRequest
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      - { name: requestId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/UpdateHrLeaveRequestRequest' } } }
+      responses:
+        '200': { description: حُفظت المسودة, content: { application/json: { schema: { $ref: '#/components/schemas/HrLeaveRequestCommandResult' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+      x-permission: hr.leave.request
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+      x-idempotency-scope: user + company + operation + key
+  /hr/leave/requests/{requestId}/discard:
+    post:
+      tags: [Human Resources]
+      summary: إلغاء مسودة طلب إجازة
+      operationId: discardHrLeaveRequest
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      - { name: requestId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/DiscardHrLeaveRequestRequest' } } }
+      responses:
+        '200': { description: أُلغيت المسودة, content: { application/json: { schema: { $ref: '#/components/schemas/HrLeaveRequestCommandResult' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+      x-permission: hr.leave.request
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+      x-idempotency-scope: user + company + operation + key
+  /hr/leave/requests/{requestId}/cancel:
+    post:
+      tags: [Human Resources]
+      summary: إلغاء إجازة معتمدة لم يُستهلك منها يوم
+      operationId: cancelHrLeaveRequest
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      - { name: requestId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/CancelHrLeaveRequestRequest' } } }
+      responses:
+        '200': { description: أُلغيت الإجازة وعاد الرصيد, content: { application/json: { schema: { $ref: '#/components/schemas/HrLeaveRequestCommandResult' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+      x-permission: hr.leave.manage
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+      x-idempotency-scope: user + company + operation + key
+  /hr/leave/requests/{requestId}/return:
+    post:
+      tags: [Human Resources]
+      summary: تسجيل عودة مبكرة من إجازة
+      operationId: returnFromHrLeave
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      - { name: requestId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/ReturnFromHrLeaveRequest' } } }
+      responses:
+        '200': { description: سُجلت العودة وعاد الرصيد غير المستهلك, content: { application/json: { schema: { $ref: '#/components/schemas/HrLeaveRequestCommandResult' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+      x-permission: hr.leave.manage
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+      x-idempotency-scope: user + company + operation + key
   /employee-expense-claims:
     get:
       tags: [Employee Expenses]
@@ -6309,6 +6473,223 @@ paths:
         '422': { $ref: '#/components/responses/BusinessRuleViolation' }
         '503': { $ref: '#/components/responses/ConcurrencyRetryExhausted' }
         '504': { $ref: '#/components/responses/RequestDeadlineExceeded' }
+  /employee-advances:
+    get:
+      tags: [Employee Advances]
+      operationId: listEmployeeAdvances
+      summary: عرض سلف الموظفين وعهدهم مع تسوياتها
+      x-permission: employee_advances.view
+      security: [{ SessionCookie: [] }]
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PageSize'
+      - $ref: '#/components/parameters/Search'
+      - { name: status, in: query, description: SETTLED تعني مصروفة بلا رصيد متبق وPAID تعني مصروفة برصيد متبق, schema: { type: string, enum: [DRAFT, PAID, SETTLED, CANCELLED] } }
+      responses:
+        '200':
+          description: Successful response
+          content: { application/json: { schema: { $ref: '#/components/schemas/EmployeeAdvanceList' } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [Employee Advances]
+      operationId: createEmployeeAdvance
+      summary: إنشاء مسودة سلفة أو عهدة
+      description: ADR-093. المسودة بلا أثر مالي حتى الصرف.
+      x-permission: employee_advances.manage
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/CreateEmployeeAdvance' } } }
+      responses:
+        '201':
+          description: Successful response
+          content: { application/json: { schema: { $ref: '#/components/schemas/EmployeeAdvanceCommandResult' } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+        '503': { $ref: '#/components/responses/ConcurrencyRetryExhausted' }
+        '504': { $ref: '#/components/responses/RequestDeadlineExceeded' }
+      x-idempotency-scope: user + company + operation + key
+  /employee-advances/balances:
+    get:
+      tags: [Employee Advances]
+      operationId: listEmployeeAdvanceBalances
+      summary: الرصيد المتبقي على كل موظف
+      x-permission: employee_advances.view
+      security: [{ SessionCookie: [] }]
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      responses:
+        '200':
+          description: Successful response
+          content: { application/json: { schema: { $ref: '#/components/schemas/EmployeeAdvanceBalances' } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /employee-advances/options:
+    get:
+      tags: [Employee Advances]
+      operationId: listEmployeeAdvanceOptions
+      summary: الموظفون ومراكز التكلفة المتاحة للاختيار
+      x-permission: employee_advances.view
+      security: [{ SessionCookie: [] }]
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/Search'
+      responses:
+        '200':
+          description: Successful response
+          content: { application/json: { schema: { $ref: '#/components/schemas/EmployeeAdvanceOptions' } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /employee-advances/{advanceId}/cancel:
+    post:
+      tags: [Employee Advances]
+      operationId: cancelEmployeeAdvance
+      summary: إلغاء مسودة
+      x-permission: employee_advances.manage
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      - { name: advanceId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/CancelEmployeeAdvance' } } }
+      responses:
+        '200':
+          description: Successful response
+          content: { application/json: { schema: { $ref: '#/components/schemas/EmployeeAdvanceCommandResult' } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+        '503': { $ref: '#/components/responses/ConcurrencyRetryExhausted' }
+        '504': { $ref: '#/components/responses/RequestDeadlineExceeded' }
+      x-idempotency-scope: user + company + operation + key
+  /employee-advances/{advanceId}/pay:
+    post:
+      tags: [Employee Advances]
+      operationId: payEmployeeAdvance
+      summary: صرف السلفة أو العهدة بقيد مرحّل
+      description: ADR-093. مدين EMPLOYEE_ADVANCES ودائن حساب الصندوق أو البنك عبر PostingEngine.
+      x-permission: employee_advances.post
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      - { name: advanceId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/PayEmployeeAdvance' } } }
+      responses:
+        '200':
+          description: Successful response
+          content: { application/json: { schema: { $ref: '#/components/schemas/EmployeeAdvanceCommandResult' } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+        '503': { $ref: '#/components/responses/ConcurrencyRetryExhausted' }
+        '504': { $ref: '#/components/responses/RequestDeadlineExceeded' }
+      x-idempotency-scope: user + company + operation + key
+  /employee-advances/{advanceId}/reverse:
+    post:
+      tags: [Employee Advances]
+      operationId: reverseEmployeeAdvance
+      summary: عكس الصرف ما دام بلا تسويات قائمة
+      x-permission: employee_advances.post
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      - { name: advanceId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/ReverseEmployeeAdvance' } } }
+      responses:
+        '200':
+          description: Successful response
+          content: { application/json: { schema: { $ref: '#/components/schemas/EmployeeAdvanceCommandResult' } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+        '503': { $ref: '#/components/responses/ConcurrencyRetryExhausted' }
+        '504': { $ref: '#/components/responses/RequestDeadlineExceeded' }
+      x-idempotency-scope: user + company + operation + key
+  /employee-advances/{advanceId}/settlements:
+    post:
+      tags: [Employee Advances]
+      operationId: settleEmployeeAdvance
+      summary: تسوية برد نقدي أو خصم من الراتب أو مصروف
+      description: ADR-093. دائن EMPLOYEE_ADVANCES، والمدين الصندوق أو PAYROLL_DEDUCTIONS_PAYABLE أو EMPLOYEE_EXPENSE_DEFAULT.
+      x-permission: employee_advances.post
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      - { name: advanceId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/SettleEmployeeAdvance' } } }
+      responses:
+        '200':
+          description: Successful response
+          content: { application/json: { schema: { $ref: '#/components/schemas/EmployeeAdvanceCommandResult' } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+        '503': { $ref: '#/components/responses/ConcurrencyRetryExhausted' }
+        '504': { $ref: '#/components/responses/RequestDeadlineExceeded' }
+      x-idempotency-scope: user + company + operation + key
+  /employee-advances/{advanceId}/settlements/{settlementId}/reverse:
+    post:
+      tags: [Employee Advances]
+      operationId: reverseEmployeeAdvanceSettlement
+      summary: عكس تسوية
+      x-permission: employee_advances.post
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      - { name: advanceId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: settlementId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/ReverseEmployeeAdvanceSettlement' } } }
+      responses:
+        '200':
+          description: Successful response
+          content: { application/json: { schema: { $ref: '#/components/schemas/EmployeeAdvanceCommandResult' } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+        '503': { $ref: '#/components/responses/ConcurrencyRetryExhausted' }
+        '504': { $ref: '#/components/responses/RequestDeadlineExceeded' }
+      x-idempotency-scope: user + company + operation + key
   /employee-expense-cost-centers:
     get:
       tags: [Employee Expenses]
@@ -6414,6 +6795,30 @@ paths:
         STOCK_COUNT_SESSION: inventory_counts.manage
         FIXED_ASSET_DISPOSAL: fixed_assets.dispose
         PURCHASE_REQUEST: purchase_requests.manage
+        LEAVE_REQUEST: hr.leave.request
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+      x-idempotency-scope: user + company + operation + key
+  /approval-requests/cancel:
+    post:
+      tags: [Approvals]
+      summary: سحب طلب موافقة معلّق بواسطة مقدّمه
+      description: ADR-005 amendment. Needs the same permission as submitting the subject and only the maker may withdraw. Subjects without a withdrawal answer CANCEL_NOT_SUPPORTED.
+      operationId: cancelApprovalRequest
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/CancelApprovalRequestRequest' } } }
+      responses:
+        '200': { description: سُحب الطلب وطبق أثره على الموضوع ذريًا, content: { application/json: { schema: { $ref: '#/components/schemas/ApprovalRequestResponse' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+      x-permission: subject-owner
       security: [{ SessionCookie: [], CsrfToken: [] }]
       x-idempotency-scope: user + company + operation + key
   /approval-requests/{approvalRequestId}:
@@ -20391,6 +20796,18 @@ components:
     SourceFinancialDocumentState: {"type":"object","additionalProperties":false,"required":["documentNumber","status","documentDate"],"properties":{"documentNumber":{"type":"string"},"status":{"type":"string","enum":["DRAFT","POSTED","REVERSED","CANCELLED"]},"documentDate":{"type":"string","format":"date"}}}
     SourcePaymentState: {"type":"object","additionalProperties":false,"required":["id","documentNumber","status"],"properties":{"id":{"type":"string","pattern":"^[1-9][0-9]*$"},"documentNumber":{"type":"string"},"status":{"type":"string","enum":["DRAFT","POSTED","REVERSED","CANCELLED"]}}}
     SourceFinancialState: {"type":"object","additionalProperties":false,"required":["accrual","payment"],"properties":{"accrual":{"oneOf":[{"$ref":"#/components/schemas/SourceFinancialDocumentState"},{"type":"null"}]},"payment":{"oneOf":[{"$ref":"#/components/schemas/SourcePaymentState"},{"type":"null"}]}}}
+    CreateEmployeeAdvance: {"type":"object","additionalProperties":false,"required":["employeeId","kind","amount","purpose"],"properties":{"employeeId":{"type":"string","format":"uuid"},"kind":{"type":"string","enum":["ADVANCE","CUSTODY"]},"amount":{"type":"string","pattern":"^(?:0|[1-9][0-9]{0,14})(?:\\.[0-9]{1,4})?$"},"purpose":{"type":"string","minLength":3,"maxLength":500},"dueOn":{"type":["string","null"],"format":"date"}}}
+    CancelEmployeeAdvance: {"type":"object","additionalProperties":false,"required":["version","reason"],"properties":{"version":{"type":"integer","minimum":0},"reason":{"type":"string","minLength":3,"maxLength":500}}}
+    PayEmployeeAdvance: {"type":"object","additionalProperties":false,"required":["version","paidOn","cashBankAccountId"],"properties":{"version":{"type":"integer","minimum":0},"paidOn":{"type":"string","format":"date"},"cashBankAccountId":{"type":"string","pattern":"^[1-9][0-9]*$"}}}
+    ReverseEmployeeAdvance: {"type":"object","additionalProperties":false,"required":["version","reversalDate","reason"],"properties":{"version":{"type":"integer","minimum":0},"reversalDate":{"type":"string","format":"date"},"reason":{"type":"string","minLength":3,"maxLength":500}}}
+    SettleEmployeeAdvance: {"type":"object","additionalProperties":false,"required":["version","kind","amount","settledOn","description"],"properties":{"version":{"type":"integer","minimum":0},"kind":{"type":"string","enum":["CASH_RETURN","SALARY_DEDUCTION","EXPENSE"]},"amount":{"type":"string","pattern":"^(?:0|[1-9][0-9]{0,14})(?:\\.[0-9]{1,4})?$"},"settledOn":{"type":"string","format":"date"},"description":{"type":"string","minLength":3,"maxLength":500},"cashBankAccountId":{"type":"string","pattern":"^[1-9][0-9]*$"},"costCenterId":{"type":"string","pattern":"^[1-9][0-9]*$"}}}
+    ReverseEmployeeAdvanceSettlement: {"type":"object","additionalProperties":false,"required":["version","reversalDate"],"properties":{"version":{"type":"integer","minimum":0},"reversalDate":{"type":"string","format":"date"}}}
+    EmployeeAdvanceCommandResult: {"type":"object","additionalProperties":false,"required":["id","version"],"properties":{"id":{"type":"string","format":"uuid"},"version":{"type":"integer","minimum":0}}}
+    EmployeeAdvanceSettlement: {"type":"object","additionalProperties":false,"required":["id","kind","amount","settledOn","description","documentNumber","reversedOn"],"properties":{"id":{"type":"string","format":"uuid"},"kind":{"type":"string","enum":["CASH_RETURN","SALARY_DEDUCTION","EXPENSE"]},"amount":{"type":"string","pattern":"^[0-9]+\\.[0-9]{4}$"},"settledOn":{"type":"string","format":"date"},"description":{"type":"string"},"documentNumber":{"type":"string"},"reversedOn":{"type":["string","null"],"format":"date"}}}
+    EmployeeAdvance: {"type":"object","additionalProperties":false,"required":["id","employee","kind","status","currency","amount","settledAmount","outstandingAmount","purpose","dueOn","paidOn","documentNumber","cancelReason","version","createdAt","settlements"],"properties":{"id":{"type":"string","format":"uuid"},"employee":{"type":"object","additionalProperties":false,"required":["employeeNumber","nameAr"],"properties":{"employeeNumber":{"type":"string"},"nameAr":{"type":"string"}}},"kind":{"type":"string","enum":["ADVANCE","CUSTODY"]},"status":{"type":"string","enum":["DRAFT","PAID","CANCELLED"]},"currency":{"type":"object","additionalProperties":false,"required":["code","decimals"],"properties":{"code":{"type":"string"},"decimals":{"type":"integer","minimum":0}}},"amount":{"type":"string","pattern":"^[0-9]+\\.[0-9]{4}$"},"settledAmount":{"type":"string","pattern":"^[0-9]+\\.[0-9]{4}$"},"outstandingAmount":{"type":"string","pattern":"^[0-9]+\\.[0-9]{4}$"},"purpose":{"type":"string"},"dueOn":{"type":["string","null"],"format":"date"},"paidOn":{"type":["string","null"],"format":"date"},"documentNumber":{"type":["string","null"]},"cancelReason":{"type":["string","null"]},"version":{"type":"integer","minimum":0},"createdAt":{"type":"string","format":"date-time"},"settlements":{"type":"array","items":{"$ref":"#/components/schemas/EmployeeAdvanceSettlement"}}}}
+    EmployeeAdvanceList: {"type":"object","additionalProperties":false,"required":["data","meta"],"properties":{"data":{"type":"array","items":{"$ref":"#/components/schemas/EmployeeAdvance"}},"meta":{"$ref":"#/components/schemas/PaginationMeta"}}}
+    EmployeeAdvanceBalances: {"type":"object","additionalProperties":false,"required":["data"],"properties":{"data":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["employee","currency","openCount","outstandingAmount","earliestDueOn"],"properties":{"employee":{"type":"object","additionalProperties":false,"required":["employeeNumber","nameAr"],"properties":{"employeeNumber":{"type":"string"},"nameAr":{"type":"string"}}},"currency":{"type":"object","additionalProperties":false,"required":["code","decimals"],"properties":{"code":{"type":"string"},"decimals":{"type":"integer","minimum":0}}},"openCount":{"type":"integer","minimum":1},"outstandingAmount":{"type":"string","pattern":"^[0-9]+\\.[0-9]{4}$"},"earliestDueOn":{"type":["string","null"],"format":"date"}}}}}}
+    EmployeeAdvanceOptions: {"type":"object","additionalProperties":false,"required":["employees","costCenters"],"properties":{"employees":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["id","employeeNumber","nameAr"],"properties":{"id":{"type":"string","format":"uuid"},"employeeNumber":{"type":"string"},"nameAr":{"type":"string"}}}},"costCenters":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["id","code","nameAr","nameEn"],"properties":{"id":{"type":"string","pattern":"^[1-9][0-9]*$"},"code":{"type":"string"},"nameAr":{"type":"string"},"nameEn":{"type":["string","null"]}}}}}}
     SetAccountingDefaultMapping: {"type":"object","additionalProperties":false,"required":["accountId","expectedVersion"],"properties":{"accountId":{"type":"string","pattern":"^[1-9][0-9]*$"},"expectedVersion":{"type":["integer","null"],"minimum":0}}}
     AccountingDefaultMappingResult: {"type":"object","additionalProperties":false,"required":["key","accountId","version"],"properties":{"key":{"type":"string"},"accountId":{"type":"string","pattern":"^[1-9][0-9]*$"},"version":{"type":"integer","minimum":0}}}
     AccountingDefaultMappingAccount: {"type":"object","additionalProperties":false,"required":["id","code","nameAr","nameEn"],"properties":{"id":{"type":"string","pattern":"^[1-9][0-9]*$"},"code":{"type":"string"},"nameAr":{"type":"string"},"nameEn":{"type":["string","null"]}}}
@@ -23743,7 +24160,7 @@ components:
           items: { $ref: '#/components/schemas/EmployeeExpenseCostCenter' }
     ApprovalSubjectType:
       type: string
-      enum: [FINANCIAL_CLOSE_RUN, PROFESSIONAL_TIMESHEET, EMPLOYEE_EXPENSE_CLAIM, PAYROLL_RUN, STOCK_COUNT_SESSION, FIXED_ASSET_DISPOSAL, PURCHASE_REQUEST]
+      enum: [FINANCIAL_CLOSE_RUN, PROFESSIONAL_TIMESHEET, EMPLOYEE_EXPENSE_CLAIM, PAYROLL_RUN, STOCK_COUNT_SESSION, FIXED_ASSET_DISPOSAL, PURCHASE_REQUEST, LEAVE_REQUEST]
     ApprovalRequestStatus:
       type: string
       enum: [PENDING, APPROVED, REJECTED, CANCELLED]
@@ -34776,6 +35193,157 @@ components:
         version: { type: integer, minimum: 0 }
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
+    HrLeaveRequestStatus:
+      type: string
+      enum: [DRAFT, PENDING_APPROVAL, APPROVED, REJECTED, CANCELLED]
+    HrLeaveRequest:
+      type: object
+      additionalProperties: false
+      required: [id, employee, leaveType, status, startDate, endDate, startHalf, endHalf, days, reason, decidedBy, decisionReason, cancelReason, actualEndDate, actualEndHalf, actualDays, returnReason, ownedByMe, version, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        employee: { $ref: '#/components/schemas/EmployeeReference' }
+        leaveType:
+          type: object
+          additionalProperties: false
+          required: [id, code, nameAr, nameEn]
+          properties:
+            id: { type: string, format: uuid }
+            code: { type: string, maxLength: 40 }
+            nameAr: { type: string, maxLength: 160 }
+            nameEn: { type: [string, 'null'], maxLength: 160 }
+        status: { $ref: '#/components/schemas/HrLeaveRequestStatus' }
+        startDate: { type: string, format: date }
+        endDate: { type: string, format: date }
+        startHalf: { type: boolean }
+        endHalf: { type: boolean }
+        days: { type: number, multipleOf: 0.5 }
+        reason: { type: [string, 'null'], maxLength: 500 }
+        decidedBy: { type: [string, 'null'] }
+        decisionReason: { type: [string, 'null'], maxLength: 500 }
+        cancelReason: { type: [string, 'null'], maxLength: 500 }
+        actualEndDate: { type: [string, 'null'], format: date }
+        actualEndHalf: { type: boolean }
+        actualDays: { type: [number, 'null'], multipleOf: 0.5 }
+        returnReason: { type: [string, 'null'], maxLength: 500 }
+        ownedByMe: { type: boolean, description: The current user may edit this draft or withdraw this pending request. }
+        version: { type: integer, minimum: 0 }
+        createdAt: { type: string, format: date-time }
+    HrLeaveRequestResponse:
+      type: object
+      additionalProperties: false
+      required: [request]
+      properties:
+        request: { $ref: '#/components/schemas/HrLeaveRequest' }
+    HrLeaveRequestListResponse:
+      type: object
+      additionalProperties: false
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/HrLeaveRequest'
+        meta:
+          $ref: '#/components/schemas/PaginationMeta'
+    HrLeaveRequestCommandResult:
+      type: object
+      additionalProperties: false
+      required: [id, version]
+      properties:
+        id: { type: string, format: uuid }
+        version: { type: integer, minimum: 0 }
+    MyHrLeaveBalance:
+      type: object
+      additionalProperties: false
+      required: [id, employee, leaveType, leaveYear, periodStart, periodEndExclusive, entitlementDays, currentBalanceDays, pendingDays, version, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        employee: { $ref: '#/components/schemas/EmployeeReference' }
+        leaveType:
+          type: object
+          additionalProperties: false
+          required: [id, code, nameAr, nameEn]
+          properties:
+            id: { type: string, format: uuid }
+            code: { type: string, maxLength: 40 }
+            nameAr: { type: string, maxLength: 160 }
+            nameEn: { type: [string, 'null'], maxLength: 160 }
+        leaveYear: { type: integer, minimum: 2000, maximum: 2100 }
+        periodStart: { type: string, format: date }
+        periodEndExclusive: { type: string, format: date }
+        entitlementDays: { type: number, multipleOf: 0.5 }
+        currentBalanceDays: { type: number, multipleOf: 0.5 }
+        pendingDays: { type: number, multipleOf: 0.5, description: Days held by requests still waiting for a decision; not deducted yet. }
+        version: { type: integer, minimum: 0 }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    MyHrLeaveResponse:
+      type: object
+      additionalProperties: false
+      required: [employee, leaveTypes, balances, requests]
+      properties:
+        employee:
+          oneOf:
+          - { $ref: '#/components/schemas/EmployeeReference' }
+          - { type: 'null' }
+        leaveTypes: { type: array, items: { $ref: '#/components/schemas/HrLeaveType' } }
+        balances: { type: array, items: { $ref: '#/components/schemas/MyHrLeaveBalance' } }
+        requests: { type: array, items: { $ref: '#/components/schemas/HrLeaveRequest' } }
+    CreateHrLeaveRequestRequest:
+      type: object
+      additionalProperties: false
+      required: [leaveTypeId, startDate, endDate, startHalf, endHalf]
+      properties:
+        employeeId: { type: string, format: uuid }
+        leaveTypeId: { type: string, format: uuid }
+        startDate: { type: string, format: date }
+        endDate: { type: string, format: date }
+        startHalf: { type: boolean, description: Leave starts at midday of startDate. }
+        endHalf: { type: boolean, description: Leave ends at midday of endDate. }
+        reason: { type: [string, 'null'], maxLength: 500 }
+    UpdateHrLeaveRequestRequest:
+      type: object
+      additionalProperties: false
+      required: [leaveTypeId, startDate, endDate, startHalf, endHalf, version]
+      properties:
+        leaveTypeId: { type: string, format: uuid }
+        startDate: { type: string, format: date }
+        endDate: { type: string, format: date }
+        startHalf: { type: boolean, description: Leave starts at midday of startDate. }
+        endHalf: { type: boolean, description: Leave ends at midday of endDate. }
+        reason: { type: [string, 'null'], maxLength: 500 }
+        version: { type: integer, minimum: 0 }
+    DiscardHrLeaveRequestRequest:
+      type: object
+      additionalProperties: false
+      required: [version]
+      properties:
+        version: { type: integer, minimum: 0 }
+    CancelHrLeaveRequestRequest:
+      type: object
+      additionalProperties: false
+      required: [version, reason]
+      properties:
+        version: { type: integer, minimum: 0 }
+        reason: { type: string, minLength: 3, maxLength: 500 }
+    ReturnFromHrLeaveRequest:
+      type: object
+      additionalProperties: false
+      required: [version, lastLeaveDate, lastHalf, reason]
+      properties:
+        version: { type: integer, minimum: 0 }
+        lastLeaveDate: { type: string, format: date, description: 'Last day really taken as leave, not the first day back at work.' }
+        lastHalf: { type: boolean, description: The employee worked the afternoon of lastLeaveDate. }
+        reason: { type: string, minLength: 3, maxLength: 500 }
+    CancelApprovalRequestRequest:
+      type: object
+      additionalProperties: false
+      required: [subjectType, subjectId, subjectVersion]
+      properties:
+        subjectType: { $ref: '#/components/schemas/ApprovalSubjectType' }
+        subjectId: { type: string, minLength: 1, maxLength: 80 }
+        subjectVersion: { type: integer, minimum: 0 }
     HrLeaveBalanceListResponse:
       type: object
       additionalProperties: false

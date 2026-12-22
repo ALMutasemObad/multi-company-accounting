@@ -35,6 +35,13 @@
       "reference": "docs/architecture/HR_FOUNDATION_SLICE_AR.md"
     },
     {
+      "id": "employee-advances",
+      "name": "Employee Advances",
+      "status": "implemented",
+      "paths": ["apps/api/src/employee-advances/**"],
+      "reference": "docs/architecture/ADR-093-employee-advances.md"
+    },
+    {
       "id": "attendance",
       "name": "Attendance",
       "status": "reserved",
@@ -77,6 +84,15 @@
     "apps/api/src/composition/**"
   ],
   "integrations": [
+    {
+      "id": "employee-advance-reference-adapters",
+      "kind": "adapter-to-port",
+      "fromPaths": ["apps/api/src/hr/employee-advance-employee-adapter.ts", "apps/api/src/treasury/employee-advance-cash-adapter.ts"],
+      "toPaths": ["apps/api/src/employee-advances/employee-advance-reference-ports.ts"],
+      "typeOnly": true,
+      "status": "implemented",
+      "reason": "ADR-093: HR and Treasury implement the employee and cash account references Employee Advances reads."
+    },
     {
       "id": "payroll-reference-adapters",
       "kind": "adapter-to-port",
@@ -332,7 +348,8 @@
         "apps/api/src/inventory/reorder-levels/reorder-level-service.ts",
         "apps/api/src/inventory/bin-locations/bin-location-service.ts",
         "apps/api/src/inventory/stock-card/stock-card-service.ts",
-        "apps/api/src/purchases/purchase-order-backlog.ts"
+        "apps/api/src/purchases/purchase-order-backlog.ts",
+        "apps/api/src/treasury/employee-advance-cash-adapter.ts"
       ],
       "toPaths": ["apps/api/src/branches/branch-reference.ts"],
       "typeOnly": false,

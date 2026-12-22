@@ -6,7 +6,7 @@ import type { AccountingDefaultMappingKey, Prisma } from "@prisma/client";
  * Callers describe the accrual by mapping key; Core Accounting resolves the
  * accounts, reserves the document number and posts through PostingEngine.
  */
-export type SourceAccrualDocumentType = "PAYROLL_ACCRUAL" | "EMPLOYEE_EXPENSE_ACCRUAL" | "POS_CASH_VARIANCE";
+export type SourceAccrualDocumentType = "PAYROLL_ACCRUAL" | "EMPLOYEE_EXPENSE_ACCRUAL" | "POS_CASH_VARIANCE" | "EMPLOYEE_ADVANCE";
 
 /**
  * A line names its account either by mapping key, or (ADR-091) by the ledger
@@ -49,6 +49,7 @@ export type SourceAccrualDocument = {
   documentNumber: string;
   status: "DRAFT" | "POSTED" | "REVERSED" | "CANCELLED";
   documentDate: string;
+  branchId: bigint | null;
   /**
    * The liability a payment settles: the account of the requested settlement
    * credit line, or else the single credit account of the accrual.
@@ -62,12 +63,9 @@ export interface SourceAccrualPort {
     actorUserId: bigint;
     documentType: SourceAccrualDocumentType;
     documentDate: Date;
-    description: string;
-    /**
-     * ADR-035 phase 3b-3: the branch the document is filed and numbered under.
-     * Null or absent means the head office.
-     */
+    /** ADR-035: the branch the document is filed and numbered under (an active branch); omitted means the head office. */
     branchId?: bigint | null;
+    description: string;
     lines: SourceAccrualLine[];
   }): Promise<SourceAccrualDocument>;
   reverse(tx: Prisma.TransactionClient, input: {

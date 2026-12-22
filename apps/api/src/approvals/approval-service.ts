@@ -27,6 +27,8 @@ export type ApprovalFailureReason =
   | "VERSION_CONFLICT"
   | "MAKER_CHECKER_VIOLATION"
   | "REJECTION_REASON_REQUIRED"
+  | "NOT_REQUESTER"
+  | "CANCEL_NOT_SUPPORTED"
   | "IDEMPOTENCY_MISMATCH"
   | "IDEMPOTENCY_IN_PROGRESS";
 
@@ -207,6 +209,43 @@ export class ApprovalService {
       idempotencyKey: input.idempotencyKey,
       decision: "REJECT",
       reason,
+    });
+  }
+
+  /**
+   * ADR-005 amendment: the maker withdraws a pending request. It is not a decision, so no
+   * decision row is written, and it is found by subject because a maker may lack the inbox.
+   */
+  cancel(
+    context: ActorContext,
+    input: { subjectType: SupportedApprovalSubjectType; subjectId: string; subjectVersion: number; idempotencyKey: string },
+  ) {
+    const { idempotencyKey, ...subjectInput } = input;
+    return this.executeCommand(context, "CANCEL_APPROVAL", idempotencyKey, subjectInput, async (tx) => {
+      const request = await tx.approvalRequest.findFirst({
+        where: { companyId: context.companyId, activeSubjectKey: activeSubjectKey(input.subjectType, input.subjectId) },
+      });
+      if (!request) throw new ApprovalError("NOT_FOUND");
+      if (request.requestedById !== context.userId) throw new ApprovalError("NOT_REQUESTER");
+      if (request.status !== "PENDING") throw new ApprovalError("INVALID_STATE");
+      if (request.subjectVersion !== input.subjectVersion) throw new ApprovalError("VERSION_CONFLICT");
+      const port = this.ports[input.subjectType];
+      if (!port?.cancel) throw new ApprovalError("CANCEL_NOT_SUPPORTED");
+      const changed = await tx.approvalRequest.updateMany({
+        where: { id: request.id, companyId: context.companyId, status: "PENDING", version: request.version },
+        data: { status: approvalWorkflow.transition(request.status, "CANCEL"), activeSubjectKey: null, version: { increment: 1 } },
+      });
+      if (changed.count !== 1) throw new ApprovalError("VERSION_CONFLICT");
+      await port.cancel(tx, context, {
+        subjectId: request.subjectId,
+        subjectVersion: request.subjectVersion,
+        subjectSnapshotHashSha256: request.subjectSnapshotHashSha256,
+      });
+      await this.audit(tx, context, "APPROVAL_REQUEST_CANCELLED", request.publicId, {
+        subjectType: request.subjectType,
+        subjectId: request.subjectId,
+      });
+      return this.loadResponse(tx, context.companyId, request.id);
     });
   }
 

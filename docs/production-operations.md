@@ -67,6 +67,10 @@ METRICS_BEARER_TOKEN=<separate random secret, at least 32 characters>
 
 يرفض الإنتاج التفعيل من دون الرمز. لا يحمل المخرج companyId أو requestId أو payload أو Idempotency key. راقب `mcap_operational_alert_active` مع counters وhistograms للـdeadlock وlock-wait وretry exhaustion وoptimistic conflicts وrequest deadlines وRate Limit وOutbox lag/retry/dead-letter. تحفظ نافذة التنبيه عدادًا واحدًا لكل ثانية بدل حدث لكل طلب، ولذلك تبقى ذاكرة المراقبة محدودة بحجم النافذة لا بحجم الحمل. تضبط النوافذ والحدود بمتغيرات `ALERT_*` في نموذج البيئة، وتوجد إجراءات الاستجابة والمعايرة في الدليل المرتبط.
 
+## حالة الموظف في الإجازة
+
+تعمل في التطبيق مهمة خفيفة عند بدء التشغيل ثم كل ساعة، تجعل حالة الموظف «في إجازة» مع بداية الإجازة المعتمدة وتعيدها «نشط» بعد آخر يوم، بتاريخ منطقة الشركة الزمنية. وهي مفعّلة افتراضيًا، ويوقفها `HR_LEAVE_STATUS_SYNC_ENABLED=false`. عند إيقافها لا تتغير الحالة مع التقويم، ويبقى الخصم والاعتماد يعملان. تشغيل أكثر من نسخة من التطبيق آمن.
+
 ## التسجيل الذاتي
 
 طبّق الترحيلين `20260821220000_self_registration` و`20260822100000_transactional_outbox` وSeed المرجعيات قبل التفعيل، ثم اضبط القيم التالية من مدير الأسرار:

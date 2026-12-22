@@ -59,6 +59,24 @@ enum ApprovalSubjectType {
   STOCK_COUNT_SESSION
   FIXED_ASSET_DISPOSAL
   PURCHASE_REQUEST
+  LEAVE_REQUEST
+}
+
+enum EmployeeAdvanceKind {
+  ADVANCE
+  CUSTODY
+}
+
+enum EmployeeAdvanceStatus {
+  DRAFT
+  PAID
+  CANCELLED
+}
+
+enum EmployeeAdvanceSettlementKind {
+  CASH_RETURN
+  SALARY_DEDUCTION
+  EXPENSE
 }
 
 enum EmployeeExpenseClaimStatus {
@@ -106,6 +124,7 @@ enum AccountingDocumentType {
   FIXED_ASSET_DEPRECIATION
   FIXED_ASSET_DISPOSAL
   POS_CASH_VARIANCE
+  EMPLOYEE_ADVANCE
 }
 
 enum AccountingDocumentStatus {
@@ -152,6 +171,7 @@ enum AccountingDefaultMappingKey {
   EMPLOYEE_REIMBURSEMENT_PAYABLE
   PAYROLL_DEDUCTIONS_PAYABLE
   POS_CASH_OVER_SHORT
+  EMPLOYEE_ADVANCES
 }
 
 enum AccountingDefaultMappingSource {
@@ -551,6 +571,14 @@ enum HrLeaveMovementType {
   ADJUSTMENT
 }
 
+enum HrLeaveRequestStatus {
+  DRAFT
+  PENDING_APPROVAL
+  APPROVED
+  REJECTED
+  CANCELLED
+}
+
 enum HrLeaveGrantKind {
   INITIAL
   LONG_SERVICE
@@ -854,10 +882,13 @@ model Company {
   hrLeaveTypes                      HrLeaveType[]
   hrLeaveBalances                   HrLeaveBalance[]
   hrLeaveBalanceMovements           HrLeaveBalanceMovement[]
+  hrLeaveRequests                   HrLeaveRequest[]
   hrPositions                       HrPosition[]
   employees                         Employee[]
   employmentContracts               EmploymentContract[]
   employeeExpenseClaims             EmployeeExpenseClaim[]
+  employeeAdvances                  EmployeeAdvance[]
+  employeeAdvanceSettlements        EmployeeAdvanceSettlement[]
   platformBillingAccount            PlatformBillingAccount?
   platformBillingInvoices           PlatformBillingInvoice[]
   platformBillingInvoiceLines       PlatformBillingInvoiceLine[]
@@ -1114,9 +1145,16 @@ model User {
   hrLeaveBalancesCreated               HrLeaveBalance[]                   @relation("HrLeaveBalanceCreatedBy")
   hrLeaveBalancesUpdated               HrLeaveBalance[]                   @relation("HrLeaveBalanceUpdatedBy")
   hrLeaveMovementsCreated              HrLeaveBalanceMovement[]           @relation("HrLeaveMovementCreatedBy")
+  hrLeaveRequestsCreated                HrLeaveRequest[]                   @relation("HrLeaveRequestCreatedBy")
+  hrLeaveRequestsUpdated                HrLeaveRequest[]                   @relation("HrLeaveRequestUpdatedBy")
+  hrLeaveRequestsSubmitted              HrLeaveRequest[]                   @relation("HrLeaveRequestSubmittedBy")
+  hrLeaveRequestsDecided                HrLeaveRequest[]                   @relation("HrLeaveRequestDecidedBy")
+  hrLeaveRequestsReturned               HrLeaveRequest[]                   @relation("HrLeaveRequestReturnedBy")
   employeeExpenseClaimsCreated         EmployeeExpenseClaim[]             @relation("EmployeeExpenseClaimCreatedBy")
   employeeExpenseClaimsUpdated         EmployeeExpenseClaim[]             @relation("EmployeeExpenseClaimUpdatedBy")
   employeeExpenseClaimsApproved        EmployeeExpenseClaim[]             @relation("EmployeeExpenseClaimApprovedBy")
+  employeeAdvancesCreated              EmployeeAdvance[]
+  employeeAdvanceSettlementsCreated    EmployeeAdvanceSettlement[]
   professionalTimesheetSubmissions     ProfessionalTimesheetSubmission[]  @relation("ProfessionalTimesheetSubmittedBy")
   professionalContractsCreated         ProfessionalServiceContract[]      @relation("ProfessionalContractCreatedBy")
   professionalContractsUpdated         ProfessionalServiceContract[]      @relation("ProfessionalContractUpdatedBy")
@@ -1856,6 +1894,8 @@ model AccountingDocument {
   payrollRunAccrual      PayrollRun?              @relation("PayrollRunAccrual")
   posShiftVariance       PosShift?                @relation("PosShiftVariance")
   employeeExpenseAccrual EmployeeExpenseClaim?    @relation("EmployeeExpenseClaimAccrual")
+  employeeAdvance        EmployeeAdvance?
+  employeeAdvanceSettlement EmployeeAdvanceSettlement?
   recurringJournalRun RecurringJournalRun?
 
   @@unique([companyId, documentType, documentNumber])
@@ -2077,6 +2117,7 @@ model CostCenter {
   salesInvoiceLines    SalesInvoiceLine[]
   purchaseInvoiceLines PurchaseInvoiceLine[]
   employeeExpenseLines EmployeeExpenseLine[]
+  employeeAdvanceSettlements EmployeeAdvanceSettlement[]
   purchaseOrderLines   PurchaseOrderLine[]
   purchaseRequestLines PurchaseRequestLine[]
   recurringJournalLines RecurringJournalTemplateLine[]
@@ -3115,6 +3156,8 @@ model Employee {
   terminationDate           DateTime?              @map("termination_date") @db.Date
   terminationReason         String?                @map("termination_reason") @db.VarChar(500)
   workLocation              String?                @map("work_location") @db.VarChar(160)
+  /// ADR-050: ON_LEAVE set by hand; the leave status sync leaves this employee alone.
+  manualLeaveStatus         Boolean                @default(false) @map("manual_leave_status")
   /// ADR-035 phase 3b-3: the branch whose payroll and expense costs the employee carries. Null means the head office.
   branchId                  BigInt?                @map("branch_id") @db.UnsignedBigInt
   version                   Int                    @default(0) @db.UnsignedInt
@@ -3131,7 +3174,9 @@ model Employee {
   directReports             Employee[]             @relation("EmployeeManager")
   contracts                 EmploymentContract[]
   leaveBalances             HrLeaveBalance[]
+  leaveRequests             HrLeaveRequest[]
   expenseClaims             EmployeeExpenseClaim[]
+  advances                  EmployeeAdvance[]
   generalProjectMemberships GeneralProjectMember[]
   createdBy                 User                   @relation("EmployeeCreatedBy", fields: [createdById], references: [id], onDelete: Restrict, onUpdate: Restrict)
   updatedBy                 User                   @relation("EmployeeUpdatedBy", fields: [updatedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
@@ -3210,6 +3255,7 @@ model HrLeaveType {
   createdBy                   User                     @relation("HrLeaveTypeCreatedBy", fields: [createdById], references: [id], onDelete: Restrict, onUpdate: Restrict)
   updatedBy                   User                     @relation("HrLeaveTypeUpdatedBy", fields: [updatedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
   balances                    HrLeaveBalance[]
+  requests                    HrLeaveRequest[]
 
   @@unique([companyId, code])
   @@unique([id, companyId])
@@ -3270,6 +3316,125 @@ model HrLeaveBalanceMovement {
   @@index([companyId, balanceId, createdAt])
   @@index([balanceId, companyId, movementType])
   @@map("hr_leave_balance_movements")
+}
+
+/// ADR-050: a planned absence. Days and counting parameters are frozen when it is sent for approval.
+model HrLeaveRequest {
+  id                       BigInt               @id @default(autoincrement()) @db.UnsignedBigInt
+  publicId                 String               @unique @default(uuid()) @map("public_id") @db.Char(36)
+  companyId                BigInt               @map("company_id") @db.UnsignedBigInt
+  employeeId               BigInt               @map("employee_id") @db.UnsignedBigInt
+  leaveTypeId              BigInt               @map("leave_type_id") @db.UnsignedBigInt
+  status                   HrLeaveRequestStatus @default(DRAFT)
+  startDate                DateTime             @map("start_date") @db.Date
+  endDate                  DateTime             @map("end_date") @db.Date
+  startHalf                Boolean              @default(false) @map("start_half")
+  endHalf                  Boolean              @default(false) @map("end_half")
+  days                     Decimal              @db.Decimal(7, 2)
+  countMode                HrLeaveCountMode     @map("count_mode")
+  weekendDays              String               @map("weekend_days") @db.VarChar(20)
+  reason                   String?              @db.VarChar(500)
+  activeSnapshotHashSha256 Bytes?               @map("active_snapshot_hash_sha256") @db.Binary(32)
+  submittedAt              DateTime?            @map("submitted_at")
+  submittedById            BigInt?              @map("submitted_by_id") @db.UnsignedBigInt
+  decidedAt                DateTime?            @map("decided_at")
+  decidedById              BigInt?              @map("decided_by_id") @db.UnsignedBigInt
+  decisionReason           String?              @map("decision_reason") @db.VarChar(500)
+  cancelledAt              DateTime?            @map("cancelled_at")
+  cancelReason             String?              @map("cancel_reason") @db.VarChar(500)
+  actualEndDate            DateTime?            @map("actual_end_date") @db.Date
+  actualEndHalf            Boolean              @default(false) @map("actual_end_half")
+  actualDays               Decimal?             @map("actual_days") @db.Decimal(7, 2)
+  returnReason             String?              @map("return_reason") @db.VarChar(500)
+  returnedAt               DateTime?            @map("returned_at")
+  returnedById             BigInt?              @map("returned_by_id") @db.UnsignedBigInt
+  version                  Int                  @default(0) @db.UnsignedInt
+  createdById              BigInt               @map("created_by_id") @db.UnsignedBigInt
+  updatedById              BigInt               @map("updated_by_id") @db.UnsignedBigInt
+  createdAt                DateTime             @default(now()) @map("created_at")
+  updatedAt                DateTime             @updatedAt @map("updated_at")
+  company                  Company              @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  employee                 Employee             @relation(fields: [employeeId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  leaveType                HrLeaveType          @relation(fields: [leaveTypeId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  createdBy                User                 @relation("HrLeaveRequestCreatedBy", fields: [createdById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  updatedBy                User                 @relation("HrLeaveRequestUpdatedBy", fields: [updatedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  submittedBy              User?                @relation("HrLeaveRequestSubmittedBy", fields: [submittedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  decidedBy                User?                @relation("HrLeaveRequestDecidedBy", fields: [decidedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  returnedBy               User?                @relation("HrLeaveRequestReturnedBy", fields: [returnedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([id, companyId])
+  @@index([companyId, status, startDate])
+  @@index([employeeId, companyId, status, startDate])
+  @@index([leaveTypeId, companyId])
+  @@map("hr_leave_requests")
+}
+
+/// ADR-093: money handed to an employee, as a personal advance or as custody for company spending.
+model EmployeeAdvance {
+  id                     BigInt                      @id @default(autoincrement()) @db.UnsignedBigInt
+  publicId               String                      @unique @default(uuid()) @map("public_id") @db.Char(36)
+  companyId              BigInt                      @map("company_id") @db.UnsignedBigInt
+  employeeId             BigInt                      @map("employee_id") @db.UnsignedBigInt
+  employeeNumberSnapshot String                      @map("employee_number_snapshot") @db.VarChar(40)
+  employeeNameSnapshot   String                      @map("employee_name_snapshot") @db.VarChar(160)
+  kind                   EmployeeAdvanceKind
+  status                 EmployeeAdvanceStatus       @default(DRAFT)
+  currencyCode           String                      @map("currency_code") @db.Char(3)
+  currencyDecimals       Int                         @map("currency_decimals") @db.UnsignedTinyInt
+  amount                 Decimal                     @db.Decimal(19, 4)
+  /// Sum of the live settlements, maintained under the row lock.
+  settledAmount          Decimal                     @default(0) @map("settled_amount") @db.Decimal(19, 4)
+  purpose                String                      @db.VarChar(500)
+  dueOn                  DateTime?                   @map("due_on") @db.Date
+  cashBankAccountId      BigInt?                     @map("cash_bank_account_id") @db.UnsignedBigInt
+  documentId             BigInt?                     @map("document_id") @db.UnsignedBigInt
+  paidOn                 DateTime?                   @map("paid_on") @db.Date
+  cancelledAt            DateTime?                   @map("cancelled_at")
+  cancelReason           String?                     @map("cancel_reason") @db.VarChar(500)
+  version                Int                         @default(0) @db.UnsignedInt
+  createdById            BigInt                      @map("created_by_id") @db.UnsignedBigInt
+  createdAt              DateTime                    @default(now()) @map("created_at")
+  updatedAt              DateTime                    @updatedAt @map("updated_at")
+  company                Company                     @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  employee               Employee                    @relation(fields: [employeeId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  cashBankAccount        CashBankAccount?            @relation(fields: [cashBankAccountId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  document               AccountingDocument?         @relation(fields: [documentId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  createdBy              User                        @relation(fields: [createdById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  settlements            EmployeeAdvanceSettlement[]
+
+  @@unique([documentId, companyId])
+  @@unique([id, companyId])
+  @@index([companyId, status, createdAt, id])
+  @@index([companyId, employeeId, status])
+  @@map("employee_advances")
+}
+
+model EmployeeAdvanceSettlement {
+  id                BigInt                        @id @default(autoincrement()) @db.UnsignedBigInt
+  publicId          String                        @unique @default(uuid()) @map("public_id") @db.Char(36)
+  companyId         BigInt                        @map("company_id") @db.UnsignedBigInt
+  advanceId         BigInt                        @map("advance_id") @db.UnsignedBigInt
+  kind              EmployeeAdvanceSettlementKind
+  amount            Decimal                       @db.Decimal(19, 4)
+  settledOn         DateTime                      @map("settled_on") @db.Date
+  description       String                        @db.VarChar(500)
+  cashBankAccountId BigInt?                       @map("cash_bank_account_id") @db.UnsignedBigInt
+  costCenterId      BigInt?                       @map("cost_center_id") @db.UnsignedBigInt
+  documentId        BigInt                        @map("document_id") @db.UnsignedBigInt
+  reversedOn        DateTime?                     @map("reversed_on") @db.Date
+  createdById       BigInt                        @map("created_by_id") @db.UnsignedBigInt
+  createdAt         DateTime                      @default(now()) @map("created_at")
+  company           Company                       @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  advance           EmployeeAdvance               @relation(fields: [advanceId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  cashBankAccount   CashBankAccount?              @relation(fields: [cashBankAccountId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  costCenter        CostCenter?                   @relation(fields: [costCenterId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  document          AccountingDocument            @relation(fields: [documentId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  createdBy         User                          @relation(fields: [createdById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([documentId, companyId])
+  @@index([advanceId, companyId, id])
+  @@index([companyId, settledOn])
+  @@map("employee_advance_settlements")
 }
 
 model EmployeeExpenseClaim {
@@ -3366,6 +3531,8 @@ model CashBankAccount {
   posOpenShifts              PosOpenShift[]
   customerRefunds            CustomerRefund[]
   payments                   Payment[]
+  employeeAdvances           EmployeeAdvance[]
+  employeeAdvanceSettlements EmployeeAdvanceSettlement[]
   cashTransfersOut           CashTransfer[]              @relation("CashTransferFrom")
   cashTransfersIn            CashTransfer[]              @relation("CashTransferTo")
   bankStatementImports       BankStatementImport[]

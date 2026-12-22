@@ -3,7 +3,7 @@ import type { PayrollEmployeePort } from "../payroll/payroll-reference-ports.js"
 const select = { id: true, publicId: true, employeeNumber: true, nameAr: true, hireDate: true, terminationDate: true, status: true } as const;
 export class PayrollEmployeeAdapter implements PayrollEmployeePort {
   list(tx: Prisma.TransactionClient, companyId: bigint, search?: string) {
-    return tx.employee.findMany({ where: { companyId, status: "ACTIVE", ...(search ? { OR: [
+    return tx.employee.findMany({ where: { companyId, status: { not: "TERMINATED" }, ...(search ? { OR: [
       { nameAr: { contains: search } }, { employeeNumber: { contains: search } },
     ] } : {}) }, select, orderBy: { employeeNumber: "asc" }, take: 50 });
   }
