@@ -19,6 +19,19 @@ const company = {
   manualJournalMakerCheckerEnabled: true,
   updatedAt: "2026-08-21T12:00:00.000Z",
 };
+const staffMember = { id: "7", employeeNumber: "EMP-0007", nameAr: "سارة عبدالرحمن الشهري", nameEn: "Sara Abdulrahman Alshehri" };
+const annualLeave = { id: "1", code: "ANNUAL", nameAr: "إجازة سنوية", nameEn: "Annual leave", allowHalfDay: true };
+const leaveRequests = ["DRAFT", "PENDING_APPROVAL", "APPROVED"].map((status, index) => ({
+  id: `leave-${index}`, employee: staffMember, leaveType: annualLeave, status, startDate: `2026-0${index + 3}-01`, endDate: `2026-0${index + 3}-05`,
+  startHalf: index === 1, endHalf: false, days: index === 1 ? 4.5 : 5, reason: "سفر عائلي خارج المدينة", decidedBy: null, decisionReason: null, cancelReason: null,
+  actualEndDate: null, actualEndHalf: false, actualDays: null, returnReason: null, ownedByMe: true, version: 0, createdAt: "2026-02-01T08:00:00.000Z",
+}));
+const employeeAdvances = ["DRAFT", "PAID"].map((status, index) => ({
+  id: `advance-${index}`, employee: staffMember, kind: index ? "ADVANCE" : "CUSTODY", status, currency: { code: "SAR", decimals: 2 }, amount: "1000.0000",
+  settledAmount: index ? "400.0000" : "0.0000", outstandingAmount: index ? "600.0000" : "0.0000", purpose: "مصروفات تشغيلية للفرع", dueOn: "2026-01-31",
+  paidOn: index ? "2026-01-01" : null, documentNumber: index ? "20260101-20261231-000001" : null, cancelReason: null, version: index, createdAt: "2026-01-01T08:00:00.000Z",
+  settlements: index ? [{ id: "settlement-1", kind: "SALARY_DEDUCTION", amount: "400.0000", settledOn: "2026-01-15", description: "راتب يناير", documentNumber: "20260101-20261231-000002", reversedOn: null }] : [],
+}));
 const visualQaPermissions = [
   "accounts.view",
   "approvals.view",
@@ -31,12 +44,18 @@ const visualQaPermissions = [
   "customers.view",
   "dashboard.view",
   "data_imports.view",
+  "employee_advances.manage",
+  "employee_advances.post",
+  "employee_advances.view",
   "employee_expenses.review",
   "employee_expenses.submit",
   "employee_expenses.view",
   "fiscal_periods.view",
   "hr.contracts.view",
   "hr.employees.view",
+  "hr.leave.manage",
+  "hr.leave.request",
+  "hr.leave.view",
   "hr.structure.view",
   "inventory_catalog.view",
   "inventory_movements.view",
@@ -686,6 +705,11 @@ export function responseFor(url, method, headers = {}) {
     { stage: "NEGOTIATION", currencyId: "currency-sar", opportunityCount: 1, estimatedAmount: "92000.0000", weightedAmount: "69000.0000" },
     { stage: "WON", currencyId: "currency-sar", opportunityCount: 3, estimatedAmount: "260000.0000", weightedAmount: "260000.0000" },
   ] };
+  if (pathname === "/employee-advances") return list(employeeAdvances);
+  if (pathname === "/employee-advances/balances") return { data: [{ employee: staffMember, currency: { code: "SAR", decimals: 2 }, openCount: 1, outstandingAmount: "600.0000", earliestDueOn: "2026-01-31" }] };
+  if (pathname === "/hr/leave/my") return { employee: staffMember, leaveTypes: [annualLeave], balances: [{ id: "1", leaveType: annualLeave, leaveYear: 2026, entitlementDays: 30, currentBalanceDays: 21.5, pendingDays: 3 }], requests: leaveRequests };
+  if (pathname === "/hr/leave/requests") return list(leaveRequests);
+  if (pathname === "/hr/leave/types") return { data: [annualLeave] };
   if (pathname === "/employee-expense-cost-centers") return { data: employeeExpenseCostCenters };
   if (pathname === "/employee-expense-claims") return {
     data: employeeExpenseClaims,

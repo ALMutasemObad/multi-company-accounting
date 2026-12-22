@@ -2,10 +2,11 @@ import { type FormEvent, useLayoutEffect, useRef, useState } from "react";
 import { api, ApiError, idempotencyKey } from "./api";
 import { formatCurrencyDecimal } from "./decimal-format";
 import { useI18n, type TranslationKey } from "./i18n";
+import { canPrintPayslips, PayslipPrint, type PayslipEmployee } from "./PayslipPrint";
 import { type SourceFinancialState, SourceFinancePanel, sourceFinanceErrorKey } from "./SourceFinancePanel";
 import { Button, PageHeader, Pagination, Spinner, TableRegion } from "./ui";
 
-type Props = { companyId: string; userId: string; permissions: string[]; notify: (message: string, tone?: "success" | "error") => void };
+type Props = { companyId: string; companyName: string; userId: string; permissions: string[]; notify: (message: string, tone?: "success" | "error") => void };
 type Capabilities = { canReadPrivate: boolean; currencyCode: string; currencyDecimals: number };
 type Employee = { id: string; employeeNumber: string; nameAr: string };
 type Agreement = Employee & { employeeId: string; startsOn: string; endsBefore: string | null; version: number; basicSalary: string; fixedAllowance: string | null; fixedDeduction: string | null };
@@ -13,7 +14,7 @@ type Run = { id: string; periodStart: string; periodEndExclusive: string; status
 type AdjustmentCategory = "BONUS" | "OVERTIME" | "OTHER_EARNING" | "ABSENCE" | "PENALTY" | "WITHHOLDING";
 type Adjustment = { id: string; employeeId: string; employeeNumber: string; nameAr: string; category: AdjustmentCategory; amount: string; note: string | null };
 type DetailEmployee = Employee & { employeeId: string; agreementId: string; agreementVersion: number; basicSalary: string; fixedAllowance: string | null;
-  fixedDeduction?: string | null; grossEarnings?: string; totalDeductions?: string; netPayable: string };
+  fixedDeduction?: string | null; adjustments?: PayslipEmployee["adjustments"]; grossEarnings?: string; totalDeductions?: string; netPayable: string };
 type Detail = { run: Run; financial: SourceFinancialState; adjustments?: Adjustment[] | null; details: null | { schemaVersion: 1 | 2; currencyCode: string; grossEarnings: string;
   expenseReductions?: string; withholdings?: string; totalDeductions?: string; netPayable: string; employees: DetailEmployee[] } };
 const ADJUSTMENT_CATEGORIES: AdjustmentCategory[] = ["BONUS", "OVERTIME", "OTHER_EARNING", "ABSENCE", "PENALTY", "WITHHOLDING"];
@@ -46,7 +47,7 @@ export function PayrollPage(props: Props) {
   return props.companyId ? <PayrollWorkspace key={JSON.stringify([props.companyId, props.userId, [...props.permissions].sort()])} {...props} /> : null;
 }
 
-function PayrollWorkspace({ userId, permissions, notify }: Props) {
+function PayrollWorkspace({ companyName, userId, permissions, notify }: Props) {
   const { t, intlLocale } = useI18n();
   const canView = permissions.includes("payroll.view");
   const canManage = permissions.includes("payroll.runs.manage");
@@ -218,7 +219,9 @@ function PayrollWorkspace({ userId, permissions, notify }: Props) {
           {canManage && maker && (run.status === "DRAFT" || run.status === "CALCULATED") && <Button disabled={locked} onClick={() => send(`/payroll/runs/${run.id}/calculate`, { expectedVersion: run.version })}>{t("payroll.calculate")}</Button>}
           {canManage && maker && run.status === "CALCULATED" && <Button disabled={locked} onClick={() => send("/approval-requests", { subjectType: "PAYROLL_RUN", subjectId: run.id, subjectVersion: run.version })}>{t("payroll.submit")}</Button>}
         </div>
-        {owner && detail.data?.details && <RunTotals details={detail.data.details} money={money} />}
+        {owner && detail.data?.details && <RunTotals
+          key={`totals:${run.id}:${run.version}`} details={detail.data.details} money={money}
+          payslips={canPrintPayslips(run.status) ? { companyName, periodStart: run.periodStart } : null} />}
         {owner && canManage && detail.data?.adjustments && (run.status === "DRAFT" || run.status === "CALCULATED") && <AdjustmentsEditor
           key={`${run.id}:${run.version}`} saved={detail.data.adjustments} locked={locked} decimals={capability.data.currencyDecimals}
           choices={[...(employees.data?.data ?? []), ...(detail.data.details?.employees ?? [])]}
@@ -263,8 +266,11 @@ function EndAgreementForm({ agreement, locked, onSave }: { agreement: Agreement;
 
 type Money = (value: string, currency?: string) => string;
 
-function RunTotals({ details, money }: { details: NonNullable<Detail["details"]>; money: Money }) {
+function RunTotals({ details, money, payslips }: {
+  details: NonNullable<Detail["details"]>; money: Money; payslips: { companyName: string; periodStart: string } | null;
+}) {
   const { t } = useI18n();
+  const [printing, setPrinting] = useState<DetailEmployee[] | null>(null);
   const currency = details.currencyCode;
   const withDeductions = details.schemaVersion === 2;
   return <>
@@ -275,11 +281,15 @@ function RunTotals({ details, money }: { details: NonNullable<Detail["details"]>
       <p>{t("payroll.totalDeductions")}: {money(details.totalDeductions ?? "0", currency)}</p>
     </>}
     <p>{t("payroll.net")}: {money(details.netPayable, currency)}</p>
+    {payslips && <div className="toolbar"><Button variant="secondary" disabled={printing !== null} onClick={() => setPrinting(details.employees)}>{t("payroll.payslip.printAll")}</Button></div>}
     <TableRegion label={t("payroll.runs")}><table className="data-table"><thead><tr><th scope="col">{t("payroll.employee")}</th><th scope="col">{t("payroll.basicSalary")}</th><th scope="col">{t("payroll.fixedAllowance")}</th>
-      {withDeductions && <><th scope="col">{t("payroll.gross")}</th><th scope="col">{t("payroll.totalDeductions")}</th></>}<th scope="col">{t("payroll.net")}</th></tr></thead>
+      {withDeductions && <><th scope="col">{t("payroll.gross")}</th><th scope="col">{t("payroll.totalDeductions")}</th></>}<th scope="col">{t("payroll.net")}</th>
+      {payslips && <th scope="col">{t("payroll.payslip.title")}</th>}</tr></thead>
       <tbody>{details.employees.map(row => <tr key={row.employeeId}><th scope="row">{row.employeeNumber} — {row.nameAr}</th><td>{money(row.basicSalary, currency)}</td><td>{money(row.fixedAllowance ?? "0", currency)}</td>
-        {withDeductions && <><td>{money(row.grossEarnings ?? "0", currency)}</td><td>{money(row.totalDeductions ?? "0", currency)}</td></>}<td>{money(row.netPayable, currency)}</td></tr>)}</tbody>
+        {withDeductions && <><td>{money(row.grossEarnings ?? "0", currency)}</td><td>{money(row.totalDeductions ?? "0", currency)}</td></>}<td>{money(row.netPayable, currency)}</td>
+        {payslips && <td><Button variant="secondary" disabled={printing !== null} aria-label={`${t("payroll.payslip.print")} — ${row.nameAr}`} onClick={() => setPrinting([row])}>{t("payroll.payslip.print")}</Button></td>}</tr>)}</tbody>
     </table></TableRegion>
+    {payslips && printing && <PayslipPrint {...payslips} employees={printing} money={value => money(value, currency)} onDone={() => setPrinting(null)} />}
   </>;
 }
 
