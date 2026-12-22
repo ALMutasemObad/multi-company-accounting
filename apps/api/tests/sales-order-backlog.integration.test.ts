@@ -204,8 +204,10 @@ describe.runIf(enabled)("sales order backlog (ADR-083) with MariaDB", () => {
         companyId: foreign.id, quotationCode: "QT-FOREIGN", orderCode: "SO-FOREIGN", customerId: foreignCustomer.id,
         currencyId, quotationDate: new Date("2048-03-01T00:00:00.000Z"), status: "CONFIRMED",
         customerNameSnapshot: "عميل أجنبي", total: "100.0000", createdById: userId,
-        lines: { create: { companyId: foreign.id, lineNumber: 1, description: "بند أجنبي", quantity: "1", unitPrice: "100", discountAmount: "0", netAmount: "100", revenueAccountId: foreignRevenue.id } },
       },
+    });
+    await prisma!.salesOrderLine.create({
+      data: { companyId: foreign.id, salesOrderId: foreignOrder.id, lineNumber: 1, description: "بند أجنبي", quantity: "1", unitPrice: "100", discountAmount: "0", netAmount: "100", revenueAccountId: foreignRevenue.id },
     });
     const mine = await salesOrderBacklog(prisma!, { companyId, userId }, { customerId });
     expect(mine.rows.map((row) => row.orderId)).not.toContain(foreignOrder.id.toString());

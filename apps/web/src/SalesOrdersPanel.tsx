@@ -6,6 +6,7 @@ import { localizedReferenceName, translate as t, type TranslationKey } from "./i
 import { ReferenceCombobox } from "./ReferenceCombobox";
 import { SalesDeliveryNotePrint } from "./SalesDeliveryNotePrint";
 import { SalesOrderBacklogSection } from "./SalesOrderBacklogSection";
+import { SalesQuotationPrint } from "./SalesQuotationPrint";
 import type { Account, Currency, Customer, FiscalPeriod, InventoryItem, ListResponse, Warehouse } from "./types";
 import { Button, Modal, Spinner } from "./ui";
 
@@ -189,6 +190,8 @@ function OrderDetails({ order, periods, today, canManage, canInvoice, canDeliver
   const [exchangeRate, setExchangeRate] = useState("1.00000000");
   const [quantities, setQuantities] = useState<Record<number, string>>(() => Object.fromEntries(order.lines.map((line) => [line.lineNumber, openSalesQuantity(line) === "0.000000" ? "" : openSalesQuantity(line)])));
   const [busy, setBusy] = useState(false);
+  const [printingQuotation, setPrintingQuotation] = useState(false);
+  const stopPrintingQuotation = useCallback(() => setPrintingQuotation(false), []);
   const attempt = useRef<{ body: string; key: string } | null>(null);
   const canDraft = order.status === "CONFIRMED" && canInvoice;
   const expired = quotationExpired(order, today);
@@ -222,6 +225,8 @@ function OrderDetails({ order, periods, today, canManage, canInvoice, canDeliver
           value={quantities[line.lineNumber] ?? ""} onChange={(event) => setQuantities((current) => ({ ...current, [line.lineNumber]: event.target.value }))} /></td>}</tr>)}</tbody>
     </table></div>
     <p><strong>{t("salesOrders.total")}: <bdi>{formatMoney(order.total)} {order.currency.code}</bdi></strong></p>
+    <div className="form-actions"><Button variant="secondary" icon="print" onClick={() => setPrintingQuotation(true)}>{t("salesOrders.print.action")}</Button></div>
+    {printingQuotation && <SalesQuotationPrint order={order} onDone={stopPrintingQuotation} />}
     {order.invoices.length > 0 && <section aria-labelledby="so-invoices"><h3 id="so-invoices">{t("salesOrders.invoices")}</h3><ul>{order.invoices.map((invoice) => <li key={invoice.salesInvoiceId}><bdi>{invoice.documentNumber}</bdi> · {statusLabel(invoice.status as Parameters<typeof statusLabel>[0])} · <bdi>{formatMoney(invoice.total)}</bdi></li>)}</ul></section>}
     <DeliveriesSection order={order} today={today} canDeliver={canDeliver} onDelivered={onDelivered} notifyError={notifyError} />
     {canDraft && <form className="form-grid" onSubmit={(event) => void draftInvoice(event)}>
