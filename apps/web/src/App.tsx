@@ -520,7 +520,7 @@ export default function App() {
             {activeView === "services" && <ServiceCatalogPage notify={notify} />}
             {activeView === "professionalProjects" && <ProfessionalProjectsPage notify={notify} />}
             {activeView === "generalProjects" && <GeneralProjectsPage notify={notify} />}
-            {activeView === "payroll" && company && <PayrollPage companyId={company.id} userId={user.id} permissions={[...navigationAccess.permissionSet]} notify={notify} />}
+            {activeView === "payroll" && company && <PayrollPage companyId={company.id} companyName={company.name} userId={user.id} permissions={[...navigationAccess.permissionSet]} notify={notify} />}
             {activeView === "humanResources" && <HumanResourcesPage notify={notify} />}
             {activeView === "employeeExpenses" && <EmployeeExpensesPage notify={notify} />}
             {activeView === "sales" && <SalesInvoicesPage notify={notify} />}
