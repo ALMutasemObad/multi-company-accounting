@@ -870,7 +870,7 @@ export class SalesInvoiceService implements ProfessionalBillingSalesPort, SalesI
       include: { baseCurrency: { select: { id: true, code: true, nameAr: true, decimals: true } } },
     });
     const invoices = await this.prisma.salesInvoice.findMany({
-      where: { companyId: context.companyId, ...(input.customerId ? { customerId: input.customerId } : {}), accountingDocument: { documentType: "SALES_INVOICE", status: "POSTED", documentDate: { lte: asOf } } },
+      where: { companyId: context.companyId, ...(input.customerId ? { customerId: input.customerId } : {}), accountingDocument: { ...await documentBranchScope(this.prisma, context), documentType: "SALES_INVOICE", status: "POSTED", documentDate: { lte: asOf } } },
       include: this.include(),
       orderBy: [{ customer: { code: "asc" } }, { dueDate: "asc" }],
     });

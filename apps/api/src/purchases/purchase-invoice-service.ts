@@ -673,7 +673,7 @@ export class PurchaseInvoiceService implements PurchaseInvoiceImportPort {
       include: { baseCurrency: { select: { id: true, code: true, nameAr: true, decimals: true } } },
     });
     const invoices = await this.prisma.purchaseInvoice.findMany({
-      where: { companyId: context.companyId, ...(input.supplierId ? { supplierId: input.supplierId } : {}), accountingDocument: { documentType: "PURCHASE_INVOICE", status: "POSTED", documentDate: { lte: asOf } } },
+      where: { companyId: context.companyId, ...(input.supplierId ? { supplierId: input.supplierId } : {}), accountingDocument: { ...await documentBranchScope(this.prisma, context), documentType: "PURCHASE_INVOICE", status: "POSTED", documentDate: { lte: asOf } } },
       include: this.include(),
       orderBy: [{ supplier: { code: "asc" } }, { dueDate: "asc" }],
     });
