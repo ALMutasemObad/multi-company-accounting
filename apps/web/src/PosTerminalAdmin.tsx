@@ -68,7 +68,7 @@ export function PosTerminalAdmin({ request, notify }: { request: PosRequest; not
     <summary>{t("posTerminal.title")}</summary>
     <p>{t("posTerminal.description")}</p>
     {loadError ? <div role="alert"><p>{t("pos.loadError")}</p><Button variant="secondary" onClick={() => setReload((value) => value + 1)}>{t("common.retry")}</Button></div>
-      : terminals === null ? <Spinner label={t("common.loading")} />
+      : terminals === null ? expanded && <Spinner label={t("common.loading")} />
       : terminals.length === 0 ? <p>{t("posTerminal.empty")}</p>
       : <ul className="pos-terminal-list">{terminals.map((row) => <li key={row.id}>
           <div><strong><bdi>{posTerminalLabel(row)}</bdi></strong>{!row.isActive && <span> · {t("posTerminal.stopped")}</span>}
