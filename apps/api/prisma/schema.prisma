@@ -846,6 +846,7 @@ model Company {
   cashFlowAccountMappings           CashFlowAccountMapping[]
   posSales                          PosSale[]
   posShifts                         PosShift[]
+  posSettings                       PosSettings?
   posReturns                        PosReturn[]
   customerRefunds                   CustomerRefund[]
   cashTransfers                     CashTransfer[]
@@ -883,6 +884,7 @@ model Company {
   hrLeaveBalances                   HrLeaveBalance[]
   hrLeaveBalanceMovements           HrLeaveBalanceMovement[]
   hrLeaveRequests                   HrLeaveRequest[]
+  hrCompanyHolidays                 HrCompanyHoliday[]
   hrPositions                       HrPosition[]
   employees                         Employee[]
   employmentContracts               EmploymentContract[]
@@ -919,6 +921,7 @@ model Company {
   notifications                     Notification[]
 
   customerCollectionFollowUps CustomerCollectionFollowUp[]
+  attendanceRecords                  AttendanceRecord[]
 
   @@unique([organizationId, code])
   @@index([organizationId])
@@ -1099,6 +1102,7 @@ model User {
   posSalesCompleted                    PosSale[]                          @relation("PosSaleCompletedBy")
   posShiftsOpened                      PosShift[]                         @relation("PosShiftOpenedBy")
   posShiftsClosed                      PosShift[]                         @relation("PosShiftClosedBy")
+  posSettingsUpdated                   PosSettings[]
   posReturnsCompleted                  PosReturn[]                        @relation("PosReturnCompletedBy")
   professionalProjectsCreated          ProfessionalProject[]              @relation("ProfessionalProjectCreatedBy")
   professionalProjectsUpdated          ProfessionalProject[]              @relation("ProfessionalProjectUpdatedBy")
@@ -1145,6 +1149,7 @@ model User {
   hrLeaveBalancesCreated               HrLeaveBalance[]                   @relation("HrLeaveBalanceCreatedBy")
   hrLeaveBalancesUpdated               HrLeaveBalance[]                   @relation("HrLeaveBalanceUpdatedBy")
   hrLeaveMovementsCreated              HrLeaveBalanceMovement[]           @relation("HrLeaveMovementCreatedBy")
+  hrCompanyHolidaysCreated              HrCompanyHoliday[]
   hrLeaveRequestsCreated                HrLeaveRequest[]                   @relation("HrLeaveRequestCreatedBy")
   hrLeaveRequestsUpdated                HrLeaveRequest[]                   @relation("HrLeaveRequestUpdatedBy")
   hrLeaveRequestsSubmitted              HrLeaveRequest[]                   @relation("HrLeaveRequestSubmittedBy")
@@ -1210,6 +1215,8 @@ model User {
   fixedAssetMaintenanceOpened FixedAssetMaintenanceRecord[] @relation("FixedAssetMaintenanceOpenedBy")
   fixedAssetMaintenanceClosed FixedAssetMaintenanceRecord[] @relation("FixedAssetMaintenanceClosedBy")
   fixedAssetMovements       FixedAssetMovement[]  @relation("FixedAssetMovementActor")
+  attendanceCreated AttendanceRecord[] @relation("AttendanceCreatedBy")
+  attendanceUpdated AttendanceRecord[] @relation("AttendanceUpdatedBy")
 
   @@map("users")
 }
@@ -1824,7 +1831,7 @@ model DocumentSequence {
   companyId    BigInt     @map("company_id") @db.UnsignedBigInt
   fiscalYearId BigInt     @map("fiscal_year_id") @db.UnsignedBigInt
   documentType String     @map("document_type") @db.VarChar(40)
-  prefix       String     @db.VarChar(20)
+  prefix       String     @db.VarChar(40)
   nextNumber   BigInt     @default(1) @map("next_number") @db.UnsignedBigInt
   padding      Int        @default(6) @db.UnsignedTinyInt
   createdAt    DateTime   @default(now()) @map("created_at")
@@ -3172,6 +3179,7 @@ model Employee {
   contracts                 EmploymentContract[]
   leaveBalances             HrLeaveBalance[]
   leaveRequests             HrLeaveRequest[]
+  attendanceRecords         AttendanceRecord[]
   expenseClaims             EmployeeExpenseClaim[]
   advances                  EmployeeAdvance[]
   generalProjectMemberships GeneralProjectMember[]
@@ -3314,6 +3322,54 @@ model HrLeaveBalanceMovement {
   @@map("hr_leave_balance_movements")
 }
 
+/// ADR-050: one public holiday of a company. Working-day leave does not count it.
+model HrCompanyHoliday {
+  id          BigInt   @id @default(autoincrement()) @db.UnsignedBigInt
+  publicId    String   @unique @default(uuid()) @map("public_id") @db.Char(36)
+  companyId   BigInt   @map("company_id") @db.UnsignedBigInt
+  holidayDate DateTime @map("holiday_date") @db.Date
+  nameAr      String   @map("name_ar") @db.VarChar(160)
+  nameEn      String?  @map("name_en") @db.VarChar(160)
+  createdById BigInt   @map("created_by_id") @db.UnsignedBigInt
+  createdAt   DateTime @default(now()) @map("created_at")
+  company     Company  @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  createdBy   User     @relation(fields: [createdById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([companyId, holidayDate])
+  @@map("hr_company_holidays")
+}
+
+enum AttendanceStatus {
+  PRESENT
+  LATE
+  ABSENT
+}
+
+/// ADR-051: what HR recorded for one employee on one day. Leave and days off are read from HR, not copied.
+model AttendanceRecord {
+  id          BigInt           @id @default(autoincrement()) @db.UnsignedBigInt
+  companyId   BigInt           @map("company_id") @db.UnsignedBigInt
+  employeeId  BigInt           @map("employee_id") @db.UnsignedBigInt
+  workDate    DateTime         @map("work_date") @db.Date
+  status      AttendanceStatus
+  checkIn     String?          @map("check_in") @db.Char(5)
+  checkOut    String?          @map("check_out") @db.Char(5)
+  note        String?          @db.VarChar(300)
+  version     Int              @default(0) @db.UnsignedInt
+  createdById BigInt           @map("created_by_id") @db.UnsignedBigInt
+  updatedById BigInt           @map("updated_by_id") @db.UnsignedBigInt
+  createdAt   DateTime         @default(now()) @map("created_at")
+  updatedAt   DateTime         @updatedAt @map("updated_at")
+  company     Company          @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  employee    Employee         @relation(fields: [employeeId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  createdBy   User             @relation("AttendanceCreatedBy", fields: [createdById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  updatedBy   User             @relation("AttendanceUpdatedBy", fields: [updatedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([employeeId, companyId, workDate])
+  @@index([companyId, workDate])
+  @@map("attendance_records")
+}
+
 /// ADR-050: a planned absence. Days and counting parameters are frozen when it is sent for approval.
 model HrLeaveRequest {
   id                       BigInt               @id @default(autoincrement()) @db.UnsignedBigInt
@@ -3329,6 +3385,8 @@ model HrLeaveRequest {
   days                     Decimal              @db.Decimal(7, 2)
   countMode                HrLeaveCountMode     @map("count_mode")
   weekendDays              String               @map("weekend_days") @db.VarChar(20)
+  /// Comma-separated dates inside the request that were public holidays when it was counted.
+  holidayDates             String               @default("") @map("holiday_dates") @db.VarChar(4100)
   reason                   String?              @db.VarChar(500)
   activeSnapshotHashSha256 Bytes?               @map("active_snapshot_hash_sha256") @db.Binary(32)
   submittedAt              DateTime?            @map("submitted_at")
@@ -4500,6 +4558,20 @@ model PosOpenShift {
   @@unique([shiftId, companyId])
   @@index([cashBankAccountId, companyId])
   @@map("pos_open_shifts")
+}
+
+/// ADR-105: POS policy per company; no row means the defaults.
+model PosSettings {
+  companyId        BigInt   @id @map("company_id") @db.UnsignedBigInt
+  requireOpenShift Boolean  @default(false) @map("require_open_shift")
+  version          Int      @default(1) @db.UnsignedInt
+  updatedById      BigInt   @map("updated_by_id") @db.UnsignedBigInt
+  updatedAt        DateTime @default(now()) @updatedAt @map("updated_at")
+  company          Company  @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  updatedBy        User     @relation(fields: [updatedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([updatedById])
+  @@map("pos_settings")
 }
 
 model PosReturnLine {

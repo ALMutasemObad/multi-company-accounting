@@ -161,6 +161,7 @@ import { BankReconciliationRolloutPolicy } from './treasury/reconciliation/recon
 import type { PosService } from './pos/pos-service.js';
 import { createPosRouter } from './pos/pos-router.js';
 import type { PosShiftService } from './pos/shift-service.js';
+import type { PosSettingsService } from './pos/pos-settings-service.js';
 import type { PosRecoveryService } from './pos/recovery-service.js';
 import { posRequestContextErrors } from './platform/pos-request-context.js';
 import { createCashierContextRouter } from './pos/cashier-context-router.js';
@@ -184,7 +185,9 @@ import { createProfessionalBillingRouter } from './projects/professional-billing
 import type { ProfessionalProjectAccessService } from './projects/professional-project-access-service.js';
 import { createProfessionalProjectAccessRouter } from './projects/professional-project-access-router.js';
 import type { HrService } from './hr/hr-service.js';
+import type { HrCompanyHolidayService } from './hr/hr-company-holiday-service.js';
 import type { HrLeaveRequestService } from './hr/hr-leave-request-service.js';
+import type { HrLeaveYearClosing } from './hr/hr-leave-year-closing.js';
 import type { HrLeaveService } from './hr/hr-leave-service.js';
 import { createHrRouter } from './hr/hr-router.js';
 import type { ServiceCatalogService } from './service-catalog/service-catalog-service.js';
@@ -193,6 +196,8 @@ import { createPayrollRouter } from './payroll/payroll-router.js';
 import { createServiceCatalogRouter } from './service-catalog/service-catalog-router.js';
 import type { EmployeeExpenseService } from './employee-expenses/employee-expense-service.js';
 import type { EmployeeAdvanceService } from './employee-advances/employee-advance-service.js';
+import type { AttendanceService } from './attendance/attendance-service.js';
+import { createAttendanceRouter } from './attendance/attendance-router.js';
 import { createEmployeeAdvanceRouter } from './employee-advances/employee-advance-router.js';
 import { createEmployeeExpenseRouter } from './employee-expenses/employee-expense-router.js';
 import type { PlatformOperationsService } from './platform-operations/platform-operations-service.js';
@@ -289,10 +294,13 @@ export type AppServices = {
   hr?: HrService;
   hrLeave?: HrLeaveService;
   hrLeaveRequests?: HrLeaveRequestService;
+  hrLeaveYears?: HrLeaveYearClosing;
+  hrHolidays?: HrCompanyHolidayService;
   serviceCatalog?: ServiceCatalogService;
   payroll?: PayrollService;
   employeeExpenses?: EmployeeExpenseService;
   employeeAdvances?: EmployeeAdvanceService;
+  attendance?: AttendanceService;
   accounts?: AccountService;
   journals?: ManualJournalService;
   recurringJournals?: RecurringJournalService;
@@ -349,6 +357,7 @@ export type AppServices = {
   pos?: PosService;
   posRecovery?: PosRecoveryService;
   posShifts?: PosShiftService;
+  posSettings?: PosSettingsService;
   posContext?: CashierContextService;
   sellingProfiles?: SellingProfileService;
 };
@@ -548,11 +557,12 @@ export function createApp(config: AppConfig, services: AppServices = {}) {
   if (services.auth && services.professionalProjectPlanning) app.use('/api/v1', createProfessionalProjectPlanningRouter(services.auth, services.professionalProjectPlanning));
   if (services.auth && services.professionalBilling) app.use('/api/v1', createProfessionalBillingRouter(services.auth, services.professionalBilling));
   if (services.auth && services.professionalProjectAccess) app.use('/api/v1', createProfessionalProjectAccessRouter(services.auth, services.professionalProjectAccess));
-  if (services.auth && services.hr && services.hrLeave && services.hrLeaveRequests) app.use('/api/v1', createHrRouter(services.auth, services.hr, services.hrLeave, services.hrLeaveRequests));
+  if (services.auth && services.hr && services.hrLeave && services.hrLeaveRequests && services.hrLeaveYears && services.hrHolidays) app.use('/api/v1', createHrRouter(services.auth, services.hr, services.hrLeave, services.hrLeaveRequests, services.hrLeaveYears, services.hrHolidays));
   if (services.auth && services.serviceCatalog) app.use('/api/v1', createServiceCatalogRouter(services.auth, services.serviceCatalog));
   if (services.auth && services.payroll) app.use('/api/v1', createPayrollRouter(services.auth, services.payroll));
   if (services.auth && services.employeeExpenses) app.use('/api/v1', createEmployeeExpenseRouter(services.auth, services.employeeExpenses));
   if (services.auth && services.employeeAdvances) app.use('/api/v1', createEmployeeAdvanceRouter(services.auth, services.employeeAdvances));
+  if (services.auth && services.attendance) app.use('/api/v1', createAttendanceRouter(services.auth, services.attendance));
   if (services.auth && services.accountingDefaultMappings) app.use('/api/v1', createAccountingDefaultMappingRouter(services.auth, services.accountingDefaultMappings));
   if (services.auth && services.accounts) app.use('/api/v1', createAccountRouter(services.auth, services.accounts));
   if (services.auth && services.journals) app.use('/api/v1', createManualJournalRouter(services.auth, services.journals));
@@ -614,7 +624,7 @@ export function createApp(config: AppConfig, services: AppServices = {}) {
   if (services.auth && services.fixedAssetMovements) app.use('/api/v1', createFixedAssetMovementRouter(services.auth, services.fixedAssetMovements));
   if (services.auth && services.reports) app.use('/api/v1', createReportRouter(services.auth, services.reports, services.cashFlow, services.taxSummary, services.costCenterActivity, services.inventoryMovements?.inventoryCount));
   if (services.auth && services.dataImports) app.use('/api/v1', createDataImportRouter(services.auth, services.dataImports));
-  if (services.auth && services.pos) app.use('/api/v1', createPosRouter(services.auth, services.pos, services.posRecovery, services.posShifts));
+  if (services.auth && services.pos) app.use('/api/v1', createPosRouter(services.auth, services.pos, services.posRecovery, services.posShifts, services.posSettings));
   if (services.auth && services.posContext) app.use('/api/v1', createCashierContextRouter(services.auth, services.posContext));
   if (services.auth && services.sellingProfiles) app.use('/api/v1', createSellingProfileRouter(services.auth, services.sellingProfiles));
 

@@ -1,5 +1,5 @@
 import { type FormEvent, useCallback, useRef, useState } from "react";
-import { api, idempotencyKey } from "../api";
+import { api, downloadFile, idempotencyKey } from "../api";
 import { localizedReferenceName, useI18n } from "../i18n";
 import { arHrLeave, enHrLeave, hiHrLeave, urHrLeave, type HrLeaveCopyKey } from "../i18n/locales/hr-leave";
 import type {
@@ -11,6 +11,8 @@ import type {
   ListResponse,
 } from "../types";
 import { Button, Modal, Spinner } from "../ui";
+import { HrHolidays } from "./HrHolidays";
+import { HrLeaveYearClosing } from "./HrLeaveYearClosing";
 
 type Notice = (message: string, tone?: "success" | "error") => void;
 
@@ -29,7 +31,7 @@ const numberField = (data: FormData, name: string) => {
 /**
  * ADR-050 foundation panel: leave types with policy settings, per-company
  * leave settings, balances with their movement ledger, grants and manual
- * adjustments. Requests/approvals arrive in the next slice.
+ * adjustments. Requests live in LeaveRequestsPage.
  */
 export function HrLeavePanel({ notify, canManage, canViewEmployees }: {
   notify: Notice;
@@ -47,6 +49,7 @@ export function HrLeavePanel({ notify, canManage, canViewEmployees }: {
   const [working, setWorking] = useState(false);
   const [error, setError] = useState("");
   const [typeModal, setTypeModal] = useState<HrLeaveType | "new" | null>(null);
+  const [closingYear, setClosingYear] = useState<number | null>(null);
   const [adjusting, setAdjusting] = useState<HrLeaveBalance | null>(null);
   const [movements, setMovements] = useState<Record<string, HrLeaveBalanceMovement[]>>({});
 
@@ -83,6 +86,14 @@ export function HrLeavePanel({ notify, canManage, canViewEmployees }: {
       notify(cause instanceof Error ? cause.message : failure, "error");
     } finally {
       setWorking(false);
+    }
+  }
+
+  async function download() {
+    try {
+      await downloadFile(`/hr/leave/balances.xlsx?leaveYear=${leaveYear}`, `leave-balances-${leaveYear}.xlsx`);
+    } catch (cause) {
+      notify(cause instanceof Error ? cause.message : copy["hrLeave.loadError"], "error");
     }
   }
 
@@ -260,7 +271,10 @@ export function HrLeavePanel({ notify, canManage, canViewEmployees }: {
     </div>
 
     <article className="panel hr-structure-panel">
-      <header><div><h2>{copy["hrLeave.balances"]}</h2><p>{copy["hrLeave.grantDescription"]}</p></div></header>
+      <header><div><h2>{copy["hrLeave.balances"]}</h2><p>{copy["hrLeave.grantDescription"]}</p></div>
+        {balances.length > 0 && <Button variant="secondary" icon="document" onClick={() => void download()}>{copy["hrLeave.download"]}</Button>}
+        {canManage && leaveYear >= 2000 && leaveYear < 2100 && <Button variant="secondary" disabled={working} onClick={() => setClosingYear(leaveYear)}>{copy["hrLeave.close"]}</Button>}
+      </header>
       <label><span>{copy["hrLeave.leaveYear"]}</span>
         <input type="number" min={2000} max={2100} value={leaveYear} onChange={(event) => { const year = Number(event.target.value); setLeaveYear(year); if (year >= 2000 && year <= 2100) void load(year); }} />
       </label>
@@ -299,6 +313,8 @@ export function HrLeavePanel({ notify, canManage, canViewEmployees }: {
       </ul>}
     </article>
 
+    <HrHolidays year={leaveYear} copy={copy} canManage={canManage} notify={notify} />
+
     {typeModal && canManage && <Modal
       title={editingType ? copy["hrLeave.editType"] : copy["hrLeave.addType"]}
       description={copy["hrLeave.description"]}
@@ -329,6 +345,9 @@ export function HrLeavePanel({ notify, canManage, canViewEmployees }: {
         </div>
       </form>
     </Modal>}
+
+    {closingYear !== null && canManage && <HrLeaveYearClosing leaveYear={closingYear} copy={copy} notify={notify} onClose={() => setClosingYear(null)}
+      onClosed={() => { setClosingYear(null); setMovements({}); void load(leaveYear); }} />}
 
     {adjusting && canManage && <Modal title={copy["hrLeave.adjust"]} description={localizedReferenceName(adjusting.employee)} onClose={() => setAdjusting(null)}>
       <form className="modal-form form-grid" onSubmit={adjust}>

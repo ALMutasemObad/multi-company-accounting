@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { Prisma, type AccountingDocument, type PrismaClient } from "@prisma/client";
 import { appendAudit } from "../audit/prisma-audit-append-adapter.js";
-import { resolveDocumentBranch } from "../branches/branch-reference.js";
+import { branchDocumentSequence, resolveDocumentBranch } from "../branches/branch-reference.js";
 import {
   lockAccountingDocument,
   PostingEngine,
@@ -179,10 +179,15 @@ export class CashTransferService {
     if (!period) throw new CashTransferError("NOT_FOUND");
     if (period.status === "CLOSED") throw new CashTransferError("PERIOD_CLOSED");
     this.validDate(period, input.documentDate);
+    const branchId = await resolveDocumentBranch(this.prisma, context, {
+      cashBankAccountIds: [input.fromCashBankAccountId],
+    });
     const documentNumber = await this.fiscal.reserveDocumentNumber(
       context,
       period.fiscalYearId,
       DOCUMENT_TYPE,
+      undefined,
+      branchId,
     );
     return this.transactions.execute(
       { operation: "CREATE_CASH_TRANSFER", companyId: context.companyId },
@@ -194,9 +199,6 @@ export class CashTransferService {
         if (!currentPeriod || currentPeriod.status === "CLOSED")
           throw new CashTransferError("PERIOD_CLOSED");
         this.validDate(currentPeriod, input.documentDate);
-        const branchId = await resolveDocumentBranch(tx, context, {
-          cashBankAccountIds: [input.fromCashBankAccountId],
-        });
         const document = await tx.accountingDocument.create({
           data: {
             branchId,
@@ -250,7 +252,7 @@ export class CashTransferService {
         companyId: context.companyId,
         fiscalPeriodId: period.id,
         documentType: DOCUMENT_TYPE,
-        documentNumber: await this.reserveInTransaction(tx, context.companyId, period.fiscalYearId),
+        documentNumber: await this.reserveInTransaction(tx, context.companyId, period.fiscalYearId, branchId),
         documentDate: day,
         description: input.description,
         createdBy: context.userId,
@@ -416,8 +418,8 @@ export class CashTransferService {
           actorUserId: context.userId,
           reversalDate: date(input.reversalDate),
           description: (original) => `عكس ${original.documentNumber}: ${input.reason}`,
-          reserveDocumentNumber: (sequenceTx, period) =>
-            this.reserveInTransaction(sequenceTx, context.companyId, period.fiscalYearId),
+          reserveDocumentNumber: (sequenceTx, period, _type, branchId) =>
+            this.reserveInTransaction(sequenceTx, context.companyId, period.fiscalYearId, branchId),
           error: (reason) => this.postingError(reason),
         });
         return { document: result.document, ids: result.entries.map((entry) => entry.id.toString()) };
@@ -606,14 +608,21 @@ export class CashTransferService {
     tx: Prisma.TransactionClient,
     companyId: bigint,
     fiscalYearId: bigint,
+    branchId: bigint | null,
   ) {
     const year = await tx.fiscalYear.findFirst({ where: { id: fiscalYearId, companyId } });
     if (!year) throw new CashTransferError("NOT_FOUND");
-    const prefix = `${isoDate(year.startDate).replaceAll("-", "")}-${isoDate(year.endDate).replaceAll("-", "")}-`;
+    const { documentType, prefix } = await branchDocumentSequence(
+      tx,
+      companyId,
+      branchId,
+      DOCUMENT_TYPE,
+      `${isoDate(year.startDate).replaceAll("-", "")}-${isoDate(year.endDate).replaceAll("-", "")}-`,
+    );
     const sequence = await tx.documentSequence.upsert({
-      where: { fiscalYearId_documentType: { fiscalYearId, documentType: DOCUMENT_TYPE }, companyId },
+      where: { fiscalYearId_documentType: { fiscalYearId, documentType }, companyId },
       update: {},
-      create: { companyId, fiscalYearId, documentType: DOCUMENT_TYPE, prefix },
+      create: { companyId, fiscalYearId, documentType, prefix },
     });
     await tx.$executeRaw`UPDATE document_sequences SET next_number=LAST_INSERT_ID(next_number + 1), updated_at=CURRENT_TIMESTAMP(3) WHERE id=${sequence.id}`;
     const rows = await tx.$queryRaw<Array<{ value: bigint }>>`SELECT LAST_INSERT_ID() AS value`;

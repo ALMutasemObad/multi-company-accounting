@@ -481,6 +481,7 @@ export class ProfessionalProjectService {
     description?: string | null;
     conflictCheckId?: bigint | null;
     opportunityId?: string | null;
+    accessMode?: "COMPANY" | "RESTRICTED";
     idempotencyKey: string;
   }) {
     return this.executeCommand(context, "CREATE_PROFESSIONAL_PROJECT", input.idempotencyKey, input, 201, async (tx) => {
@@ -503,6 +504,8 @@ export class ProfessionalProjectService {
           startDate,
           targetEndDate,
           description: input.description ?? null,
+          // ADR-089: a matter can be born behind the ethical wall, so it is never visible company-wide.
+          accessMode: input.accessMode ?? "COMPANY",
           createdById: context.userId,
           updatedById: context.userId,
         },
@@ -543,6 +546,7 @@ export class ProfessionalProjectService {
         billingModel: project.billingModel,
         ...(input.conflictCheckId ? { conflictCheckId: input.conflictCheckId.toString() } : {}),
         ...(input.opportunityId ? { opportunityId: input.opportunityId } : {}),
+        ...(project.accessMode === "RESTRICTED" ? { accessMode: "RESTRICTED" } : {}),
       });
       return { project: projectJson(project, customer, { memberCount: 1, trackedMinutes: 0, billableMinutes: 0 }) };
     });

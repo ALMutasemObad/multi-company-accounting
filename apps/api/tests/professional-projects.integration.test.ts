@@ -641,4 +641,23 @@ describe.runIf(enabled)("professional projects and time with MariaDB", () => {
     await expect(billing.getRun(outsiderContext(), (await billing.listRuns(context(), { projectId })).data[0]!.id)).rejects.toMatchObject({ reason: "NOT_FOUND" });
     expect(await prisma!.auditLog.count({ where: { companyId, entityId: projectId, action: { in: ["PROFESSIONAL_PROJECT_ACCESS_MODE_CHANGED", "PROFESSIONAL_PROJECT_ACCESS_GRANTED", "PROFESSIONAL_PROJECT_ACCESS_REVOKED"] } } })).toBe(3);
   });
+
+  it("opens a matter behind the ethical wall from creation (ADR-089)", async () => {
+    const created = await service.createProject(context(), {
+      customerId,
+      nameAr: "IT-PRO-قضية مقيدة منذ الفتح",
+      kind: "LEGAL_MATTER",
+      billingModel: "TIME_AND_MATERIALS",
+      startDate: "2057-09-01",
+      accessMode: "RESTRICTED",
+      idempotencyKey: "it-professional-project-restricted-open",
+    });
+    expect(created.project).toMatchObject({ accessMode: "RESTRICTED", accessVersion: 0, memberCount: 1 });
+    const restrictedId = created.project.id;
+    expect((await service.listProjects(outsiderContext(), { page: 1, pageSize: 100 })).data.map((project) => project.id)).not.toContain(restrictedId);
+    await expect(service.getProject(outsiderContext(), restrictedId)).rejects.toMatchObject({ reason: "NOT_FOUND" });
+    await expect(service.getProject(context(), restrictedId)).resolves.toMatchObject({ project: { id: restrictedId } });
+    const audit = await prisma!.auditLog.findFirstOrThrow({ where: { companyId, entityId: restrictedId, action: "PROFESSIONAL_PROJECT_CREATED" } });
+    expect(audit.details).toMatchObject({ accessMode: "RESTRICTED" });
+  });
 });

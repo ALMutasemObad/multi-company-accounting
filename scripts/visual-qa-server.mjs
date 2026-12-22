@@ -26,6 +26,10 @@ const leaveRequests = ["DRAFT", "PENDING_APPROVAL", "APPROVED"].map((status, ind
   startHalf: index === 1, endHalf: false, days: index === 1 ? 4.5 : 5, reason: "سفر عائلي خارج المدينة", decidedBy: null, decisionReason: null, cancelReason: null,
   actualEndDate: null, actualEndHalf: false, actualDays: null, returnReason: null, ownedByMe: true, version: 0, createdAt: "2026-02-01T08:00:00.000Z",
 }));
+const attendanceDay = [null, { status: "LATE", checkIn: "08:20", checkOut: "16:30", note: "ازدحام مروري", workedMinutes: 490, version: 0 }].map((record, index) => ({
+  employee: { ...staffMember, id: `staff-${index}` }, own: false, leaveShare: index ? 0 : 0.5, record,
+}));
+const attendanceMonth = [{ employee: staffMember, workdays: 3, presentDays: 2, lateDays: 1, absentDays: 0.5, leaveDays: 0.5, unrecordedDays: 0, workedMinutes: 970 }];
 const employeeAdvances = ["DRAFT", "PAID"].map((status, index) => ({
   id: `advance-${index}`, employee: staffMember, kind: index ? "ADVANCE" : "CUSTODY", status, currency: { code: "SAR", decimals: 2 }, amount: "1000.0000",
   settledAmount: index ? "400.0000" : "0.0000", outstandingAmount: index ? "600.0000" : "0.0000", purpose: "مصروفات تشغيلية للفرع", dueOn: "2026-01-31",
@@ -44,6 +48,8 @@ const visualQaPermissions = [
   "customers.view",
   "dashboard.view",
   "data_imports.view",
+  "attendance.manage",
+  "attendance.view",
   "employee_advances.manage",
   "employee_advances.post",
   "employee_advances.view",
@@ -705,6 +711,8 @@ export function responseFor(url, method, headers = {}) {
     { stage: "NEGOTIATION", currencyId: "currency-sar", opportunityCount: 1, estimatedAmount: "92000.0000", weightedAmount: "69000.0000" },
     { stage: "WON", currencyId: "currency-sar", opportunityCount: 3, estimatedAmount: "260000.0000", weightedAmount: "260000.0000" },
   ] };
+  if (pathname === "/attendance/day") return { ...list(attendanceDay), date: "2026-01-05", today: "2026-01-05", dayType: "WORKDAY", holidayName: null };
+  if (pathname === "/attendance/month") return { ...list(attendanceMonth), month: "2026-01", through: "2026-01-05" };
   if (pathname === "/employee-advances") return list(employeeAdvances);
   if (pathname === "/employee-advances/balances") return { data: [{ employee: staffMember, currency: { code: "SAR", decimals: 2 }, openCount: 1, outstandingAmount: "600.0000", earliestDueOn: "2026-01-31" }] };
   if (pathname === "/hr/leave/my") return { employee: staffMember, leaveTypes: [annualLeave], balances: [{ id: "1", leaveType: annualLeave, leaveYear: 2026, entitlementDays: 30, currentBalanceDays: 21.5, pendingDays: 3 }], requests: leaveRequests };
