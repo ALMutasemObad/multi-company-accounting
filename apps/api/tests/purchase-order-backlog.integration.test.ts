@@ -203,8 +203,10 @@ describe.runIf(enabled)("purchase order backlog (ADR-084) with MariaDB", () => {
         companyId: foreign.id, code: "PO-FOREIGN", supplierId: foreignSupplier.id,
         currencyId, orderDate: new Date("2049-03-01T00:00:00.000Z"), status: "APPROVED",
         supplierNameSnapshot: "مورد أجنبي", total: "100.0000", createdById: userId,
-        lines: { create: { companyId: foreign.id, lineNumber: 1, description: "بند أجنبي", quantity: "1", unitPrice: "100", discountAmount: "0", netAmount: "100", debitAccountId: foreignExpense.id } },
       },
+    });
+    await prisma!.purchaseOrderLine.create({
+      data: { companyId: foreign.id, purchaseOrderId: foreignOrder.id, lineNumber: 1, description: "بند أجنبي", quantity: "1", unitPrice: "100", discountAmount: "0", netAmount: "100", debitAccountId: foreignExpense.id },
     });
     const mine = await purchaseOrderBacklog(prisma!, { companyId, userId }, { supplierId });
     expect(mine.rows.map((row) => row.orderId)).not.toContain(foreignOrder.id.toString());

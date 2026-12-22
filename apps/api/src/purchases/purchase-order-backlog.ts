@@ -187,6 +187,12 @@ export async function exportPurchaseOrderBacklog(
   if (!company) throw new PurchaseOrderBacklogError("NOT_FOUND");
   const title = `أوامر الشراء المفتوحة${report.asOf ? ` حتى ${report.asOf}` : ""}`;
   const numeric = (value: string, style = 4) => ({ value, numeric: true, style });
+  // Quantities carry six decimals, but the PDF profile prints at most four, so
+  // drop trailing zeros and keep a quantity that still needs more as text.
+  const quantityCell = (value: string) => {
+    const trimmed = value.includes(".") ? value.replace(/0+$/u, "").replace(/\.$/u, "") : value;
+    return (trimmed.split(".")[1] ?? "").length <= 4 ? numeric(trimmed) : { value: trimmed, style: 4 };
+  };
   // The first three rows are the banner the shared PDF exporter reserves.
   const table = [
     [{ value: company.name, style: 1 }],
@@ -203,11 +209,11 @@ export async function exportPurchaseOrderBacklog(
       numeric(String(row.lineNumber)),
       { value: row.description },
       { value: row.currency.code },
-      numeric(row.orderedQuantity),
-      numeric(row.receivedQuantity),
-      numeric(row.invoicedQuantity),
-      numeric(row.remainingReceiptQuantity),
-      numeric(row.remainingInvoiceQuantity),
+      quantityCell(row.orderedQuantity),
+      quantityCell(row.receivedQuantity),
+      quantityCell(row.invoicedQuantity),
+      quantityCell(row.remainingReceiptQuantity),
+      quantityCell(row.remainingInvoiceQuantity),
       numeric(row.unitPrice),
       numeric(row.netAmount),
       numeric(row.remainingReceiptValue),
