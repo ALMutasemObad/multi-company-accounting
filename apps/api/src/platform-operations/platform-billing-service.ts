@@ -599,7 +599,7 @@ export class PlatformBillingService {
           where: { id: existing.id, companyId, version: existing.version }, data: { ...common, version: { increment: 1 } },
         });
         if (changed.count !== 1) throw new PlatformBillingError("VERSION_CONFLICT");
-        account = await tx.platformBillingAccount.findUniqueOrThrow({ where: { id: existing.id } });
+        account = await tx.platformBillingAccount.findFirstOrThrow({ where: { id: existing.id, companyId } });
       } else {
         if (input.version !== null && input.version !== undefined && input.version !== 0) throw new PlatformBillingError("VERSION_CONFLICT");
         account = await tx.platformBillingAccount.create({ data: { companyId, ...common, createdById: userId } });
