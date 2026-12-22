@@ -4,9 +4,15 @@ import { z, ZodError } from "zod";
 import type { AuthService } from "../auth/auth-service.js";
 import { openApiRequestBodySchemas as bodies } from "../generated/openapi-request-guards.js";
 import { SalesInvoiceError } from "./sales-invoice-ports.js";
+import { SalesOrderBacklogError } from "./sales-order-backlog.js";
 import { SalesOrderError, type SalesOrderService } from "./sales-order-service.js";
 
 const id = z.string().regex(/^[1-9][0-9]*$/).transform(BigInt);
+const backlogQuery = z.object({
+  asOf: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  customerId: id.optional(),
+  branchId: id.optional(),
+});
 const query = z.object({
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(25),
@@ -35,6 +41,21 @@ export function createSalesOrderRouter(auth: AuthService, service: SalesOrderSer
   router.post("/sales-orders", async (request, response) => {
     const context = await authorize(request, "sales_orders.manage", true);
     response.status(201).json(await service.create(context, bodies.createSalesOrder.parse(request.body)));
+  });
+
+  // ADR-083: the open sales-order backlog, on the view permission.
+  router.get("/reports/sales-order-backlog", async (request, response) => {
+    const context = await authorize(request, "sales_orders.view", false);
+    response.json(await service.backlog(context, backlogQuery.parse(request.query)));
+  });
+
+  router.get("/reports/sales-order-backlog/export/:format", async (request, response) => {
+    const context = await authorize(request, "sales_orders.view", false);
+    const format = z.enum(["csv", "xlsx", "pdf"]).parse(request.params.format);
+    const exported = await service.exportBacklog(context, backlogQuery.parse(request.query), format);
+    response.setHeader("Content-Type", format === "csv" ? "text/csv; charset=utf-8" : format === "xlsx" ? "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" : "application/pdf");
+    response.setHeader("Content-Disposition", `attachment; filename="${exported.filename}"`);
+    response.send(exported.content);
   });
 
   router.get("/sales-orders/:orderId", async (request, response) => {
@@ -92,6 +113,11 @@ export function createSalesOrderRouter(auth: AuthService, service: SalesOrderSer
   const errors: ErrorRequestHandler = (error, _request, response, next) => {
     if (error instanceof ZodError) {
       response.status(400).json({ status: 400, code: "VALIDATION_ERROR", errors: error.issues });
+      return;
+    }
+    if (error instanceof SalesOrderBacklogError) {
+      const status = error.reason === "BRANCH_ACCESS_DENIED" ? 403 : 404;
+      response.status(status).json({ status, code: status === 403 ? "FORBIDDEN" : error.reason, ...(status === 403 ? { reason: error.reason } : {}) });
       return;
     }
     if (error instanceof SalesOrderError || error instanceof SalesInvoiceError) {
