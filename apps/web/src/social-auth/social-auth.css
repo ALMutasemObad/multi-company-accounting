@@ -92,3 +92,37 @@
   color: var(--ink);
   font-weight: 700;
 }
+
+.two-factor-card {
+  max-width: 40rem;
+}
+
+.two-factor-form {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.two-factor-form label {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.two-factor-secret code,
+.two-factor-codes code {
+  font-size: 1.05rem;
+  letter-spacing: 0.08em;
+  word-break: break-all;
+}
+
+.two-factor-codes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  gap: 0.5rem;
+  padding-inline-start: 1.5rem;
+}
+
+.two-factor-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}

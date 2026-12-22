@@ -18,6 +18,11 @@ export interface ProfessionalCustomerPort {
     companyId: bigint,
     input: { ids?: bigint[] | undefined; search?: string | undefined; limit: number },
   ): Promise<ProfessionalCustomerReference[]>;
+  /** ADR-081: every customer name in id order, one page at a time, for the conflict search. */
+  scanNamesInCompany(
+    companyId: bigint,
+    input: { afterId: bigint | null; limit: number },
+  ): Promise<Array<{ id: bigint; nameAr: string; nameEn: string | null }>>;
 }
 
 export type ProfessionalPersonReference = {
@@ -83,4 +88,22 @@ export interface ProfessionalBillingCurrencyPort {
   ): Promise<ProfessionalBillingCurrencyReference | null>;
   listInCompany(companyId: bigint): Promise<ProfessionalBillingCurrencyReference[]>;
   listEnabledInCompany(companyId: bigint): Promise<ProfessionalBillingCurrencyReference[]>;
+}
+
+/**
+ * ADR-082: a won CRM opportunity a project is opened from. The CRM adapter
+ * locks the opportunity row and links it to the new project; the project
+ * service only reads why it refused.
+ */
+export type ProfessionalOpportunityClaimRefusal =
+  | "OPPORTUNITY_NOT_FOUND"
+  | "OPPORTUNITY_NOT_WON"
+  | "OPPORTUNITY_CUSTOMER_MISMATCH"
+  | "OPPORTUNITY_ALREADY_OPENED";
+
+export interface ProfessionalOpportunityPort {
+  claimWonOpportunity(
+    tx: Prisma.TransactionClient,
+    input: { companyId: bigint; opportunityId: string; customerId: bigint; projectId: bigint; userId: bigint },
+  ): Promise<ProfessionalOpportunityClaimRefusal | null>;
 }

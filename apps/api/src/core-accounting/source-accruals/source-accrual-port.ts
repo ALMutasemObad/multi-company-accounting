@@ -6,10 +6,16 @@ import type { AccountingDefaultMappingKey, Prisma } from "@prisma/client";
  * Callers describe the accrual by mapping key; Core Accounting resolves the
  * accounts, reserves the document number and posts through PostingEngine.
  */
-export type SourceAccrualDocumentType = "PAYROLL_ACCRUAL" | "EMPLOYEE_EXPENSE_ACCRUAL";
+export type SourceAccrualDocumentType = "PAYROLL_ACCRUAL" | "EMPLOYEE_EXPENSE_ACCRUAL" | "POS_CASH_VARIANCE";
 
-export type SourceAccrualLine = {
-  key: AccountingDefaultMappingKey;
+/**
+ * A line names its account either by mapping key, or (ADR-091) by the ledger
+ * account of a Treasury cash/bank account the source already references.
+ */
+export type SourceAccrualLine = (
+  | { key: AccountingDefaultMappingKey; accountId?: never }
+  | { accountId: bigint; key?: never }
+) & {
   side: "DEBIT" | "CREDIT";
   /** Base-currency amount as a decimal string; must be positive. */
   amount: string;
@@ -40,7 +46,10 @@ export type SourceAccrualDocument = {
   documentNumber: string;
   status: "DRAFT" | "POSTED" | "REVERSED" | "CANCELLED";
   documentDate: string;
-  /** The single credit account of the accrual: the liability a payment settles. */
+  /**
+   * The liability a payment settles: the account of the requested settlement
+   * credit line, or else the single credit account of the accrual.
+   */
   liabilityAccountId: bigint | null;
 };
 
@@ -60,5 +69,10 @@ export interface SourceAccrualPort {
     reversalDate: Date;
     description: string;
   }): Promise<{ reversalDocumentId: bigint; reversalDocumentNumber: string }>;
-  find(tx: Prisma.TransactionClient, companyId: bigint, documentId: bigint): Promise<SourceAccrualDocument | null>;
+  /**
+   * ADR-090: an accrual with several credit lines names the line number of the
+   * liability that a payment settles (the line order is the caller's plan order).
+   */
+  find(tx: Prisma.TransactionClient, companyId: bigint, documentId: bigint,
+    options?: { settlementLineNumber?: number }): Promise<SourceAccrualDocument | null>;
 }

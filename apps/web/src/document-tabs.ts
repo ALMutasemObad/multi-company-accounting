@@ -1,9 +1,15 @@
-export type DocumentTab = "invoices" | "aging" | "taxes";
+export type DocumentTab = "invoices" | "aging" | "collections" | "taxes";
 export type DocumentTabScope = "sales" | "purchases";
 export type DocumentTabDirection = "ltr" | "rtl";
 
-export function availableDocumentTabs(canViewAging: boolean): DocumentTab[] {
-  return canViewAging ? ["invoices", "aging", "taxes"] : ["invoices", "taxes"];
+// ADR-078: the collections tab exists on the sales side only, beside aging.
+export function availableDocumentTabs(canViewAging: boolean, canViewCollections = false): DocumentTab[] {
+  return [
+    "invoices",
+    ...(canViewAging ? (["aging"] as const) : []),
+    ...(canViewCollections ? (["collections"] as const) : []),
+    "taxes",
+  ];
 }
 
 export function resolveDocumentTab(tab: DocumentTab, available: readonly DocumentTab[]): DocumentTab {

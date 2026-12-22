@@ -201,10 +201,13 @@ export class PaymentService {
       input.fiscalPeriodId,
     );
     this.validDate(period, input.documentDate);
+    const documentBranchId = await resolveDocumentBranch(this.prisma, context, { cashBankAccountIds: [input.cashBankAccountId] });
     const documentNumber = await this.fiscal.reserveDocumentNumber(
       context,
       period.fiscalYearId,
       "PAYMENT",
+      undefined,
+      documentBranchId,
     );
     return this.transactions.execute(
       { operation: "CREATE_PAYMENT", companyId: context.companyId },
@@ -216,7 +219,6 @@ export class PaymentService {
         if (!currentPeriod || currentPeriod.status === "CLOSED")
           throw new PaymentError("PERIOD_CLOSED");
         this.validDate(currentPeriod, input.documentDate);
-        const documentBranchId = await resolveDocumentBranch(tx, context, { cashBankAccountIds: [input.cashBankAccountId] });
         const document = await tx.accountingDocument.create({
           data: {
             branchId: documentBranchId,

@@ -4,7 +4,11 @@ import { z } from "zod";
 import { appendAudit } from "../audit/prisma-audit-append-adapter.js";
 import type { ActorContext } from "../platform/actor-context.js";
 import { IdempotentCommandExecutor } from "../platform/idempotent-command-executor.js";
-import { calculateEarningsOnlyPayrollPreview } from "./payroll-earnings-preview.js";
+import { calculateCoveredPayrollPreview } from "./payroll-earnings-preview.js";
+import {
+  payrollAccrualLines, payrollAdjustmentKind, payrollAdjustmentsSchema, payrollComponents, payrollLines, payrollPostingTotals,
+  PAYROLL_PAYABLE_LINE_NUMBER, type PayrollAdjustment, type PayrollAdjustmentCategory, type PayrollTerms,
+} from "./payroll-deductions.js";
 import type { PayrollCompanyPort, PayrollEmployeePort, PayrollOwnerPort } from "./payroll-reference-ports.js";
 import { PayrollVault } from "./payroll-vault.js";
 import type { ApprovalSubjectReference } from "../approvals/approval-subject-port.js";
@@ -14,12 +18,30 @@ import { SourcePaymentDraftError, type SourcePaymentDraftPort } from "../payment
 export type PayrollFinancialPorts = { accruals: SourceAccrualPort; payments: SourcePaymentDraftPort };
 const SETTLED_PAYMENT_STATES = new Set(["CANCELLED", "REVERSED"]);
 
-const termsSchema = z.object({ basicSalary: z.string(), fixedAllowance: z.string().nullable() }).strict();
-const snapshotSchema = z.object({
+// ADR-090: fixedDeduction is optional so agreements sealed before deductions still open.
+const termsSchema = z.object({ basicSalary: z.string(), fixedAllowance: z.string().nullable(), fixedDeduction: z.string().nullable().optional() })
+  .strict().transform((terms): PayrollTerms => ({ ...terms, fixedDeduction: terms.fixedDeduction ?? null }));
+const snapshotV1Schema = z.object({
   schemaVersion: z.literal(1), currencyCode: z.string(), grossEarnings: z.string(), netPayable: z.string(),
   employees: z.array(z.object({ employeeId: z.string(), employeeNumber: z.string(), nameAr: z.string(),
     agreementId: z.string(), agreementVersion: z.number().int(), basicSalary: z.string(), fixedAllowance: z.string().nullable(), netPayable: z.string() }).strict()),
 }).strict();
+const snapshotAdjustmentSchema = z.object({ category: z.string(), kind: z.enum(["EARNING", "DEDUCTION"]), amount: z.string(), note: z.string().nullable() }).strict();
+const snapshotV2Schema = z.object({
+  schemaVersion: z.literal(2), currencyCode: z.string(), grossEarnings: z.string(), expenseReductions: z.string(), withholdings: z.string(),
+  totalDeductions: z.string(), netPayable: z.string(),
+  employees: z.array(z.object({ employeeId: z.string(), employeeNumber: z.string(), nameAr: z.string(),
+    agreementId: z.string(), agreementVersion: z.number().int(), basicSalary: z.string(), fixedAllowance: z.string().nullable(),
+    fixedDeduction: z.string().nullable(), adjustments: z.array(snapshotAdjustmentSchema), grossEarnings: z.string(),
+    totalDeductions: z.string(), netPayable: z.string() }).strict()),
+}).strict();
+const snapshotSchema = z.union([snapshotV1Schema, snapshotV2Schema]);
+type PayrollSnapshot = z.infer<typeof snapshotSchema>;
+/** A v1 snapshot predates deductions: gross equals net and nothing is withheld. */
+const accrualTotals = (snapshot: PayrollSnapshot) => snapshot.schemaVersion === 1
+  ? { grossEarnings: snapshot.grossEarnings, expenseReductions: "0", withholdings: "0", netPayable: snapshot.netPayable }
+  : { grossEarnings: snapshot.grossEarnings, expenseReductions: snapshot.expenseReductions, withholdings: snapshot.withholdings, netPayable: snapshot.netPayable };
+const ADJUSTABLE_STATES = new Set(["DRAFT", "CALCULATED"]);
 const iso = (date: Date) => date.toISOString().slice(0, 10);
 const date = (value: string) => {
   const result = new Date(`${value}T00:00:00.000Z`);
@@ -81,12 +103,11 @@ export class PayrollService {
       const snapshot = this.vault.open({ companyId: context.companyId, kind: "RUN", publicId }, run.encryptedSnapshot, snapshotSchema);
       const period = iso(run.periodStart).slice(0, 7);
       const documentDate = new Date(run.periodEndExclusive.getTime() - 86_400_000);
+      // ADR-090: expense net of absence/penalty, payable net, withholdings to their liability.
+      const lines = payrollAccrualLines(accrualTotals(snapshot));
+      if (!lines.length) throw new PayrollError("NOTHING_TO_POST");
       const accrual = await ports.accruals.post(tx, { companyId: context.companyId, actorUserId: context.userId,
-        documentType: "PAYROLL_ACCRUAL", documentDate, description: `Payroll ${period}`,
-        lines: [
-          { key: "PAYROLL_EXPENSE", side: "DEBIT", amount: snapshot.grossEarnings },
-          { key: "PAYROLL_PAYABLE", side: "CREDIT", amount: snapshot.netPayable },
-        ] });
+        documentType: "PAYROLL_ACCRUAL", documentDate, description: `Payroll ${period}`, lines });
       const changed = await tx.payrollRun.updateMany({ where: { id: run.id, companyId: context.companyId, version: input.expectedVersion },
         data: { status: "POSTED", accrualDocumentId: accrual.documentId, version: { increment: 1 } } });
       if (changed.count !== 1) throw new PayrollError("VERSION_CONFLICT");
@@ -132,10 +153,11 @@ export class PayrollService {
         const existing = await ports.payments.find(tx, context.companyId, run.paymentId);
         if (existing && !SETTLED_PAYMENT_STATES.has(existing.status)) throw new PayrollError("PAYMENT_EXISTS");
       }
-      const accrual = await ports.accruals.find(tx, context.companyId, run.accrualDocumentId);
+      const snapshot = this.vault.open({ companyId: context.companyId, kind: "RUN", publicId }, run.encryptedSnapshot, snapshotSchema);
+      if (!/[1-9]/.test(snapshot.netPayable)) throw new PayrollError("NOTHING_TO_PAY");
+      const accrual = await ports.accruals.find(tx, context.companyId, run.accrualDocumentId, { settlementLineNumber: PAYROLL_PAYABLE_LINE_NUMBER });
       if (!accrual || accrual.status !== "POSTED" || !accrual.liabilityAccountId) throw new PayrollError("INVALID_STATE");
       if (date(input.documentDate) < date(accrual.documentDate)) throw new PayrollError("PAYMENT_BEFORE_ACCRUAL");
-      const snapshot = this.vault.open({ companyId: context.companyId, kind: "RUN", publicId }, run.encryptedSnapshot, snapshotSchema);
       const period = iso(run.periodStart).slice(0, 7);
       const payment = await ports.payments.createDraft(tx, context, { documentDate: input.documentDate,
         description: `Payroll ${period}`, counterAccountId: accrual.liabilityAccountId,
@@ -147,6 +169,44 @@ export class PayrollService {
       await this.audit(tx, context, "PAYROLL_PAYMENT_PREPARED", publicId, run.version + 1);
       return { id: publicId, version: run.version + 1, paymentId: payment.paymentId.toString() };
     }));
+  }
+
+  private adjustments(companyId: bigint, run: PayrollRun): PayrollAdjustment[] {
+    return run.encryptedAdjustments
+      ? this.vault.open({ companyId, kind: "RUN_ADJUSTMENTS", publicId: run.publicId }, run.encryptedAdjustments, payrollAdjustmentsSchema)
+      : [];
+  }
+
+  /**
+   * ADR-090: owner replaces the run's one-off earnings and deductions while it is
+   * DRAFT or CALCULATED. Any change returns a calculated run to DRAFT so the
+   * approved snapshot always reflects the inputs.
+   */
+  setAdjustments(context: ActorContext, publicId: string, input: { expectedVersion: number; idempotencyKey: string;
+    adjustments: { employeeId: string; category: PayrollAdjustmentCategory; amount: string; note?: string | null | undefined }[] }) {
+    return this.command(context, "SET_PAYROLL_RUN_ADJUSTMENTS", input.idempotencyKey, { publicId, ...input }, async tx => {
+      const config = await this.configuration(tx, context, true);
+      await this.scope(tx, context.companyId);
+      const run = await this.lockedRun(tx, context, publicId, input.expectedVersion);
+      if (!ADJUSTABLE_STATES.has(run.status)) throw new PayrollError("INVALID_STATE");
+      const adjustments = payrollAdjustmentsSchema.safeParse(input.adjustments.map(row => ({ id: randomUUID(), employeeId: row.employeeId,
+        category: row.category, amount: row.amount, note: row.note?.trim() ? row.note.trim() : null })));
+      if (!adjustments.success) throw new PayrollError("INVALID_ADJUSTMENT");
+      const scale = config.currencyDecimals;
+      for (const row of adjustments.data) {
+        if (!/[1-9]/.test(row.amount) || (row.amount.split(".")[1]?.length ?? 0) > scale) throw new PayrollError("INVALID_ADJUSTMENT");
+        const employee = await this.employees.find(tx, context.companyId, row.employeeId);
+        if (!employee) throw new PayrollError("EMPLOYEE_NOT_FOUND");
+      }
+      const sealed = adjustments.data.length
+        ? this.vault.seal({ companyId: context.companyId, kind: "RUN_ADJUSTMENTS", publicId }, adjustments.data) : Prisma.DbNull;
+      const changed = await tx.payrollRun.updateMany({ where: { id: run.id, companyId: context.companyId, version: input.expectedVersion },
+        data: { status: "DRAFT", encryptedAdjustments: sealed, encryptedSnapshot: Prisma.DbNull, snapshotHash: null, employeeCount: 0,
+          version: { increment: 1 } } });
+      if (changed.count !== 1) throw new PayrollError("VERSION_CONFLICT");
+      await this.audit(tx, context, "PAYROLL_RUN_ADJUSTMENTS_SET", publicId, run.version + 1);
+      return { id: publicId, version: run.version + 1 };
+    });
   }
 
   private async scope(tx: Prisma.TransactionClient, companyId: bigint) {
@@ -184,7 +244,7 @@ export class PayrollService {
   }
 
   async createAgreement(context: ActorContext, input: { employeeId: string; startsOn: string; endsBefore?: string | null;
-    basicSalary: string; fixedAllowance?: string | null; idempotencyKey: string }) {
+    basicSalary: string; fixedAllowance?: string | null; fixedDeduction?: string | null; idempotencyKey: string }) {
     // Authorization is repeated before idempotency lookup, including a replay after owner revocation.
     await this.prisma.$transaction(tx => this.configuration(tx, context, true));
     return this.command(context, "CREATE_PAYROLL_AGREEMENT", input.idempotencyKey, input, async tx => {
@@ -205,15 +265,13 @@ export class PayrollService {
         ...(endsBefore ? { startsOn: { lt: endsBefore } } : {}), OR: [{ endsBefore: null }, { endsBefore: { gt: startsOn } }] }, select: { id: true } });
       if (overlap) throw new PayrollError("AGREEMENT_OVERLAP");
       // Use the exact-money kernel for input validation without claiming a payable payroll period.
-      const terms = { basicSalary: input.basicSalary, fixedAllowance: input.fixedAllowance ?? null };
+      const terms: PayrollTerms = { basicSalary: input.basicSalary, fixedAllowance: input.fixedAllowance ?? null, fixedDeduction: input.fixedDeduction ?? null };
       const syntheticEnd = new Date(startsOn.getTime() + 86_400_000);
-      calculateEarningsOnlyPayrollPreview({ companyId: String(context.companyId), currencyCode: config.currencyCode,
+      // ADR-090: the fixed deduction may not exceed basic salary plus fixed allowance.
+      calculateCoveredPayrollPreview({ companyId: String(context.companyId), currencyCode: config.currencyCode,
         currencyDecimals: config.currencyDecimals, periodStart: iso(startsOn), periodEndExclusive: iso(syntheticEnd),
-        components: [{ code: "BASIC", version: 1, kind: "EARNING", active: true }, { code: "ALLOWANCE", version: 1, kind: "EARNING", active: true }],
-        employees: [{ employeeId: employee.publicId, agreementVersion: 1, currencyCode: config.currencyCode, lines: [
-          { id: "basic", componentCode: "BASIC", source: "RECURRING", amount: terms.basicSalary },
-          ...(terms.fixedAllowance ? [{ id: "allowance", componentCode: "ALLOWANCE", source: "RECURRING" as const, amount: terms.fixedAllowance }] : []),
-        ] }] }, [{ employeeId: employee.publicId, employmentStart: iso(locked.hireDate), employmentEndExclusive: null,
+        components: payrollComponents,
+        employees: [{ employeeId: employee.publicId, agreementVersion: 1, currencyCode: config.currencyCode, lines: payrollLines(terms, []) }] }, [{ employeeId: employee.publicId, employmentStart: iso(locked.hireDate), employmentEndExclusive: null,
           agreementStart: iso(startsOn), agreementEndExclusive: null }]);
       const publicId = randomUUID();
       await tx.payrollPayAgreement.create({ data: { publicId, companyId: context.companyId, employeeId: employee.id,
@@ -298,7 +356,15 @@ export class PayrollService {
       if (run.encryptedSnapshot && this.vault.snapshotHash(run.encryptedSnapshot) !== run.snapshotHash) throw new PayrollError("SNAPSHOT_CHANGED");
       const details = config.isOwner && run.encryptedSnapshot
         ? this.vault.open({ companyId: context.companyId, kind: "RUN", publicId }, run.encryptedSnapshot, snapshotSchema) : null;
-      return { run: metadata(run), details, financial: await this.financialState(tx, run) };
+      let adjustments: (PayrollAdjustment & { employeeNumber: string; nameAr: string })[] | null = null;
+      if (config.isOwner) {
+        adjustments = [];
+        for (const row of this.adjustments(context.companyId, run)) {
+          const employee = await this.employees.find(tx, context.companyId, row.employeeId);
+          adjustments.push({ ...row, employeeNumber: employee?.employeeNumber ?? "", nameAr: employee?.nameAr ?? "" });
+        }
+      }
+      return { run: metadata(run), details, adjustments, financial: await this.financialState(tx, run) };
     });
   }
 
@@ -317,25 +383,33 @@ export class PayrollService {
         orderBy: [{ employeeId: "asc" }, { id: "asc" }], take: 201 });
       if (!agreements.length || agreements.length > 200) throw new PayrollError("AGREEMENTS_REQUIRED_OR_LIMIT");
       const employees = await this.employees.lock(tx, context.companyId, agreements.map(row => row.employeeId));
+      const adjustments = this.adjustments(context.companyId, run);
       const rows = agreements.map(agreement => {
         const employee = employees.find(item => item.id === agreement.employeeId);
         if (!employee || employee.status !== "ACTIVE" || employee.terminationDate) throw new PayrollError("EMPLOYEE_NOT_ELIGIBLE");
         if (agreement.currencyId !== config.currencyId) throw new PayrollError("CURRENCY_CHANGED");
         const terms = this.vault.open({ companyId: context.companyId, kind: "AGREEMENT", publicId: agreement.publicId }, agreement.encryptedTerms, termsSchema);
-        return { employee, agreement, terms };
+        return { employee, agreement, terms, adjustments: adjustments.filter(row => row.employeeId === employee.publicId) };
       });
-      const calculation = calculateEarningsOnlyPayrollPreview({ companyId: String(context.companyId), currencyCode: config.currencyCode,
+      // ADR-090: an adjustment for an employee outside this run's agreements is a stale input, not a silent drop.
+      if (adjustments.some(row => !rows.some(item => item.employee.publicId === row.employeeId))) throw new PayrollError("ADJUSTMENT_EMPLOYEE_NOT_IN_RUN");
+      const calculation = calculateCoveredPayrollPreview({ companyId: String(context.companyId), currencyCode: config.currencyCode,
         currencyDecimals: config.currencyDecimals, periodStart: iso(run.periodStart), periodEndExclusive: iso(run.periodEndExclusive),
-        components: [{ code: "BASIC", version: 1, kind: "EARNING", active: true }, { code: "ALLOWANCE", version: 1, kind: "EARNING", active: true }],
-        employees: rows.map(({ employee, agreement, terms }) => ({ employeeId: employee.publicId, agreementVersion: agreement.version + 1,
-          currencyCode: config.currencyCode, lines: [{ id: "basic", componentCode: "BASIC", source: "RECURRING", amount: terms.basicSalary },
-            ...(terms.fixedAllowance ? [{ id: "allowance", componentCode: "ALLOWANCE", source: "RECURRING" as const, amount: terms.fixedAllowance }] : [])] })) },
+        components: payrollComponents,
+        employees: rows.map(({ employee, agreement, terms, adjustments: own }) => ({ employeeId: employee.publicId, agreementVersion: agreement.version + 1,
+          currencyCode: config.currencyCode, lines: payrollLines(terms, own) })) },
       rows.map(({ employee, agreement }) => ({ employeeId: employee.publicId, employmentStart: iso(employee.hireDate), employmentEndExclusive: null,
         agreementStart: iso(agreement.startsOn), agreementEndExclusive: agreement.endsBefore ? iso(agreement.endsBefore) : null })));
-      const snapshot = { schemaVersion: 1 as const, currencyCode: config.currencyCode, grossEarnings: calculation.grossEarnings,
-        netPayable: calculation.netPayable, employees: rows.map(({ employee, agreement, terms }) => ({ employeeId: employee.publicId,
-          employeeNumber: employee.employeeNumber, nameAr: employee.nameAr, agreementId: agreement.publicId, agreementVersion: agreement.version,
-          ...terms, netPayable: calculation.employees.find(item => item.employeeId === employee.publicId)!.netPayable })) };
+      const totals = payrollPostingTotals(calculation);
+      const snapshot = { schemaVersion: 2 as const, currencyCode: config.currencyCode, grossEarnings: calculation.grossEarnings,
+        expenseReductions: totals.expenseReductions, withholdings: totals.withholdings, totalDeductions: calculation.totalDeductions,
+        netPayable: calculation.netPayable, employees: rows.map(({ employee, agreement, terms, adjustments: own }) => {
+          const calculated = calculation.employees.find(item => item.employeeId === employee.publicId)!;
+          return { employeeId: employee.publicId, employeeNumber: employee.employeeNumber, nameAr: employee.nameAr,
+            agreementId: agreement.publicId, agreementVersion: agreement.version, ...terms,
+            adjustments: own.map(row => ({ category: row.category, kind: payrollAdjustmentKind(row.category), amount: row.amount, note: row.note })),
+            grossEarnings: calculated.grossEarnings, totalDeductions: calculated.totalDeductions, netPayable: calculated.netPayable };
+        }) };
       const encryptedSnapshot = this.vault.seal({ companyId: context.companyId, kind: "RUN", publicId }, snapshot);
       await tx.payrollRunSnapshot.create({ data: { runId: run.id, companyId: context.companyId, runVersion: run.version + 1,
         encryptedSnapshot, snapshotHash: this.vault.snapshotHash(encryptedSnapshot) } });

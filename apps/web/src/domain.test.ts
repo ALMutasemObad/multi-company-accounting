@@ -34,6 +34,18 @@ describe("واجهة سند الصرف", () => {
     expect(messageForError("FORBIDDEN")).toContain("permission");
   });
 
+  it("يعرض رسائل تجاوز أمر الشراء المحددة بدل الرسالة العامة", () => {
+    expect(messageForError("BUSINESS_RULE_VIOLATION", "INVOICE_EXCEEDS_RECEIPT")).toContain("المستلمة");
+    expect(messageForError("BUSINESS_RULE_VIOLATION", "RECEIPT_EXCEEDS_ORDER")).toContain("الاستلام");
+    expect(messageForError("BUSINESS_RULE_VIOLATION", "INVOICE_EXCEEDS_ORDER")).toContain("كمية الأمر");
+    expect(messageForError("BUSINESS_RULE_VIOLATION", "DELIVERY_EXCEEDS_ORDER")).toContain("كمية التسليم");
+    setActiveLocale("en");
+    expect(messageForError("BUSINESS_RULE_VIOLATION", "INVOICE_EXCEEDS_RECEIPT")).toContain("received");
+    expect(messageForError("BUSINESS_RULE_VIOLATION", "RECEIPT_EXCEEDS_ORDER")).toContain("received quantity exceeds");
+    expect(messageForError("BUSINESS_RULE_VIOLATION", "INVOICE_EXCEEDS_ORDER")).toContain("invoiced quantity exceeds");
+    expect(messageForError("BUSINESS_RULE_VIOLATION", "DELIVERY_EXCEEDS_ORDER")).toContain("delivered quantity exceeds");
+  });
+
   it("يضبط دقة المبالغ وأسعار الصرف", () => {
     expect(toMoney("1250.5")).toBe("1250.5000");
     expect(toRate("1")).toBe("1.00000000");

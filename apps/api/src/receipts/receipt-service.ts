@@ -277,10 +277,13 @@ export class ReceiptService implements PosRefundPort {
       input.fiscalPeriodId,
     );
     this.validDate(period, input.documentDate);
+    const documentBranchId = await resolveDocumentBranch(this.prisma, context, { cashBankAccountIds: [input.cashBankAccountId] });
     const documentNumber = await this.fiscal.reserveDocumentNumber(
       context,
       period.fiscalYearId,
       "RECEIPT",
+      undefined,
+      documentBranchId,
     );
     return this.transactions.execute(
       { operation: "CREATE_RECEIPT", companyId: context.companyId },
@@ -292,7 +295,6 @@ export class ReceiptService implements PosRefundPort {
         if (!currentPeriod || currentPeriod.status === "CLOSED")
           throw new ReceiptError("PERIOD_CLOSED");
         this.validDate(currentPeriod, input.documentDate);
-        const documentBranchId = await resolveDocumentBranch(tx, context, { cashBankAccountIds: [input.cashBankAccountId] });
         const document = await tx.accountingDocument.create({
           data: {
             branchId: documentBranchId,
