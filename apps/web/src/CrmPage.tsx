@@ -5,7 +5,7 @@ import { useI18n } from "./i18n";
 import { Button, EmptyState, Modal, PageHeader, Pagination, Spinner } from "./ui";
 import { formatCurrencyDecimal } from "./decimal-format";
 import { createCrmCommandSender } from "./crm-journey/command-sender";
-import { LoseForm, OpenProjectForm, opportunityActions, ReopenForm } from "./CrmOpportunityForms";
+import { LoseForm, OpenProjectForm, OpportunityForm, opportunityActions, ReasonForm, ReopenForm } from "./CrmOpportunityForms";
 import "./crm.css";
 
 type Notice = (message: string, tone?: "success" | "error") => void;
@@ -31,7 +31,8 @@ type Options = {
 };
 type Pipeline = { stage: Opportunity["stage"]; currencyId: string | null; opportunityCount: number; estimatedAmount: string; weightedAmount: string };
 type FormState = { kind: "lead" } | { kind: "qualify"; lead: Lead } | { kind: "convert"; lead: Lead } | { kind: "activity"; parentType: "LEAD" | "OPPORTUNITY"; parentId: string }
-  | { kind: "lose"; opportunity: Opportunity } | { kind: "reopen"; opportunity: Opportunity } | { kind: "openProject"; opportunity: Opportunity & { customerId: string } };
+  | { kind: "lose"; opportunity: Opportunity } | { kind: "reopen"; opportunity: Opportunity } | { kind: "openProject"; opportunity: Opportunity & { customerId: string } }
+  | { kind: "newOpportunity" } | { kind: "editOpportunity"; opportunity: Opportunity } | { kind: "disqualify"; lead: Lead } | { kind: "cancelActivity"; activity: Activity };
 const blankMeta: Meta = { page: 1, pageSize: 8, total: 0, totalPages: 0 };
 
 export function CrmPage({ notify }: { notify: Notice }) {
@@ -110,6 +111,8 @@ function CrmWorkspace({ notify }: { notify: Notice }) {
     const currency = options.currencies.find((item) => item.id === id);
     return currency ? formatCurrencyDecimal(amount, currency.code, intlLocale, { minimumFractionDigits: currency.decimals, maximumFractionDigits: Math.max(4, currency.decimals) }) : `${amount} —`;
   };
+  const ownerChoices = options.owners.map((owner) => ({ id: owner.id, label: locale === "en" && owner.nameEn ? owner.nameEn : owner.nameAr }));
+  const currencyChoices = options.currencies.map((currency) => ({ id: currency.id, label: currency.code }));
   const ownerName = (owner: Owner | null) => owner ? (locale === "en" && owner.nameEn ? owner.nameEn : owner.nameAr) : "—";
   const dateLabel = (value: string | null) => value ? new Intl.DateTimeFormat(locale, { dateStyle: "medium" }).format(new Date(value)) : "—";
   const submitSearch = (event: FormEvent) => { event.preventDefault(); if (writeRequest.current) return; setLeadPage(1); setOpportunityPage(1); setSubmittedSearch(search.trim()); };
@@ -187,6 +190,7 @@ function CrmWorkspace({ notify }: { notify: Notice }) {
                   {canManage && ["NEW", "CONTACTED"].includes(lead.status) && <Button disabled={busy} variant="secondary" onClick={() => setForm({ kind: "qualify", lead })}>{t("crm.qualify")}</Button>}
                   {canActivity && !["DISQUALIFIED", "CONVERTED"].includes(lead.status) && <Button disabled={busy} variant="ghost" onClick={() => setForm({ kind: "activity", parentType: "LEAD", parentId: lead.id })}>{t("crm.addActivity")}</Button>}
                   {canConvert && lead.status === "QUALIFIED" && <Button disabled={busy} onClick={() => setForm({ kind: "convert", lead })}>{t("crm.convert")}</Button>}
+                  {canManage && ["NEW", "CONTACTED"].includes(lead.status) && <Button disabled={busy} variant="ghost" onClick={() => setForm({ kind: "disqualify", lead })}>{t("crm.disqualify")}</Button>}
                 </div>
               </article>)}
             </div>}
@@ -194,7 +198,7 @@ function CrmWorkspace({ notify }: { notify: Notice }) {
           </section>
 
           <section className="crm-section" aria-labelledby="crm-opportunities-title">
-            <div className="crm-section-heading"><div><h2 id="crm-opportunities-title">{t("crm.opportunities")}</h2><p>{formatNumber(opportunityMeta.total)} {t("crm.count")}</p></div></div>
+            <div className="crm-section-heading"><div><h2 id="crm-opportunities-title">{t("crm.opportunities")}</h2><p>{formatNumber(opportunityMeta.total)} {t("crm.count")}</p></div>{canManage && <Button disabled={busy} variant="secondary" icon="plus" onClick={() => setForm({ kind: "newOpportunity" })}>{t("crm.newOpportunity")}</Button>}</div>
             {!opportunities.length ? <EmptyState title={t("crm.emptyOpportunities")} description={t(submittedSearch ? "crm.noSearchResults" : "crm.emptyOpportunitiesDescription")} /> : <div className="crm-record-list">
               {opportunities.map((opportunity) => <article className="crm-record opportunity" key={opportunity.id}>
                 <header><div><strong>{opportunity.title}</strong><span>{opportunity.code}</span></div><span className={`status-pill stage-${opportunity.stage.toLowerCase()}`}>{t(`crm.stage.${opportunity.stage}`)}</span></header>
@@ -202,6 +206,7 @@ function CrmWorkspace({ notify }: { notify: Notice }) {
                 <div className="crm-record-actions">
                   {canManage && !["WON", "LOST"].includes(opportunity.stage) && <label className="crm-stage-select"><span>{t("crm.stage")}</span><select disabled={busy} value={opportunity.stage} onChange={(event) => moveStage(opportunity, event.target.value as Opportunity["stage"])}><option value="DISCOVERY">{t("crm.stage.DISCOVERY")}</option><option value="PROPOSAL">{t("crm.stage.PROPOSAL")}</option><option value="NEGOTIATION">{t("crm.stage.NEGOTIATION")}</option></select></label>}
                   {canActivity && <Button disabled={busy} variant="ghost" onClick={() => setForm({ kind: "activity", parentType: "OPPORTUNITY", parentId: opportunity.id })}>{t("crm.addActivity")}</Button>}
+                  {canManage && !["WON", "LOST"].includes(opportunity.stage) && <Button disabled={busy} variant="ghost" onClick={() => setForm({ kind: "editOpportunity", opportunity })}>{t("crm.editOpportunity")}</Button>}
                 </div>
                 <OpportunityOutcomeActions opportunity={opportunity} busy={busy}
                   onWin={() => void mutate("crm.manage", (signal) => sendCommand(`/crm/opportunities/${opportunity.id}/win`, { method: "POST", signal, body: JSON.stringify({ version: opportunity.version }) }))}
@@ -215,7 +220,7 @@ function CrmWorkspace({ notify }: { notify: Notice }) {
         <section className="crm-section" aria-labelledby="crm-activities-title">
           <div className="crm-section-heading"><div><h2 id="crm-activities-title">{t("crm.nextActions")}</h2><p>{formatNumber(activityMeta.total)} {t("crm.activities")}</p></div></div>
           {!activities.length ? <EmptyState title={t("crm.emptyActivities")} description={t("crm.emptyActivitiesDescription")} /> : <div className="crm-activity-grid">
-            {activities.map((activity) => <article className="crm-activity" key={activity.id}><div><span className="status-pill">{t(`crm.activity.${activity.type}`)}</span><strong>{activity.subject}</strong><p>{ownerName(activity.assignee)} · {dateLabel(activity.scheduledFor)}</p></div>{canActivity && <Button disabled={busy} variant="secondary" onClick={() => completeActivity(activity)}>{t("crm.complete")}</Button>}</article>)}
+            {activities.map((activity) => <article className="crm-activity" key={activity.id}><div><span className="status-pill">{t(`crm.activity.${activity.type}`)}</span><strong>{activity.subject}</strong><p>{ownerName(activity.assignee)} · {dateLabel(activity.scheduledFor)}</p></div>{canActivity && <div className="crm-record-actions"><Button disabled={busy} variant="secondary" onClick={() => completeActivity(activity)}>{t("crm.complete")}</Button><Button disabled={busy} variant="ghost" onClick={() => setForm({ kind: "cancelActivity", activity })}>{t("crm.cancelActivity")}</Button></div>}</article>)}
           </div>}
           <Pagination page={activityMeta.page} totalPages={activityMeta.totalPages} total={activityMeta.total} onChange={(page) => { if (!writeRequest.current) setActivityPage(page); }} />
         </section>
@@ -226,6 +231,10 @@ function CrmWorkspace({ notify }: { notify: Notice }) {
       {form?.kind === "lose" && <LoseForm version={form.opportunity.version} busy={busy} onClose={() => { if (!writeRequest.current) setForm(null); }} onSubmit={(body) => void mutate("crm.manage", (signal) => sendCommand(`/crm/opportunities/${form.opportunity.id}/lose`, { method: "POST", signal, body: JSON.stringify(body) }))} />}
       {form?.kind === "reopen" && <ReopenForm version={form.opportunity.version} busy={busy} onClose={() => { if (!writeRequest.current) setForm(null); }} onSubmit={(body) => void mutate("crm.reopen", (signal) => sendCommand(`/crm/opportunities/${form.opportunity.id}/reopen`, { method: "POST", signal, body: JSON.stringify(body) }))} />}
       {form?.kind === "openProject" && <OpenProjectForm opportunity={form.opportunity} canSeeChecks={permissionSet.has("professional_conflict_checks.view")} busy={busy} onClose={() => { if (!writeRequest.current) setForm(null); }} onSubmit={(body) => void mutate("crm.convert", (signal) => sendCommand("/professional-projects", { method: "POST", signal, body: JSON.stringify(body) }))} />}
+      {form?.kind === "newOpportunity" && <OpportunityForm mode="create" customers={options.customers.map((customer) => ({ id: customer.id, label: `${customer.code} · ${locale === "en" && customer.nameEn ? customer.nameEn : customer.nameAr}` }))} owners={ownerChoices} currencies={currencyChoices} busy={busy} onClose={() => { if (!writeRequest.current) setForm(null); }} onSubmit={(body) => void mutate("crm.manage", (signal) => sendCommand("/crm/opportunities", { method: "POST", signal, body: JSON.stringify(body) }))} />}
+      {form?.kind === "editOpportunity" && <OpportunityForm mode="edit" initial={{ version: form.opportunity.version, title: form.opportunity.title, ownerId: form.opportunity.owner?.id ?? null, expectedCloseDate: form.opportunity.expectedCloseDate, estimatedAmount: form.opportunity.estimatedAmount, currencyId: form.opportunity.currencyId }} customers={[]} owners={ownerChoices} currencies={currencyChoices} busy={busy} onClose={() => { if (!writeRequest.current) setForm(null); }} onSubmit={(body) => void mutate("crm.manage", (signal) => sendCommand(`/crm/opportunities/${form.opportunity.id}`, { method: "PATCH", signal, body: JSON.stringify(body) }))} />}
+      {form?.kind === "disqualify" && <ReasonForm title={t("crm.disqualifyTitle")} description={t("crm.disqualifyDescription")} label={t("crm.disqualificationReason")} action={t("crm.disqualify")} version={form.lead.version} busy={busy} onClose={() => { if (!writeRequest.current) setForm(null); }} onSubmit={(body) => void mutate("crm.manage", (signal) => sendCommand(`/crm/leads/${form.lead.id}/disqualify`, { method: "POST", signal, body: JSON.stringify(body) }))} />}
+      {form?.kind === "cancelActivity" && <ReasonForm title={t("crm.cancelActivityTitle")} description={t("crm.cancelActivityDescription")} label={t("crm.cancellationReason")} action={t("crm.cancelActivity")} version={form.activity.version} busy={busy} onClose={() => { if (!writeRequest.current) setForm(null); }} onSubmit={(body) => void mutate("crm.activities.manage", (signal) => sendCommand(`/crm/activities/${form.activity.id}/cancel`, { method: "POST", signal, body: JSON.stringify(body) }))} />}
       {form?.kind === "convert" && <ConvertForm lead={form.lead} customers={options.customers} busy={busy} onClose={() => { if (!writeRequest.current) setForm(null); }} onSubmit={(body) => void mutate("crm.convert", (signal) => sendCommand(`/crm/leads/${form.lead.id}/convert`, { method: "POST", signal, body: JSON.stringify(body) }))} />}
     </div>
   );
