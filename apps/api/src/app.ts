@@ -70,6 +70,7 @@ import { createFixedAssetAcquisitionRouter } from './fixed-assets/fixed-asset-ac
 import type { FixedAssetAcquisitionService } from './fixed-assets/fixed-asset-acquisition-service.js';
 import type { FixedAssetService } from './fixed-assets/fixed-asset-service.js';
 import { createFixedAssetCountRouter } from './fixed-assets/fixed-asset-count-router.js';
+import { createFixedAssetCountReportRouter, type FixedAssetCountReportService } from './fixed-assets/fixed-asset-count-report-router.js';
 import type { FixedAssetCountService } from './fixed-assets/fixed-asset-count-service.js';
 import { createFixedAssetImportRouter } from './fixed-assets/fixed-asset-import-router.js';
 import type { FixedAssetImportService } from './fixed-assets/fixed-asset-import-service.js';
@@ -324,6 +325,7 @@ export type AppServices = {
   fixedAssets?: FixedAssetService;
   fixedAssetAcquisitions?: FixedAssetAcquisitionService;
   fixedAssetCounts?: FixedAssetCountService;
+  fixedAssetCountReport?: FixedAssetCountReportService;
   fixedAssetLabels?: FixedAssetLabelService;
   fixedAssetImport?: FixedAssetImportService;
   fixedAssetDepreciation?: FixedAssetDepreciationService;
@@ -587,6 +589,7 @@ export function createApp(config: AppConfig, services: AppServices = {}) {
   if (services.auth && services.fixedAssetAcquisitions) app.use('/api/v1', createFixedAssetAcquisitionRouter(services.auth, services.fixedAssetAcquisitions));
   if (services.auth && services.fixedAssets) app.use('/api/v1', createFixedAssetRouter(services.auth, services.fixedAssets));
   if (services.auth && services.fixedAssetCounts) app.use('/api/v1', createFixedAssetCountRouter(services.auth, services.fixedAssetCounts));
+  if (services.auth && services.fixedAssetCountReport) app.use('/api/v1', createFixedAssetCountReportRouter(services.auth, services.fixedAssetCountReport));
   if (services.auth && services.fixedAssetLabels) app.use('/api/v1', createFixedAssetLabelRouter(services.auth, services.fixedAssetLabels));
   if (services.auth && services.fixedAssetDepreciation) app.use('/api/v1', createFixedAssetDepreciationRouter(services.auth, services.fixedAssetDepreciation));
   if (services.auth && services.fixedAssetDisposals) app.use('/api/v1', createFixedAssetDisposalRouter(services.auth, services.fixedAssetDisposals));

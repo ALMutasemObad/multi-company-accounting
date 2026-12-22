@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { fixedAssetCountsCopy } from "../i18n/locales/fixed-asset-counts";
 import { permissionModule } from "../module-entitlements";
 import type { FixedAssetCountLine } from "../types";
-import { fixedAssetCountAccess, fixedAssetScanPayload, visibleCountLines } from "./FixedAssetCountsSection";
+import { fixedAssetCountAccess, fixedAssetCountReportPath, fixedAssetScanPayload, visibleCountLines } from "./FixedAssetCountsSection";
 
 const line = (id: string, result: FixedAssetCountLine["result"], inScope = true): FixedAssetCountLine => ({
   id, asset: null, inScope, expectedLocation: null, expectedCustodian: null, result,
@@ -36,6 +36,15 @@ describe("fixed-asset count screen", () => {
     expect(visibleCountLines(lines, "").map((row) => row.id)).toEqual(["1", "2", "3", "4"]);
     expect(visibleCountLines(lines, "FOUND_ELSEWHERE").map((row) => row.id)).toEqual(["3", "4"]);
     expect(visibleCountLines(lines, "OUT_OF_SCOPE").map((row) => row.id)).toEqual(["3"]);
+  });
+
+  it("downloads the count report in both forms (ADR-101)", () => {
+    expect(fixedAssetCountReportPath("7", "xlsx")).toBe("/fixed-asset-counts/7/report.xlsx");
+    expect(fixedAssetCountReportPath("7", "pdf")).toBe("/fixed-asset-counts/7/report.pdf");
+    for (const locale of ["ar", "en", "ur", "hi"] as const) {
+      expect(fixedAssetCountsCopy[locale].reportXlsx).toBeTruthy();
+      expect(fixedAssetCountsCopy[locale].reportPdf).toBeTruthy();
+    }
   });
 
   it("has the same copy keys in all four locales", () => {
