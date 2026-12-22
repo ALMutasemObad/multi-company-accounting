@@ -3,6 +3,7 @@ import { api, idempotencyKey } from "./api";
 import { useAuthorization } from "./authorization-context";
 import { formatMoney, statusLabel } from "./domain";
 import { localizedReferenceName, translate as t, type TranslationKey } from "./i18n";
+import { PurchaseOrderPrint } from "./PurchaseOrderPrint";
 import { ReferenceCombobox } from "./ReferenceCombobox";
 import type { Account, Currency, FiscalPeriod, InventoryItem, ListResponse, Supplier, Warehouse } from "./types";
 import { Button, Modal, Spinner } from "./ui";
@@ -181,6 +182,7 @@ function OrderDetails({ order, periods, canManage, canInvoice, canReceive, onClo
   const [supplierInvoiceNumber, setSupplierInvoiceNumber] = useState("");
   const [quantities, setQuantities] = useState<Record<number, string>>(() => Object.fromEntries(order.lines.map((line) => [line.lineNumber, invoiceableQuantity(line) === "0.000000" ? "" : invoiceableQuantity(line)])));
   const [busy, setBusy] = useState(false);
+  const [printing, setPrinting] = useState(false);
   const attempt = useRef<{ body: string; key: string } | null>(null);
 
   async function draftInvoice(event: FormEvent) {
@@ -202,6 +204,8 @@ function OrderDetails({ order, periods, canManage, canInvoice, canReceive, onClo
   }
 
   return <Modal title={`${order.code} — ${order.supplierName}`} description={`${orderStatus(order.status)} · ${order.orderDate}${order.expectedDate ? ` → ${order.expectedDate}` : ""}`} onClose={onClose} wide>
+    {order.status !== "CANCELLED" && <div className="detail-actions"><Button variant="secondary" icon="print" onClick={() => setPrinting(true)}>{t("purchaseOrders.print.action")}</Button></div>}
+    {printing && <PurchaseOrderPrint order={order} onDone={() => setPrinting(false)} />}
     {order.notes && <p>{order.notes}</p>}
     {order.cancelReason && <p role="status">{order.cancelReason}</p>}
     <div className="data-table-wrap flat" role="region" tabIndex={0} aria-label={t("common.scrollableTable")}><table className="data-table">
