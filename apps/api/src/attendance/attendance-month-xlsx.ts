@@ -8,6 +8,7 @@ export function attendanceMonthXlsx(month: Awaited<ReturnType<AttendanceService[
     [{ value: "ملخص الحضور الشهري", style: 1 }],
     [{ value: "الشهر", style: 3 }, { value: month.month }],
     [{ value: "محسوب حتى", style: 3 }, { value: month.through ?? "" }],
+    ...(month.closure ? [[{ value: "أُقفل في", style: 3 }, { value: month.closure.closedAt.slice(0, 10) }]] : []),
     ["رقم الموظف", "الموظف", "أيام العمل", "حضور", "منها متأخر", "غياب", "إجازة", "غير مسجل", "ساعات العمل"].map((value) => ({ value, style: 2 })),
     ...month.data.map((row) => [
       { value: row.employee.employeeNumber }, { value: row.employee.nameAr }, number(row.workdays), number(row.presentDays), number(row.lateDays),

@@ -9,13 +9,14 @@ import {
   payrollAccrualLines, payrollAdjustmentKind, payrollBranchAllocations, payrollEmployeeExpense, payrollAdjustmentsSchema, payrollComponents, payrollLines, payrollPostingTotals,
   PAYROLL_PAYABLE_LINE_NUMBER, type PayrollAdjustment, type PayrollAdjustmentCategory, type PayrollTerms,
 } from "./payroll-deductions.js";
+import { PayrollAdvanceError, type PayrollAdvancePort, type PayrollOpenAdvance } from "./payroll-advance-port.js";
 import type { PayrollCompanyPort, PayrollEmployeePort, PayrollOwnerPort } from "./payroll-reference-ports.js";
 import { PayrollVault } from "./payroll-vault.js";
 import type { ApprovalSubjectReference } from "../approvals/approval-subject-port.js";
 import { SourceAccrualError, type SourceAccrualPort } from "../core-accounting/source-accruals/source-accrual-port.js";
 import { SourcePaymentDraftError, type SourcePaymentDraftPort } from "../payments/source-payment-draft-port.js";
 
-export type PayrollFinancialPorts = { accruals: SourceAccrualPort; payments: SourcePaymentDraftPort };
+export type PayrollFinancialPorts = { accruals: SourceAccrualPort; payments: SourcePaymentDraftPort; advances?: PayrollAdvancePort };
 const SETTLED_PAYMENT_STATES = new Set(["CANCELLED", "REVERSED"]);
 
 // ADR-090: fixedDeduction is optional so agreements sealed before deductions still open.
@@ -26,7 +27,8 @@ const snapshotV1Schema = z.object({
   employees: z.array(z.object({ employeeId: z.string(), employeeNumber: z.string(), nameAr: z.string(),
     agreementId: z.string(), agreementVersion: z.number().int(), basicSalary: z.string(), fixedAllowance: z.string().nullable(), netPayable: z.string() }).strict()),
 }).strict();
-const snapshotAdjustmentSchema = z.object({ category: z.string(), kind: z.enum(["EARNING", "DEDUCTION"]), amount: z.string(), note: z.string().nullable() }).strict();
+const snapshotAdjustmentSchema = z.object({ category: z.string(), kind: z.enum(["EARNING", "DEDUCTION"]), amount: z.string(), note: z.string().nullable(),
+  advanceId: z.string().optional() }).strict();
 const snapshotV2Schema = z.object({
   schemaVersion: z.literal(2), currencyCode: z.string(), grossEarnings: z.string(), expenseReductions: z.string(), withholdings: z.string(),
   totalDeductions: z.string(), netPayable: z.string(),
@@ -41,6 +43,10 @@ type PayrollSnapshot = z.infer<typeof snapshotSchema>;
 const accrualTotals = (snapshot: PayrollSnapshot) => snapshot.schemaVersion === 1
   ? { grossEarnings: snapshot.grossEarnings, expenseReductions: "0", withholdings: "0", netPayable: snapshot.netPayable }
   : { grossEarnings: snapshot.grossEarnings, expenseReductions: snapshot.expenseReductions, withholdings: snapshot.withholdings, netPayable: snapshot.netPayable };
+/** The part of each employee's withholdings that recovers an advance (ADR-109). */
+const advanceRecoveries = (snapshot: PayrollSnapshot) => snapshot.schemaVersion === 1 ? [] : snapshot.employees.flatMap(row =>
+  row.adjustments.flatMap(item => item.advanceId ? [{ advanceId: item.advanceId, employeeId: row.employeeId, amount: item.amount }] : []));
+const lastDay = (run: PayrollRun) => new Date(run.periodEndExclusive.getTime() - 86_400_000);
 const ADJUSTABLE_STATES = new Set(["DRAFT", "CALCULATED"]);
 const iso = (date: Date) => date.toISOString().slice(0, 10);
 const date = (value: string) => {
@@ -67,6 +73,11 @@ export class PayrollService {
     if (!this.financial) throw new PayrollError("FINANCIAL_POSTING_UNAVAILABLE");
     return this.financial;
   }
+  private advances() {
+    const advances = this.ports().advances;
+    if (!advances) throw new PayrollError("ADVANCE_RECOVERY_UNAVAILABLE");
+    return advances;
+  }
   private async financialState(tx: Prisma.TransactionClient, run: PayrollRun) {
     const accrual = run.accrualDocumentId && this.financial
       ? await this.financial.accruals.find(tx, run.companyId, run.accrualDocumentId) : null;
@@ -86,6 +97,7 @@ export class PayrollService {
   }
   private async translateFinancial<T>(work: () => Promise<T>): Promise<T> {
     try { return await work(); } catch (error) {
+      if (error instanceof PayrollAdvanceError) throw new PayrollError(error.reason === "SETTLEMENT_EXCEEDS_BALANCE" ? "ADVANCE_BALANCE_CHANGED" : error.reason);
       if (error instanceof SourceAccrualError) throw new PayrollError(error.reason);
       if (error instanceof SourcePaymentDraftError) throw new PayrollError(`PAYMENT_${error.reason}`);
       throw error;
@@ -102,10 +114,14 @@ export class PayrollService {
       if (run.status !== "APPROVED" || !run.encryptedSnapshot || run.accrualDocumentId) throw new PayrollError("INVALID_STATE");
       const snapshot = this.vault.open({ companyId: context.companyId, kind: "RUN", publicId }, run.encryptedSnapshot, snapshotSchema);
       const period = iso(run.periodStart).slice(0, 7);
-      const documentDate = new Date(run.periodEndExclusive.getTime() - 86_400_000);
+      const documentDate = lastDay(run);
       // ADR-090: expense net of absence/penalty, payable net, withholdings to their liability.
       const lines = payrollAccrualLines(accrualTotals(snapshot), await this.branchAllocations(tx, context.companyId, snapshot));
       if (!lines.length) throw new PayrollError("NOTHING_TO_POST");
+      // ADR-109: advance rows are locked before the period and documents, as every advance command does.
+      const recoveries = advanceRecoveries(snapshot);
+      if (recoveries.length) await this.advances().recover(tx, context, { payrollRunId: publicId, settledOn: documentDate,
+        description: `Payroll ${period}`, recoveries });
       const accrual = await ports.accruals.post(tx, { companyId: context.companyId, actorUserId: context.userId,
         documentType: "PAYROLL_ACCRUAL", documentDate, description: `Payroll ${period}`, lines });
       const changed = await tx.payrollRun.updateMany({ where: { id: run.id, companyId: context.companyId, version: input.expectedVersion },
@@ -145,6 +161,7 @@ export class PayrollService {
         const payment = await ports.payments.find(tx, context.companyId, run.paymentId);
         if (payment && !SETTLED_PAYMENT_STATES.has(payment.status)) throw new PayrollError("PAYMENT_EXISTS");
       }
+      await ports.advances?.undo(tx, context, { payrollRunId: publicId, reversalDate: date(input.reversalDate) });
       await ports.accruals.reverse(tx, { companyId: context.companyId, actorUserId: context.userId,
         documentId: run.accrualDocumentId, reversalDate: date(input.reversalDate),
         description: `Payroll ${iso(run.periodStart).slice(0, 7)} reversal` });
@@ -200,14 +217,16 @@ export class PayrollService {
    * approved snapshot always reflects the inputs.
    */
   setAdjustments(context: ActorContext, publicId: string, input: { expectedVersion: number; idempotencyKey: string;
-    adjustments: { employeeId: string; category: PayrollAdjustmentCategory; amount: string; note?: string | null | undefined }[] }) {
+    adjustments: { employeeId: string; category: PayrollAdjustmentCategory; amount: string; note?: string | null | undefined;
+      advanceId?: string | null | undefined }[] }) {
     return this.command(context, "SET_PAYROLL_RUN_ADJUSTMENTS", input.idempotencyKey, { publicId, ...input }, async tx => {
       const config = await this.configuration(tx, context, true);
       await this.scope(tx, context.companyId);
       const run = await this.lockedRun(tx, context, publicId, input.expectedVersion);
       if (!ADJUSTABLE_STATES.has(run.status)) throw new PayrollError("INVALID_STATE");
       const adjustments = payrollAdjustmentsSchema.safeParse(input.adjustments.map(row => ({ id: randomUUID(), employeeId: row.employeeId,
-        category: row.category, amount: row.amount, note: row.note?.trim() ? row.note.trim() : null })));
+        category: row.category, amount: row.amount, note: row.note?.trim() ? row.note.trim() : null,
+        ...(row.advanceId ? { advanceId: row.advanceId } : {}) })));
       if (!adjustments.success) throw new PayrollError("INVALID_ADJUSTMENT");
       const scale = config.currencyDecimals;
       for (const row of adjustments.data) {
@@ -215,6 +234,7 @@ export class PayrollService {
         const employee = await this.employees.find(tx, context.companyId, row.employeeId);
         if (!employee) throw new PayrollError("EMPLOYEE_NOT_FOUND");
       }
+      await this.assertRecoverable(tx, context.companyId, run, adjustments.data, config.currencyCode);
       const sealed = adjustments.data.length
         ? this.vault.seal({ companyId: context.companyId, kind: "RUN_ADJUSTMENTS", publicId }, adjustments.data) : Prisma.DbNull;
       const changed = await tx.payrollRun.updateMany({ where: { id: run.id, companyId: context.companyId, version: input.expectedVersion },
@@ -223,6 +243,61 @@ export class PayrollService {
       if (changed.count !== 1) throw new PayrollError("VERSION_CONFLICT");
       await this.audit(tx, context, "PAYROLL_RUN_ADJUSTMENTS_SET", publicId, run.version + 1);
       return { id: publicId, version: run.version + 1 };
+    });
+  }
+
+  /**
+   * ADR-109: balances this run may still recover. What other unposted runs plan to
+   * recover is taken off, because an approved run can no longer be changed.
+   */
+  private async recoverableAdvances(tx: Prisma.TransactionClient, companyId: bigint, run: PayrollRun, currencyCode: string) {
+    const planned = new Map<string, Prisma.Decimal>();
+    const others = await tx.payrollRun.findMany({ where: { companyId, id: { not: run.id }, status: { not: "POSTED" } } });
+    for (const other of others) {
+      for (const row of this.adjustments(companyId, other)) {
+        if (row.advanceId) planned.set(row.advanceId, (planned.get(row.advanceId) ?? new Prisma.Decimal(0)).add(row.amount));
+      }
+    }
+    return (await this.advances().open(tx, companyId, lastDay(run)))
+      .filter(row => row.currencyCode === currencyCode)
+      .map(row => ({ ...row, available: new Prisma.Decimal(row.outstandingAmount).sub(planned.get(row.advanceId) ?? 0) }))
+      .filter(row => row.available.gt(0));
+  }
+
+  private async assertRecoverable(tx: Prisma.TransactionClient, companyId: bigint, run: PayrollRun, adjustments: readonly PayrollAdjustment[], currencyCode: string) {
+    const recoveries = adjustments.filter(row => row.category === "ADVANCE_RECOVERY" || row.advanceId);
+    if (!recoveries.length) return;
+    // One line per advance keeps one settlement per advance and run.
+    if (recoveries.some(row => row.category !== "ADVANCE_RECOVERY" || !row.advanceId)
+      || new Set(recoveries.map(row => row.advanceId)).size !== recoveries.length) throw new PayrollError("INVALID_ADJUSTMENT");
+    const open = new Map((await this.recoverableAdvances(tx, companyId, run, currencyCode)).map(row => [row.advanceId, row]));
+    for (const row of recoveries) {
+      const advance = open.get(row.advanceId!);
+      if (!advance || advance.employeeId !== row.employeeId || advance.available.lt(row.amount)) throw new PayrollError("ADVANCE_RECOVERY_INVALID");
+    }
+  }
+
+  /** ADR-109: open advances of the run's employees, with the amount to withhold this month. */
+  openAdvances(context: ActorContext, publicId: string) {
+    return this.prisma.$transaction(async tx => {
+      const config = await this.configuration(tx, context, true);
+      const run = await tx.payrollRun.findFirst({ where: { companyId: context.companyId, publicId } });
+      if (!run) throw new PayrollError("NOT_FOUND");
+      const agreements = await tx.payrollPayAgreement.findMany({ where: { companyId: context.companyId,
+        startsOn: { lt: run.periodEndExclusive }, OR: [{ endsBefore: null }, { endsBefore: { gt: run.periodStart } }] }, select: { employeeId: true } });
+      const paid = new Map<string, { employeeNumber: string; nameAr: string }>();
+      for (const { employeeId } of agreements) {
+        const employee = await this.employees.findById(tx, context.companyId, employeeId);
+        if (employee) paid.set(employee.publicId, employee);
+      }
+      const suggested = (row: PayrollOpenAdvance & { available: Prisma.Decimal }) =>
+        Prisma.Decimal.min(row.available, row.installmentAmount ?? row.available);
+      return { data: (await this.recoverableAdvances(tx, context.companyId, run, config.currencyCode)).flatMap(row => {
+        const employee = paid.get(row.employeeId);
+        return employee ? [{ advanceId: row.advanceId, employeeId: row.employeeId, employeeNumber: employee.employeeNumber, nameAr: employee.nameAr,
+          purpose: row.purpose, dueOn: row.dueOn, outstandingAmount: row.outstandingAmount,
+          availableAmount: row.available.toFixed(config.currencyDecimals), suggestedAmount: suggested(row).toFixed(config.currencyDecimals) }] : [];
+      }) };
     });
   }
 
@@ -425,7 +500,8 @@ export class PayrollService {
           const calculated = calculation.employees.find(item => item.employeeId === employee.publicId)!;
           return { employeeId: employee.publicId, employeeNumber: employee.employeeNumber, nameAr: employee.nameAr,
             agreementId: agreement.publicId, agreementVersion: agreement.version, ...terms,
-            adjustments: own.map(row => ({ category: row.category, kind: payrollAdjustmentKind(row.category), amount: row.amount, note: row.note })),
+            adjustments: own.map(row => ({ category: row.category, kind: payrollAdjustmentKind(row.category), amount: row.amount, note: row.note,
+              ...(row.advanceId ? { advanceId: row.advanceId } : {}) })),
             grossEarnings: calculated.grossEarnings, totalDeductions: calculated.totalDeductions, netPayable: calculated.netPayable };
         }) };
       const encryptedSnapshot = this.vault.seal({ companyId: context.companyId, kind: "RUN", publicId }, snapshot);

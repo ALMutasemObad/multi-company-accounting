@@ -1,5 +1,5 @@
-import { type FormEvent, useCallback, useEffect, useState } from "react";
-import { api, downloadFile } from "../api";
+import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
+import { api, downloadFile, idempotencyKey } from "../api";
 import { useAuthorization } from "../authorization-context";
 import { activeIntlLocale, localizedCopyFor, localizedReferenceName, useI18n } from "../i18n";
 import type { InventoryItem, ListResponse, Warehouse } from "../types";
@@ -19,6 +19,11 @@ type ReportRow = {
   shortageQuantity: string;
   suggestedQuantity: string;
 };
+type CreatedRequest = {
+  request: { code: string; lines: unknown[] };
+  coveredItemCount: number;
+  remainingItemCount: number;
+};
 type Report = {
   generatedAt: string;
   basis: "CURRENT_BALANCE";
@@ -31,6 +36,7 @@ const quantityPattern = /^(?:0|[1-9][0-9]{0,12})(?:\.[0-9]{1,6})?$/u;
 export function ReorderLevelsPanel({ notify }: { notify: (message: string, tone?: "success" | "error") => void }) {
   const { permissionSet } = useAuthorization();
   const canManage = permissionSet.has("inventory_catalog.manage");
+  const canRequest = permissionSet.has("purchase_requests.manage");
   const { locale } = useI18n();
   const copy = localizedCopyFor(inventoryReorderLevelsCopy, locale, "ar");
   const [report, setReport] = useState<Report | null>(null);
@@ -45,6 +51,8 @@ export function ReorderLevelsPanel({ notify }: { notify: (message: string, tone?
   const [minimumQuantity, setMinimumQuantity] = useState("");
   const [reorderQuantity, setReorderQuantity] = useState("");
   const [saving, setSaving] = useState(false);
+  const [requesting, setRequesting] = useState(false);
+  const requestAttempt = useRef<{ warehouseId: string; body: string; key: string } | null>(null);
 
   const query = useCallback(
     () => new URLSearchParams({
@@ -141,14 +149,55 @@ export function ReorderLevelsPanel({ notify }: { notify: (message: string, tone?
     }
   };
 
+  // ADR-106: a request is for one warehouse and takes all its short items, so a
+  // text filter would show fewer rows than the request asks for.
+  const requestWarehouseId = warehouseId || (report?.totals.warehouseCount === 1 ? report.rows[0]!.warehouse.id : "");
+  const requestable = Boolean(report?.rows.length && requestWarehouseId && !search.trim());
+  const createRequest = async () => {
+    // A retry after a lost answer sends the same body and key, so it cannot create a second request.
+    if (requestAttempt.current?.warehouseId !== requestWarehouseId) {
+      requestAttempt.current = {
+        warehouseId: requestWarehouseId,
+        body: JSON.stringify({
+          warehouseId: requestWarehouseId,
+          requestDate: new Date().toISOString().slice(0, 10),
+          purpose: copy.requestPurpose,
+        }),
+        key: idempotencyKey("purchase-request-reorder", crypto.randomUUID()),
+      };
+    }
+    const attempt = requestAttempt.current;
+    setRequesting(true);
+    try {
+      const created = await api<CreatedRequest>("/purchase-requests/from-reorder-report", {
+        method: "POST", body: attempt.body, idempotencyKey: attempt.key,
+      });
+      requestAttempt.current = null;
+      const count = (value: number) => value.toLocaleString(activeIntlLocale());
+      notify([
+        copy.requestCreated.replace("{code}", created.request.code).replace("{lines}", count(created.request.lines.length)),
+        ...(created.coveredItemCount ? [copy.requestCovered.replace("{count}", count(created.coveredItemCount))] : []),
+        ...(created.remainingItemCount ? [copy.requestRemaining.replace("{count}", count(created.remainingItemCount))] : []),
+      ].join(" "));
+    } catch (cause) {
+      notify(cause instanceof Error ? cause.message : copy.loadError, "error");
+    } finally {
+      setRequesting(false);
+    }
+  };
+
   const quantity = (value: string) =>
     Number(value).toLocaleString(activeIntlLocale(), { maximumFractionDigits: 6 });
 
   return <>
     <div className="subsection-heading">
       <div><h2>{copy.title}</h2><p>{copy.description}</p></div>
-      <Button variant="secondary" icon="document" onClick={() => void download()} disabled={loading || !report}>{copy.download}</Button>
+      <div className="inline-actions">
+        {canRequest && <Button icon="plus" onClick={() => void createRequest()} disabled={loading || requesting || !requestable}>{copy.createRequest}</Button>}
+        <Button variant="secondary" icon="document" onClick={() => void download()} disabled={loading || !report}>{copy.download}</Button>
+      </div>
     </div>
+    {canRequest && !loading && Boolean(report?.rows.length) && !requestable && <p>{copy.createRequestHint}</p>}
     <div className="toolbar treasury-filters inventory-catalog-toolbar">
       <input aria-label={copy.search} placeholder={copy.search} value={search} onChange={(event) => setSearch(event.target.value)} />
       <select aria-label={copy.warehouse} value={warehouseId} onChange={(event) => setWarehouseId(event.target.value)}>

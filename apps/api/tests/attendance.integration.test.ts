@@ -145,4 +145,61 @@ describe.runIf(enabled)("ADR-051 attendance", () => {
     expect(file.startsWith("PK")).toBe(true);
     expect(await attendance.month(actor(), { page: 1, pageSize: 50, month: "2026-12" })).toMatchObject({ through: null, data: expect.arrayContaining([expect.objectContaining({ workdays: 0 })]) });
   });
+
+  describe("closing a month (ADR-110)", () => {
+    const month = async (search?: string) => {
+      const sheet = await attendance.month(actor(), { page: 1, pageSize: 50, month: "2026-10", search });
+      parseOpenApiResponseBody("getAttendanceMonth", 200, sheet);
+      return sheet;
+    };
+    const close = (value = "2026-10", idempotencyKey = key()) => attendance.closeMonth(actor(), { month: value, idempotencyKey });
+    const reopen = () => attendance.reopenMonth(actor(), { month: "2026-10", reason: "تصحيح يوم", idempotencyKey: key() });
+
+    it("freezes the days and the totals, whatever changes afterwards, until it is reopened", async () => {
+      await save("2026-10-05", [entry("A-1", "ABSENT")]);
+      const before = await month();
+      expect(before).toMatchObject({ closable: true, closure: null });
+      const command = key();
+      const first = await close("2026-10", command);
+      parseOpenApiResponseBody("closeAttendanceMonth", 200, first);
+      expect(await close("2026-10", command)).toEqual(first);
+
+      const closed = await month();
+      expect(closed).toMatchObject({ closable: false, through: "2026-10-31", closure: { closedBy: NAME } });
+      expect(closed.data).toEqual(before.data);
+      expect((await day("2026-10-05")).closed).toBe(true);
+      await expect(save("2026-10-05", [entry("A-1", null, { version: 0 })])).rejects.toMatchObject({ reason: "ATTENDANCE_MONTH_CLOSED" });
+      await expect(close()).rejects.toMatchObject({ reason: "ATTENDANCE_MONTH_CLOSED" });
+
+      const holiday = await db!.hrCompanyHoliday.create({ data: { companyId, holidayDate: date("2026-10-06"), nameAr: "عطلة لاحقة", createdById: userId } });
+      await db!.employee.update({ where: { id_companyId: { id: people["A-1"]!.id, companyId } }, data: { nameAr: "اسم جديد" } });
+      expect((await month()).data).toEqual(before.data);
+      expect((await month("A-1")).data).toHaveLength(1);
+      expect(attendanceMonthXlsx(await attendance.monthReport(actor(), { month: "2026-10" })).toString("latin1").startsWith("PK")).toBe(true);
+
+      parseOpenApiResponseBody("reopenAttendanceMonth", 200, await reopen());
+      await expect(reopen()).rejects.toMatchObject({ reason: "ATTENDANCE_MONTH_NOT_CLOSED" });
+      const live = await month("A-1");
+      expect(live).toMatchObject({ closable: true, closure: null });
+      expect(live.data[0]).toMatchObject({ employee: { nameAr: "اسم جديد" }, workdays: before.data[0]!.workdays - 1 });
+      await save("2026-10-05", [entry("A-1", null, { version: 0 })]);
+      await db!.hrCompanyHoliday.delete({ where: { id: holiday.id } });
+      expect((await db!.auditLog.findMany({ where: { companyId, entityType: "ATTENDANCE_MONTH" }, orderBy: { id: "asc" } })).map((row) => [row.action, row.entityId]))
+        .toEqual([["ATTENDANCE_MONTH_CLOSED", "2026-10"], ["ATTENDANCE_MONTH_REOPENED", "2026-10"]]);
+    });
+
+    it("refuses a month that has not ended", async () => {
+      await expect(close("2026-11")).rejects.toMatchObject({ reason: "ATTENDANCE_MONTH_NOT_ENDED" });
+      expect(await attendance.month(actor(), { page: 1, pageSize: 50 })).toMatchObject({ closable: false, closure: null });
+    });
+
+    it("never closes over a day that is being saved at the same moment", async () => {
+      const [closing, saving] = await Promise.allSettled([close("2026-09"), save("2026-09-07", [entry("A-3", "PRESENT")])]);
+      expect(closing.status).toBe("fulfilled");
+      const totals = (await attendance.month(actor(), { page: 1, pageSize: 50, month: "2026-09" })).data.find((item) => item.employee.employeeNumber === "A-3")!;
+      expect(totals.presentDays).toBe(saving.status === "fulfilled" ? 1 : 0);
+      if (saving.status === "rejected") expect(saving.reason).toMatchObject({ reason: "ATTENDANCE_MONTH_CLOSED" });
+      expect((await row("2026-09-07", "A-3"))!.record === null).toBe(saving.status === "rejected");
+    });
+  });
 });

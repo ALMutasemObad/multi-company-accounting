@@ -36,6 +36,14 @@ export function createPurchaseRequestRouter(auth: AuthService, service: Purchase
     response.status(201).json(await service.create(context, bodies.createPurchaseRequest.parse(request.body)));
   });
 
+  // ADR-106: reads reorder levels and balances, so it needs the report's own permission too.
+  router.post("/purchase-requests/from-reorder-report", async (request, response) => {
+    const context = await authorize(request, "purchase_requests.manage", true);
+    await authorize(request, "inventory_catalog.view", true);
+    const key = z.string().min(8).max(200).parse(request.header("Idempotency-Key"));
+    response.status(201).json(await service.createFromReorderReport(context, bodies.createPurchaseRequestFromReorderReport.parse(request.body), key));
+  });
+
   router.get("/purchase-requests/:requestId", async (request, response) => {
     const context = await authorize(request, "purchase_requests.view", false);
     response.json(await service.get(context, requestId(request)));

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Prisma } from "@prisma/client";
-import { evaluateReorderLevel } from "../src/inventory/reorder-levels/reorder-level-calculator.js";
+import { evaluateReorderLevel, replenishmentQuantity } from "../src/inventory/reorder-levels/reorder-level-calculator.js";
 import { inventoryReorderReportXlsx } from "../src/inventory/reorder-levels/reorder-level-xlsx.js";
 
 const decimal = (value: string) => new Prisma.Decimal(value);
@@ -64,6 +64,37 @@ describe("reorder level evaluation (ADR-062)", () => {
       reorderQuantity: null,
     });
     expect(result.shortageQuantity.toFixed(6)).toBe("0.200000");
+  });
+});
+
+describe("replenishment quantity (ADR-106)", () => {
+  const quantity = (onHand: string, incoming: string, minimum: string, reorder: string | null, decimalPlaces = 0) => {
+    const result = replenishmentQuantity({
+      onHand: decimal(onHand), incoming: decimal(incoming), minimumQuantity: decimal(minimum),
+      reorderQuantity: reorder === null ? null : decimal(reorder), decimalPlaces,
+    });
+    return typeof result === "string" ? result : result.toFixed();
+  };
+
+  it("leaves items above the minimum out without counting them as covered", () => {
+    expect(quantity("11", "0", "10", null)).toBe("ENOUGH");
+  });
+
+  it("asks for the shortage left after what is on its way, or the configured quantity", () => {
+    expect(quantity("2", "3", "10", null)).toBe("5");
+    expect(quantity("2", "3", "10", "50")).toBe("50");
+  });
+
+  it("treats an item as covered when its position passes the minimum or nothing is suggested", () => {
+    expect(quantity("2", "9", "10", "50")).toBe("COVERED");
+    expect(quantity("10", "0", "10", null)).toBe("COVERED");
+    expect(quantity("2", "0", "10", "0")).toBe("COVERED");
+  });
+
+  it("rounds up to the unit's decimal places", () => {
+    expect(quantity("2.1", "0", "10", null)).toBe("8");
+    expect(quantity("2.001", "0", "10", null, 2)).toBe("8");
+    expect(quantity("2.101", "0", "10", null, 2)).toBe("7.9");
   });
 });
 

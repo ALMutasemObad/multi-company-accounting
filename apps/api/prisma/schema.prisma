@@ -847,6 +847,7 @@ model Company {
   posSales                          PosSale[]
   posShifts                         PosShift[]
   posSettings                       PosSettings?
+  posTerminals                      PosTerminal[]
   posReturns                        PosReturn[]
   customerRefunds                   CustomerRefund[]
   cashTransfers                     CashTransfer[]
@@ -922,6 +923,7 @@ model Company {
 
   customerCollectionFollowUps CustomerCollectionFollowUp[]
   attendanceRecords                  AttendanceRecord[]
+  attendanceMonthClosures            AttendanceMonthClosure[]
 
   @@unique([organizationId, code])
   @@index([organizationId])
@@ -1103,6 +1105,8 @@ model User {
   posShiftsOpened                      PosShift[]                         @relation("PosShiftOpenedBy")
   posShiftsClosed                      PosShift[]                         @relation("PosShiftClosedBy")
   posSettingsUpdated                   PosSettings[]
+  posTerminalsCreated                  PosTerminal[]                      @relation("PosTerminalCreatedBy")
+  posTerminalsUpdated                  PosTerminal[]                      @relation("PosTerminalUpdatedBy")
   posReturnsCompleted                  PosReturn[]                        @relation("PosReturnCompletedBy")
   professionalProjectsCreated          ProfessionalProject[]              @relation("ProfessionalProjectCreatedBy")
   professionalProjectsUpdated          ProfessionalProject[]              @relation("ProfessionalProjectUpdatedBy")
@@ -1217,6 +1221,7 @@ model User {
   fixedAssetMovements       FixedAssetMovement[]  @relation("FixedAssetMovementActor")
   attendanceCreated AttendanceRecord[] @relation("AttendanceCreatedBy")
   attendanceUpdated AttendanceRecord[] @relation("AttendanceUpdatedBy")
+  attendanceMonthClosures AttendanceMonthClosure[]
 
   @@map("users")
 }
@@ -3183,6 +3188,7 @@ model Employee {
   leaveBalances             HrLeaveBalance[]
   leaveRequests             HrLeaveRequest[]
   attendanceRecords         AttendanceRecord[]
+  attendanceMonthClosureRows AttendanceMonthClosureRow[]
   expenseClaims             EmployeeExpenseClaim[]
   advances                  EmployeeAdvance[]
   generalProjectMemberships GeneralProjectMember[]
@@ -3374,6 +3380,47 @@ model AttendanceRecord {
   @@map("attendance_records")
 }
 
+/// ADR-110: the row exists while the month is closed; reopening deletes it and leaves an audit entry.
+model AttendanceMonthClosure {
+  id         BigInt                      @id @default(autoincrement()) @db.UnsignedBigInt
+  companyId  BigInt                      @map("company_id") @db.UnsignedBigInt
+  month      String                      @db.Char(7)
+  closedById BigInt                      @map("closed_by_id") @db.UnsignedBigInt
+  closedAt   DateTime                    @default(now()) @map("closed_at")
+  company    Company                     @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  closedBy   User                        @relation(fields: [closedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  rows       AttendanceMonthClosureRow[]
+
+  @@unique([companyId, month])
+  @@unique([id, companyId])
+  @@map("attendance_month_closures")
+}
+
+/// ADR-110: one employee's totals and name as they were when the month was closed.
+model AttendanceMonthClosureRow {
+  id               BigInt                 @id @default(autoincrement()) @db.UnsignedBigInt
+  companyId        BigInt                 @map("company_id") @db.UnsignedBigInt
+  closureId        BigInt                 @map("closure_id") @db.UnsignedBigInt
+  employeeId       BigInt                 @map("employee_id") @db.UnsignedBigInt
+  employeePublicId String                 @map("employee_public_id") @db.Char(36)
+  employeeNumber   String                 @map("employee_number") @db.VarChar(40)
+  nameAr           String                 @map("name_ar") @db.VarChar(160)
+  nameEn           String?                @map("name_en") @db.VarChar(160)
+  workdays         Int                    @db.UnsignedInt
+  presentDays      Int                    @map("present_days") @db.UnsignedInt
+  lateDays         Int                    @map("late_days") @db.UnsignedInt
+  absentDays       Decimal                @map("absent_days") @db.Decimal(4, 1)
+  leaveDays        Decimal                @map("leave_days") @db.Decimal(4, 1)
+  unrecordedDays   Int                    @map("unrecorded_days") @db.UnsignedInt
+  workedMinutes    Int                    @map("worked_minutes") @db.UnsignedInt
+  closure          AttendanceMonthClosure @relation(fields: [closureId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  employee         Employee               @relation(fields: [employeeId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([closureId, companyId, employeeId], map: "attendance_month_closure_rows_closure_employee_key")
+  @@index([employeeId, companyId])
+  @@map("attendance_month_closure_rows")
+}
+
 /// ADR-050: a planned absence. Days and counting parameters are frozen when it is sent for approval.
 model HrLeaveRequest {
   id                       BigInt               @id @default(autoincrement()) @db.UnsignedBigInt
@@ -3440,6 +3487,8 @@ model EmployeeAdvance {
   currencyCode           String                      @map("currency_code") @db.Char(3)
   currencyDecimals       Int                         @map("currency_decimals") @db.UnsignedTinyInt
   amount                 Decimal                     @db.Decimal(19, 4)
+  /// ADR-109: what payroll suggests to recover each month; null means the whole balance.
+  installmentAmount      Decimal?                    @map("installment_amount") @db.Decimal(19, 4)
   /// Sum of the live settlements, maintained under the row lock.
   settledAmount          Decimal                     @default(0) @map("settled_amount") @db.Decimal(19, 4)
   purpose                String                      @db.VarChar(500)
@@ -3479,6 +3528,8 @@ model EmployeeAdvanceSettlement {
   cashBankAccountId BigInt?                       @map("cash_bank_account_id") @db.UnsignedBigInt
   costCenterId      BigInt?                       @map("cost_center_id") @db.UnsignedBigInt
   documentId        BigInt                        @map("document_id") @db.UnsignedBigInt
+  /// ADR-109: the payroll run that recovered this amount; it is undone only with that run.
+  payrollRunPublicId String?                      @map("payroll_run_public_id") @db.Char(36)
   reversedOn        DateTime?                     @map("reversed_on") @db.Date
   createdById       BigInt                        @map("created_by_id") @db.UnsignedBigInt
   createdAt         DateTime                      @default(now()) @map("created_at")
@@ -3492,6 +3543,7 @@ model EmployeeAdvanceSettlement {
   @@unique([documentId, companyId])
   @@index([advanceId, companyId, id])
   @@index([companyId, settledOn])
+  @@index([companyId, payrollRunPublicId], map: "employee_advance_settlements_payroll_run_idx")
   @@map("employee_advance_settlements")
 }
 
@@ -3586,6 +3638,7 @@ model CashBankAccount {
   chequesCleared             Cheque[]                    @relation("ChequeBank")
   receipts                   Receipt[]
   posShifts                  PosShift[]
+  posTerminal                PosTerminal?
   posOpenShifts              PosOpenShift[]
   customerRefunds            CustomerRefund[]
   payments                   Payment[]
@@ -3634,6 +3687,7 @@ model Branch {
   fixedAssetMovementsFrom   FixedAssetMovement[] @relation("FixedAssetMovementFromBranch")
   fixedAssetMovementsTo     FixedAssetMovement[] @relation("FixedAssetMovementToBranch")
   employees                 Employee[]
+  posTerminals              PosTerminal[]
 
   @@unique([companyId, code])
   @@unique([id, companyId])
@@ -3700,6 +3754,7 @@ model Warehouse {
   purchaseOrders             PurchaseOrder[]
   purchaseRequests           PurchaseRequest[]
   salesOrders                SalesOrder[]
+  posTerminals PosTerminal[]
 
   @@unique([companyId, code])
   @@unique([id, companyId])
@@ -4540,6 +4595,9 @@ model PosShift {
   openedBy           User                @relation("PosShiftOpenedBy", fields: [openedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
   closedBy           User?               @relation("PosShiftClosedBy", fields: [closedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
   openSlot           PosOpenShift?
+  /// ADR-107: the terminal that owned the drawer when the shift opened; null for a drawer without a terminal.
+  terminalId         BigInt?             @map("terminal_id") @db.UnsignedBigInt
+  terminal           PosTerminal?        @relation(fields: [terminalId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
   sales              PosSale[]
   returns            PosReturn[]
 
@@ -4549,6 +4607,7 @@ model PosShift {
   @@index([cashBankAccountId, companyId])
   @@index([openedById])
   @@index([closedById])
+  @@index([terminalId, companyId])
   @@map("pos_shifts")
 }
 
@@ -4563,6 +4622,40 @@ model PosOpenShift {
   @@unique([shiftId, companyId])
   @@index([cashBankAccountId, companyId])
   @@map("pos_open_shifts")
+}
+
+/// ADR-107: a till position in one branch, with the warehouse and cash drawer a sale there starts from.
+model PosTerminal {
+  id                BigInt          @id @default(autoincrement()) @db.UnsignedBigInt
+  companyId         BigInt          @map("company_id") @db.UnsignedBigInt
+  branchId          BigInt          @map("branch_id") @db.UnsignedBigInt
+  code              String          @db.VarChar(40)
+  nameAr            String          @map("name_ar") @db.VarChar(160)
+  nameEn            String?         @map("name_en") @db.VarChar(160)
+  warehouseId       BigInt          @map("warehouse_id") @db.UnsignedBigInt
+  cashBankAccountId BigInt          @map("cash_bank_account_id") @db.UnsignedBigInt
+  isActive          Boolean         @default(true) @map("is_active")
+  version           Int             @default(1) @db.UnsignedInt
+  createdById       BigInt          @map("created_by_id") @db.UnsignedBigInt
+  updatedById       BigInt          @map("updated_by_id") @db.UnsignedBigInt
+  createdAt         DateTime        @default(now()) @map("created_at")
+  updatedAt         DateTime        @updatedAt @map("updated_at")
+  company           Company         @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  branch            Branch          @relation(fields: [branchId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  warehouse         Warehouse       @relation(fields: [warehouseId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  cashBankAccount   CashBankAccount @relation(fields: [cashBankAccountId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  createdBy         User            @relation("PosTerminalCreatedBy", fields: [createdById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  updatedBy         User            @relation("PosTerminalUpdatedBy", fields: [updatedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  shifts            PosShift[]
+
+  @@unique([companyId, code])
+  @@unique([id, companyId])
+  @@unique([cashBankAccountId, companyId])
+  @@index([branchId, companyId])
+  @@index([warehouseId, companyId])
+  @@index([createdById])
+  @@index([updatedById])
+  @@map("pos_terminals")
 }
 
 /// ADR-105: POS policy per company; no row means the defaults.

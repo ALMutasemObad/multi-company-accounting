@@ -19,11 +19,11 @@ test("pays an advance, settles part of it from salary and reverses the settlemen
   let loseNextAnswer = true;
   const posts: Array<{ path: string; body: Record<string, unknown>; key: string | undefined }> = [];
   const advance = () => ({
-    id: advanceId, employee, kind: "ADVANCE", status, currency: { code: "SAR", decimals: 2 }, amount: "1000.0000", settledAmount: settled.toFixed(4),
+    id: advanceId, employee, kind: "ADVANCE", status, currency: { code: "SAR", decimals: 2 }, amount: "1000.0000", installmentAmount: "400.0000", settledAmount: settled.toFixed(4),
     outstandingAmount: (status === "PAID" ? 1000 - settled : 0).toFixed(4), purpose: "Rent support", dueOn: "2020-01-31", paidOn: status === "PAID" ? "2020-01-01" : null,
     documentNumber: status === "PAID" ? "20200101-20201231-000001" : null, cancelReason: null, version, createdAt: "2020-01-01T08:00:00.000Z",
     settlements: settled || reversedOn ? [{ id: settlementId, kind: "SALARY_DEDUCTION", amount: "400.0000", settledOn: "2020-01-31", description: "January salary",
-      documentNumber: "20200101-20201231-000002", reversedOn }] : [],
+      documentNumber: "20200101-20201231-000002", reversedOn, fromPayroll: false }] : [],
   });
 
   await mockWave4Api(page, {
@@ -69,10 +69,11 @@ test("pays an advance, settles part of it from salary and reverses the settlemen
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("combobox", { name: "Employee", exact: true }).selectOption({ label: "EMP-7 — سارة" });
   await dialog.getByLabel("Amount", { exact: true }).fill("1000.00");
+  await dialog.getByLabel("Monthly installment from salary (optional)").fill("400");
   await dialog.getByLabel("Purpose", { exact: true }).fill("Rent support");
   await dialog.getByRole("button", { name: "New advance", exact: true }).click();
   await expect(dialog).toHaveCount(0);
-  expect(posts[0]!.body).toEqual({ employeeId: "44444444-4444-4444-8444-444444444444", kind: "ADVANCE", amount: "1000.00", purpose: "Rent support", dueOn: null });
+  expect(posts[0]!.body).toEqual({ employeeId: "44444444-4444-4444-8444-444444444444", kind: "ADVANCE", amount: "1000.00", purpose: "Rent support", dueOn: null, installmentAmount: "400" });
 
   const list = page.getByRole("region", { name: "Employee advances and custody" });
   await list.getByRole("button", { name: "Pay", exact: true }).click();
@@ -90,7 +91,7 @@ test("pays an advance, settles part of it from salary and reverses the settlemen
   await expect(page.getByRole("region", { name: "Outstanding by employee" })).toContainText("Overdue");
 
   await list.getByRole("button", { name: "Settle", exact: true }).click();
-  await expect(dialog).toContainText("withholding for another party");
+  await expect(dialog).toContainText("Installments added with “Add advance installments” settle automatically");
   await dialog.getByLabel("Amount", { exact: true }).fill("400.00");
   await dialog.getByLabel("Date", { exact: true }).fill("2020-01-31");
   await dialog.getByLabel("Description", { exact: true }).fill("January salary");

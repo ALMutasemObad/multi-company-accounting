@@ -61,6 +61,7 @@ import { InventoryAgingReportService } from './inventory/inventory-aging-report/
 import { PrismaInventoryAgingReportPort } from './inventory/inventory-aging-report/prisma-inventory-aging-report-port.js';
 import { InventoryBinLocationService } from './inventory/bin-locations/bin-location-service.js';
 import { InventoryReorderLevelService } from './inventory/reorder-levels/reorder-level-service.js';
+import { InventoryPurchaseReplenishmentAdapter } from './inventory/reorder-levels/purchase-replenishment-adapter.js';
 import { InventoryAbcReportService } from './inventory/abc-report/abc-report-service.js';
 import { InventoryStockCardService } from './inventory/stock-card/stock-card-service.js';
 import { BankStatementParser } from './treasury/reconciliation/bank-statement-parser.js';
@@ -86,6 +87,9 @@ import { PrismaPosShiftTreasuryAdapter } from "./pos/adapters/prisma-pos-shift-t
 import { SourceAccrualPosVarianceAdapter } from "./pos/adapters/source-accrual-pos-variance-adapter.js";
 import { PosShiftService } from "./pos/shift-service.js";
 import { PosSettingsService } from "./pos/pos-settings-service.js";
+import { PosTerminalService } from "./pos/pos-terminal-service.js";
+import { PosShiftSummaryService } from "./pos/pos-shift-summary-service.js";
+import { PrismaPosTerminalReferenceAdapter } from "./pos/adapters/prisma-pos-terminal-reference-adapter.js";
 import { PurchaseOrderService } from "./purchases/purchase-order-service.js";
 import { PurchaseRequestService } from "./purchases/purchase-request-service.js";
 import { PurchaseRequestApprovalAdapter } from "./purchases/purchase-request-approval-adapter.js";
@@ -179,6 +183,7 @@ import { createGroupCompanyOnboardingService } from './composition/create-group-
 import { AttendanceService } from './attendance/attendance-service.js';
 import { AttendanceWorkforceAdapter } from './hr/attendance-workforce-adapter.js';
 import { EmployeeAdvanceService } from './employee-advances/employee-advance-service.js';
+import { PayrollAdvanceAdapter } from './employee-advances/payroll-advance-adapter.js';
 import { EmployeeAdvanceEmployeeAdapter } from './hr/employee-advance-employee-adapter.js';
 import { EmployeeAdvanceCashAdapter } from './treasury/employee-advance-cash-adapter.js';
 import { EmployeeExpenseService } from './employee-expenses/employee-expense-service.js';
@@ -357,10 +362,11 @@ const posShiftTreasury = new PrismaPosShiftTreasuryAdapter();
 const posSettings = new PosSettingsService(database, posShiftTreasury);
 const pos = new PosService(database, salesInvoices, receipts, posSaleQueries, { credits: salesInvoices, refunds: receipts, detail: posSaleQueries }, posSettings);
 const purchaseOrders = new PurchaseOrderService(database, purchaseInvoices);
-const purchaseRequests = new PurchaseRequestService(database, purchaseOrders);
+const purchaseRequests = new PurchaseRequestService(database, purchaseOrders, new InventoryPurchaseReplenishmentAdapter());
 const salesOrders = new SalesOrderService(database, salesInvoices);
 const branches = new BranchService(database);
 const branchAccess = new BranchAccessService(database);
+const posTerminals = new PosTerminalService(database, new PrismaPosTerminalReferenceAdapter());
 const posShifts = new PosShiftService(database, posShiftTreasury, new SourceAccrualPosVarianceAdapter(new SourceAccrualPostingService()));
 const posRecovery = new PosRecoveryService(new PrismaPosRecoveryQueryAdapter(database));
 const dataImports = new DataImportService(database, customers, suppliers, salesInvoices, purchaseInvoices, outboxAppender);
@@ -416,7 +422,7 @@ const employeeAdvances = new EmployeeAdvanceService(
   sourceFinancialPorts.accruals,
 );
 const payrollVault = PayrollVault.fromEnvironment(process.env);
-const payroll = payrollVault ? new PayrollService(database, new PayrollCompanyAdapter(), new PayrollOwnerAdapter(), new PayrollEmployeeAdapter(), payrollVault, sourceFinancialPorts) : undefined;
+const payroll = payrollVault ? new PayrollService(database, new PayrollCompanyAdapter(), new PayrollOwnerAdapter(), new PayrollEmployeeAdapter(), payrollVault, { ...sourceFinancialPorts, advances: new PayrollAdvanceAdapter(employeeAdvances) }) : undefined;
 const accountingDefaultMappings = new AccountingDefaultMappingService(database);
 const fixedAssetDisposals = new FixedAssetDisposalService(database, accountReferenceLocks, accountQueries);
 const hrLeaveRequests = new HrLeaveRequestService(database);
@@ -570,6 +576,8 @@ async function startServer() {
     posRecovery,
     posShifts,
     posSettings,
+    posTerminals,
+    posShiftSummary: new PosShiftSummaryService(database),
     purchaseOrders,
     purchaseRequests,
     salesOrders,

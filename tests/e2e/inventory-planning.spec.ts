@@ -17,6 +17,7 @@ const permissions = [
   "inventory_movements.view",
   "inventory_counts.enter",
   "inventory_counts.manage",
+  "purchase_requests.manage",
 ];
 
 const warehouse = { id: "42", branchId: null, code: "E2E-IP-WH", nameAr: "مستودع التخطيط", nameEn: "E2E-IP Warehouse", address: null, isActive: true, version: 0 };
@@ -46,6 +47,7 @@ async function mockApi(page: Page) {
     mutations: [] as string[],
     bodies: {} as Record<string, unknown>,
     binBodies: [] as unknown[],
+    requestKeys: [] as string[],
   };
   const onHand = "3.000000";
   const report = () => {
@@ -135,7 +137,7 @@ async function mockApi(page: Page) {
 
     if (path === "/auth/csrf") return json(authenticatedCsrfResponse());
     if (path === "/auth/companies") return json({ data: [e2eCompany] });
-    if (path === "/auth/me") return json(authMeResponse(permissions, ["CORE_ACCOUNTING", "INVENTORY"]));
+    if (path === "/auth/me") return json(authMeResponse(permissions, ["CORE_ACCOUNTING", "INVENTORY", "PURCHASES"]));
     if (path === "/auth/context") return route.fulfill({ status: 204, body: "" });
     if (path === "/warehouses") return json({ data: [warehouse], meta: meta(1) });
     if (path === "/branches") return json({ data: [], meta: meta(0) });
@@ -151,6 +153,13 @@ async function mockApi(page: Page) {
         ...state.level,
         version: 0,
       });
+    }
+
+    if (path === "/purchase-requests/from-reorder-report" && method === "POST") {
+      state.bodies.request = request.postDataJSON();
+      state.requestKeys.push(request.headers()["idempotency-key"] ?? "");
+      if (state.requestKeys.length === 1) return json({ status: 422, code: "BUSINESS_RULE_VIOLATION", reason: "NOTHING_TO_REORDER" }, 422);
+      return json({ request: { code: "PRQ-000007", lines: [{}] }, coveredItemCount: 2, remainingItemCount: 0 }, 201);
     }
 
     if (path === "/inventory-bin-locations" && method === "POST") {
@@ -230,6 +239,21 @@ test("sets a reorder level and sees the item in the below-minimum report", async
 
   expect(state.bodies.level).toEqual({ minimumQuantity: "10", reorderQuantity: "20" });
   expect(state.mutations).toEqual(["PUT /inventory-reorder-levels/42/43"]);
+
+  // ADR-106: one warehouse has short items, so one click requests them; a retry reuses its key.
+  const createRequest = page.getByRole("button", { name: "Create purchase request" });
+  await page.getByLabel("Search by item or warehouse").fill("Alpha");
+  await expect(page.getByText("Choose one warehouse and clear the search")).toBeVisible();
+  await expect(createRequest).toBeDisabled();
+  await page.getByLabel("Search by item or warehouse").fill("");
+  await createRequest.click();
+  await expect(page.getByText("There is nothing to order for this warehouse")).toBeVisible();
+  await createRequest.click();
+  await expect(page.getByText("Draft purchase request PRQ-000007 created with 1 items.")).toBeVisible();
+  await expect(page.getByText("2 items were left out")).toBeVisible();
+  expect(state.bodies.request).toMatchObject({ warehouseId: warehouse.id, purpose: "Restock items that reached their minimum" });
+  expect(state.requestKeys[0]).toBeTruthy();
+  expect(state.requestKeys[1]).toBe(state.requestKeys[0]);
 });
 
 test("sets bin locations and sees a new count session order its lines by location and shelf", async ({ page }) => {

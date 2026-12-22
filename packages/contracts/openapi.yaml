@@ -2,7 +2,7 @@ openapi: 3.1.0
 jsonSchemaDialect: https://json-schema.org/draft/2020-12/schema
 info:
   title: Core Accounting MVP API
-  version: 1.96.0
+  version: 1.99.0
   description: 'مواصفات REST API للنواة المحاسبية القابلة للتوسع.
 
 
@@ -371,6 +371,24 @@ paths:
         '422': { $ref: '#/components/responses/BusinessRuleViolation' }
         '503': { $ref: '#/components/responses/ConcurrencyRetryExhausted' }
         '504': { $ref: '#/components/responses/RequestDeadlineExceeded' }
+  /payroll/runs/{runId}/open-advances:
+    get:
+      tags: [Payroll]
+      operationId: listPayrollRunOpenAdvances
+      summary: Open advances of the run's employees with the amount to withhold this month (owner only, ADR-109)
+      x-permission: payroll.runs.manage
+      security: [{ SessionCookie: [] }]
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - { name: runId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Successful response
+          content: { application/json: { schema: { $ref: '#/components/schemas/PayrollOpenAdvances' } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
   /payroll/runs/{runId}/adjustments:
     post:
       tags: [Payroll]
@@ -6650,6 +6668,58 @@ paths:
         '400': { $ref: '#/components/responses/ValidationError' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
+  /attendance/month/close:
+    post:
+      tags: [Attendance]
+      operationId: closeAttendanceMonth
+      summary: إقفال شهر حضور انتهى وتثبيت مجاميعه
+      description: ADR-110. لا يتغير بعد الإقفال سجل يوم من الشهر ولا مجاميعه. لا أثر على الرواتب ولا الدفاتر.
+      x-permission: attendance.close
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/CloseAttendanceMonth' } } }
+      responses:
+        '200':
+          description: Successful response
+          content: { application/json: { schema: { $ref: '#/components/schemas/AttendanceMonthState' } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+        '503': { $ref: '#/components/responses/ConcurrencyRetryExhausted' }
+        '504': { $ref: '#/components/responses/RequestDeadlineExceeded' }
+      x-idempotency-scope: user + company + operation + key
+  /attendance/month/reopen:
+    post:
+      tags: [Attendance]
+      operationId: reopenAttendanceMonth
+      summary: إعادة فتح شهر حضور مقفل بسبب مكتوب
+      description: ADR-110. تُحذف المجاميع المثبتة ويُحسب الشهر من سجلاته من جديد.
+      x-permission: attendance.close
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/ReopenAttendanceMonth' } } }
+      responses:
+        '200':
+          description: Successful response
+          content: { application/json: { schema: { $ref: '#/components/schemas/AttendanceMonthState' } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+        '503': { $ref: '#/components/responses/ConcurrencyRetryExhausted' }
+        '504': { $ref: '#/components/responses/RequestDeadlineExceeded' }
+      x-idempotency-scope: user + company + operation + key
   /attendance/month.xlsx:
     get:
       tags: [Attendance]
@@ -6747,6 +6817,24 @@ paths:
         '200':
           description: Successful response
           content: { application/json: { schema: { $ref: '#/components/schemas/EmployeeAdvanceOptions' } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /employee-advances/export/{format}:
+    get:
+      tags: [Employee Advances]
+      operationId: exportEmployeeAdvances
+      summary: تصدير سجل السلف والعهد
+      description: ADR-093. كل السلف والعهد المطابقة لمرشحات الشاشة وبنفس أرقامها (المبلغ والمسوّى والمتبقي)، بلا بيانات مسير أو رواتب.
+      x-permission: employee_advances.view
+      security: [{ SessionCookie: [] }]
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - { name: format, in: path, required: true, schema: { type: string, enum: [csv, xlsx, pdf] } }
+      - $ref: '#/components/parameters/Search'
+      - { name: status, in: query, description: SETTLED تعني مصروفة بلا رصيد متبق وPAID تعني مصروفة برصيد متبق, schema: { type: string, enum: [DRAFT, PAID, SETTLED, CANCELLED] } }
+      responses:
+        '200': { description: ملف سجل السلف والعهد }
         '400': { $ref: '#/components/responses/ValidationError' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -16298,6 +16386,146 @@ paths:
         '504': { $ref: '#/components/responses/RequestDeadlineExceeded' }
       x-permission: pos.shifts.manage
       security: [{ SessionCookie: [], CsrfToken: [] }]
+  /pos/shift-summary:
+    get:
+      tags: [Point of Sale]
+      summary: ملخص الورديات المغلقة حسب الفرع والمحطة
+      description: ADR-108. Closed shifts whose closing day in the company time zone falls in the period, at most 92 days. Amounts are in the base currency.
+      operationId: getPosShiftSummary
+      parameters:
+      - $ref: '#/components/parameters/PosExpectedUserId'
+      - $ref: '#/components/parameters/PosExpectedCompanyId'
+      - { name: from, in: query, required: true, schema: { type: string, format: date } }
+      - { name: to, in: query, required: true, schema: { type: string, format: date } }
+      responses:
+        '200':
+          description: ملخص الورديات
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [from, to, data, total, posContext]
+                properties:
+                  from: { type: string, format: date }
+                  to: { type: string, format: date }
+                  data: { type: array, items: { $ref: '#/components/schemas/PosShiftSummaryRow' } }
+                  total: { $ref: '#/components/schemas/PosShiftSummaryFigures' }
+                  posContext: { $ref: '#/components/schemas/PosResponseContext' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+      x-permission: pos.view
+      security: [{ SessionCookie: [] }]
+  /pos/terminals:
+    get:
+      tags: [Point of Sale]
+      summary: عرض محطات نقاط البيع في فروع المستخدم
+      description: ADR-107. A user limited to some branches sees only the terminals of those branches.
+      operationId: listPosTerminals
+      parameters:
+      - $ref: '#/components/parameters/PosExpectedUserId'
+      - $ref: '#/components/parameters/PosExpectedCompanyId'
+      - name: active
+        in: query
+        description: Pass true to leave out stopped terminals
+        schema: { type: string, enum: ['true'] }
+      responses:
+        '200':
+          description: محطات نقاط البيع
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, posContext]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/PosTerminal' }
+                  posContext: { $ref: '#/components/schemas/PosResponseContext' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+      x-permission: pos.view
+      security: [{ SessionCookie: [] }]
+    post:
+      tags: [Point of Sale]
+      summary: إضافة محطة نقطة بيع
+      description: ADR-107. The branch is the warehouse's branch and the server generates the code. A cash drawer belongs to one terminal.
+      operationId: createPosTerminal
+      parameters:
+      - $ref: '#/components/parameters/PosExpectedUserId'
+      - $ref: '#/components/parameters/PosExpectedCompanyId'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PosTerminalCreateRequest' }
+      responses:
+        '201':
+          description: أضيفت المحطة
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/PosTerminal'
+                - type: object
+                  required: [posContext]
+                  properties:
+                    posContext: { $ref: '#/components/schemas/PosResponseContext' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+        '503': { $ref: '#/components/responses/ConcurrencyRetryExhausted' }
+        '504': { $ref: '#/components/responses/RequestDeadlineExceeded' }
+      x-permission: pos.terminals.manage
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+  /pos/terminals/{terminalId}:
+    put:
+      tags: [Point of Sale]
+      summary: تعديل محطة نقطة بيع أو إيقافها
+      description: ADR-107. Refused with TERMINAL_SHIFT_OPEN when the drawer changes or the terminal stops during an open shift.
+      operationId: updatePosTerminal
+      parameters:
+      - name: terminalId
+        in: path
+        required: true
+        schema: { type: string, pattern: '^[1-9][0-9]*$' }
+      - $ref: '#/components/parameters/PosExpectedUserId'
+      - $ref: '#/components/parameters/PosExpectedCompanyId'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PosTerminalUpdateRequest' }
+      responses:
+        '200':
+          description: حُفظت المحطة
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/PosTerminal'
+                - type: object
+                  required: [posContext]
+                  properties:
+                    posContext: { $ref: '#/components/schemas/PosResponseContext' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+        '503': { $ref: '#/components/responses/ConcurrencyRetryExhausted' }
+        '504': { $ref: '#/components/responses/RequestDeadlineExceeded' }
+      x-permission: pos.terminals.manage
+      security: [{ SessionCookie: [], CsrfToken: [] }]
   /pos/checkouts:
     post:
       tags: [Point of Sale]
@@ -16677,6 +16905,46 @@ paths:
         '201': { description: تم الإنشاء, content: { application/json: { schema: { $ref: '#/components/schemas/PurchaseRequest' } } } }
         '400': { $ref: '#/components/responses/ValidationError' }
         '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+      x-permission: purchase_requests.manage
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+  /purchase-requests/from-reorder-report:
+    post:
+      tags: [Purchase Invoices]
+      summary: إنشاء مسودة طلب شراء من تقرير ما دون الحد الأدنى
+      description: "ADR-106. Requires inventory_catalog.view as well. One draft with the warehouse's items at or below their minimum, less what is already requested or ordered. At most 200 lines; remainingItemCount says how many items need another request."
+      operationId: createPurchaseRequestFromReorderReport
+      parameters:
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [warehouseId, requestDate, purpose]
+              properties:
+                warehouseId: { type: string, pattern: '^[1-9][0-9]*$' }
+                requestDate: { type: string, format: date }
+                neededBy: { type: [string, 'null'], format: date }
+                purpose: { type: string, x-trim: true, minLength: 3, maxLength: 1000 }
+      responses:
+        '201':
+          description: أُنشئت المسودة
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [request, coveredItemCount, remainingItemCount]
+                properties:
+                  request: { $ref: '#/components/schemas/PurchaseRequest' }
+                  coveredItemCount: { type: integer, minimum: 0 }
+                  remainingItemCount: { type: integer, minimum: 0 }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+        '503': { $ref: '#/components/responses/ConcurrencyRetryExhausted' }
+        '504': { $ref: '#/components/responses/RequestDeadlineExceeded' }
       x-permission: purchase_requests.manage
       security: [{ SessionCookie: [], CsrfToken: [] }]
   /purchase-requests/{requestId}:
@@ -21204,10 +21472,11 @@ components:
     PayrollAgreementList: {"type":"object","additionalProperties":false,"required":["data","meta"],"properties":{"data":{"type":"array","items":{"$ref":"#/components/schemas/PayrollAgreement"}},"meta":{"$ref":"#/components/schemas/PaginationMeta"}}}
     CreatePayrollRun: {"type":"object","additionalProperties":false,"required":["periodStart","periodEndExclusive"],"properties":{"periodStart":{"type":"string","format":"date"},"periodEndExclusive":{"type":"string","format":"date"}}}
     CalculatePayrollRun: {"type":"object","additionalProperties":false,"required":["expectedVersion"],"properties":{"expectedVersion":{"type":"integer","minimum":0}}}
-    PayrollSnapshotAdjustment: {"type":"object","additionalProperties":false,"required":["category","kind","amount","note"],"properties":{"category":{"type":"string","enum":["BONUS","OVERTIME","OTHER_EARNING","ABSENCE","PENALTY","WITHHOLDING"]},"kind":{"type":"string","enum":["EARNING","DEDUCTION"]},"amount":{"type":"string","pattern":"^(?:0|[1-9][0-9]{0,18})(?:\\.[0-9]{1,8})?$"},"note":{"type":["string","null"],"maxLength":200}}}
-    PayrollRunAdjustment: {"type":"object","additionalProperties":false,"required":["id","employeeId","employeeNumber","nameAr","category","amount","note"],"properties":{"id":{"type":"string","format":"uuid"},"employeeId":{"type":"string","format":"uuid"},"employeeNumber":{"type":"string"},"nameAr":{"type":"string"},"category":{"type":"string","enum":["BONUS","OVERTIME","OTHER_EARNING","ABSENCE","PENALTY","WITHHOLDING"]},"amount":{"type":"string","pattern":"^(?:0|[1-9][0-9]{0,18})(?:\\.[0-9]{1,8})?$"},"note":{"type":["string","null"],"maxLength":200}}}
-    PayrollRunAdjustmentInput: {"type":"object","additionalProperties":false,"required":["employeeId","category","amount"],"properties":{"employeeId":{"type":"string","format":"uuid"},"category":{"type":"string","enum":["BONUS","OVERTIME","OTHER_EARNING","ABSENCE","PENALTY","WITHHOLDING"]},"amount":{"type":"string","pattern":"^(?:0|[1-9][0-9]{0,18})(?:\\.[0-9]{1,8})?$"},"note":{"type":["string","null"],"maxLength":200}}}
+    PayrollSnapshotAdjustment: {"type":"object","additionalProperties":false,"required":["category","kind","amount","note"],"properties":{"category":{"type":"string","enum":["BONUS","OVERTIME","OTHER_EARNING","ABSENCE","PENALTY","WITHHOLDING","ADVANCE_RECOVERY"]},"kind":{"type":"string","enum":["EARNING","DEDUCTION"]},"amount":{"type":"string","pattern":"^(?:0|[1-9][0-9]{0,18})(?:\\.[0-9]{1,8})?$"},"note":{"type":["string","null"],"maxLength":200},"advanceId":{"type":"string","format":"uuid"}}}
+    PayrollRunAdjustment: {"type":"object","additionalProperties":false,"required":["id","employeeId","employeeNumber","nameAr","category","amount","note"],"properties":{"id":{"type":"string","format":"uuid"},"employeeId":{"type":"string","format":"uuid"},"employeeNumber":{"type":"string"},"nameAr":{"type":"string"},"category":{"type":"string","enum":["BONUS","OVERTIME","OTHER_EARNING","ABSENCE","PENALTY","WITHHOLDING","ADVANCE_RECOVERY"]},"amount":{"type":"string","pattern":"^(?:0|[1-9][0-9]{0,18})(?:\\.[0-9]{1,8})?$"},"note":{"type":["string","null"],"maxLength":200},"advanceId":{"type":"string","format":"uuid"}}}
+    PayrollRunAdjustmentInput: {"type":"object","additionalProperties":false,"required":["employeeId","category","amount"],"properties":{"employeeId":{"type":"string","format":"uuid"},"category":{"type":"string","enum":["BONUS","OVERTIME","OTHER_EARNING","ABSENCE","PENALTY","WITHHOLDING","ADVANCE_RECOVERY"]},"amount":{"type":"string","pattern":"^(?:0|[1-9][0-9]{0,18})(?:\\.[0-9]{1,8})?$"},"note":{"type":["string","null"],"maxLength":200},"advanceId":{"type":"string","format":"uuid"}}}
     SetPayrollRunAdjustments: {"type":"object","additionalProperties":false,"required":["expectedVersion","adjustments"],"properties":{"expectedVersion":{"type":"integer","minimum":0},"adjustments":{"type":"array","maxItems":400,"items":{"$ref":"#/components/schemas/PayrollRunAdjustmentInput"}}}}
+    PayrollOpenAdvances: {"type":"object","additionalProperties":false,"required":["data"],"properties":{"data":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["advanceId","employeeId","employeeNumber","nameAr","purpose","dueOn","outstandingAmount","availableAmount","suggestedAmount"],"properties":{"advanceId":{"type":"string","format":"uuid"},"employeeId":{"type":"string","format":"uuid"},"employeeNumber":{"type":"string"},"nameAr":{"type":"string"},"purpose":{"type":"string"},"dueOn":{"type":["string","null"],"format":"date"},"outstandingAmount":{"type":"string"},"availableAmount":{"type":"string"},"suggestedAmount":{"type":"string"}}}}}}
     EndPayrollAgreement: {"type":"object","additionalProperties":false,"required":["expectedVersion","endsBefore"],"properties":{"expectedVersion":{"type":"integer","minimum":0},"endsBefore":{"type":"string","format":"date"}}}
     PayrollRun: {"type":"object","additionalProperties":false,"required":["id","periodStart","periodEndExclusive","status","version","employeeCount","makerUserId","approvedByUserId"],"properties":{"id":{"type":"string","format":"uuid"},"periodStart":{"type":"string","format":"date"},"periodEndExclusive":{"type":"string","format":"date"},"status":{"type":"string","enum":["DRAFT","CALCULATED","AWAITING_APPROVAL","APPROVED","POSTED"]},"version":{"type":"integer","minimum":0},"employeeCount":{"type":"integer","minimum":0},"makerUserId":{"type":"string"},"approvedByUserId":{"type":["string","null"]}}}
     PayrollRunList: {"type":"object","additionalProperties":false,"required":["data","meta"],"properties":{"data":{"type":"array","items":{"$ref":"#/components/schemas/PayrollRun"}},"meta":{"$ref":"#/components/schemas/PaginationMeta"}}}
@@ -21225,21 +21494,25 @@ components:
     SourceFinancialDocumentState: {"type":"object","additionalProperties":false,"required":["documentNumber","status","documentDate"],"properties":{"documentNumber":{"type":"string"},"status":{"type":"string","enum":["DRAFT","POSTED","REVERSED","CANCELLED"]},"documentDate":{"type":"string","format":"date"}}}
     SourcePaymentState: {"type":"object","additionalProperties":false,"required":["id","documentNumber","status"],"properties":{"id":{"type":"string","pattern":"^[1-9][0-9]*$"},"documentNumber":{"type":"string"},"status":{"type":"string","enum":["DRAFT","POSTED","REVERSED","CANCELLED"]}}}
     SourceFinancialState: {"type":"object","additionalProperties":false,"required":["accrual","payment"],"properties":{"accrual":{"oneOf":[{"$ref":"#/components/schemas/SourceFinancialDocumentState"},{"type":"null"}]},"payment":{"oneOf":[{"$ref":"#/components/schemas/SourcePaymentState"},{"type":"null"}]}}}
-    CreateEmployeeAdvance: {"type":"object","additionalProperties":false,"required":["employeeId","kind","amount","purpose"],"properties":{"employeeId":{"type":"string","format":"uuid"},"kind":{"type":"string","enum":["ADVANCE","CUSTODY"]},"amount":{"type":"string","pattern":"^(?:0|[1-9][0-9]{0,14})(?:\\.[0-9]{1,4})?$"},"purpose":{"type":"string","minLength":3,"maxLength":500},"dueOn":{"type":["string","null"],"format":"date"}}}
+    CreateEmployeeAdvance: {"type":"object","additionalProperties":false,"required":["employeeId","kind","amount","purpose"],"properties":{"employeeId":{"type":"string","format":"uuid"},"kind":{"type":"string","enum":["ADVANCE","CUSTODY"]},"amount":{"type":"string","pattern":"^(?:0|[1-9][0-9]{0,14})(?:\\.[0-9]{1,4})?$"},"purpose":{"type":"string","minLength":3,"maxLength":500},"dueOn":{"type":["string","null"],"format":"date"},"installmentAmount":{"type":["string","null"],"pattern":"^(?:0|[1-9][0-9]{0,14})(?:\\.[0-9]{1,4})?$"}}}
     CancelEmployeeAdvance: {"type":"object","additionalProperties":false,"required":["version","reason"],"properties":{"version":{"type":"integer","minimum":0},"reason":{"type":"string","minLength":3,"maxLength":500}}}
     PayEmployeeAdvance: {"type":"object","additionalProperties":false,"required":["version","paidOn","cashBankAccountId"],"properties":{"version":{"type":"integer","minimum":0},"paidOn":{"type":"string","format":"date"},"cashBankAccountId":{"type":"string","pattern":"^[1-9][0-9]*$"}}}
     ReverseEmployeeAdvance: {"type":"object","additionalProperties":false,"required":["version","reversalDate","reason"],"properties":{"version":{"type":"integer","minimum":0},"reversalDate":{"type":"string","format":"date"},"reason":{"type":"string","minLength":3,"maxLength":500}}}
     SettleEmployeeAdvance: {"type":"object","additionalProperties":false,"required":["version","kind","amount","settledOn","description"],"properties":{"version":{"type":"integer","minimum":0},"kind":{"type":"string","enum":["CASH_RETURN","SALARY_DEDUCTION","EXPENSE"]},"amount":{"type":"string","pattern":"^(?:0|[1-9][0-9]{0,14})(?:\\.[0-9]{1,4})?$"},"settledOn":{"type":"string","format":"date"},"description":{"type":"string","minLength":3,"maxLength":500},"cashBankAccountId":{"type":"string","pattern":"^[1-9][0-9]*$"},"costCenterId":{"type":"string","pattern":"^[1-9][0-9]*$"}}}
     ReverseEmployeeAdvanceSettlement: {"type":"object","additionalProperties":false,"required":["version","reversalDate"],"properties":{"version":{"type":"integer","minimum":0},"reversalDate":{"type":"string","format":"date"}}}
     AttendanceStatus: {"type":"string","enum":["PRESENT","LATE","ABSENT"]}
-    AttendanceDaySheet: {"type":"object","additionalProperties":false,"required":["date","today","dayType","holidayName","data","meta"],"properties":{"date":{"type":"string","format":"date"},"today":{"type":"string","format":"date"},"dayType":{"type":"string","enum":["WORKDAY","WEEKEND","HOLIDAY"]},"holidayName":{"type":["string","null"]},"data":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["employee","own","leaveShare","record"],"properties":{"employee":{"$ref":"#/components/schemas/EmployeeReference"},"own":{"type":"boolean"},"leaveShare":{"type":"number","enum":[0,0.5,1]},"record":{"oneOf":[{"$ref":"#/components/schemas/AttendanceRecord"},{"type":"null"}]}}}},"meta":{"$ref":"#/components/schemas/PaginationMeta"}}}
+    AttendanceDaySheet: {"type":"object","additionalProperties":false,"required":["date","today","dayType","holidayName","closed","data","meta"],"properties":{"date":{"type":"string","format":"date"},"today":{"type":"string","format":"date"},"dayType":{"type":"string","enum":["WORKDAY","WEEKEND","HOLIDAY"]},"holidayName":{"type":["string","null"]},"closed":{"type":"boolean"},"data":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["employee","own","leaveShare","record"],"properties":{"employee":{"$ref":"#/components/schemas/EmployeeReference"},"own":{"type":"boolean"},"leaveShare":{"type":"number","enum":[0,0.5,1]},"record":{"oneOf":[{"$ref":"#/components/schemas/AttendanceRecord"},{"type":"null"}]}}}},"meta":{"$ref":"#/components/schemas/PaginationMeta"}}}
     AttendanceRecord: {"type":"object","additionalProperties":false,"required":["status","checkIn","checkOut","note","workedMinutes","version"],"properties":{"status":{"$ref":"#/components/schemas/AttendanceStatus"},"checkIn":{"type":["string","null"],"pattern":"^([01][0-9]|2[0-3]):[0-5][0-9]$"},"checkOut":{"type":["string","null"],"pattern":"^([01][0-9]|2[0-3]):[0-5][0-9]$"},"note":{"type":["string","null"]},"workedMinutes":{"type":["integer","null"],"minimum":0},"version":{"type":"integer","minimum":0}}}
     SaveAttendanceDay: {"type":"object","additionalProperties":false,"required":["date","entries"],"properties":{"date":{"type":"string","format":"date"},"entries":{"type":"array","minItems":1,"maxItems":100,"items":{"type":"object","additionalProperties":false,"required":["employeeId","version","status"],"properties":{"employeeId":{"type":"string","format":"uuid"},"version":{"type":["integer","null"],"minimum":0},"status":{"type":["string","null"],"enum":["PRESENT","LATE","ABSENT",null]},"checkIn":{"type":["string","null"],"pattern":"^([01][0-9]|2[0-3]):[0-5][0-9]$"},"checkOut":{"type":["string","null"],"pattern":"^([01][0-9]|2[0-3]):[0-5][0-9]$"},"note":{"type":["string","null"],"maxLength":300}}}}}}
     AttendanceDaySaved: {"type":"object","additionalProperties":false,"required":["date","saved"],"properties":{"date":{"type":"string","format":"date"},"saved":{"type":"integer","minimum":0}}}
-    AttendanceMonth: {"type":"object","additionalProperties":false,"required":["month","through","data","meta"],"properties":{"month":{"type":"string"},"through":{"type":["string","null"],"format":"date"},"data":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["employee","workdays","presentDays","lateDays","absentDays","leaveDays","unrecordedDays","workedMinutes"],"properties":{"employee":{"$ref":"#/components/schemas/EmployeeReference"},"workdays":{"type":"integer","minimum":0},"presentDays":{"type":"integer","minimum":0},"lateDays":{"type":"integer","minimum":0},"absentDays":{"type":"number","minimum":0,"multipleOf":0.5},"leaveDays":{"type":"number","minimum":0,"multipleOf":0.5},"unrecordedDays":{"type":"integer","minimum":0},"workedMinutes":{"type":"integer","minimum":0}}}},"meta":{"$ref":"#/components/schemas/PaginationMeta"}}}
+    CloseAttendanceMonth: {"type":"object","additionalProperties":false,"required":["month"],"properties":{"month":{"type":"string","pattern":"^(19|20)[0-9]{2}-(0[1-9]|1[0-2])$"}}}
+    ReopenAttendanceMonth: {"type":"object","additionalProperties":false,"required":["month","reason"],"properties":{"month":{"type":"string","pattern":"^(19|20)[0-9]{2}-(0[1-9]|1[0-2])$"},"reason":{"type":"string","minLength":3,"maxLength":500}}}
+    AttendanceMonthState: {"type":"object","additionalProperties":false,"required":["month","closed"],"properties":{"month":{"type":"string"},"closed":{"type":"boolean"}}}
+    AttendanceMonthClosure: {"type":"object","additionalProperties":false,"required":["closedAt","closedBy"],"properties":{"closedAt":{"type":"string","format":"date-time"},"closedBy":{"type":"string"}}}
+    AttendanceMonth: {"type":"object","additionalProperties":false,"required":["month","through","closable","closure","data","meta"],"properties":{"month":{"type":"string"},"through":{"type":["string","null"],"format":"date"},"closable":{"type":"boolean"},"closure":{"oneOf":[{"$ref":"#/components/schemas/AttendanceMonthClosure"},{"type":"null"}]},"data":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["employee","workdays","presentDays","lateDays","absentDays","leaveDays","unrecordedDays","workedMinutes"],"properties":{"employee":{"$ref":"#/components/schemas/EmployeeReference"},"workdays":{"type":"integer","minimum":0},"presentDays":{"type":"integer","minimum":0},"lateDays":{"type":"integer","minimum":0},"absentDays":{"type":"number","minimum":0,"multipleOf":0.5},"leaveDays":{"type":"number","minimum":0,"multipleOf":0.5},"unrecordedDays":{"type":"integer","minimum":0},"workedMinutes":{"type":"integer","minimum":0}}}},"meta":{"$ref":"#/components/schemas/PaginationMeta"}}}
     EmployeeAdvanceCommandResult: {"type":"object","additionalProperties":false,"required":["id","version"],"properties":{"id":{"type":"string","format":"uuid"},"version":{"type":"integer","minimum":0}}}
-    EmployeeAdvanceSettlement: {"type":"object","additionalProperties":false,"required":["id","kind","amount","settledOn","description","documentNumber","reversedOn"],"properties":{"id":{"type":"string","format":"uuid"},"kind":{"type":"string","enum":["CASH_RETURN","SALARY_DEDUCTION","EXPENSE"]},"amount":{"type":"string","pattern":"^[0-9]+\\.[0-9]{4}$"},"settledOn":{"type":"string","format":"date"},"description":{"type":"string"},"documentNumber":{"type":"string"},"reversedOn":{"type":["string","null"],"format":"date"}}}
-    EmployeeAdvance: {"type":"object","additionalProperties":false,"required":["id","employee","kind","status","currency","amount","settledAmount","outstandingAmount","purpose","dueOn","paidOn","documentNumber","cancelReason","version","createdAt","settlements"],"properties":{"id":{"type":"string","format":"uuid"},"employee":{"type":"object","additionalProperties":false,"required":["employeeNumber","nameAr"],"properties":{"employeeNumber":{"type":"string"},"nameAr":{"type":"string"}}},"kind":{"type":"string","enum":["ADVANCE","CUSTODY"]},"status":{"type":"string","enum":["DRAFT","PAID","CANCELLED"]},"currency":{"type":"object","additionalProperties":false,"required":["code","decimals"],"properties":{"code":{"type":"string"},"decimals":{"type":"integer","minimum":0}}},"amount":{"type":"string","pattern":"^[0-9]+\\.[0-9]{4}$"},"settledAmount":{"type":"string","pattern":"^[0-9]+\\.[0-9]{4}$"},"outstandingAmount":{"type":"string","pattern":"^[0-9]+\\.[0-9]{4}$"},"purpose":{"type":"string"},"dueOn":{"type":["string","null"],"format":"date"},"paidOn":{"type":["string","null"],"format":"date"},"documentNumber":{"type":["string","null"]},"cancelReason":{"type":["string","null"]},"version":{"type":"integer","minimum":0},"createdAt":{"type":"string","format":"date-time"},"settlements":{"type":"array","items":{"$ref":"#/components/schemas/EmployeeAdvanceSettlement"}}}}
+    EmployeeAdvanceSettlement: {"type":"object","additionalProperties":false,"required":["id","kind","amount","settledOn","description","documentNumber","reversedOn","fromPayroll"],"properties":{"id":{"type":"string","format":"uuid"},"kind":{"type":"string","enum":["CASH_RETURN","SALARY_DEDUCTION","EXPENSE"]},"amount":{"type":"string","pattern":"^[0-9]+\\.[0-9]{4}$"},"settledOn":{"type":"string","format":"date"},"description":{"type":"string"},"documentNumber":{"type":"string"},"reversedOn":{"type":["string","null"],"format":"date"},"fromPayroll":{"type":"boolean"}}}
+    EmployeeAdvance: {"type":"object","additionalProperties":false,"required":["id","employee","kind","status","currency","amount","installmentAmount","settledAmount","outstandingAmount","purpose","dueOn","paidOn","documentNumber","cancelReason","version","createdAt","settlements"],"properties":{"id":{"type":"string","format":"uuid"},"employee":{"type":"object","additionalProperties":false,"required":["employeeNumber","nameAr"],"properties":{"employeeNumber":{"type":"string"},"nameAr":{"type":"string"}}},"kind":{"type":"string","enum":["ADVANCE","CUSTODY"]},"status":{"type":"string","enum":["DRAFT","PAID","CANCELLED"]},"currency":{"type":"object","additionalProperties":false,"required":["code","decimals"],"properties":{"code":{"type":"string"},"decimals":{"type":"integer","minimum":0}}},"amount":{"type":"string","pattern":"^[0-9]+\\.[0-9]{4}$"},"installmentAmount":{"type":["string","null"],"pattern":"^[0-9]+\\.[0-9]{4}$"},"settledAmount":{"type":"string","pattern":"^[0-9]+\\.[0-9]{4}$"},"outstandingAmount":{"type":"string","pattern":"^[0-9]+\\.[0-9]{4}$"},"purpose":{"type":"string"},"dueOn":{"type":["string","null"],"format":"date"},"paidOn":{"type":["string","null"],"format":"date"},"documentNumber":{"type":["string","null"]},"cancelReason":{"type":["string","null"]},"version":{"type":"integer","minimum":0},"createdAt":{"type":"string","format":"date-time"},"settlements":{"type":"array","items":{"$ref":"#/components/schemas/EmployeeAdvanceSettlement"}}}}
     EmployeeAdvanceList: {"type":"object","additionalProperties":false,"required":["data","meta"],"properties":{"data":{"type":"array","items":{"$ref":"#/components/schemas/EmployeeAdvance"}},"meta":{"$ref":"#/components/schemas/PaginationMeta"}}}
     EmployeeAdvanceBalances: {"type":"object","additionalProperties":false,"required":["data"],"properties":{"data":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["employee","currency","openCount","outstandingAmount","earliestDueOn"],"properties":{"employee":{"type":"object","additionalProperties":false,"required":["employeeNumber","nameAr"],"properties":{"employeeNumber":{"type":"string"},"nameAr":{"type":"string"}}},"currency":{"type":"object","additionalProperties":false,"required":["code","decimals"],"properties":{"code":{"type":"string"},"decimals":{"type":"integer","minimum":0}}},"openCount":{"type":"integer","minimum":1},"outstandingAmount":{"type":"string","pattern":"^[0-9]+\\.[0-9]{4}$"},"earliestDueOn":{"type":["string","null"],"format":"date"}}}}}}
     EmployeeAdvanceOptions: {"type":"object","additionalProperties":false,"required":["employees","costCenters"],"properties":{"employees":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["id","employeeNumber","nameAr"],"properties":{"id":{"type":"string","format":"uuid"},"employeeNumber":{"type":"string"},"nameAr":{"type":"string"}}}},"costCenters":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["id","code","nameAr","nameEn"],"properties":{"id":{"type":"string","pattern":"^[1-9][0-9]*$"},"code":{"type":"string"},"nameAr":{"type":"string"},"nameEn":{"type":["string","null"]}}}}}}
@@ -30640,6 +30913,106 @@ components:
       properties:
         requireOpenShift: { type: boolean }
         version: { type: integer, minimum: 0, description: Optimistic version; 0 while the company uses the defaults }
+    PosShiftSummaryFigures:
+      type: object
+      required: [shiftsCount, salesCount, salesTotal, returnsCount, refundsTotal, netTotal, variance]
+      properties:
+        shiftsCount: { type: integer, minimum: 0 }
+        salesCount: { type: integer, minimum: 0 }
+        salesTotal: { type: string }
+        returnsCount: { type: integer, minimum: 0 }
+        refundsTotal: { type: string }
+        netTotal: { type: string }
+        variance: { type: string }
+    PosShiftSummaryRow:
+      type: object
+      required: [branch, terminal, cashBankAccount, shiftsCount, salesCount, salesTotal, returnsCount, refundsTotal, netTotal, variance]
+      properties:
+        branch:
+          type: [object, 'null']
+          required: [id, code, nameAr, nameEn]
+          properties:
+            id: { type: string }
+            code: { type: string }
+            nameAr: { type: string }
+            nameEn: { type: [string, 'null'] }
+        terminal:
+          type: [object, 'null']
+          required: [id, code, nameAr, nameEn]
+          properties:
+            id: { type: string }
+            code: { type: string }
+            nameAr: { type: string }
+            nameEn: { type: [string, 'null'] }
+        cashBankAccount:
+          type: object
+          required: [id, code, nameAr, nameEn]
+          properties:
+            id: { type: string }
+            code: { type: string }
+            nameAr: { type: string }
+            nameEn: { type: [string, 'null'] }
+        shiftsCount: { type: integer, minimum: 0 }
+        salesCount: { type: integer, minimum: 0 }
+        salesTotal: { type: string }
+        returnsCount: { type: integer, minimum: 0 }
+        refundsTotal: { type: string }
+        netTotal: { type: string }
+        variance: { type: string }
+    PosTerminal:
+      type: object
+      required: [id, code, nameAr, nameEn, branch, warehouse, cashBankAccount, isActive, version]
+      properties:
+        id: { type: string }
+        code: { type: string }
+        nameAr: { type: string }
+        nameEn: { type: [string, 'null'] }
+        branch:
+          type: object
+          required: [id, code, nameAr, nameEn]
+          properties:
+            id: { type: string }
+            code: { type: string }
+            nameAr: { type: string }
+            nameEn: { type: [string, 'null'] }
+        warehouse:
+          type: object
+          required: [id, code, nameAr, nameEn]
+          properties:
+            id: { type: string }
+            code: { type: string }
+            nameAr: { type: string }
+            nameEn: { type: [string, 'null'] }
+        cashBankAccount:
+          type: object
+          required: [id, code, nameAr, nameEn]
+          properties:
+            id: { type: string }
+            code: { type: string }
+            nameAr: { type: string }
+            nameEn: { type: [string, 'null'] }
+        isActive: { type: boolean }
+        version: { type: integer, minimum: 1 }
+    PosTerminalCreateRequest:
+      type: object
+      additionalProperties: false
+      required: [nameAr, warehouseId, cashBankAccountId]
+      properties:
+        nameAr: { type: string, x-trim: true, minLength: 2, maxLength: 160 }
+        nameEn: { type: [string, 'null'], x-trim: true, maxLength: 160 }
+        warehouseId: { type: string, pattern: '^[1-9][0-9]*$' }
+        cashBankAccountId: { type: string, pattern: '^[1-9][0-9]*$' }
+    PosTerminalUpdateRequest:
+      type: object
+      additionalProperties: false
+      required: [nameAr, warehouseId, cashBankAccountId, isActive, version]
+      properties:
+        nameAr: { type: string, x-trim: true, minLength: 2, maxLength: 160 }
+        nameEn: { type: [string, 'null'], x-trim: true, maxLength: 160 }
+        warehouseId: { type: string, pattern: '^[1-9][0-9]*$' }
+        cashBankAccountId: { type: string, pattern: '^[1-9][0-9]*$' }
+        isActive: { type: boolean }
+        version: { type: integer, minimum: 1 }
     PosShift:
       type: object
       required: [id, status, cashBankAccount, openedBy, openedAt, openingFloat, closedBy, closedAt, salesCount, salesTotal, returnsCount, refundsTotal, expectedCash, countedCash, variance, closingNote, varianceJournal, version]
@@ -30648,6 +31021,15 @@ components:
         status: { type: string, enum: [OPEN, CLOSED] }
         cashBankAccount:
           type: object
+          required: [id, code, nameAr, nameEn]
+          properties:
+            id: { type: string }
+            code: { type: string }
+            nameAr: { type: string }
+            nameEn: { type: [string, 'null'] }
+        terminal:
+          description: ADR-107. The terminal that owned the drawer when the shift opened; null for a drawer without a terminal.
+          type: [object, 'null']
           required: [id, code, nameAr, nameEn]
           properties:
             id: { type: string }

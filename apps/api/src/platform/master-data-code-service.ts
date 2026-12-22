@@ -29,7 +29,8 @@ export type MasterDataEntityType =
   | "FIXED_ASSET_CATEGORY"
   | "FIXED_ASSET"
   | "FIXED_ASSET_COUNT"
-  | "PURCHASE_REQUEST";
+  | "PURCHASE_REQUEST"
+  | "POS_TERMINAL";
 
 const defaults: Record<
   MasterDataEntityType,
@@ -67,6 +68,7 @@ const defaults: Record<
   PROFESSIONAL_CONFLICT_CHECK: { prefix: "CC-", padding: 6 },
   PURCHASE_REQUEST: { prefix: "PRQ-", padding: 6 },
   BRANCH: { prefix: "BR-", padding: 6 },
+  POS_TERMINAL: { prefix: "POS-", padding: 6 },
   FIXED_ASSET_CATEGORY: { prefix: "FAC-", padding: 4 },
   FIXED_ASSET: { prefix: "FA-", padding: 6 },
   FIXED_ASSET_COUNT: { prefix: "FAK-", padding: 6 },

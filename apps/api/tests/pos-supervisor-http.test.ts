@@ -22,13 +22,15 @@ function fixture(granted: string[]) {
   });
   const supervisorClose = vi.fn();
   const update = vi.fn(async () => ({ requireOpenShift: true, version: 1 }));
+  const reference = { id: "4", code: "X-1", nameAr: "مرجع", nameEn: null };
+  const createTerminal = vi.fn(async () => ({ ...reference, branch: reference, warehouse: reference, cashBankAccount: reference, isActive: true, version: 1 }));
   const app = createApp({ NODE_ENV: "test", PORT: 3000, WEB_ORIGIN: "http://localhost:5173", SESSION_COOKIE_SECURE: false,
     PRE_AUTH_TTL_MINUTES: 10, SESSION_TTL_HOURS: 12 } as Parameters<typeof createApp>[0], {
-    auth, pos: {}, posShifts: { supervisorClose }, posSettings: { update, get: vi.fn() },
+    auth, pos: {}, posShifts: { supervisorClose }, posSettings: { update, get: vi.fn() }, posTerminals: { create: createTerminal },
   } as unknown as AppServices);
   const send = (method: "post" | "put", path: string, body: object) => request(app)[method](`/api/v1${path}`)
     .set("Cookie", "sid=session-a").set(headers).set("X-CSRF-Token", "csrf-a").set("Idempotency-Key", "supervisor-key-1").send(body);
-  return { send, supervisorClose, update };
+  return { send, supervisorClose, update, createTerminal };
 }
 
 describe("POS supervisor permission (ADR-105)", () => {
@@ -45,5 +47,24 @@ describe("POS supervisor permission (ADR-105)", () => {
     await send("put", "/pos/settings", { requireOpenShift: true, version: 0, companyId: "9" }).expect(400);
     await send("put", "/pos/settings", { requireOpenShift: true, version: 0 }).expect(200);
     expect(update).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("POS terminal permission (ADR-107)", () => {
+  const body = { nameAr: "كاشير المدخل", warehouseId: "4", cashBankAccountId: "5" };
+
+  it("refuses a shift supervisor without pos.terminals.manage", async () => {
+    const { send, createTerminal } = fixture(["pos.view", "pos.checkout", "pos.shifts", "pos.shifts.manage"]);
+    await send("post", "/pos/terminals", body).expect(403);
+    expect(createTerminal).not.toHaveBeenCalled();
+  });
+
+  it("never takes the branch or code from the client", async () => {
+    const { send, createTerminal } = fixture(["pos.terminals.manage"]);
+    await send("post", "/pos/terminals", { ...body, branchId: "9" }).expect(400);
+    await send("post", "/pos/terminals", { ...body, code: "POS-1" }).expect(400);
+    await send("post", "/pos/terminals", body).expect(201);
+    expect(createTerminal).toHaveBeenCalledWith(expect.objectContaining({ companyId: 2n, userId: 1n }),
+      { nameAr: "كاشير المدخل", nameEn: null, warehouseId: 4n, cashBankAccountId: 5n }, "supervisor-key-1");
   });
 });

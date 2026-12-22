@@ -67,6 +67,7 @@ async function setup(page: Page, locale: keyof typeof sellingWorkspace, canManag
     if (checkoutAllowed) {
       if (path === '/sales/catalog') return route.fulfill({ json: envelope(list([row()], 1, 24)) });
       if (path === '/pos/sales') return route.fulfill({ json: envelope(list([], 1, 10)) });
+      if (path === '/pos/terminals') return route.fulfill({ json: envelope({ data: [] }) });
       if (path === '/pos/context/identity') {
         expect(request.method()).toBe('GET'); expect(url.search).toBe('');
         return route.fulfill({ json: envelope({}) });
