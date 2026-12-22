@@ -16298,6 +16298,38 @@ paths:
         '504': { $ref: '#/components/responses/RequestDeadlineExceeded' }
       x-permission: pos.shifts.manage
       security: [{ SessionCookie: [], CsrfToken: [] }]
+  /pos/shift-summary:
+    get:
+      tags: [Point of Sale]
+      summary: ملخص الورديات المغلقة حسب الفرع والمحطة
+      description: ADR-108. Closed shifts whose closing day in the company time zone falls in the period, at most 92 days. Amounts are in the base currency.
+      operationId: getPosShiftSummary
+      parameters:
+      - $ref: '#/components/parameters/PosExpectedUserId'
+      - $ref: '#/components/parameters/PosExpectedCompanyId'
+      - { name: from, in: query, required: true, schema: { type: string, format: date } }
+      - { name: to, in: query, required: true, schema: { type: string, format: date } }
+      responses:
+        '200':
+          description: ملخص الورديات
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [from, to, data, total, posContext]
+                properties:
+                  from: { type: string, format: date }
+                  to: { type: string, format: date }
+                  data: { type: array, items: { $ref: '#/components/schemas/PosShiftSummaryRow' } }
+                  total: { $ref: '#/components/schemas/PosShiftSummaryFigures' }
+                  posContext: { $ref: '#/components/schemas/PosResponseContext' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+      x-permission: pos.view
+      security: [{ SessionCookie: [] }]
   /pos/terminals:
     get:
       tags: [Point of Sale]
@@ -30748,6 +30780,52 @@ components:
       properties:
         requireOpenShift: { type: boolean }
         version: { type: integer, minimum: 0, description: Optimistic version; 0 while the company uses the defaults }
+    PosShiftSummaryFigures:
+      type: object
+      required: [shiftsCount, salesCount, salesTotal, returnsCount, refundsTotal, netTotal, variance]
+      properties:
+        shiftsCount: { type: integer, minimum: 0 }
+        salesCount: { type: integer, minimum: 0 }
+        salesTotal: { type: string }
+        returnsCount: { type: integer, minimum: 0 }
+        refundsTotal: { type: string }
+        netTotal: { type: string }
+        variance: { type: string }
+    PosShiftSummaryRow:
+      type: object
+      required: [branch, terminal, cashBankAccount, shiftsCount, salesCount, salesTotal, returnsCount, refundsTotal, netTotal, variance]
+      properties:
+        branch:
+          type: [object, 'null']
+          required: [id, code, nameAr, nameEn]
+          properties:
+            id: { type: string }
+            code: { type: string }
+            nameAr: { type: string }
+            nameEn: { type: [string, 'null'] }
+        terminal:
+          type: [object, 'null']
+          required: [id, code, nameAr, nameEn]
+          properties:
+            id: { type: string }
+            code: { type: string }
+            nameAr: { type: string }
+            nameEn: { type: [string, 'null'] }
+        cashBankAccount:
+          type: object
+          required: [id, code, nameAr, nameEn]
+          properties:
+            id: { type: string }
+            code: { type: string }
+            nameAr: { type: string }
+            nameEn: { type: [string, 'null'] }
+        shiftsCount: { type: integer, minimum: 0 }
+        salesCount: { type: integer, minimum: 0 }
+        salesTotal: { type: string }
+        returnsCount: { type: integer, minimum: 0 }
+        refundsTotal: { type: string }
+        netTotal: { type: string }
+        variance: { type: string }
     PosTerminal:
       type: object
       required: [id, code, nameAr, nameEn, branch, warehouse, cashBankAccount, isActive, version]

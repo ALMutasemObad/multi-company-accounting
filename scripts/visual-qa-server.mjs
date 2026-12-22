@@ -591,6 +591,10 @@ export function responseFor(url, method, headers = {}) {
       const value = options[referenceMatch[1]];
       return response({ status: referenceMatch[2] === value.id ? "available" : "unavailable", ...(referenceMatch[2] === value.id ? { reference: { id: value.id, label: `${value.code} — ${value.nameAr}`, revision: "1", ...(value.requiresReference === undefined ? {} : { requiresReference: value.requiresReference }), ...(value.isBase === undefined ? {} : { isBase: value.isBase }), code: value.code, nameAr: value.nameAr, nameEn: value.nameEn } } : {}) });
     }
+    if (pathname === "/pos/shift-summary" && method === "GET") {
+      const figures = { shiftsCount: 0, salesCount: 0, salesTotal: "0.0000", returnsCount: 0, refundsTotal: "0.0000", netTotal: "0.0000", variance: "0.0000" };
+      return response({ from: url.searchParams.get("from"), to: url.searchParams.get("to"), data: [], total: figures });
+    }
     if (pathname === "/pos/terminals" && method === "GET") {
       const reference = ({ id, code, nameAr, nameEn }) => ({ id, code, nameAr, nameEn });
       return response({ data: [{ id: "105", code: "POS-000001", nameAr: "كاشير المدخل", nameEn: "Front till", branch: { id: "106", code: "BR-000001", nameAr: "الفرع الرئيسي", nameEn: "Head office" },

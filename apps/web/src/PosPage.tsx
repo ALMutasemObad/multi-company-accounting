@@ -34,6 +34,7 @@ import type { RetailSetupTarget } from "./retail-onboarding-model";
 import { isPosSessionDetailsComplete, posSessionCopy, PosSessionWizard } from "./PosSessionWizard";
 import { PosReturnPanel } from "./PosReturnPanel";
 import { PosShiftPanel } from "./PosShiftPanel";
+import { PosShiftSummary } from "./PosShiftSummary";
 import { PosTerminalAdmin } from "./PosTerminalAdmin";
 import { PosTerminalPicker, type PosTerminal } from "./PosTerminalPicker";
 import "./pos-experience-styles.css";
@@ -422,6 +423,7 @@ function PosExperience({ notify, onOpenSetupTarget }: { notify: Notice; onOpenSe
       canSupervise={allows(permissionSet, posPermissionPolicies.supervise)} companyName={selectedCompany?.name ?? ""}
       revision={`${historyRevision}:${result?.id ?? ""}`} notify={(message) => notify(message)} />}
     {canCheckout && canHistory && allows(permissionSet, posPermissionPolicies.terminals) && <PosTerminalAdmin request={scopeGate.request} notify={(message) => notify(message)} />}
+    {canHistory && <PosShiftSummary request={scopeGate.request} today={today(selectedCompany?.timezone ?? "Asia/Riyadh")} />}
     {!canCheckout && historyPanel}
   </section>;
 }

@@ -10,6 +10,7 @@ import type { PosRecoveryService } from "./recovery-service.js";
 import type { PosShiftService } from "./shift-service.js";
 import type { PosSettingsService } from "./pos-settings-service.js";
 import type { PosTerminalService } from "./pos-terminal-service.js";
+import type { PosShiftSummaryService } from "./pos-shift-summary-service.js";
 import { IdempotentCommandRejection } from "../platform/idempotent-command-executor.js";
 import { readPosCheckoutRejection } from "./checkout-rejection.js";
 import { bindPosRequestContext, readWithPosContext } from "../platform/pos-request-context.js";
@@ -29,7 +30,7 @@ function sid(request: Request) {
 }
 
 export function createPosRouter(auth: AuthService, service: PosService, recovery?: PosRecoveryService, shifts?: PosShiftService, settings?: PosSettingsService,
-  terminals?: PosTerminalService) {
+  terminals?: PosTerminalService, shiftSummary?: PosShiftSummaryService) {
   const router = Router();
   const authorize = (request: Request, permission: string, csrf: boolean) =>
     auth.authorize({
@@ -114,6 +115,14 @@ export function createPosRouter(auth: AuthService, service: PosService, recovery
       const result = await shifts.supervisorClose(context, id, bodies.supervisorClosePosShift.parse(request.body), key);
       await binding.authorize();
       response.json(binding.response(result));
+    });
+  }
+
+  if (shiftSummary) {
+    const period = z.object({ from: z.iso.date(), to: z.iso.date() });
+    router.get("/pos/shift-summary", async (request, response) => {
+      response.json(await readWithPosContext(request, () => authorize(request, "pos.view", false), async context =>
+        shiftSummary.summary(context, period.parse(request.query)), true));
     });
   }
 

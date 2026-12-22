@@ -7,6 +7,7 @@ import { PrismaPosShiftTreasuryAdapter } from "../src/pos/adapters/prisma-pos-sh
 import { PrismaPosTerminalReferenceAdapter } from "../src/pos/adapters/prisma-pos-terminal-reference-adapter.js";
 import { PosTerminalService } from "../src/pos/pos-terminal-service.js";
 import { PosShiftService } from "../src/pos/shift-service.js";
+import { PosShiftSummaryService, zonedDayStart } from "../src/pos/pos-shift-summary-service.js";
 
 const enabled = process.env.RUN_DB_TESTS === "true" && Boolean(process.env.DATABASE_URL);
 const prisma = enabled ? createDatabase(process.env.DATABASE_URL!) : null;
@@ -108,6 +109,27 @@ describe.runIf(enabled)("POS terminals with MariaDB (ADR-107)", () => {
     // A user limited to the head office neither sees nor changes the other branch's terminals.
     await db.userBranchAccess.create({ data: { companyId, userId: cashierId, branchId: headOffice } });
     const limited = { ...context, userId: cashierId };
+
+    // ADR-108: the summary groups closed shifts by terminal and drawer, and follows the same branch limit.
+    const summary = new PosShiftSummaryService(db);
+    const company = await db.company.findUniqueOrThrow({ where: { id: companyId }, select: { timezone: true } });
+    const today = new Intl.DateTimeFormat("en-CA", { timeZone: company.timezone }).format(new Date());
+    const hidden = await db.posShift.create({ data: { companyId, cashBankAccountId: ids.B!, openedById: context.userId, openingFloat: "0", status: "CLOSED",
+      closedById: context.userId, closedAt: new Date(), salesCount: 3, salesTotal: "30.5000", returnsCount: 1, refundsTotal: "0.5000", expectedCash: "30", countedCash: "29", variance: "-1" } });
+    const rows = async (who: ActorContext) => (await summary.summary(who, { from: today, to: today })).data
+      .filter((row) => row.cashBankAccount.code.startsWith(prefix));
+    expect(await rows(context)).toEqual([
+      expect.objectContaining({ cashBankAccount: expect.objectContaining({ code: `${prefix}B` }), terminal: null, branch: expect.objectContaining({ id: otherBranch.toString() }),
+        shiftsCount: 1, salesCount: 3, salesTotal: "30.5000", refundsTotal: "0.5000", netTotal: "30.0000", variance: "-1.0000" }),
+      expect.objectContaining({ cashBankAccount: expect.objectContaining({ code: `${prefix}A` }), terminal: expect.objectContaining({ id: first.id }),
+        branch: expect.objectContaining({ id: headOffice.toString() }), shiftsCount: 1, salesTotal: "0.0000" }),
+    ]);
+    expect((await rows(limited)).map((row) => row.cashBankAccount.code)).toEqual([`${prefix}A`]);
+    await expect(shifts.get(limited, hidden.id)).rejects.toMatchObject({ reason: "NOT_FOUND" });
+    expect((await shifts.list(limited, { page: 1, pageSize: 10, cashBankAccountId: ids.B! })).total).toBe(0);
+    await expect(summary.summary(context, { from: "2026-01-01", to: "2026-04-03" })).rejects.toMatchObject({ reason: "INVALID_SHIFT_DATE" });
+    expect(zonedDayStart(new Date("2026-12-22T00:00:00Z"), "Asia/Riyadh").toISOString()).toBe("2026-12-21T21:00:00.000Z");
+    expect(zonedDayStart(new Date("2026-03-08T00:00:00Z"), "America/New_York").toISOString()).toBe("2026-03-08T05:00:00.000Z");
     expect(mine(await terminals.list(limited, false))).toEqual([]);
     await expect(terminals.update(limited, BigInt(first.id), { ...input("whB", "B"), isActive: true, version: 3 }, key())).rejects.toMatchObject({ reason: "BRANCH_ACCESS_DENIED" });
   });

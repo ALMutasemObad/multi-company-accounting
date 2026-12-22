@@ -87,6 +87,7 @@ import { SourceAccrualPosVarianceAdapter } from "./pos/adapters/source-accrual-p
 import { PosShiftService } from "./pos/shift-service.js";
 import { PosSettingsService } from "./pos/pos-settings-service.js";
 import { PosTerminalService } from "./pos/pos-terminal-service.js";
+import { PosShiftSummaryService } from "./pos/pos-shift-summary-service.js";
 import { PrismaPosTerminalReferenceAdapter } from "./pos/adapters/prisma-pos-terminal-reference-adapter.js";
 import { PurchaseOrderService } from "./purchases/purchase-order-service.js";
 import { PurchaseRequestService } from "./purchases/purchase-request-service.js";
@@ -574,6 +575,7 @@ async function startServer() {
     posShifts,
     posSettings,
     posTerminals,
+    posShiftSummary: new PosShiftSummaryService(database),
     purchaseOrders,
     purchaseRequests,
     salesOrders,

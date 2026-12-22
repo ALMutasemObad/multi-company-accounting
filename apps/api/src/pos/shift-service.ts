@@ -3,6 +3,7 @@ import { appendAudit } from "../audit/prisma-audit-append-adapter.js";
 import { IdempotentCommandExecutor } from "../platform/idempotent-command-executor.js";
 import type { ActorContext } from "../platform/actor-context.js";
 import { PosError } from "./pos-service.js";
+import { posShiftBranchScope } from "./pos-shift-summary-service.js";
 
 /**
  * ADR-032: cashier shifts. A shift belongs to one cash account and one cashier.
@@ -83,7 +84,8 @@ export class PosShiftService {
 
   async list(context: ActorContext, input: { page: number; pageSize: number; status?: "OPEN" | "CLOSED" | undefined; cashBankAccountId?: bigint | undefined }) {
     const where = { companyId: context.companyId, ...(input.status ? { status: input.status } : {}),
-      ...(input.cashBankAccountId ? { cashBankAccountId: input.cashBankAccountId } : {}) };
+      ...(input.cashBankAccountId ? { cashBankAccountId: input.cashBankAccountId } : {}),
+      ...await posShiftBranchScope(this.prisma, context) };
     const [rows, total] = await this.prisma.$transaction([
       this.prisma.posShift.findMany({
         where,
@@ -100,7 +102,7 @@ export class PosShiftService {
   /** The Z report: live totals for an open shift, frozen totals for a closed one. */
   async get(context: ActorContext, shiftId: bigint) {
     return this.prisma.$transaction(async (tx) => {
-      const row = await tx.posShift.findFirst({ where: { id: shiftId, companyId: context.companyId }, include });
+      const row = await tx.posShift.findFirst({ where: { id: shiftId, companyId: context.companyId, ...await posShiftBranchScope(tx, context) }, include });
       if (!row) throw new PosError("NOT_FOUND");
       const live = row.status === "OPEN" ? await this.treasury.totals(tx, context.companyId, row.id) : null;
       return PosShiftService.json(row, live);
@@ -189,7 +191,7 @@ export class PosShiftService {
         responseStatus: 200,
       },
       async (tx) => {
-        const shift = await tx.posShift.findFirst({ where: { id: shiftId, companyId: context.companyId } });
+        const shift = await tx.posShift.findFirst({ where: { id: shiftId, companyId: context.companyId, ...await posShiftBranchScope(tx, context) } });
         if (!shift) throw new PosError("NOT_FOUND");
         // Waits for checkouts and returns that hold the slot in share mode, so totals are final.
         const slot = await tx.$queryRaw<Array<{ shift_id: bigint }>>(

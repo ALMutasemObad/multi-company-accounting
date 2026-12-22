@@ -360,3 +360,4 @@
 .pos-terminal-admin fieldset { display: grid; gap: 8px; margin: 8px 0 0; padding: 0; border: 0; }
 .pos-terminal-admin .check-field { display: flex; align-items: center; justify-content: flex-start; gap: 8px; }
 .pos-terminal-admin .check-field input { inline-size: 20px; block-size: 20px; min-block-size: 0; margin: 0; flex: none; }
+.pos-shift-summary-period { display: flex; flex-wrap: wrap; gap: 8px 16px; margin-block: 12px; }
