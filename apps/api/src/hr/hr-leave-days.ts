@@ -4,12 +4,13 @@
 const DAY_MS = 86_400_000;
 
 export type LeaveSpan = { start: Date; end: Date; startHalf: boolean; endHalf: boolean };
-export type LeaveCounting = { countMode: "WORKING_DAYS" | "CALENDAR_DAYS"; weekendDays: readonly number[] };
+export type LeaveCounting = { countMode: "WORKING_DAYS" | "CALENDAR_DAYS"; weekendDays: readonly number[]; holidays: ReadonlySet<string> };
 
 export const addDays = (date: Date, days: number) => new Date(date.getTime() + days * DAY_MS);
 
 const isCounted = (day: Date, counting: LeaveCounting) =>
-  counting.countMode === "CALENDAR_DAYS" || !counting.weekendDays.includes(day.getUTCDay());
+  counting.countMode === "CALENDAR_DAYS"
+  || (!counting.weekendDays.includes(day.getUTCDay()) && !counting.holidays.has(day.toISOString().slice(0, 10)));
 
 /** Morning and afternoon taken on one day. A single day with both flags is half a day whose side is unknown. */
 function halvesTaken(day: Date, span: LeaveSpan) {
@@ -19,6 +20,9 @@ function halvesTaken(day: Date, span: LeaveSpan) {
     ? { morning: true, afternoon: true, amount: 0.5 }
     : { morning, afternoon, amount: morning && afternoon ? 1 : 0.5 };
 }
+
+/** Share of a day inside the span that is on leave: 0.5 or 1. */
+export const leaveShareOn = (day: Date, span: LeaveSpan) => halvesTaken(day, span).amount;
 
 export function leaveYearOf(date: Date, startMonth: number) {
   return date.getUTCMonth() + 1 >= startMonth ? date.getUTCFullYear() : date.getUTCFullYear() - 1;

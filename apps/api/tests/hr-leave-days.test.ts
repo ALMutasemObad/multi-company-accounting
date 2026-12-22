@@ -3,8 +3,8 @@ import { leaveDays, leaveDaysByYear, leavesOverlap, type LeaveCounting, type Lea
 
 const date = (value: string) => new Date(`${value}T00:00:00.000Z`);
 const span = (start: string, end: string, startHalf = false, endHalf = false): LeaveSpan => ({ start: date(start), end: date(end), startHalf, endHalf });
-const working: LeaveCounting = { countMode: "WORKING_DAYS", weekendDays: [5, 6] };
-const calendar: LeaveCounting = { countMode: "CALENDAR_DAYS", weekendDays: [5, 6] };
+const working: LeaveCounting = { countMode: "WORKING_DAYS", weekendDays: [5, 6], holidays: new Set() };
+const calendar: LeaveCounting = { countMode: "CALENDAR_DAYS", weekendDays: [5, 6], holidays: new Set() };
 
 describe("ADR-050 leave day counting", () => {
   it("counts working days without the company weekend, or every calendar day", () => {
@@ -12,6 +12,12 @@ describe("ADR-050 leave day counting", () => {
     expect(leaveDays(span("2027-01-03", "2027-01-10"), working)).toBe(6);
     expect(leaveDays(span("2027-01-03", "2027-01-10"), calendar)).toBe(8);
     expect(leaveDays(span("2027-01-08", "2027-01-09"), working)).toBe(0);
+  });
+
+  it("leaves public holidays out of working-day leave only", () => {
+    const holidays = new Set(["2027-01-04", "2027-01-08"]);
+    expect(leaveDays(span("2027-01-03", "2027-01-10"), { ...working, holidays })).toBe(5);
+    expect(leaveDays(span("2027-01-03", "2027-01-10"), { ...calendar, holidays })).toBe(8);
   });
 
   it("takes half a day off either end and never counts a single day as zero", () => {

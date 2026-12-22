@@ -111,7 +111,9 @@ import { ProfessionalCustomerAdapter } from './sales/professional-customer-adapt
 import { ProfessionalPeopleAdapter } from './users/professional-people-adapter.js';
 import { HrService } from './hr/hr-service.js';
 import { HrLeaveApprovalAdapter } from './hr/hr-leave-approval-adapter.js';
+import { HrCompanyHolidayService } from './hr/hr-company-holiday-service.js';
 import { HrLeaveRequestService } from './hr/hr-leave-request-service.js';
+import { HrLeaveYearClosing } from './hr/hr-leave-year-closing.js';
 import { HrLeaveService } from './hr/hr-leave-service.js';
 import { HrLeaveStatusSync } from './hr/hr-leave-status.js';
 import { ServiceCatalogService } from './service-catalog/service-catalog-service.js';
@@ -174,6 +176,8 @@ import { CrmWorkforceAdapter } from './hr/crm-workforce-adapter.js';
 import { CrmCurrencyAdapter } from './companies/crm-currency-adapter.js';
 import { createOrganizationMembershipService } from './composition/create-organization-membership-service.js';
 import { createGroupCompanyOnboardingService } from './composition/create-group-company-onboarding-service.js';
+import { AttendanceService } from './attendance/attendance-service.js';
+import { AttendanceWorkforceAdapter } from './hr/attendance-workforce-adapter.js';
 import { EmployeeAdvanceService } from './employee-advances/employee-advance-service.js';
 import { EmployeeAdvanceEmployeeAdapter } from './hr/employee-advance-employee-adapter.js';
 import { EmployeeAdvanceCashAdapter } from './treasury/employee-advance-cash-adapter.js';
@@ -402,6 +406,7 @@ const employeeExpenses = new EmployeeExpenseService(
   new EmployeeExpenseCurrencyAdapter(),
   sourceFinancialPorts,
 );
+const attendance = new AttendanceService(database, new AttendanceWorkforceAdapter());
 const employeeAdvances = new EmployeeAdvanceService(
   database,
   new EmployeeAdvanceEmployeeAdapter(),
@@ -415,6 +420,8 @@ const payroll = payrollVault ? new PayrollService(database, new PayrollCompanyAd
 const accountingDefaultMappings = new AccountingDefaultMappingService(database);
 const fixedAssetDisposals = new FixedAssetDisposalService(database, accountReferenceLocks, accountQueries);
 const hrLeaveRequests = new HrLeaveRequestService(database);
+const hrLeaveYears = new HrLeaveYearClosing(database);
+const hrHolidays = new HrCompanyHolidayService(database);
 const hrLeaveStatusSync = config.HR_LEAVE_STATUS_SYNC_ENABLED ? new HrLeaveStatusSync(database) : undefined;
 const approvals = new ApprovalService(database, {
   ...(payroll ? { PAYROLL_RUN: new PayrollApprovalAdapter(payroll) } : {}),
@@ -518,11 +525,12 @@ async function startServer() {
     professionalBilling,
     hr,
     hrLeave,
-    hrLeaveRequests,
+    hrLeaveRequests, hrLeaveYears, hrHolidays,
     serviceCatalog,
     ...(payroll ? { payroll } : {}),
     employeeExpenses,
     employeeAdvances,
+    attendance,
     accountingDefaultMappings,
     accounts: new AccountService(database, accountUsageGuard),
     journals: manualJournals,

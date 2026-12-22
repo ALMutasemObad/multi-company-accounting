@@ -3,8 +3,11 @@ import { z, ZodError } from "zod";
 import type { AuthService } from "../auth/auth-service.js";
 import { openApiRequestBodySchemas as bodies } from "../generated/openapi-request-guards.js";
 import { HrError, type HrService } from "./hr-service.js";
+import { leaveBalancesXlsx } from "./hr-leave-balance-report.js";
+import type { HrCompanyHolidayService } from "./hr-company-holiday-service.js";
 import type { HrLeaveRequestService } from "./hr-leave-request-service.js";
 import type { HrLeaveService } from "./hr-leave-service.js";
+import type { HrLeaveYearClosing } from "./hr-leave-year-closing.js";
 
 const publicId = z.string().uuid();
 const booleanQuery = z.enum(["true", "false"]).transform((value) => value === "true");
@@ -17,6 +20,13 @@ const balanceQuery = z.object({
   employeeId: publicId.optional(),
   leaveTypeId: publicId.optional(),
   leaveYear: z.coerce.number().int().min(2000).max(2100).optional(),
+});
+const balanceReportQuery = z.object({ leaveYear: z.coerce.number().int().min(2000).max(2100) });
+const holidayQuery = z.object({ year: z.coerce.number().int().min(2000).max(2100) });
+const yearClosingQuery = z.object({
+  leaveYear: z.coerce.number().int().min(2000).max(2099),
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(25),
 });
 const leaveRequestQuery = z.object({
   page: z.coerce.number().int().min(1).default(1),
@@ -36,7 +46,7 @@ function sid(request: Request) {
   return Object.fromEntries((request.headers.cookie ?? "").split(";").map((part) => part.trim().split("=", 2)).filter(([key, value]) => key && value)).sid;
 }
 
-export function createHrRouter(auth: AuthService, hr: HrService, leave: HrLeaveService, leaveRequests: HrLeaveRequestService) {
+export function createHrRouter(auth: AuthService, hr: HrService, leave: HrLeaveService, leaveRequests: HrLeaveRequestService, leaveYears: HrLeaveYearClosing, holidays: HrCompanyHolidayService) {
   const router = Router();
   const authorize = (request: Request, permission: string, requireCsrf: boolean) => auth.authorize({
     sid: sid(request),
@@ -144,6 +154,14 @@ export function createHrRouter(auth: AuthService, hr: HrService, leave: HrLeaveS
     const context = await authorize(request, "hr.leave.view", false);
     response.json(await leave.listBalances(context, balanceQuery.parse(request.query)));
   });
+  router.get("/hr/leave/balances.xlsx", async (request, response) => {
+    const context = await authorize(request, "hr.leave.view", false);
+    const { leaveYear } = balanceReportQuery.parse(request.query);
+    const rows = await leave.balanceReport(context, leaveYear);
+    response.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+    response.setHeader("Content-Disposition", `attachment; filename=leave-balances-${leaveYear}.xlsx`);
+    response.send(leaveBalancesXlsx(rows, leaveYear));
+  });
   router.get("/hr/leave/balances/:balanceId/movements", async (request, response) => {
     const context = await authorize(request, "hr.leave.view", false);
     response.json(await leave.listMovements(context, publicId.parse(request.params.balanceId)));
@@ -160,6 +178,27 @@ export function createHrRouter(auth: AuthService, hr: HrService, leave: HrLeaveS
     response.json(await leave.grantLeave(context, { ...bodies.grantHrLeave.parse(request.body), idempotencyKey: idempotencyKey(request) }));
   });
 
+  router.get("/hr/leave/holidays", async (request, response) => {
+    const context = await authorize(request, "hr.leave.view", false);
+    response.json(await holidays.list(context, holidayQuery.parse(request.query).year));
+  });
+  router.post("/hr/leave/holidays", async (request, response) => {
+    const context = await authorize(request, "hr.leave.manage", true);
+    response.status(201).json(await holidays.create(context, { ...bodies.createHrCompanyHolidays.parse(request.body), idempotencyKey: idempotencyKey(request) }));
+  });
+  router.delete("/hr/leave/holidays/:holidayId", async (request, response) => {
+    const context = await authorize(request, "hr.leave.manage", true);
+    await holidays.remove(context, publicId.parse(request.params.holidayId));
+    response.status(204).end();
+  });
+  router.get("/hr/leave/year-closings", async (request, response) => {
+    const context = await authorize(request, "hr.leave.manage", false);
+    response.json(await leaveYears.preview(context, yearClosingQuery.parse(request.query)));
+  });
+  router.post("/hr/leave/year-closings", async (request, response) => {
+    const context = await authorize(request, "hr.leave.manage", true);
+    response.json(await leaveYears.close(context, { ...bodies.closeHrLeaveYear.parse(request.body), idempotencyKey: idempotencyKey(request) }));
+  });
   router.get("/hr/leave/my", async (request, response) => {
     const context = await authorize(request, "hr.leave.request", false);
     response.json(await leaveRequests.mine(context));
