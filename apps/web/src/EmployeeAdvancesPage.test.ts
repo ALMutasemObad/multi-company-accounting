@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { advanceActions, advanceDisplayStatus, isOverdue } from "./EmployeeAdvancesPage";
+import { advanceActions, advanceDisplayStatus, employeeAdvancesExportPath, isOverdue } from "./EmployeeAdvancesPage";
 
 const paid = (settledAmount: string, outstandingAmount: string) => ({ status: "PAID" as const, settledAmount, outstandingAmount });
 const all = { manage: true, post: true };
@@ -20,6 +20,11 @@ describe("employee advance screen rules (ADR-093)", () => {
     expect(advanceActions(paid("100.0000", "0.0000"), all)).toEqual([]);
     expect(advanceActions(paid("0.0000", "100.0000"), { manage: true, post: false })).toEqual([]);
     expect(advanceActions({ ...draft, status: "CANCELLED" }, all)).toEqual([]);
+  });
+
+  it("exports with the screen status filter", () => {
+    expect(employeeAdvancesExportPath("PAID", "csv")).toBe("/employee-advances/export/csv?status=PAID");
+    expect(employeeAdvancesExportPath("", "pdf")).toBe("/employee-advances/export/pdf");
   });
 
   it("marks an advance late only while money is owed", () => {
