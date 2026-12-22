@@ -7,30 +7,13 @@ import type { ActorContext } from "../platform/actor-context.js";
 import type { PosCheckoutInput, PosReturnInput, PosSaleDetailQueryPort, PosSaleDetailView, PosSaleQueryPort, PosSaleView } from "./pos-types.js";
 import { classifyPosCheckoutRejection, readPosCheckoutRejection } from "./checkout-rejection.js";
 import { readPosRecoveryResult } from "./recovery-result.js";
-import type { SourceAccrualFailure } from "../core-accounting/source-accruals/source-accrual-port.js";
+import { PosError } from "./pos-error.js";
 
-export type PosErrorReason =
-  | "IDEMPOTENCY_MISMATCH"
-  | "IDEMPOTENCY_IN_PROGRESS"
-  | "NOT_FOUND"
-  | "RETURNS_UNAVAILABLE"
-  | "SALE_NOT_RETURNABLE"
-  | "INVALID_RETURN_LINE"
-  | "RETURN_EXCEEDS_SALE"
-  | "INVALID_SHIFT_AMOUNT"
-  | "INVALID_SHIFT_CASH_ACCOUNT"
-  | "SHIFT_ALREADY_OPEN"
-  | "SHIFT_NOT_OPEN"
-  | "SHIFT_HELD_BY_OTHER_CASHIER"
-  | "SHIFT_VARIANCE_NOTE_REQUIRED"
-  // ADR-091: the over/short journal could not be posted, so the shift stays open.
-  | "INVALID_SHIFT_DATE"
-  | `SHIFT_VARIANCE_${SourceAccrualFailure}`;
+export { PosError, type PosErrorReason } from "./pos-error.js";
 
-export class PosError extends Error {
-  constructor(public readonly reason: PosErrorReason) {
-    super(reason);
-  }
+/** ADR-105: whether this cash account may only be used inside an open shift. */
+export interface PosShiftRequirementPort {
+  shiftRequired(tx: Prisma.TransactionClient, companyId: bigint, cashBankAccountId: bigint): Promise<boolean>;
 }
 
 const canonicalCheckoutFingerprint = (input: PosCheckoutInput) => JSON.stringify({
@@ -78,6 +61,7 @@ export class PosService {
     private readonly receipts: PosReceiptCheckoutPort,
     private readonly query: PosSaleQueryPort,
     private readonly returns?: { credits: PosSalesReturnPort; refunds: PosRefundPort; detail: PosSaleDetailQueryPort },
+    private readonly shiftRequirement?: PosShiftRequirementPort,
   ) {
     this.commands = new IdempotentCommandExecutor(prisma);
   }
@@ -339,7 +323,8 @@ export class PosService {
   /**
    * ADR-032: holds the cash account's open-shift slot in share mode right after the
    * idempotency record, so a closing shift waits for in-flight cash and never misses it.
-   * No open shift keeps the pre-shift behavior; another cashier's shift refuses the sale.
+   * No open shift is allowed unless the company requires one (ADR-105); another cashier's
+   * shift refuses the sale.
    */
   private async shiftFor(tx: Prisma.TransactionClient, context: ActorContext, cashBankAccountId: bigint) {
     const rows = await tx.$queryRaw<Array<{ shift_id: bigint; opened_by_id: bigint }>>(Prisma.sql`
@@ -349,7 +334,10 @@ export class PosService {
       WHERE o.cash_bank_account_id = ${cashBankAccountId} AND o.company_id = ${context.companyId}
       LOCK IN SHARE MODE`);
     const open = rows[0];
-    if (!open) return null;
+    if (!open) {
+      if (await this.shiftRequirement?.shiftRequired(tx, context.companyId, cashBankAccountId)) throw new PosError("SHIFT_REQUIRED");
+      return null;
+    }
     if (open.opened_by_id !== context.userId) throw new PosError("SHIFT_HELD_BY_OTHER_CASHIER");
     return open.shift_id;
   }

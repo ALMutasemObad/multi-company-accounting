@@ -1,6 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { idempotencyKey } from "./api";
-import { activeIntlLocale, useI18n } from "./i18n";
+import { useI18n } from "./i18n";
+import { PosShiftHistory } from "./PosShiftHistory";
+import { PosShiftPolicy } from "./PosShiftPolicy";
+import { PosShiftPrint, PosShiftReport } from "./PosShiftReport";
 import type { PosRequest } from "./pos-scope-transport";
 import { Button, Spinner } from "./ui";
 
@@ -11,6 +14,7 @@ export type PosShift = {
   openedBy: { id: string; displayName: string };
   openedAt: string;
   openingFloat: string;
+  closedBy: { id: string; displayName: string } | null;
   closedAt: string | null;
   salesCount: number;
   salesTotal: string;
@@ -39,13 +43,16 @@ type Props = {
   cashBankAccountLabel: string;
   userId: string;
   canManage: boolean;
+  /** ADR-105: may close any cashier's shift and set the shift policy. */
+  canSupervise: boolean;
+  companyName: string;
   /** Changes after each sale or return so the live Z report refreshes. */
   revision: string;
   notify: (message: string) => void;
 };
 
 // ADR-032: open a shift with a float, watch its live Z report, close it with the counted cash.
-export function PosShiftPanel({ request, cashBankAccountId, cashBankAccountLabel, userId, canManage, revision, notify }: Props) {
+export function PosShiftPanel({ request, cashBankAccountId, cashBankAccountLabel, userId, canManage, canSupervise, companyName, revision, notify }: Props) {
   const { t } = useI18n();
   const [shift, setShift] = useState<PosShift | null>(null);
   const [lastClosed, setLastClosed] = useState<PosShift | null>(null);
@@ -58,12 +65,14 @@ export function PosShiftPanel({ request, cashBankAccountId, cashBankAccountLabel
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [printing, setPrinting] = useState<PosShift | null>(null);
+  const stopPrinting = useCallback(() => setPrinting(null), []);
   const attempt = useRef<{ body: string; key: string } | null>(null);
 
   useEffect(() => {
     if (!cashBankAccountId || !expanded) return;
     const controller = new AbortController();
-    request<{ data: PosShift[] }>("/pos/shifts?status=OPEN&page=1&pageSize=100", { signal: controller.signal, timeoutMs: 10_000 })
+    request<{ data: PosShift[] }>(`/pos/shifts?status=OPEN&cashBankAccountId=${encodeURIComponent(cashBankAccountId)}&page=1&pageSize=1`, { signal: controller.signal, timeoutMs: 10_000 })
       .then((page) => {
         if (controller.signal.aborted) return;
         setShift(page.data.find((row) => row.cashBankAccount.id === cashBankAccountId) ?? null);
@@ -103,24 +112,16 @@ export function PosShiftPanel({ request, cashBankAccountId, cashBankAccountLabel
     if (!shift) return;
     const countedCash = shiftAmount(amount);
     if (countedCash === null) { setError(t("posShift.invalidAmount")); return; }
-    const closed = await send(`/pos/shifts/${encodeURIComponent(shift.id)}/close`, { countedCash, closingNote: note.trim() || null }, "pos-shift-close");
+    const supervised = shift.openedBy.id !== userId;
+    if (supervised && note.trim().length < 3) { setError(t("posShift.supervisorNoteRequired")); return; }
+    const closed = await send(`/pos/shifts/${encodeURIComponent(shift.id)}/${supervised ? "supervisor-close" : "close"}`,
+      { countedCash, closingNote: note.trim() || null }, supervised ? "pos-shift-supervisor-close" : "pos-shift-close");
     if (closed) { setLastClosed(closed); notify(t("posShift.closed")); setReload((value) => value + 1); }
   }
 
-  const report = (value: PosShift) => <dl className="pos-shift-report">
-    <dt>{t("posShift.openedBy")}</dt><dd>{value.openedBy.displayName} · {new Date(value.openedAt).toLocaleString(activeIntlLocale())}</dd>
-    <dt>{t("posShift.openingFloat")}</dt><dd><bdi>{value.openingFloat}</bdi></dd>
-    <dt>{t("posShift.sales")}</dt><dd><bdi>{value.salesTotal}</bdi> ({value.salesCount})</dd>
-    <dt>{t("posShift.refunds")}</dt><dd><bdi>{value.refundsTotal}</bdi> ({value.returnsCount})</dd>
-    <dt>{t("posShift.expected")}</dt><dd><bdi>{value.expectedCash}</bdi></dd>
-    {value.countedCash !== null && <><dt>{t("posShift.counted")}</dt><dd><bdi>{value.countedCash}</bdi></dd></>}
-    {value.variance !== null && <><dt>{t("posShift.variance")}</dt><dd><bdi>{value.variance}</bdi></dd></>}
-    {value.closingNote && <><dt>{t("posShift.note")}</dt><dd>{value.closingNote}</dd></>}
-    {value.varianceJournal && <><dt>{t("posShift.varianceJournal")}</dt><dd><bdi>{value.varianceJournal.documentNumber}</bdi> · <bdi>{value.varianceJournal.documentDate}</bdi></dd></>}
-  </dl>;
-
   const current = loaded === cashBankAccountId ? shift : null;
   const mine = current?.openedBy.id === userId;
+  const canClose = mine ? canManage : canSupervise;
   return <details className="panel pos-shift-panel" onToggle={(event) => setExpanded(event.currentTarget.open)}>
     <summary>{t("posShift.title")}{current ? ` · ${t("posShift.openState")}` : ""}</summary>
     <p>{t("posShift.description")}</p>
@@ -131,14 +132,14 @@ export function PosShiftPanel({ request, cashBankAccountId, cashBankAccountLabel
         <p><bdi>{cashBankAccountLabel}</bdi></p>
         {error && <div className="form-error" role="alert">{error}</div>}
         {current ? <>
-          {report(current)}
-          {!mine && <p role="status">{t("posShift.heldByOther")}</p>}
-          {canManage && mine && <fieldset disabled={busy}>
+          <PosShiftReport shift={current} />
+          {!mine && <p role="status">{t(canSupervise ? "posShift.supervisorHint" : "posShift.heldByOther")}</p>}
+          {canClose && <fieldset disabled={busy}>
             <label><span>{t("posShift.counted")}</span><input inputMode="decimal" value={amount} onChange={(event) => setAmount(event.target.value)} /></label>
             <label><span>{t("posShift.note")}</span><input maxLength={500} value={note} onChange={(event) => setNote(event.target.value)} /></label>
-            <p>{t("posShift.noteHint")}</p>
+            {mine && <p>{t("posShift.noteHint")}</p>}
             <p>{t("posShift.varianceHint")}</p>
-            <div className="form-actions"><Button type="button" onClick={() => void close()}>{busy ? t("common.saving") : t("posShift.close")}</Button></div>
+            <div className="form-actions"><Button type="button" onClick={() => void close()}>{busy ? t("common.saving") : t(mine ? "posShift.close" : "posShift.supervisorClose")}</Button></div>
           </fieldset>}
         </> : <>
           <p>{t("posShift.none")}</p>
@@ -147,7 +148,11 @@ export function PosShiftPanel({ request, cashBankAccountId, cashBankAccountLabel
             <div className="form-actions"><Button type="button" onClick={() => void open()}>{busy ? t("common.saving") : t("posShift.open")}</Button></div>
           </fieldset>}
         </>}
-        {lastClosed && <section aria-labelledby="pos-shift-z"><h3 id="pos-shift-z">{t("posShift.zReport")}</h3>{report(lastClosed)}</section>}
+        {lastClosed && <section aria-labelledby="pos-shift-z"><h3 id="pos-shift-z">{t("posShift.zReport")}</h3><PosShiftReport shift={lastClosed} />
+          <div className="form-actions"><Button type="button" variant="secondary" onClick={() => setPrinting(lastClosed)}>{t("posShift.print")}</Button></div></section>}
+        <PosShiftHistory key={cashBankAccountId} request={request} cashBankAccountId={cashBankAccountId} revision={lastClosed?.id ?? ""} onPrint={setPrinting} />
       </div>}
+    {canSupervise && expanded && <PosShiftPolicy request={request} notify={notify} />}
+    {printing && <PosShiftPrint shift={printing} companyName={companyName} onDone={stopPrinting} />}
   </details>;
 }

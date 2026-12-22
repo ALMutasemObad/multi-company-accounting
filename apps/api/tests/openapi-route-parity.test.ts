@@ -29,6 +29,7 @@ import { createFixedAssetLabelRouter } from '../src/fixed-assets/fixed-asset-lab
 import { createFixedAssetDepreciationRouter } from '../src/fixed-assets/fixed-asset-depreciation-router.js';
 import { createFixedAssetDisposalRouter } from '../src/fixed-assets/fixed-asset-disposal-router.js';
 import { createFixedAssetRegisterReportRouter } from '../src/fixed-assets/fixed-asset-register-report-router.js';
+import { createFixedAssetExpiriesRouter } from '../src/fixed-assets/fixed-asset-expiries-router.js';
 import { createFixedAssetDepreciationForecastRouter } from '../src/fixed-assets/fixed-asset-depreciation-forecast-router.js';
 import { createFixedAssetAcquisitionRouter } from '../src/fixed-assets/fixed-asset-acquisition-router.js';
 import { createFixedAssetMaintenanceRouter } from '../src/fixed-assets/fixed-asset-maintenance-router.js';
@@ -167,6 +168,7 @@ const routers = [
   { prefix: '', router: createFixedAssetDepreciationRouter(stub, stub) },
   { prefix: '', router: createFixedAssetDisposalRouter(stub, stub) },
   { prefix: '', router: createFixedAssetRegisterReportRouter(stub, stub) },
+  { prefix: '', router: createFixedAssetExpiriesRouter(stub, stub) },
   { prefix: '', router: createFixedAssetDepreciationForecastRouter(stub, stub) },
   { prefix: '', router: createFixedAssetAcquisitionRouter(stub, stub) },
   { prefix: '', router: createFixedAssetMaintenanceRouter(stub, stub) },
@@ -174,7 +176,7 @@ const routers = [
   { prefix: '', router: createFixedAssetImportRouter(stub, stub) },
   { prefix: '', router: createReportRouter(stub, stub, stub, stub, stub, stub) },
   { prefix: '', router: createDataImportRouter(stub, stub) },
-  { prefix: '', router: createPosRouter(stub, stub, undefined, stub) },
+  { prefix: '', router: createPosRouter(stub, stub, undefined, stub, stub) },
   { prefix: '', router: createCashierContextRouter(stub, stub) },
 ] as const;
 

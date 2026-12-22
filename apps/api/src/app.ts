@@ -82,6 +82,7 @@ import type { FixedAssetDepreciationService } from './fixed-assets/fixed-asset-d
 import { createFixedAssetDisposalRouter } from './fixed-assets/fixed-asset-disposal-router.js';
 import type { FixedAssetDisposalService } from './fixed-assets/fixed-asset-disposal-service.js';
 import { createFixedAssetRegisterReportRouter, type FixedAssetRegisterReportService } from './fixed-assets/fixed-asset-register-report-router.js';
+import { createFixedAssetExpiriesRouter, type FixedAssetExpiriesService } from './fixed-assets/fixed-asset-expiries-router.js';
 import { createFixedAssetDepreciationForecastRouter, type FixedAssetDepreciationForecastService } from './fixed-assets/fixed-asset-depreciation-forecast-router.js';
 import { createFixedAssetMaintenanceRouter, type FixedAssetMaintenanceService } from './fixed-assets/fixed-asset-maintenance-router.js';
 import { createFixedAssetMovementRouter, type FixedAssetMovementService } from './fixed-assets/fixed-asset-movement-router.js';
@@ -161,6 +162,7 @@ import { BankReconciliationRolloutPolicy } from './treasury/reconciliation/recon
 import type { PosService } from './pos/pos-service.js';
 import { createPosRouter } from './pos/pos-router.js';
 import type { PosShiftService } from './pos/shift-service.js';
+import type { PosSettingsService } from './pos/pos-settings-service.js';
 import type { PosRecoveryService } from './pos/recovery-service.js';
 import { posRequestContextErrors } from './platform/pos-request-context.js';
 import { createCashierContextRouter } from './pos/cashier-context-router.js';
@@ -341,6 +343,7 @@ export type AppServices = {
   fixedAssetDepreciation?: FixedAssetDepreciationService;
   fixedAssetDisposals?: FixedAssetDisposalService;
   fixedAssetRegisterReport?: FixedAssetRegisterReportService;
+  fixedAssetExpiries?: FixedAssetExpiriesService;
   fixedAssetDepreciationForecast?: FixedAssetDepreciationForecastService;
   fixedAssetMaintenance?: FixedAssetMaintenanceService;
   fixedAssetMovements?: FixedAssetMovementService;
@@ -348,6 +351,7 @@ export type AppServices = {
   pos?: PosService;
   posRecovery?: PosRecoveryService;
   posShifts?: PosShiftService;
+  posSettings?: PosSettingsService;
   posContext?: CashierContextService;
   sellingProfiles?: SellingProfileService;
 };
@@ -607,12 +611,13 @@ export function createApp(config: AppConfig, services: AppServices = {}) {
   if (services.auth && services.fixedAssetDepreciation) app.use('/api/v1', createFixedAssetDepreciationRouter(services.auth, services.fixedAssetDepreciation));
   if (services.auth && services.fixedAssetDisposals) app.use('/api/v1', createFixedAssetDisposalRouter(services.auth, services.fixedAssetDisposals));
   if (services.auth && services.fixedAssetRegisterReport) app.use('/api/v1', createFixedAssetRegisterReportRouter(services.auth, services.fixedAssetRegisterReport));
+  if (services.auth && services.fixedAssetExpiries) app.use('/api/v1', createFixedAssetExpiriesRouter(services.auth, services.fixedAssetExpiries));
   if (services.auth && services.fixedAssetDepreciationForecast) app.use('/api/v1', createFixedAssetDepreciationForecastRouter(services.auth, services.fixedAssetDepreciationForecast));
   if (services.auth && services.fixedAssetMaintenance) app.use('/api/v1', createFixedAssetMaintenanceRouter(services.auth, services.fixedAssetMaintenance));
   if (services.auth && services.fixedAssetMovements) app.use('/api/v1', createFixedAssetMovementRouter(services.auth, services.fixedAssetMovements));
   if (services.auth && services.reports) app.use('/api/v1', createReportRouter(services.auth, services.reports, services.cashFlow, services.taxSummary, services.costCenterActivity, services.inventoryMovements?.inventoryCount));
   if (services.auth && services.dataImports) app.use('/api/v1', createDataImportRouter(services.auth, services.dataImports));
-  if (services.auth && services.pos) app.use('/api/v1', createPosRouter(services.auth, services.pos, services.posRecovery, services.posShifts));
+  if (services.auth && services.pos) app.use('/api/v1', createPosRouter(services.auth, services.pos, services.posRecovery, services.posShifts, services.posSettings));
   if (services.auth && services.posContext) app.use('/api/v1', createCashierContextRouter(services.auth, services.posContext));
   if (services.auth && services.sellingProfiles) app.use('/api/v1', createSellingProfileRouter(services.auth, services.sellingProfiles));
 

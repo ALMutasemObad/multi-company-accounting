@@ -846,6 +846,7 @@ model Company {
   cashFlowAccountMappings           CashFlowAccountMapping[]
   posSales                          PosSale[]
   posShifts                         PosShift[]
+  posSettings                       PosSettings?
   posReturns                        PosReturn[]
   customerRefunds                   CustomerRefund[]
   cashTransfers                     CashTransfer[]
@@ -1099,6 +1100,7 @@ model User {
   posSalesCompleted                    PosSale[]                          @relation("PosSaleCompletedBy")
   posShiftsOpened                      PosShift[]                         @relation("PosShiftOpenedBy")
   posShiftsClosed                      PosShift[]                         @relation("PosShiftClosedBy")
+  posSettingsUpdated                   PosSettings[]
   posReturnsCompleted                  PosReturn[]                        @relation("PosReturnCompletedBy")
   professionalProjectsCreated          ProfessionalProject[]              @relation("ProfessionalProjectCreatedBy")
   professionalProjectsUpdated          ProfessionalProject[]              @relation("ProfessionalProjectUpdatedBy")
@@ -4507,6 +4509,20 @@ model PosOpenShift {
   @@map("pos_open_shifts")
 }
 
+/// ADR-105: POS policy per company; no row means the defaults.
+model PosSettings {
+  companyId        BigInt   @id @map("company_id") @db.UnsignedBigInt
+  requireOpenShift Boolean  @default(false) @map("require_open_shift")
+  version          Int      @default(1) @db.UnsignedInt
+  updatedById      BigInt   @map("updated_by_id") @db.UnsignedBigInt
+  updatedAt        DateTime @default(now()) @updatedAt @map("updated_at")
+  company          Company  @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  updatedBy        User     @relation(fields: [updatedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([updatedById])
+  @@map("pos_settings")
+}
+
 model PosReturnLine {
   id               BigInt    @id @default(autoincrement()) @db.UnsignedBigInt
   companyId        BigInt    @map("company_id") @db.UnsignedBigInt
@@ -5800,6 +5816,11 @@ model FixedAsset {
   openingAccumulatedDepreciation Decimal   @default(0) @map("opening_accumulated_depreciation") @db.Decimal(19, 4)
   location        String?               @db.VarChar(200)
   custodianName   String?               @map("custodian_name") @db.VarChar(160)
+  // ADR-103: warranty and insurance cover on the card; all four are optional.
+  warrantyEndDate       DateTime? @map("warranty_end_date") @db.Date
+  insurerName           String?   @map("insurer_name") @db.VarChar(160)
+  insurancePolicyNumber String?   @map("insurance_policy_number") @db.VarChar(80)
+  insuranceEndDate      DateTime? @map("insurance_end_date") @db.Date
   importSourceKey String?               @map("import_source_key") @db.VarChar(120)
   // ADR-048: the posted purchase invoice line the card was created from.
   purchaseInvoiceLineId       BigInt? @map("purchase_invoice_line_id") @db.UnsignedBigInt
@@ -5831,6 +5852,8 @@ model FixedAsset {
   @@index([branchId, companyId])
   @@index([categoryId, companyId])
   @@index([companyId, nameAr])
+  @@index([companyId, warrantyEndDate], map: "fixed_assets_company_warranty_end_idx")
+  @@index([companyId, insuranceEndDate], map: "fixed_assets_company_insurance_end_idx")
   @@map("fixed_assets")
 }
 

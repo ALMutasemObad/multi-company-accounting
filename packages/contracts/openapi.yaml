@@ -2,7 +2,7 @@ openapi: 3.1.0
 jsonSchemaDialect: https://json-schema.org/draft/2020-12/schema
 info:
   title: Core Accounting MVP API
-  version: 1.91.0
+  version: 1.95.0
   description: 'مواصفات REST API للنواة المحاسبية القابلة للتوسع.
 
 
@@ -9893,6 +9893,96 @@ paths:
         '500': { $ref: '#/components/responses/InternalError' }
       x-permission: fixed_assets.view
       security: [{ SessionCookie: [] }]
+  /reports/fixed-asset-expiries:
+    get:
+      tags:
+      - Fixed Assets
+      summary: ضمانات ووثائق تأمين الأصول الثابتة القاربة على الانتهاء
+      description: صف لكل انتهاء ضمان أو وثيقة تأمين ينتهي خلال withinDays يومًا من اليوم (UTC)، الأقرب أولًا، ضمن فروع المستخدم. المنتهي قبل اليوم لا يظهر إلا بـincludeExpired. البطاقات الملغاة والمستبعدة لا تظهر، والأصل الذي ينتهي ضمانه وتأمينه معًا يظهر في صفين (ADR-103).
+      operationId: getFixedAssetExpiriesReport
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - name: withinDays
+        in: query
+        schema: { type: integer, minimum: 0, maximum: 365, default: 60 }
+      - name: includeExpired
+        in: query
+        schema: { type: boolean, default: false }
+      - name: branchId
+        in: query
+        schema:
+          type: string
+          pattern: ^[1-9][0-9]*$
+      - name: categoryId
+        in: query
+        schema:
+          type: string
+          pattern: ^[1-9][0-9]*$
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: انتهاءات الضمان والتأمين في النافذة، وإجمالياتها على كل الصفوف المطابقة
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FixedAssetExpiriesReport'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/BusinessRuleViolation'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      x-permission: fixed_assets.view
+      security:
+      - SessionCookie: []
+  /reports/fixed-asset-expiries.xlsx:
+    get:
+      tags:
+      - Fixed Assets
+      summary: تنزيل انتهاءات ضمان وتأمين الأصول الثابتة بصيغة Excel
+      operationId: exportFixedAssetExpiriesReportXlsx
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - name: withinDays
+        in: query
+        schema: { type: integer, minimum: 0, maximum: 365, default: 60 }
+      - name: includeExpired
+        in: query
+        schema: { type: boolean, default: false }
+      - name: branchId
+        in: query
+        schema:
+          type: string
+          pattern: ^[1-9][0-9]*$
+      - name: categoryId
+        in: query
+        schema:
+          type: string
+          pattern: ^[1-9][0-9]*$
+      responses:
+        '200':
+          description: ملف Excel لانتهاءات الضمان والتأمين في النافذة
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema: { type: string, format: binary }
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/BusinessRuleViolation'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      x-permission: fixed_assets.view
+      security:
+      - SessionCookie: []
   /fixed-asset-disposals:
     get:
       tags:
@@ -15790,6 +15880,7 @@ paths:
       - $ref: '#/components/parameters/Page'
       - $ref: '#/components/parameters/PageSize'
       - { name: status, in: query, required: false, schema: { type: string, enum: [OPEN, CLOSED] } }
+      - { name: cashBankAccountId, in: query, required: false, schema: { type: string, pattern: '^[1-9][0-9]*$' } }
       responses:
         '200':
           description: قائمة الورديات
@@ -15908,6 +15999,106 @@ paths:
         '503': { $ref: '#/components/responses/ConcurrencyRetryExhausted' }
         '504': { $ref: '#/components/responses/RequestDeadlineExceeded' }
       x-permission: pos.shifts
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+  /pos/shifts/{shiftId}/supervisor-close:
+    post:
+      tags: [Point of Sale]
+      summary: إغلاق المشرف لوردية أي كاشير مع ملاحظة إلزامية
+      description: ADR-105. Same Z report, variance journal and locking as closePosShift, for a shift opened by any cashier. The closing note is always required and the audit log records both users.
+      operationId: supervisorClosePosShift
+      parameters:
+      - $ref: '#/components/parameters/PosExpectedUserId'
+      - $ref: '#/components/parameters/PosExpectedCompanyId'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      - { name: shiftId, in: path, required: true, schema: { type: string, pattern: '^[1-9][0-9]*$' } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PosShiftSupervisorCloseRequest' }
+      responses:
+        '200':
+          description: أُغلقت الوردية
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/PosShift'
+                - type: object
+                  required: [posContext]
+                  properties:
+                    posContext: { $ref: '#/components/schemas/PosResponseContext' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+        '503': { $ref: '#/components/responses/ConcurrencyRetryExhausted' }
+        '504': { $ref: '#/components/responses/RequestDeadlineExceeded' }
+      x-permission: pos.shifts.manage
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+  /pos/settings:
+    get:
+      tags: [Point of Sale]
+      summary: عرض إعدادات نقاط البيع للشركة
+      description: ADR-105. A company that never saved settings gets the defaults at version 0.
+      operationId: getPosSettings
+      parameters:
+      - $ref: '#/components/parameters/PosExpectedUserId'
+      - $ref: '#/components/parameters/PosExpectedCompanyId'
+      responses:
+        '200':
+          description: إعدادات نقاط البيع
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/PosSettings'
+                - type: object
+                  required: [posContext]
+                  properties:
+                    posContext: { $ref: '#/components/schemas/PosResponseContext' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+      x-permission: pos.view
+      security: [{ SessionCookie: [] }]
+    put:
+      tags: [Point of Sale]
+      summary: تعديل إعدادات نقاط البيع للشركة
+      description: ADR-105. requireOpenShift refuses checkouts and returns on a cash drawer without an open shift (SHIFT_REQUIRED).
+      operationId: updatePosSettings
+      parameters:
+      - $ref: '#/components/parameters/PosExpectedUserId'
+      - $ref: '#/components/parameters/PosExpectedCompanyId'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PosSettingsUpdateRequest' }
+      responses:
+        '200':
+          description: حُفظت الإعدادات
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/PosSettings'
+                - type: object
+                  required: [posContext]
+                  properties:
+                    posContext: { $ref: '#/components/schemas/PosResponseContext' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+        '503': { $ref: '#/components/responses/ConcurrencyRetryExhausted' }
+        '504': { $ref: '#/components/responses/RequestDeadlineExceeded' }
+      x-permission: pos.shifts.manage
       security: [{ SessionCookie: [], CsrfToken: [] }]
   /pos/checkouts:
     post:
@@ -19508,6 +19699,26 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '409': { $ref: '#/components/responses/Conflict' }
         '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+  /crm/leads/{leadId}:
+    patch:
+      tags: [CRM]
+      summary: تعديل عميل محتمل
+      description: ADR-088. الاسم والنوع وجهة الاتصال والهاتف والبريد والمصدر والمالك والملخص، ما دام العميل المحتمل جديدًا أو متصلًا به أو مؤهلًا. المستبعد والمحوَّل لا يُعدَّلان.
+      operationId: updateCrmLead
+      x-permission: crm.manage
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+      parameters:
+      - { name: leadId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { $ref: '#/components/parameters/IdempotencyKey' }
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/CrmLeadUpdateRequest' } } } }
+      responses:
+        '200': { description: تم, content: { application/json: { schema: { $ref: '#/components/schemas/CrmLeadResponse' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
   /crm/leads/{leadId}/mark-contacted:
     post:
       tags: [CRM]
@@ -19773,6 +19984,26 @@ paths:
       - { name: activityId, in: path, required: true, schema: { type: string, format: uuid } }
       - { $ref: '#/components/parameters/IdempotencyKey' }
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/CrmReasonRequest' } } } }
+      responses:
+        '200': { description: تم, content: { application/json: { schema: { $ref: '#/components/schemas/CrmActivityResponse' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+  /crm/activities/{activityId}:
+    patch:
+      tags: [CRM]
+      summary: تعديل نشاط مفتوح
+      description: ADR-088. النوع والموضوع والتفاصيل والمكلف والموعد، للنشاط المفتوح فقط. المكتمل والملغى لا يُعدَّلان.
+      operationId: updateCrmActivity
+      x-permission: crm.activities.manage
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+      parameters:
+      - { name: activityId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { $ref: '#/components/parameters/IdempotencyKey' }
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/CrmActivityUpdateRequest' } } } }
       responses:
         '200': { description: تم, content: { application/json: { schema: { $ref: '#/components/schemas/CrmActivityResponse' } } } }
         '400': { $ref: '#/components/responses/ValidationError' }
@@ -25289,6 +25520,10 @@ components:
       - openingAccumulatedDepreciation
       - location
       - custodianName
+      - warrantyEndDate
+      - insurerName
+      - insurancePolicyNumber
+      - insuranceEndDate
       - status
       - voidReason
       - acquisitionSource
@@ -25338,6 +25573,22 @@ components:
           type: [string, 'null']
         custodianName:
           type: [string, 'null']
+        warrantyEndDate:
+          type: [string, 'null']
+          format: date
+          description: تاريخ انتهاء ضمان الأصل (ADR-103)، أو فارغ.
+        insurerName:
+          type: [string, 'null']
+          maxLength: 160
+          description: اسم شركة التأمين (ADR-103)، أو فارغ.
+        insurancePolicyNumber:
+          type: [string, 'null']
+          maxLength: 80
+          description: رقم وثيقة التأمين (ADR-103)، أو فارغ.
+        insuranceEndDate:
+          type: [string, 'null']
+          format: date
+          description: تاريخ انتهاء وثيقة التأمين (ADR-103)، أو فارغ.
         status:
           $ref: '#/components/schemas/FixedAssetStatus'
         voidReason:
@@ -25529,6 +25780,18 @@ components:
         custodianName:
           type: [string, 'null']
           maxLength: 160
+        warrantyEndDate:
+          type: [string, 'null']
+          format: date
+        insurerName:
+          type: [string, 'null']
+          maxLength: 160
+        insurancePolicyNumber:
+          type: [string, 'null']
+          maxLength: 80
+        insuranceEndDate:
+          type: [string, 'null']
+          format: date
         status:
           $ref: '#/components/schemas/FixedAssetActiveStatus'
     FixedAssetUpdateRequest:
@@ -25575,6 +25838,18 @@ components:
           $ref: '#/components/schemas/Money'
         openingAccumulatedDepreciation:
           $ref: '#/components/schemas/Money'
+        warrantyEndDate:
+          type: [string, 'null']
+          format: date
+        insurerName:
+          type: [string, 'null']
+          maxLength: 160
+        insurancePolicyNumber:
+          type: [string, 'null']
+          maxLength: 80
+        insuranceEndDate:
+          type: [string, 'null']
+          format: date
         status:
           $ref: '#/components/schemas/FixedAssetActiveStatus'
     FixedAssetVoidRequest:
@@ -26076,6 +26351,83 @@ components:
                 properties:
                   branch: { $ref: '#/components/schemas/FixedAssetReference' }
                   amount: { $ref: '#/components/schemas/Money' }
+    FixedAssetExpiryKind:
+      type: string
+      enum: [WARRANTY, INSURANCE]
+    FixedAssetExpiryRow:
+      type: object
+      required: [id, code, nameAr, nameEn, branch, category, status, kind, endDate, daysRemaining, insurerName, insurancePolicyNumber]
+      properties:
+        id:
+          type: string
+          pattern: ^[1-9][0-9]*$
+        code:
+          type: string
+        nameAr:
+          type: string
+        nameEn:
+          type: [string, 'null']
+        branch:
+          $ref: '#/components/schemas/FixedAssetReference'
+        category:
+          $ref: '#/components/schemas/FixedAssetReference'
+        status:
+          $ref: '#/components/schemas/FixedAssetActiveStatus'
+        kind:
+          $ref: '#/components/schemas/FixedAssetExpiryKind'
+          description: ضمان أم وثيقة تأمين؛ الأصل الواحد قد يظهر في صفين.
+        endDate:
+          type: string
+          format: date
+        daysRemaining:
+          type: integer
+          description: الأيام من اليوم (UTC) حتى الانتهاء؛ السالب منتهٍ قبل اليوم.
+        insurerName:
+          type: [string, 'null']
+          description: في صفوف التأمين فقط؛ فارغ في صفوف الضمان.
+        insurancePolicyNumber:
+          type: [string, 'null']
+          description: في صفوف التأمين فقط؛ فارغ في صفوف الضمان.
+    FixedAssetExpiriesReport:
+      type: object
+      required: [asOf, withinDays, includeExpired, generatedAt, data, totals, meta]
+      properties:
+        asOf:
+          type: string
+          format: date
+          description: يوم التقرير (UTC) الذي تُحسب منه النافذة والأيام المتبقية.
+        withinDays:
+          type: integer
+          minimum: 0
+          maximum: 365
+        includeExpired:
+          type: boolean
+        generatedAt:
+          type: string
+          format: date-time
+        data:
+          type: array
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/FixedAssetExpiryRow'
+        totals:
+          type: object
+          required: [rowCount, warrantyCount, insuranceCount, expiredCount]
+          properties:
+            rowCount:
+              type: integer
+              minimum: 0
+            warrantyCount:
+              type: integer
+              minimum: 0
+            insuranceCount:
+              type: integer
+              minimum: 0
+            expiredCount:
+              type: integer
+              minimum: 0
+        meta:
+          $ref: '#/components/schemas/PaginationMeta'
     FixedAssetDisposalCreateRequest:
       type: object
       additionalProperties: false
@@ -30060,6 +30412,30 @@ components:
           type: [string, 'null']
           format: date
           description: ADR-091. Business date of the over/short journal. Defaults to today in the company time zone.
+    PosShiftSupervisorCloseRequest:
+      type: object
+      additionalProperties: false
+      required: [countedCash, closingNote]
+      properties:
+        countedCash: { type: string, pattern: '^(0|[1-9][0-9]{0,14})(\.[0-9]{1,4})?$' }
+        closingNote: { type: string, x-trim: true, minLength: 3, maxLength: 500 }
+        documentDate:
+          type: [string, 'null']
+          format: date
+          description: ADR-091. Business date of the over/short journal. Defaults to today in the company time zone.
+    PosSettingsUpdateRequest:
+      type: object
+      additionalProperties: false
+      required: [requireOpenShift, version]
+      properties:
+        requireOpenShift: { type: boolean }
+        version: { type: integer, minimum: 0, description: The version last read; 0 when no settings were saved yet }
+    PosSettings:
+      type: object
+      required: [requireOpenShift, version]
+      properties:
+        requireOpenShift: { type: boolean }
+        version: { type: integer, minimum: 0, description: Optimistic version; 0 while the company uses the defaults }
     PosShift:
       type: object
       required: [id, status, cashBankAccount, openedBy, openedAt, openingFloat, closedBy, closedAt, salesCount, salesTotal, returnsCount, refundsTotal, expectedCash, countedCash, variance, closingNote, varianceJournal, version]
@@ -30262,7 +30638,7 @@ components:
         reason: { $ref: '#/components/schemas/PosCheckoutRejectionReason' }
     PosCheckoutRejectionReason:
       type: string
-      enum: [INVALID_STATE, PERIOD_CLOSED, DATE_OUTSIDE_PERIOD, INVALID_CUSTOMER, INVALID_ACCOUNT, INVALID_COST_CENTER, INVALID_TAX_RATE, INVALID_CURRENCY, WAREHOUSE_REQUIRED, INVALID_WAREHOUSE, INVALID_INVENTORY_ITEM, INVALID_QUANTITY_PRECISION, INSUFFICIENT_STOCK, INVENTORY_VALUATION_REQUIRED, INVENTORY_VALUE_MISMATCH, INVENTORY_ACCOUNTING_NOT_CONFIGURED, INVALID_LINE, INVALID_DISCOUNT, INVALID_TOTAL, COUNTERPARTY_REQUIRED, INVALID_CASH_BANK_ACCOUNT, INVALID_PAYMENT_METHOD, REFERENCE_REQUIRED, INVALID_AMOUNT, ALLOCATION_REQUIRED, ALLOCATION_MISMATCH, INVALID_ALLOCATION, OVER_ALLOCATION, REALIZED_FX_ACCOUNT_NOT_CONFIGURED]
+      enum: [INVALID_STATE, PERIOD_CLOSED, DATE_OUTSIDE_PERIOD, INVALID_CUSTOMER, INVALID_ACCOUNT, INVALID_COST_CENTER, INVALID_TAX_RATE, INVALID_CURRENCY, WAREHOUSE_REQUIRED, INVALID_WAREHOUSE, INVALID_INVENTORY_ITEM, INVALID_QUANTITY_PRECISION, INSUFFICIENT_STOCK, INVENTORY_VALUATION_REQUIRED, INVENTORY_VALUE_MISMATCH, INVENTORY_ACCOUNTING_NOT_CONFIGURED, INVALID_LINE, INVALID_DISCOUNT, INVALID_TOTAL, COUNTERPARTY_REQUIRED, INVALID_CASH_BANK_ACCOUNT, INVALID_PAYMENT_METHOD, REFERENCE_REQUIRED, INVALID_AMOUNT, ALLOCATION_REQUIRED, ALLOCATION_MISMATCH, INVALID_ALLOCATION, OVER_ALLOCATION, REALIZED_FX_ACCOUNT_NOT_CONFIGURED, SHIFT_HELD_BY_OTHER_CASHIER, SHIFT_REQUIRED]
     PosCheckoutRejectedProblem:
       allOf:
       - type: object
@@ -33963,6 +34339,10 @@ components:
           type: [string, 'null']
           format: uuid
           description: ADR-082. A won CRM opportunity of the same customer that no project was opened from yet. The caller also needs crm.convert.
+        accessMode:
+          type: string
+          enum: [COMPANY, RESTRICTED]
+          description: ADR-089. Omitted means COMPANY. RESTRICTED opens the project behind the ethical wall from creation, visible only to its members and explicit grants. The caller also needs professional_access.manage.
     ProfessionalConflictCheckStatus: { type: string, enum: [PENDING, CLEARED, DECLINED] }
     ProfessionalConflictPartyRole: { type: string, enum: [CLIENT, ADVERSE, RELATED] }
     ProfessionalConflictCheckRequest:
@@ -35775,6 +36155,22 @@ components:
         sourceDetails: { type: [string, 'null'], maxLength: 500 }
         ownerEmployeeId: { type: string, format: uuid }
         summary: { type: [string, 'null'], maxLength: 1000 }
+    CrmLeadUpdateRequest:
+      type: object
+      additionalProperties: false
+      required: [version]
+      minProperties: 2
+      properties:
+        version: { type: integer, minimum: 0 }
+        kind: { type: string, enum: [INDIVIDUAL, ORGANIZATION] }
+        displayName: { type: string, x-trim: true, minLength: 1, maxLength: 200 }
+        contactName: { type: [string, 'null'], maxLength: 160 }
+        phone: { type: [string, 'null'], maxLength: 40 }
+        email: { type: [string, 'null'], format: email, maxLength: 320 }
+        source: { type: string, enum: [MANUAL, REFERRAL, WEBSITE, OTHER] }
+        sourceDetails: { type: [string, 'null'], maxLength: 500 }
+        ownerEmployeeId: { type: string, format: uuid }
+        summary: { type: [string, 'null'], maxLength: 1000 }
     CrmLeadQualifyRequest:
       type: object
       additionalProperties: false
@@ -35881,6 +36277,18 @@ components:
       properties:
         parentType: { type: string, enum: [LEAD, OPPORTUNITY] }
         parentId: { type: string, format: uuid }
+        type: { type: string, enum: [CALL, MEETING, TASK, NOTE] }
+        subject: { type: string, x-trim: true, minLength: 1, maxLength: 200 }
+        details: { type: [string, 'null'], maxLength: 1000 }
+        assignedEmployeeId: { type: string, format: uuid }
+        scheduledFor: { type: [string, 'null'], format: date-time }
+    CrmActivityUpdateRequest:
+      type: object
+      additionalProperties: false
+      required: [version]
+      minProperties: 2
+      properties:
+        version: { type: integer, minimum: 0 }
         type: { type: string, enum: [CALL, MEETING, TASK, NOTE] }
         subject: { type: string, x-trim: true, minLength: 1, maxLength: 200 }
         details: { type: [string, 'null'], maxLength: 1000 }
