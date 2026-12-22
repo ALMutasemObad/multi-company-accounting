@@ -68,9 +68,9 @@ export class SourceAccrualPostingService implements SourceAccrualPort {
       where: { id: input.companyId },
       select: { baseCurrencyId: true },
     });
-    // Payroll and expense accruals belong to the head office until they are
-    // allocated to branches (ADR-035 phase 3b-3).
-    const branchId = await ensureHeadOfficeBranch(tx, input.companyId);
+    // ADR-035: the source names the branch (employee advances do); without
+    // one the accrual belongs to the head office.
+    const branchId = input.branchId ?? await ensureHeadOfficeBranch(tx, input.companyId);
     const documentNumber = await this.reserveDocumentNumber(tx, input.companyId, period.fiscalYearId, input.documentType, branchId);
     const document = await tx.accountingDocument.create({
       data: {
@@ -82,7 +82,6 @@ export class SourceAccrualPostingService implements SourceAccrualPort {
         documentDate: input.documentDate,
         description: input.description,
         createdBy: input.actorUserId,
-        branchId: input.branchId ?? null,
       },
     });
 
