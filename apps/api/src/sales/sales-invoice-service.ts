@@ -236,7 +236,8 @@ export class SalesInvoiceService implements ProfessionalBillingSalesPort, SalesI
   async create(context: ActorContext, input: SalesInvoiceInput) {
     const period = await this.openPeriod(context.companyId, input.fiscalPeriodId);
     this.validDate(period, input.documentDate);
-    const documentBranchId = await resolveDocumentBranch(this.prisma, context, { warehouseIds: [input.warehouseId] });
+    const documentBranchId = await this.noteSourceBranch(this.prisma, context, input)
+      ?? await resolveDocumentBranch(this.prisma, context, { warehouseIds: [input.warehouseId] });
     const documentNumber = await this.fiscal.reserveDocumentNumber(context, period.fiscalYearId, input.documentType, undefined, documentBranchId);
     return this.prisma.$transaction(async (tx) => {
       const currentPeriod = await tx.fiscalPeriod.findFirst({ where: { id: input.fiscalPeriodId, companyId: context.companyId } });
@@ -698,7 +699,8 @@ export class SalesInvoiceService implements ProfessionalBillingSalesPort, SalesI
     const period = await tx.fiscalPeriod.findFirst({ where: { id: input.fiscalPeriodId, companyId: context.companyId } });
     if (!period || period.status === "CLOSED") throw new SalesInvoiceError("PERIOD_CLOSED");
     this.validDate(period, input.documentDate);
-    const documentBranchId = await resolveDocumentBranch(tx, context, { warehouseIds: [input.warehouseId] });
+    const documentBranchId = await this.noteSourceBranch(tx, context, input)
+      ?? await resolveDocumentBranch(tx, context, { warehouseIds: [input.warehouseId] });
     const documentNumber = await this.reserveInTransaction(tx, context.companyId, period.fiscalYearId, input.documentType, documentBranchId);
     const prepared = await this.prepare(tx, context.companyId, input, undefined, true, deferCreditLimit);
     const document = await tx.accountingDocument.create({ data: { companyId: context.companyId, branchId: documentBranchId, fiscalPeriodId: input.fiscalPeriodId, documentType: input.documentType, documentNumber, documentDate: asDate(input.documentDate), description: input.description, createdBy: context.userId } });
@@ -975,6 +977,21 @@ export class SalesInvoiceService implements ProfessionalBillingSalesPort, SalesI
     const paid = invoice.receivableItem?.receiptAllocations.filter((allocation) => allocation.receipt.accountingDocument.status === "POSTED" && (!asOf || allocation.receipt.accountingDocument.documentDate <= asOf)).reduce((sum: Prisma.Decimal, allocation) => sum.add(allocation.allocatedAmount), decimal(0)) ?? decimal(0);
     const credited = invoice.creditNotes.filter((note) => note.accountingDocument.status === "POSTED" && (!asOf || note.accountingDocument.documentDate <= asOf)).reduce((sum: Prisma.Decimal, note) => sum.add(note.total), decimal(0));
     return invoice.total.sub(paid).sub(credited);
+  }
+
+  /**
+   * ADR-035 phase 3b-3: a note is filed under its source invoice's branch, and a
+   * user limited to some branches may raise one only on an invoice they can see.
+   */
+  private async noteSourceBranch(client: Prisma.TransactionClient, context: ActorContext,
+    input: { documentType: string; sourceInvoiceId?: bigint | null | undefined }) {
+    if (input.documentType !== "SALES_CREDIT_NOTE" || !input.sourceInvoiceId) return null;
+    const source = await client.salesInvoice.findFirst({
+      where: { id: input.sourceInvoiceId, companyId: context.companyId, accountingDocument: await documentBranchScope(client, context) },
+      select: { accountingDocument: { select: { branchId: true } } },
+    });
+    if (!source) throw new SalesInvoiceError("INVALID_SOURCE_INVOICE");
+    return source.accountingDocument.branchId;
   }
 
   private async prepare(
