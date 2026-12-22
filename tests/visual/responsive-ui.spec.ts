@@ -216,7 +216,10 @@ async function interfaceFailures(page: Page) {
       }
       const range = document.createRange();
       range.selectNodeContents(element);
-      if (range.getClientRects().length > 1) failures.push(`${label(element)} rendered on multiple lines`);
+      // Mixed Arabic and Latin text gives several boxes on one line, so only a box below another one is a second line.
+      const boxes = [...range.getClientRects()].filter((box) => box.width > 0);
+      const firstBottom = Math.min(...boxes.map((box) => box.bottom));
+      if (boxes.some((box) => box.top >= firstBottom - 1)) failures.push(`${label(element)} rendered on multiple lines`);
     }
 
     for (const searchBox of document.querySelectorAll<HTMLElement>('.search-box')) {
@@ -464,7 +467,7 @@ for (const locale of ['ar', 'en', 'ur', 'hi'] as const) {
     await waitForStableInterface(page, { name: 'inventory', path: '', ready: '.workspace-page', kind: 'workspace' });
 
     const tabs = page.locator('.section-tabs button');
-    await expect(tabs).toHaveCount(10);
+    await expect(tabs).toHaveCount(11);
     await tabs.nth(1).click();
     await expect(tabs.nth(1)).toHaveAttribute('aria-selected', 'true');
     await expect(page.locator('.workspace-page .loading')).toHaveCount(0);
