@@ -1,6 +1,7 @@
 import { posCheckoutRejectionResponseComponentSchema, type PosCheckoutRejectionResponseComponent } from "../generated/openapi-request-guards.js";
 import { ReceiptError } from "../receipts/receipt-service.js";
 import { SalesInvoiceError } from "../sales/sales-invoice-ports.js";
+import { PosError } from "./pos-error.js";
 
 export type PosCheckoutRejection = PosCheckoutRejectionResponseComponent;
 const KIND = "POS_CHECKOUT_REJECTION";
@@ -16,7 +17,8 @@ export function readPosCheckoutRejection(body: unknown): PosCheckoutRejection | 
 }
 
 export function classifyPosCheckoutRejection(error: unknown) {
-  if (!(error instanceof SalesInvoiceError) && !(error instanceof ReceiptError)) return null;
+  // The contract enum decides which reasons are final; idempotency reasons stay unsealed.
+  if (!(error instanceof SalesInvoiceError) && !(error instanceof ReceiptError) && !(error instanceof PosError)) return null;
   const parsed = posCheckoutRejectionResponseComponentSchema.safeParse({ code: "POS_CHECKOUT_REJECTED", reason: error.reason });
   if (!parsed.success) return null;
   return { responseStatus: 422 as const, responseBody: { kind: KIND, version: 1, rejection: parsed.data } };

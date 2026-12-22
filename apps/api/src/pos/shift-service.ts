@@ -77,8 +77,9 @@ export class PosShiftService {
     this.commands = new IdempotentCommandExecutor(prisma);
   }
 
-  async list(context: ActorContext, input: { page: number; pageSize: number; status?: "OPEN" | "CLOSED" | undefined }) {
-    const where = { companyId: context.companyId, ...(input.status ? { status: input.status } : {}) };
+  async list(context: ActorContext, input: { page: number; pageSize: number; status?: "OPEN" | "CLOSED" | undefined; cashBankAccountId?: bigint | undefined }) {
+    const where = { companyId: context.companyId, ...(input.status ? { status: input.status } : {}),
+      ...(input.cashBankAccountId ? { cashBankAccountId: input.cashBankAccountId } : {}) };
     const [rows, total] = await this.prisma.$transaction([
       this.prisma.posShift.findMany({
         where,
@@ -149,14 +150,26 @@ export class PosShiftService {
     );
   }
 
+  /** The cashier closes their own shift. */
   close(context: ActorContext, shiftId: bigint, input: PosShiftCloseInput, idempotencyKey: string) {
+    return this.closeShift(context, shiftId, input, idempotencyKey, "CLOSE_POS_SHIFT");
+  }
+
+  /** ADR-105: a supervisor closes any cashier's shift, so an absent cashier never blocks a drawer. */
+  supervisorClose(context: ActorContext, shiftId: bigint, input: PosShiftCloseInput & { closingNote: string }, idempotencyKey: string) {
+    return this.closeShift(context, shiftId, input, idempotencyKey, "SUPERVISOR_CLOSE_POS_SHIFT");
+  }
+
+  private closeShift(context: ActorContext, shiftId: bigint, input: PosShiftCloseInput, idempotencyKey: string,
+    operation: "CLOSE_POS_SHIFT" | "SUPERVISOR_CLOSE_POS_SHIFT") {
+    const supervised = operation === "SUPERVISOR_CLOSE_POS_SHIFT";
     const countedCash = money(input.countedCash);
     const closingNote = input.closingNote?.trim() || null;
     const requestedDate = input.documentDate ? isoDate(input.documentDate) : null;
     return this.commands.execute(
       {
         context,
-        operation: "CLOSE_POS_SHIFT",
+        operation,
         key: idempotencyKey,
         fingerprint: JSON.stringify({ shiftId: shiftId.toString(), countedCash: countedCash.toFixed(4), closingNote,
           documentDate: requestedDate?.toISOString().slice(0, 10) ?? null }),
@@ -174,7 +187,7 @@ export class PosShiftService {
           Prisma.sql`SELECT shift_id FROM pos_open_shifts WHERE cash_bank_account_id=${shift.cashBankAccountId} AND company_id=${context.companyId} FOR UPDATE`,
         );
         if (slot.length !== 1 || slot[0]!.shift_id !== shift.id || shift.status !== "OPEN") throw new PosError("SHIFT_NOT_OPEN");
-        if (shift.openedById !== context.userId) throw new PosError("SHIFT_HELD_BY_OTHER_CASHIER");
+        if (!supervised && shift.openedById !== context.userId) throw new PosError("SHIFT_HELD_BY_OTHER_CASHIER");
         const totals = await this.treasury.totals(tx, context.companyId, shift.id);
         const expectedCash = shift.openingFloat.add(totals.salesTotal).sub(totals.refundsTotal);
         const variance = countedCash.sub(expectedCash);
@@ -229,6 +242,7 @@ export class PosShiftService {
               countedCash: countedCash.toFixed(4),
               variance: variance.toFixed(4),
               varianceDocumentId: varianceDocumentId?.toString() ?? null,
+              ...(supervised ? { supervised: true, openedById: shift.openedById.toString() } : {}),
             },
           },
         });

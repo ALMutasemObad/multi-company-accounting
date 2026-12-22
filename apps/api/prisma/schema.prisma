@@ -846,6 +846,7 @@ model Company {
   cashFlowAccountMappings           CashFlowAccountMapping[]
   posSales                          PosSale[]
   posShifts                         PosShift[]
+  posSettings                       PosSettings?
   posReturns                        PosReturn[]
   customerRefunds                   CustomerRefund[]
   cashTransfers                     CashTransfer[]
@@ -1099,6 +1100,7 @@ model User {
   posSalesCompleted                    PosSale[]                          @relation("PosSaleCompletedBy")
   posShiftsOpened                      PosShift[]                         @relation("PosShiftOpenedBy")
   posShiftsClosed                      PosShift[]                         @relation("PosShiftClosedBy")
+  posSettingsUpdated                   PosSettings[]
   posReturnsCompleted                  PosReturn[]                        @relation("PosReturnCompletedBy")
   professionalProjectsCreated          ProfessionalProject[]              @relation("ProfessionalProjectCreatedBy")
   professionalProjectsUpdated          ProfessionalProject[]              @relation("ProfessionalProjectUpdatedBy")
@@ -1824,7 +1826,7 @@ model DocumentSequence {
   companyId    BigInt     @map("company_id") @db.UnsignedBigInt
   fiscalYearId BigInt     @map("fiscal_year_id") @db.UnsignedBigInt
   documentType String     @map("document_type") @db.VarChar(40)
-  prefix       String     @db.VarChar(20)
+  prefix       String     @db.VarChar(40)
   nextNumber   BigInt     @default(1) @map("next_number") @db.UnsignedBigInt
   padding      Int        @default(6) @db.UnsignedTinyInt
   createdAt    DateTime   @default(now()) @map("created_at")
@@ -4500,6 +4502,20 @@ model PosOpenShift {
   @@unique([shiftId, companyId])
   @@index([cashBankAccountId, companyId])
   @@map("pos_open_shifts")
+}
+
+/// ADR-105: POS policy per company; no row means the defaults.
+model PosSettings {
+  companyId        BigInt   @id @map("company_id") @db.UnsignedBigInt
+  requireOpenShift Boolean  @default(false) @map("require_open_shift")
+  version          Int      @default(1) @db.UnsignedInt
+  updatedById      BigInt   @map("updated_by_id") @db.UnsignedBigInt
+  updatedAt        DateTime @default(now()) @updatedAt @map("updated_at")
+  company          Company  @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  updatedBy        User     @relation(fields: [updatedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([updatedById])
+  @@map("pos_settings")
 }
 
 model PosReturnLine {

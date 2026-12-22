@@ -88,6 +88,8 @@ export type ReverseCommand = PostingCommandBase & {
     tx: Prisma.TransactionClient,
     period: FiscalPeriod,
     documentType: AccountingDocument["documentType"],
+    /** ADR-035: the reversal is numbered in the original document's branch sequence. */
+    branchId: bigint,
   ) => Promise<string>;
   beforeLedger?: (
     tx: Prisma.TransactionClient,
@@ -349,10 +351,12 @@ export class PostingEngine {
     if (original.version !== command.expectedVersion)
       throw command.error("VERSION_CONFLICT");
 
+    const originalBranchId = await this.documentBranch(tx, command.companyId, original);
     const documentNumber = await command.reserveDocumentNumber(
       tx,
       period,
       original.documentType,
+      originalBranchId,
     );
 
     const originalEntries = await tx.journalEntry.findMany({
@@ -401,7 +405,6 @@ export class PostingEngine {
     );
 
     // The reversal belongs to the original's branch, line by line (ADR-035).
-    const originalBranchId = await this.documentBranch(tx, command.companyId, original);
     const reversalDocument = await tx.accountingDocument.create({
       data: {
         companyId: command.companyId,

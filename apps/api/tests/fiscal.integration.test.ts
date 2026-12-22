@@ -100,7 +100,7 @@ describe.runIf(enabled)('fiscal periods and document sequences with MariaDB', ()
 
     const numbers = await Promise.all(Array.from({ length: 10 }, () => fiscal.reserveDocumentNumber({ userId, companyId }, BigInt(created.body.id), 'MANUAL_JOURNAL')));
     expect(new Set(numbers).size).toBe(10);
-    expect(numbers.sort()[0]).toBe('20310101-20311231-000001');
+    expect(numbers.sort()[0]).toBe('BR1-20310101-20311231-000001');
     await agent.patch(`/api/v1/fiscal-years/${created.body.id}`).set('X-CSRF-Token', login.body.csrfToken).send({ startDate: '2031-01-02' }).expect(422);
 
     const company = await prisma!.company.findUniqueOrThrow({ where: { id: companyId } });

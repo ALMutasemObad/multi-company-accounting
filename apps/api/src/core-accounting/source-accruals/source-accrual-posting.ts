@@ -1,3 +1,4 @@
+import { branchDocumentSequence, ensureHeadOfficeBranch } from "../../branches/branch-reference.js";
 import { Prisma, type AccountingDocumentType, type FiscalPeriod } from "@prisma/client";
 import {
   AccountingDefaultMappingError,
@@ -67,17 +68,20 @@ export class SourceAccrualPostingService implements SourceAccrualPort {
       where: { id: input.companyId },
       select: { baseCurrencyId: true },
     });
-    const documentNumber = await this.reserveDocumentNumber(tx, input.companyId, period.fiscalYearId, input.documentType);
+    // ADR-035: the source names the branch (employee advances do); without
+    // one the accrual belongs to the head office.
+    const branchId = input.branchId ?? await ensureHeadOfficeBranch(tx, input.companyId);
+    const documentNumber = await this.reserveDocumentNumber(tx, input.companyId, period.fiscalYearId, input.documentType, branchId);
     const document = await tx.accountingDocument.create({
       data: {
         companyId: input.companyId,
+        branchId,
         fiscalPeriodId: period.id,
         documentType: input.documentType,
         documentNumber,
         documentDate: input.documentDate,
         description: input.description,
         createdBy: input.actorUserId,
-        branchId: input.branchId ?? null,
       },
     });
 
@@ -138,8 +142,8 @@ export class SourceAccrualPostingService implements SourceAccrualPort {
       actorUserId: input.actorUserId,
       reversalDate: input.reversalDate,
       description: () => input.description,
-      reserveDocumentNumber: (postingTx, period, documentType) =>
-        this.reserveDocumentNumber(postingTx, input.companyId, period.fiscalYearId, documentType),
+      reserveDocumentNumber: (postingTx, period, documentType, branchId) =>
+        this.reserveDocumentNumber(postingTx, input.companyId, period.fiscalYearId, documentType, branchId),
       error: postingError,
     });
     return {
@@ -189,14 +193,15 @@ export class SourceAccrualPostingService implements SourceAccrualPort {
     tx: Prisma.TransactionClient,
     companyId: bigint,
     fiscalYearId: bigint,
-    documentType: string,
+    baseDocumentType: string,
+    branchId: bigint,
   ) {
     const year = await tx.fiscalYear.findFirst({
       where: { id: fiscalYearId, companyId },
       select: { startDate: true, endDate: true },
     });
     if (!year) throw new SourceAccrualError("PERIOD_CLOSED");
-    const prefix = `${iso(year.startDate).replaceAll("-", "")}-${iso(year.endDate).replaceAll("-", "")}-`;
+    const { documentType, prefix } = await branchDocumentSequence(tx, companyId, branchId, baseDocumentType, `${iso(year.startDate).replaceAll("-", "")}-${iso(year.endDate).replaceAll("-", "")}-`);
     const sequence = await tx.documentSequence.upsert({
       where: { fiscalYearId_documentType: { fiscalYearId, documentType } },
       update: {},

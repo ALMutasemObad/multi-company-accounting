@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { Prisma, type AccountingDocument, type PrismaClient } from "@prisma/client";
 import { appendAudit } from "../audit/prisma-audit-append-adapter.js";
-import { ensureHeadOfficeBranch, userBranchScope } from "../branches/branch-reference.js";
+import { branchDocumentSequence, ensureHeadOfficeBranch, userBranchScope } from "../branches/branch-reference.js";
 import {
   PostingEngine,
   type PostingEntryPlan,
@@ -169,7 +169,7 @@ export class FixedAssetDepreciationService {
               companyId: context.companyId,
               fiscalPeriodId: period.id,
               documentType: DOCUMENT_TYPE,
-              documentNumber: await this.reserveInTransaction(tx, context.companyId, period.fiscalYearId),
+              documentNumber: await this.reserveInTransaction(tx, context.companyId, period.fiscalYearId, null),
               documentDate: plan.documentDate,
               description: input.description?.trim() || `إهلاك الأصول الثابتة لشهر ${input.month}`,
               createdBy: context.userId,
@@ -292,8 +292,8 @@ export class FixedAssetDepreciationService {
         actorUserId: context.userId,
         reversalDate: new Date(`${input.reversalDate}T00:00:00.000Z`),
         description: (original) => `عكس ${original.documentNumber}: ${input.reason.trim()}`,
-        reserveDocumentNumber: (sequenceTx, period) =>
-          this.reserveInTransaction(sequenceTx, context.companyId, period.fiscalYearId),
+        reserveDocumentNumber: (sequenceTx, period, _type, branchId) =>
+          this.reserveInTransaction(sequenceTx, context.companyId, period.fiscalYearId, branchId),
         error: (reason) => this.postingError(reason),
       });
       // The month is free to run again.
@@ -547,14 +547,25 @@ export class FixedAssetDepreciationService {
     }
   }
 
-  private async reserveInTransaction(tx: Prisma.TransactionClient, companyId: bigint, fiscalYearId: bigint) {
+  private async reserveInTransaction(
+    tx: Prisma.TransactionClient,
+    companyId: bigint,
+    fiscalYearId: bigint,
+    branchId: bigint | null,
+  ) {
     const year = await tx.fiscalYear.findFirst({ where: { id: fiscalYearId, companyId } });
     if (!year) throw new FixedAssetError("NOT_FOUND");
-    const prefix = `${isoDate(year.startDate).replaceAll("-", "")}-${isoDate(year.endDate).replaceAll("-", "")}-`;
+    const { documentType, prefix } = await branchDocumentSequence(
+      tx,
+      companyId,
+      branchId,
+      DOCUMENT_TYPE,
+      `${isoDate(year.startDate).replaceAll("-", "")}-${isoDate(year.endDate).replaceAll("-", "")}-`,
+    );
     const sequence = await tx.documentSequence.upsert({
-      where: { fiscalYearId_documentType: { fiscalYearId, documentType: DOCUMENT_TYPE }, companyId },
+      where: { fiscalYearId_documentType: { fiscalYearId, documentType }, companyId },
       update: {},
-      create: { companyId, fiscalYearId, documentType: DOCUMENT_TYPE, prefix },
+      create: { companyId, fiscalYearId, documentType, prefix },
     });
     await tx.$executeRaw`UPDATE document_sequences SET next_number=LAST_INSERT_ID(next_number + 1), updated_at=CURRENT_TIMESTAMP(3) WHERE id=${sequence.id}`;
     const rows = await tx.$queryRaw<Array<{ value: bigint }>>`SELECT LAST_INSERT_ID() AS value`;

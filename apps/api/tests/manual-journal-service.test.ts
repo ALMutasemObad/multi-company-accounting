@@ -103,6 +103,7 @@ function updateFixture(document = currentDocument(), changedCount = 1) {
   };
   const tx = {
     $queryRaw: queryRaw,
+    ...documentBranchMocks(),
     accountingDocument,
     fiscalPeriod: { findFirst: vi.fn().mockResolvedValue(openPeriod) },
     journalLine: { deleteMany: vi.fn().mockResolvedValue({ count: 2 }) },
@@ -276,6 +277,7 @@ describe("ManualJournal account writer protocol", () => {
     const updateMany = vi.fn().mockResolvedValue({ count: 1 });
     const tx = {
       $queryRaw: queryRaw,
+      ...documentBranchMocks(),
       accountingDocument: {
         findFirst,
         updateMany,
