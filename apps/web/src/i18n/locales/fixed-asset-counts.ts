@@ -21,7 +21,7 @@ export const fixedAssetCountsCopy = {
     applyMovesHint: "كل نقل تعديل عادي على بطاقة الأصل ويُحفظ في سجل التدقيق.",
     completed: "تم إقفال الجرد.", movedCards: "نُقل {count} أصل.", skippedCards: "لم يُنقل {count} أصل لأنه في فرع لا تملك صلاحيته أو ملغى: {codes}",
     cancel: "إلغاء الجرد", cancelPrompt: "سبب إلغاء الجرد {code}؟", cancelled: "تم إلغاء الجرد.", cancelReason: "سبب الإلغاء",
-    readOnly: "هذا الجرد مقفل ولا يقبل مسحًا.", noLines: "لا توجد سطور تطابق هذا العرض",
+    readOnly: "هذا الجرد مقفل ولا يقبل مسحًا.", reportXlsx: "تقرير الجرد Excel", reportPdf: "تقرير الجرد PDF", reportDownloaded: "تم تنزيل تقرير الجرد.", noLines: "لا توجد سطور تطابق هذا العرض",
   },
   en: {
     view: "Asset counts", description: "Open a count for a branch, scan each asset's code or serial, then complete it to see what is missing or out of place. A count creates no journal entry.",
@@ -44,7 +44,7 @@ export const fixedAssetCountsCopy = {
     applyMovesHint: "Each move is an ordinary change to the asset card and is kept in the audit log.",
     completed: "Count completed.", movedCards: "{count} assets moved.", skippedCards: "{count} assets were not moved because they are in a branch you cannot change or are voided: {codes}",
     cancel: "Cancel count", cancelPrompt: "Why cancel count {code}?", cancelled: "Count cancelled.", cancelReason: "Cancel reason",
-    readOnly: "This count is closed and takes no scans.", noLines: "No lines match this view",
+    readOnly: "This count is closed and takes no scans.", reportXlsx: "Count report Excel", reportPdf: "Count report PDF", reportDownloaded: "Count report downloaded.", noLines: "No lines match this view",
   },
   ur: {
     view: "اثاثوں کی گنتی", description: "کسی شاخ کی گنتی کھولیں، ہر اثاثے کا کوڈ یا سیریل نمبر اسکین کریں، پھر گنتی مکمل کریں تاکہ گم شدہ اور غلط جگہ پر موجود اثاثے نظر آئیں۔ گنتی کوئی جرنل اندراج نہیں بناتی۔",
@@ -67,7 +67,7 @@ export const fixedAssetCountsCopy = {
     applyMovesHint: "ہر منتقلی اثاثہ کارڈ میں عام تبدیلی ہے اور آڈٹ لاگ میں محفوظ ہوتی ہے۔",
     completed: "گنتی مکمل ہو گئی۔", movedCards: "{count} اثاثے منتقل ہوئے۔", skippedCards: "{count} اثاثے منتقل نہیں ہوئے کیونکہ وہ ایسی شاخ میں ہیں جس کا اختیار آپ کے پاس نہیں یا منسوخ ہیں: {codes}",
     cancel: "گنتی منسوخ کریں", cancelPrompt: "گنتی {code} منسوخ کرنے کی وجہ؟", cancelled: "گنتی منسوخ ہو گئی۔", cancelReason: "منسوخی کی وجہ",
-    readOnly: "یہ گنتی بند ہے اور اسکین قبول نہیں کرتی۔", noLines: "اس منظر سے کوئی سطر مطابقت نہیں رکھتی",
+    readOnly: "یہ گنتی بند ہے اور اسکین قبول نہیں کرتی۔", reportXlsx: "گنتی رپورٹ Excel", reportPdf: "گنتی رپورٹ PDF", reportDownloaded: "گنتی رپورٹ ڈاؤن لوڈ ہو گئی۔", noLines: "اس منظر سے کوئی سطر مطابقت نہیں رکھتی",
   },
   hi: {
     view: "परिसंपत्ति गणना", description: "किसी शाखा की गणना खोलें, हर परिसंपत्ति का कोड या सीरियल नंबर स्कैन करें, फिर गणना पूरी करें ताकि गुम और गलत जगह पर मिली परिसंपत्तियाँ दिखें। गणना कोई जर्नल प्रविष्टि नहीं बनाती।",
@@ -90,6 +90,6 @@ export const fixedAssetCountsCopy = {
     applyMovesHint: "हर स्थानांतरण परिसंपत्ति कार्ड में सामान्य बदलाव है और ऑडिट लॉग में रहता है।",
     completed: "गणना पूरी हुई।", movedCards: "{count} परिसंपत्तियाँ स्थानांतरित हुईं।", skippedCards: "{count} परिसंपत्तियाँ स्थानांतरित नहीं हुईं क्योंकि वे ऐसी शाखा में हैं जिसका अधिकार आपके पास नहीं या रद्द हैं: {codes}",
     cancel: "गणना रद्द करें", cancelPrompt: "गणना {code} रद्द करने का कारण?", cancelled: "गणना रद्द हुई।", cancelReason: "रद्द करने का कारण",
-    readOnly: "यह गणना बंद है और स्कैन स्वीकार नहीं करती।", noLines: "इस दृश्य से कोई पंक्ति मेल नहीं खाती",
+    readOnly: "यह गणना बंद है और स्कैन स्वीकार नहीं करती।", reportXlsx: "गणना रिपोर्ट Excel", reportPdf: "गणना रिपोर्ट PDF", reportDownloaded: "गणना रिपोर्ट डाउनलोड हो गई।", noLines: "इस दृश्य से कोई पंक्ति मेल नहीं खाती",
   },
 } as const;

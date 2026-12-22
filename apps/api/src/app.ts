@@ -70,6 +70,7 @@ import { createFixedAssetAcquisitionRouter } from './fixed-assets/fixed-asset-ac
 import type { FixedAssetAcquisitionService } from './fixed-assets/fixed-asset-acquisition-service.js';
 import type { FixedAssetService } from './fixed-assets/fixed-asset-service.js';
 import { createFixedAssetCountRouter } from './fixed-assets/fixed-asset-count-router.js';
+import { createFixedAssetCountReportRouter, type FixedAssetCountReportService } from './fixed-assets/fixed-asset-count-report-router.js';
 import type { FixedAssetCountService } from './fixed-assets/fixed-asset-count-service.js';
 import { createFixedAssetImportRouter } from './fixed-assets/fixed-asset-import-router.js';
 import type { FixedAssetImportService } from './fixed-assets/fixed-asset-import-service.js';
@@ -148,6 +149,8 @@ import type { InventoryBinLocationService } from './inventory/bin-locations/bin-
 import { createInventoryBinLocationRouter } from './inventory/bin-locations/bin-location-router.js';
 import type { InventoryReorderLevelService } from './inventory/reorder-levels/reorder-level-service.js';
 import { createInventoryReorderLevelRouter } from './inventory/reorder-levels/reorder-level-router.js';
+import type { InventoryStockCardService } from './inventory/stock-card/stock-card-service.js';
+import { createInventoryStockCardRouter } from './inventory/stock-card/stock-card-router.js';
 import type { BankReconciliationService } from './treasury/reconciliation/reconciliation-service.js';
 import { createBankReconciliationRouter } from './treasury/reconciliation/reconciliation-router.js';
 import { BankReconciliationRolloutPolicy } from './treasury/reconciliation/reconciliation-rollout.js';
@@ -296,6 +299,7 @@ export type AppServices = {
   inventoryAgingReport?: InventoryAgingReportService;
   inventoryBinLocations?: InventoryBinLocationService;
   inventoryReorderLevels?: InventoryReorderLevelService;
+  inventoryStockCard?: InventoryStockCardService;
   receipts?: ReceiptService;
   suppliers?: SupplierService;
   payments?: PaymentService;
@@ -321,6 +325,7 @@ export type AppServices = {
   fixedAssets?: FixedAssetService;
   fixedAssetAcquisitions?: FixedAssetAcquisitionService;
   fixedAssetCounts?: FixedAssetCountService;
+  fixedAssetCountReport?: FixedAssetCountReportService;
   fixedAssetLabels?: FixedAssetLabelService;
   fixedAssetImport?: FixedAssetImportService;
   fixedAssetDepreciation?: FixedAssetDepreciationService;
@@ -563,6 +568,7 @@ export function createApp(config: AppConfig, services: AppServices = {}) {
   if (services.auth && services.inventoryAgingReport) app.use('/api/v1', createInventoryAgingReportRouter(services.auth, services.inventoryAgingReport));
   if (services.auth && services.inventoryBinLocations) app.use('/api/v1', createInventoryBinLocationRouter(services.auth, services.inventoryBinLocations));
   if (services.auth && services.inventoryReorderLevels) app.use('/api/v1', createInventoryReorderLevelRouter(services.auth, services.inventoryReorderLevels));
+  if (services.auth && services.inventoryStockCard) app.use('/api/v1', createInventoryStockCardRouter(services.auth, services.inventoryStockCard));
   if (services.auth && services.receipts) app.use('/api/v1', createReceiptRouter(services.auth, services.receipts));
   if (services.auth && services.suppliers) app.use('/api/v1', createSupplierRouter(services.auth, services.suppliers));
   if (services.auth && services.payments) app.use('/api/v1', createPaymentRouter(services.auth, services.payments));
@@ -583,6 +589,7 @@ export function createApp(config: AppConfig, services: AppServices = {}) {
   if (services.auth && services.fixedAssetAcquisitions) app.use('/api/v1', createFixedAssetAcquisitionRouter(services.auth, services.fixedAssetAcquisitions));
   if (services.auth && services.fixedAssets) app.use('/api/v1', createFixedAssetRouter(services.auth, services.fixedAssets));
   if (services.auth && services.fixedAssetCounts) app.use('/api/v1', createFixedAssetCountRouter(services.auth, services.fixedAssetCounts));
+  if (services.auth && services.fixedAssetCountReport) app.use('/api/v1', createFixedAssetCountReportRouter(services.auth, services.fixedAssetCountReport));
   if (services.auth && services.fixedAssetLabels) app.use('/api/v1', createFixedAssetLabelRouter(services.auth, services.fixedAssetLabels));
   if (services.auth && services.fixedAssetDepreciation) app.use('/api/v1', createFixedAssetDepreciationRouter(services.auth, services.fixedAssetDepreciation));
   if (services.auth && services.fixedAssetDisposals) app.use('/api/v1', createFixedAssetDisposalRouter(services.auth, services.fixedAssetDisposals));
