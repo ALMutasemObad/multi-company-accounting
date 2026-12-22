@@ -3,6 +3,7 @@ import { api, idempotencyKey } from "./api";
 import { useAuthorization } from "./authorization-context";
 import { formatMoney } from "./domain";
 import { localizedReferenceName, translate as t, type TranslationKey } from "./i18n";
+import { PurchaseRequestPrint } from "./PurchaseRequestPrint";
 import { ReferenceCombobox } from "./ReferenceCombobox";
 import type { Account, Currency, InventoryItem, ListResponse, Supplier, Warehouse } from "./types";
 import { Button, Modal, Spinner } from "./ui";
@@ -171,6 +172,7 @@ function RequestDetails({ request, currencies, canManage, canOrder, busy, onClos
   const [prices, setPrices] = useState<Record<number, string>>(() => Object.fromEntries(request.lines.map((line) => [line.lineNumber, line.estimatedUnitPrice])));
   const [accounts, setAccounts] = useState<Record<number, { id: string; label: string }>>({});
   const [ordering, setOrdering] = useState(false);
+  const [printing, setPrinting] = useState(false);
   const attempt = useRef<{ body: string; key: string } | null>(null);
 
   async function createOrder(event: FormEvent) {
@@ -191,6 +193,8 @@ function RequestDetails({ request, currencies, canManage, canOrder, busy, onClos
   }
 
   return <Modal title={`${request.code} — ${requestStatus(request.status)}`} description={`${request.requestedBy.displayName} · ${request.requestDate}${request.neededBy ? ` → ${request.neededBy}` : ""}`} onClose={onClose} wide>
+    {request.status !== "CANCELLED" && <div className="detail-actions"><Button variant="secondary" icon="print" onClick={() => setPrinting(true)}>{t("purchaseRequests.print.action")}</Button></div>}
+    {printing && <PurchaseRequestPrint request={request} onDone={() => setPrinting(false)} />}
     <p>{request.purpose}</p>
     {request.warehouse && <p>{t("invoiceInventory.warehouse")}: <bdi>{referenceLabel(request.warehouse)}</bdi></p>}
     {request.status === "DRAFT" && request.lastRejectionReason && <div className="inline-notice warning" role="status">{t("purchaseRequests.rejectedReason")}: {request.lastRejectionReason}</div>}
