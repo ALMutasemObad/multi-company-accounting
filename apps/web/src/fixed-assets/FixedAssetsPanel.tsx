@@ -10,6 +10,7 @@ import { FixedAssetImportModal } from "./FixedAssetImportModal";
 import { FixedAssetDepreciationSection, useDepreciationCopy } from "./FixedAssetDepreciationSection";
 import { FixedAssetDisposalForm, FixedAssetDisposalSection, fixedAssetDisposalAccess, useDisposalCopy } from "./FixedAssetDisposalSection";
 import { FixedAssetRegisterReportSection, useRegisterReportCopy } from "./FixedAssetRegisterReportSection";
+import { FixedAssetExpiriesSection, useExpiriesCopy } from "./FixedAssetExpiriesSection";
 import { FixedAssetMaintenanceSection, useMaintenanceCopy } from "./FixedAssetMaintenanceSection";
 import { FixedAssetMoveForm, FixedAssetMovementsSection, useMovementsCopy } from "./FixedAssetMovementsSection";
 import { FixedAssetAcquisitionSection, fixedAssetAcquisitionAccess, useAcquisitionCopy } from "./FixedAssetAcquisitionSection";
@@ -60,6 +61,7 @@ export function fixedAssetPayload(values: {
   categoryId: string; branchId: string; nameAr: string; nameEn: string; description: string; serialNumber: string;
   acquisitionDate: string; acquisitionCost: string; location: string; custodianName: string;
   depreciationStartDate?: string; usefulLifeMonths?: string; residualValue?: string; openingAccumulatedDepreciation?: string;
+  warrantyEndDate?: string; insurerName?: string; insurancePolicyNumber?: string; insuranceEndDate?: string;
 }) {
   const optional = (value: string) => value.trim() || null;
   // ADR-046: empty depreciation figures fall back to the acquisition date, the
@@ -82,6 +84,11 @@ export function fixedAssetPayload(values: {
     ...(values.openingAccumulatedDepreciation === undefined
       ? {}
       : { openingAccumulatedDepreciation: moneyText(values.openingAccumulatedDepreciation || "0") }),
+    // ADR-103: empty cover fields mean no warranty or policy on the card.
+    ...(values.warrantyEndDate === undefined ? {} : { warrantyEndDate: optional(values.warrantyEndDate) }),
+    ...(values.insurerName === undefined ? {} : { insurerName: optional(values.insurerName) }),
+    ...(values.insurancePolicyNumber === undefined ? {} : { insurancePolicyNumber: optional(values.insurancePolicyNumber) }),
+    ...(values.insuranceEndDate === undefined ? {} : { insuranceEndDate: optional(values.insuranceEndDate) }),
   };
 }
 
@@ -91,12 +98,13 @@ export function FixedAssetsPanel({ notify }: { notify: Notice }) {
   const copy = useFixedAssetsCopy();
   const { permissionSet } = useAuthorization();
   const { canView, canManage, canPrint } = fixedAssetAccess(permissionSet);
-  const [view, setView] = useState<"assets" | "categories" | "counts" | "depreciation" | "disposals" | "purchases" | "registerReport">("assets");
+  const [view, setView] = useState<"assets" | "categories" | "counts" | "depreciation" | "disposals" | "purchases" | "registerReport" | "expiries">("assets");
   const acquisitionCopy = useAcquisitionCopy();
   const { canAcquire } = fixedAssetAcquisitionAccess(permissionSet);
   const depreciationCopy = useDepreciationCopy();
   const disposalCopy = useDisposalCopy();
   const registerReportCopy = useRegisterReportCopy();
+  const expiriesCopy = useExpiriesCopy();
   const { locale } = useI18n();
   const countsTab = localizedCopyFor(fixedAssetCountsCopy, locale, "ar").view;
   const [categories, setCategories] = useState<FixedAssetCategory[]>([]);
@@ -121,6 +129,7 @@ export function FixedAssetsPanel({ notify }: { notify: Notice }) {
       <Button variant={view === "depreciation" ? "primary" : "secondary"} onClick={() => setView("depreciation")}>{depreciationCopy.view}</Button>
       <Button variant={view === "disposals" ? "primary" : "secondary"} onClick={() => setView("disposals")}>{disposalCopy.view}</Button>
       <Button variant={view === "registerReport" ? "primary" : "secondary"} onClick={() => setView("registerReport")}>{registerReportCopy.view}</Button>
+      <Button variant={view === "expiries" ? "primary" : "secondary"} onClick={() => setView("expiries")}>{expiriesCopy.view}</Button>
       {canAcquire && <Button variant={view === "purchases" ? "primary" : "secondary"} onClick={() => setView("purchases")}>{acquisitionCopy.view}</Button>}
     </div>
     {view === "assets"
@@ -133,6 +142,8 @@ export function FixedAssetsPanel({ notify }: { notify: Notice }) {
             ? <FixedAssetDisposalSection permissionSet={permissionSet} notify={notify} />
             : view === "registerReport"
               ? <FixedAssetRegisterReportSection categories={categories} notify={notify} />
+            : view === "expiries"
+              ? <FixedAssetExpiriesSection categories={categories} notify={notify} />
             : view === "purchases"
               ? <FixedAssetAcquisitionSection permissionSet={permissionSet} notify={notify} />
         : <CategoriesSection copy={copy} canManage={canManage} categories={categories} notify={notify} onChanged={() => setCategoriesKey((key) => key + 1)} />}
@@ -227,7 +238,7 @@ function AssetsSection({ copy, canManage, canPrint, canDispose, categories, noti
         <thead><tr><th>{copy.code}</th><th>{copy.name}</th><th>{copy.category}</th><th>{copy.branch}</th><th>{copy.location}</th><th>{copy.custodian}</th><th>{copy.acquisitionCost}</th><th>{copy.status}</th><th>{copy.actions}</th></tr></thead>
         <tbody>{rows.map((asset) => <tr key={asset.id}>
           <td><strong dir="ltr">{asset.code}</strong>{asset.serialNumber && <small dir="ltr">{asset.serialNumber}</small>}</td>
-          <td><strong>{localizedReferenceName(asset)}</strong><small dir="ltr">{asset.acquisitionDate}</small></td>
+          <td><strong>{localizedReferenceName(asset)}</strong><small dir="ltr">{asset.acquisitionDate}</small>{(asset.warrantyEndDate || asset.insuranceEndDate) && <small>{[asset.warrantyEndDate ? `${copy.warrantyUntil} ${asset.warrantyEndDate}` : "", asset.insuranceEndDate ? `${copy.insuranceUntil} ${asset.insuranceEndDate}` : ""].filter(Boolean).join(" · ")}</small>}</td>
           <td>{localizedReferenceName(asset.category)}</td>
           <td>{localizedReferenceName(asset.branch)}</td>
           <td>{asset.location || "—"}</td>
@@ -274,6 +285,8 @@ function AssetForm({ copy, asset, categories, branches, onClose, onSaved }: {
     acquisitionDate: asset?.acquisitionDate ?? "", acquisitionCost: asset?.acquisitionCost ?? "", location: asset?.location ?? "", custodianName: asset?.custodianName ?? "",
     depreciationStartDate: asset?.depreciationStartDate ?? "", usefulLifeMonths: asset?.usefulLifeMonths?.toString() ?? "",
     residualValue: asset?.residualValue ?? "", openingAccumulatedDepreciation: asset?.openingAccumulatedDepreciation ?? "",
+    warrantyEndDate: asset?.warrantyEndDate ?? "", insurerName: asset?.insurerName ?? "",
+    insurancePolicyNumber: asset?.insurancePolicyNumber ?? "", insuranceEndDate: asset?.insuranceEndDate ?? "",
   });
   const depreciationCopy = useDepreciationCopy();
   const movementsCopy = useMovementsCopy();
@@ -337,6 +350,13 @@ function AssetForm({ copy, asset, categories, branches, onClose, onSaved }: {
         <label><span>{depreciationCopy.residualValue}</span><input dir="ltr" inputMode="decimal" pattern="[0-9]+(\.[0-9]{1,4})?" value={values.residualValue} onChange={set("residualValue")} /></label>
         <label><span>{depreciationCopy.openingAccumulated}</span><input dir="ltr" inputMode="decimal" pattern="[0-9]+(\.[0-9]{1,4})?" value={values.openingAccumulatedDepreciation} onChange={set("openingAccumulatedDepreciation")} /><small>{depreciationCopy.openingAccumulatedHint}</small></label>
         {summary && <p className="full">{depreciationCopy.accumulatedDepreciation}: <span dir="ltr">{summary.accumulatedDepreciation}</span> · {depreciationCopy.netBookValue}: <span dir="ltr">{summary.netBookValue}</span></p>}
+      </fieldset>
+      <fieldset className="form-grid">
+        <legend>{copy.coverSection}</legend>
+        <label><span>{copy.warrantyEndDate}</span><input type="date" dir="ltr" value={values.warrantyEndDate} onChange={set("warrantyEndDate")} /></label>
+        <label><span>{copy.insurerName}</span><input value={values.insurerName} onChange={set("insurerName")} maxLength={160} /></label>
+        <label><span>{copy.insurancePolicyNumber}</span><input dir="ltr" value={values.insurancePolicyNumber} onChange={set("insurancePolicyNumber")} maxLength={80} /></label>
+        <label><span>{copy.insuranceEndDate}</span><input type="date" dir="ltr" value={values.insuranceEndDate} onChange={set("insuranceEndDate")} /></label>
       </fieldset>
       <div className="form-actions"><Button type="button" variant="ghost" onClick={onClose}>{copy.cancel}</Button><Button type="submit" disabled={saving}>{saving ? copy.saving : copy.save}</Button></div>
     </form>

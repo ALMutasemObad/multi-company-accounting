@@ -147,6 +147,7 @@ import { FixedAssetDepreciationService } from './fixed-assets/fixed-asset-deprec
 import { FixedAssetAcquisitionService } from './fixed-assets/fixed-asset-acquisition-service.js';
 import { FixedAssetDisposalService } from './fixed-assets/fixed-asset-disposal-service.js';
 import { FixedAssetRegisterReportService } from './fixed-assets/fixed-asset-register-report-service.js';
+import { FixedAssetExpiriesService } from './fixed-assets/fixed-asset-expiries-service.js';
 import { FixedAssetMaintenanceService } from './fixed-assets/fixed-asset-maintenance-service.js';
 import { FixedAssetMovementService } from './fixed-assets/fixed-asset-movement-service.js';
 import { userBranchScope } from './branches/branch-reference.js';
@@ -549,6 +550,7 @@ async function startServer() {
     fixedAssetDepreciation: new FixedAssetDepreciationService(database),
     fixedAssetDisposals,
     fixedAssetRegisterReport: new FixedAssetRegisterReportService(database, userBranchScope),
+    fixedAssetExpiries: new FixedAssetExpiriesService(database, userBranchScope),
     fixedAssetMaintenance: new FixedAssetMaintenanceService(database),
     fixedAssetMovements: new FixedAssetMovementService(database),
     posContext: createCashierContextService(database),
