@@ -1,3 +1,4 @@
+import { ensureHeadOfficeBranch } from "../src/branches/branch-reference.js";
 import express from "express";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -36,7 +37,7 @@ describe.runIf(enabled)("trial balance and aging exports with MariaDB", () => {
     await prisma!.fiscalYear.deleteMany({ where: { companyId: target } });
     await prisma!.account.deleteMany({ where: { companyId: target } });
     await prisma!.companyCurrency.deleteMany({ where: { companyId: target } });
-    await prisma!.company.delete({ where: { id: target } });
+    await prisma!.branch.deleteMany({ where: { companyId: target } }); await prisma!.masterDataCodeSequence.deleteMany({ where: { companyId: target } }); await prisma!.company.delete({ where: { id: target } });
   }
 
   async function fixture(name: string, amount: string) {
@@ -66,9 +67,10 @@ describe.runIf(enabled)("trial balance and aging exports with MariaDB", () => {
     const periodId = year.periods[0]!.id;
     const customer = await prisma!.customer.create({ data: { companyId: company.id, receivableAccountId: receivable.id, code: "CUS-EXP", nameAr: "عميل التصدير" } });
     const supplier = await prisma!.supplier.create({ data: { companyId: company.id, payableAccountId: payable.id, code: "SUP-EXP", nameAr: "مورد التصدير" } });
+    const headOfficeId = await ensureHeadOfficeBranch(prisma!, company.id);
     const document = (documentType: "SALES_INVOICE" | "PURCHASE_INVOICE" | "MANUAL_JOURNAL", number: string) =>
       prisma!.accountingDocument.create({
-        data: {
+        data: { branchId: headOfficeId,
           companyId: company.id, fiscalPeriodId: periodId, documentType, documentNumber: number,
           documentDate: new Date("2058-05-01T00:00:00.000Z"), description: "مستند اختبار التصدير",
           status: "POSTED", createdBy: userId, postedBy: userId, postedAt: new Date(),

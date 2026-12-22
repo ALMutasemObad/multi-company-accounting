@@ -276,10 +276,8 @@ export function CompanyProfilePanel({ notify }: { notify: Notice }) {
     return () => controller.abort();
   }, [canViewCompliance]);
 
-  useEffect(() => {
-    if (view === "business" && !canViewProfile && canViewCompliance) setView("compliance");
-    if (view === "compliance" && !canViewCompliance && canViewProfile) setView("business");
-  }, [canViewCompliance, canViewProfile, view]);
+  if (view === "business" && !canViewProfile && canViewCompliance) setView("compliance");
+  if (view === "compliance" && !canViewCompliance && canViewProfile) setView("business");
 
   async function saveProfile(event: FormEvent) {
     event.preventDefault(); if (!profile || !canManageProfile || saving) return;

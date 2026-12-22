@@ -233,6 +233,8 @@ export class EmployeeExpenseService {
           documentType: "EMPLOYEE_EXPENSE_ACCRUAL",
           documentDate,
           description,
+          // ADR-035 phase 3b-3: the claim is filed under the employee's branch.
+          branchId: await this.employees.branchOf(tx, context.companyId, claim.employeeId),
           lines: [
             ...claim.lines.map((line) => ({
               key: "EMPLOYEE_EXPENSE_DEFAULT" as const,

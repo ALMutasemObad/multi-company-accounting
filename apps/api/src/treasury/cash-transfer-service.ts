@@ -62,6 +62,7 @@ const date = (v: string) => new Date(`${v}T00:00:00.000Z`);
 const isoDate = (v: Date) => v.toISOString().slice(0, 10);
 
 const documentJson = (v: AccountingDocument) => ({
+  branchId: v.branchId?.toString() ?? null,
   id: v.id.toString(),
   documentType: v.documentType,
   documentNumber: v.documentNumber,

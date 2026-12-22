@@ -10,4 +10,6 @@ export interface PayrollEmployeePort {
   findById(tx: Prisma.TransactionClient, companyId: bigint, id: bigint): Promise<PayrollEmployee | null>;
   lock(tx: Prisma.TransactionClient, companyId: bigint, ids: readonly bigint[]): Promise<PayrollEmployee[]>;
   find(tx: Prisma.TransactionClient, companyId: bigint, publicId: string): Promise<PayrollEmployee | null>;
+  /** ADR-035 phase 3b-3: each employee's branch by public id; null means the head office. */
+  branches(tx: Prisma.TransactionClient, companyId: bigint, publicIds: readonly string[]): Promise<Map<string, bigint | null>>;
 }

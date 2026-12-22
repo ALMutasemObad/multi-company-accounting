@@ -1,3 +1,4 @@
+import { ensureHeadOfficeBranch } from "../src/branches/branch-reference.js";
 import { hash, verify } from 'argon2';
 import { Prisma } from '@prisma/client';
 import { createHash } from 'node:crypto';
@@ -283,9 +284,9 @@ describe.runIf(enabled)('manual journal lifecycle with MariaDB', () => {
     const base = await prisma!.company.findUniqueOrThrow({ where: { id: companyId } });
     const foreignCompany = await prisma!.company.create({ data: { organizationId: base.organizationId, baseCurrencyId: base.baseCurrencyId, name: 'IT-JRN شركة عزل', timezone: 'Asia/Riyadh' } });
     const foreignYear = await prisma!.fiscalYear.create({ data: { companyId: foreignCompany.id, name: 'IT-JRN-F-2042', startDate: new Date('2042-01-01'), endDate: new Date('2042-12-31'), periods: { create: [{ periodNumber: 1, name: '2042', startDate: new Date('2042-01-01'), endDate: new Date('2042-12-31') }] } }, include: { periods: true } });
-    const foreignDocument = await prisma!.accountingDocument.create({ data: { companyId: foreignCompany.id, fiscalPeriodId: foreignYear.periods[0]!.id, documentType: 'MANUAL_JOURNAL', documentNumber: 'FOREIGN-1', documentDate: new Date('2042-01-01'), description: 'IT-JRN أجنبي', createdBy: adminUserId } });
+    const foreignDocument = await prisma!.accountingDocument.create({ data: { branchId: await ensureHeadOfficeBranch(prisma!, foreignCompany.id), companyId: foreignCompany.id, fiscalPeriodId: foreignYear.periods[0]!.id, documentType: 'MANUAL_JOURNAL', documentNumber: 'FOREIGN-1', documentDate: new Date('2042-01-01'), description: 'IT-JRN أجنبي', createdBy: adminUserId } });
     try { await admin.get(`/api/v1/manual-journals/${foreignDocument.id}`).expect(404); }
-    finally { await prisma!.accountingDocument.delete({ where: { id: foreignDocument.id } }); await prisma!.fiscalPeriod.deleteMany({ where: { fiscalYearId: foreignYear.id } }); await prisma!.fiscalYear.delete({ where: { id: foreignYear.id } }); await prisma!.company.delete({ where: { id: foreignCompany.id } }); }
+    finally { await prisma!.accountingDocument.delete({ where: { id: foreignDocument.id } }); await prisma!.fiscalPeriod.deleteMany({ where: { fiscalYearId: foreignYear.id } }); await prisma!.fiscalYear.delete({ where: { id: foreignYear.id } }); await prisma!.branch.deleteMany({ where: { companyId: foreignCompany.id } }); await prisma!.masterDataCodeSequence.deleteMany({ where: { companyId: foreignCompany.id } }); await prisma!.company.delete({ where: { id: foreignCompany.id } }); }
   });
 
   it('serializes posting against period close with one shared period lock', async () => {
