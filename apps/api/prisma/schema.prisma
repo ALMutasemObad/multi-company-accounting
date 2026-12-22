@@ -1826,7 +1826,7 @@ model DocumentSequence {
   companyId    BigInt     @map("company_id") @db.UnsignedBigInt
   fiscalYearId BigInt     @map("fiscal_year_id") @db.UnsignedBigInt
   documentType String     @map("document_type") @db.VarChar(40)
-  prefix       String     @db.VarChar(20)
+  prefix       String     @db.VarChar(40)
   nextNumber   BigInt     @default(1) @map("next_number") @db.UnsignedBigInt
   padding      Int        @default(6) @db.UnsignedTinyInt
   createdAt    DateTime   @default(now()) @map("created_at")

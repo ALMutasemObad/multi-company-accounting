@@ -54,6 +54,7 @@ describe("Sales account reference writer handshake", () => {
         startDate: new Date("2050-01-01T00:00:00.000Z"),
         endDate: new Date("2050-12-31T00:00:00.000Z"),
       }) },
+      ...documentBranchMocks(),
       $transaction: vi.fn(async (work: (client: typeof tx) => Promise<unknown>) => work(tx)),
     } as unknown as PrismaClient;
     const lockPostingAccount = vi.fn(async (
