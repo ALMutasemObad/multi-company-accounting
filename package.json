@@ -64,8 +64,8 @@
   },
   "devDependencies": {
     "@babel/parser": "7.29.7",
-    "@playwright/test": "1.62.1",
+    "@playwright/test": "1.66.1",
     "oxlint": "1.98.0",
-    "yaml": "2.9.0"
+    "yaml": "2.9.1"
   }
 }
