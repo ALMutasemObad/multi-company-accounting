@@ -174,6 +174,8 @@ import { CrmWorkforceAdapter } from './hr/crm-workforce-adapter.js';
 import { CrmCurrencyAdapter } from './companies/crm-currency-adapter.js';
 import { createOrganizationMembershipService } from './composition/create-organization-membership-service.js';
 import { createGroupCompanyOnboardingService } from './composition/create-group-company-onboarding-service.js';
+import { AttendanceService } from './attendance/attendance-service.js';
+import { AttendanceWorkforceAdapter } from './hr/attendance-workforce-adapter.js';
 import { EmployeeAdvanceService } from './employee-advances/employee-advance-service.js';
 import { EmployeeAdvanceEmployeeAdapter } from './hr/employee-advance-employee-adapter.js';
 import { EmployeeAdvanceCashAdapter } from './treasury/employee-advance-cash-adapter.js';
@@ -400,6 +402,7 @@ const employeeExpenses = new EmployeeExpenseService(
   new EmployeeExpenseCurrencyAdapter(),
   sourceFinancialPorts,
 );
+const attendance = new AttendanceService(database, new AttendanceWorkforceAdapter());
 const employeeAdvances = new EmployeeAdvanceService(
   database,
   new EmployeeAdvanceEmployeeAdapter(),
@@ -523,6 +526,7 @@ async function startServer() {
     ...(payroll ? { payroll } : {}),
     employeeExpenses,
     employeeAdvances,
+    attendance,
     accountingDefaultMappings,
     accounts: new AccountService(database, accountUsageGuard),
     journals: manualJournals,

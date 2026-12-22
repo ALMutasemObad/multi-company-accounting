@@ -44,9 +44,9 @@
     {
       "id": "attendance",
       "name": "Attendance",
-      "status": "reserved",
+      "status": "implemented",
       "paths": ["apps/api/src/attendance/**"],
-      "reference": "docs/architecture/PROFESSIONAL_SERVICES_HR_PROJECTS_ROADMAP_AR.md"
+      "reference": "docs/architecture/ADR-051-attendance.md"
     },
     {
       "id": "payroll",
@@ -84,6 +84,15 @@
     "apps/api/src/composition/**"
   ],
   "integrations": [
+    {
+      "id": "attendance-workforce-adapter",
+      "kind": "adapter-to-port",
+      "fromPaths": ["apps/api/src/hr/attendance-workforce-adapter.ts"],
+      "toPaths": ["apps/api/src/attendance/attendance-reference-ports.ts"],
+      "typeOnly": true,
+      "status": "implemented",
+      "reason": "ADR-051: HR implements the employee, calendar and leave facts Attendance reads."
+    },
     {
       "id": "employee-advance-reference-adapters",
       "kind": "adapter-to-port",

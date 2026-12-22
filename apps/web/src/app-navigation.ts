@@ -22,6 +22,7 @@ export type View =
   | "humanResources"
   | "employeeExpenses"
   | "employeeAdvances"
+  | "attendance"
   | "leaveRequests"
   | "sales"
   | "receipts"
@@ -83,6 +84,7 @@ export const viewPermissionPolicies: Record<TenantProtectedView, PermissionPolic
   payroll: { permission: "payroll.view" },
   humanResources: { anyOf: ["hr.employees.view", "hr.structure.view", "hr.leave.view"] },
   employeeExpenses: { anyOf: ["employee_expenses.view", "employee_expenses.review"] },
+  attendance: { permission: "attendance.view" },
   employeeAdvances: { permission: "employee_advances.view" },
   leaveRequests: { anyOf: ["hr.leave.request", "hr.leave.view"] },
   sales: { permission: "sales_invoices.view" },
@@ -122,6 +124,7 @@ export const navigationItems: NavigationItem[] = [
   { view: "payroll", icon: "wallet", label: "nav.payroll", module: 'PAYROLL' },
   { view: "humanResources", icon: "building", label: "nav.humanResources", module: 'HUMAN_RESOURCES' },
   { view: "employeeExpenses", icon: "wallet", label: "nav.employeeExpenses", module: 'HUMAN_RESOURCES' },
+  { view: "attendance", icon: "check", label: "nav.attendance", module: 'HUMAN_RESOURCES' },
   { view: "leaveRequests", icon: "calendar", label: "nav.leaveRequests", module: 'HUMAN_RESOURCES' },
   { view: "employeeAdvances", icon: "wallet", label: "nav.employeeAdvances", module: 'HUMAN_RESOURCES' },
   { view: "sales", icon: "document", label: "nav.sales", module: 'SALES' },
@@ -245,7 +248,7 @@ export const systemGroups: SystemGroup[] = [
     key: "workforce",
     title: "home.group.workforce",
     description: "home.group.workforceDescription",
-    modules: navigationItems.filter((item) => ["professionalProjects", "generalProjects", "humanResources", "payroll", "leaveRequests", "employeeExpenses", "employeeAdvances", "approvals"].includes(item.view))
+    modules: navigationItems.filter((item) => ["professionalProjects", "generalProjects", "humanResources", "payroll", "attendance", "leaveRequests", "employeeExpenses", "employeeAdvances", "approvals"].includes(item.view))
       .map((item) => ({ ...item, description: `home.module.${item.view}` as TranslationKey })),
   },
   {

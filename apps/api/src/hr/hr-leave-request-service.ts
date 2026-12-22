@@ -40,7 +40,7 @@ const countingOf = (row: Pick<RequestRow, "countMode" | "weekendDays" | "holiday
 type SpanRow = Pick<RequestRow, "startDate" | "endDate" | "startHalf" | "endHalf" | "actualEndDate" | "actualEndHalf">;
 const plannedSpan = (row: SpanRow): LeaveSpan => ({ start: row.startDate, end: row.endDate, startHalf: row.startHalf, endHalf: row.endHalf });
 /** The leave as it was really taken once an early return is recorded. */
-const effectiveSpan = (row: SpanRow): LeaveSpan => row.actualEndDate
+export const effectiveSpan = (row: SpanRow): LeaveSpan => row.actualEndDate
   ? { start: row.startDate, end: row.actualEndDate, startHalf: row.startHalf, endHalf: row.actualEndHalf }
   : plannedSpan(row);
 

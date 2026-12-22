@@ -21,6 +21,9 @@ function halvesTaken(day: Date, span: LeaveSpan) {
     : { morning, afternoon, amount: morning && afternoon ? 1 : 0.5 };
 }
 
+/** Share of a day inside the span that is on leave: 0.5 or 1. */
+export const leaveShareOn = (day: Date, span: LeaveSpan) => halvesTaken(day, span).amount;
+
 export function leaveYearOf(date: Date, startMonth: number) {
   return date.getUTCMonth() + 1 >= startMonth ? date.getUTCFullYear() : date.getUTCFullYear() - 1;
 }

@@ -1,0 +1,9 @@
+.attendance-workspace { display: grid; gap: 1rem; align-content: start; }
+.attendance-panel { display: grid; gap: 1rem; min-width: 0; }
+.attendance-panel td select, .attendance-panel td input { min-width: 7.5rem; }
+.attendance-panel td .attendance-note { min-width: 11rem; }
+.attendance-panel td > .status-chip, .attendance-panel th > small { justify-self: start; width: fit-content; }
+.attendance-panel tr.changed > * { background: var(--gold-soft); }
+.attendance-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; }
+.attendance-actions p { margin: 0; }
+.attendance-panel[hidden] { display: none; }

@@ -76,6 +76,8 @@ export const permissionDefinitions = [
   ['employee_advances.view', 'employee_advances', 'عرض سلف الموظفين وعهدهم وأرصدتها'],
   ['employee_advances.manage', 'employee_advances', 'إنشاء مسودات السلف والعهد وإلغاؤها'],
   ['employee_advances.post', 'employee_advances', 'صرف السلف والعهد وتسويتها وعكسها'],
+  ['attendance.view', 'attendance', 'عرض كشف الحضور اليومي وملخص الشهر'],
+  ['attendance.manage', 'attendance', 'تسجيل حضور الموظفين وتعديله'],
   ['fiscal_periods.reopen', 'fiscal', 'إعادة فتح فترة مالية'],
   ['accounts.view', 'accounts', 'عرض دليل الحسابات'],
   ['accounts.create', 'accounts', 'إنشاء حساب'],
