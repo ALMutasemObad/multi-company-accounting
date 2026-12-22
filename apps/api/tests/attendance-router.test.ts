@@ -10,7 +10,7 @@ const entry = { employeeId: id, version: null, status: "PRESENT", checkIn: "08:0
 
 function testApp() {
   const authorize = vi.fn().mockResolvedValue(context);
-  const service = { day: vi.fn().mockResolvedValue({}), month: vi.fn().mockResolvedValue({}), saveDay: vi.fn().mockResolvedValue({ date: "2026-11-01", saved: 1 }) };
+  const service = { day: vi.fn().mockResolvedValue({}), month: vi.fn().mockResolvedValue({}), monthReport: vi.fn().mockResolvedValue({ month: "2026-11", through: "2026-11-10", data: [] }), saveDay: vi.fn().mockResolvedValue({ date: "2026-11-01", saved: 1 }) };
   const app = express();
   app.use(express.json());
   app.use(createAttendanceRouter({ authorize } as never, service as never));
@@ -46,6 +46,15 @@ describe("attendance routes (ADR-051)", () => {
     await request(app).get("/attendance/day?date=2026-02-30").expect(400);
     expect(service.month).toHaveBeenCalledExactlyOnceWith(context, { page: 1, pageSize: 25, month: "2026-11", search: "Ali" });
     expect(new Set(authorize.mock.calls.map(([input]) => input.permission))).toEqual(new Set(["attendance.view"]));
+  });
+
+  it("downloads the month as an Excel file and refuses one that would be cut", async () => {
+    const { app, service } = testApp();
+    const response = await request(app).get("/attendance/month.xlsx?month=2026-11").expect(200);
+    expect(response.headers["content-disposition"]).toBe("attachment; filename=attendance-2026-11.xlsx");
+    expect(service.monthReport).toHaveBeenCalledWith(context, { month: "2026-11", search: undefined });
+    service.monthReport.mockRejectedValue(new AttendanceError("ATTENDANCE_REPORT_TOO_LARGE"));
+    await request(app).get("/attendance/month.xlsx").expect(422);
   });
 
   it.each([["ATTENDANCE_EMPLOYEE_NOT_FOUND", 404], ["VERSION_CONFLICT", 409], ["ATTENDANCE_OWN_RECORD", 422]] as const)("maps %s to %d", async (reason, status) => {

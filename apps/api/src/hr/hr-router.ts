@@ -3,6 +3,7 @@ import { z, ZodError } from "zod";
 import type { AuthService } from "../auth/auth-service.js";
 import { openApiRequestBodySchemas as bodies } from "../generated/openapi-request-guards.js";
 import { HrError, type HrService } from "./hr-service.js";
+import { leaveBalancesXlsx } from "./hr-leave-balance-report.js";
 import type { HrCompanyHolidayService } from "./hr-company-holiday-service.js";
 import type { HrLeaveRequestService } from "./hr-leave-request-service.js";
 import type { HrLeaveService } from "./hr-leave-service.js";
@@ -20,6 +21,7 @@ const balanceQuery = z.object({
   leaveTypeId: publicId.optional(),
   leaveYear: z.coerce.number().int().min(2000).max(2100).optional(),
 });
+const balanceReportQuery = z.object({ leaveYear: z.coerce.number().int().min(2000).max(2100) });
 const holidayQuery = z.object({ year: z.coerce.number().int().min(2000).max(2100) });
 const yearClosingQuery = z.object({
   leaveYear: z.coerce.number().int().min(2000).max(2099),
@@ -151,6 +153,14 @@ export function createHrRouter(auth: AuthService, hr: HrService, leave: HrLeaveS
   router.get("/hr/leave/balances", async (request, response) => {
     const context = await authorize(request, "hr.leave.view", false);
     response.json(await leave.listBalances(context, balanceQuery.parse(request.query)));
+  });
+  router.get("/hr/leave/balances.xlsx", async (request, response) => {
+    const context = await authorize(request, "hr.leave.view", false);
+    const { leaveYear } = balanceReportQuery.parse(request.query);
+    const rows = await leave.balanceReport(context, leaveYear);
+    response.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+    response.setHeader("Content-Disposition", `attachment; filename=leave-balances-${leaveYear}.xlsx`);
+    response.send(leaveBalancesXlsx(rows, leaveYear));
   });
   router.get("/hr/leave/balances/:balanceId/movements", async (request, response) => {
     const context = await authorize(request, "hr.leave.view", false);

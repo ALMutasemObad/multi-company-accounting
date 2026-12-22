@@ -15,6 +15,7 @@ export type AttendanceFailureReason =
   | "ATTENDANCE_INVALID_TIMES"
   | "ATTENDANCE_ABSENT_ON_DAY_OFF"
   | "ATTENDANCE_ABSENT_ON_LEAVE"
+  | "ATTENDANCE_REPORT_TOO_LARGE"
   | "VERSION_CONFLICT"
   | "IDEMPOTENCY_MISMATCH"
   | "IDEMPOTENCY_IN_PROGRESS";
@@ -36,6 +37,7 @@ export type AttendanceEntry = {
   checkOut?: string | null | undefined;
   note?: string | null | undefined;
 };
+const MAX_REPORT_ROWS = 2_000;
 type Page = { page: number; pageSize: number; search?: string | undefined };
 
 const employeeJson = (row: AttendanceEmployee) => ({ id: row.publicId, employeeNumber: row.employeeNumber, nameAr: row.nameAr, nameEn: row.nameEn });
@@ -119,6 +121,13 @@ export class AttendanceService {
         meta: metaJson(input, total),
       };
     }, snapshot);
+  }
+
+  /** The month for everyone at once; a company past the limit narrows it by search instead of getting a cut file. */
+  async monthReport(context: ActorContext, input: { month?: string | undefined; search?: string | undefined }) {
+    const month = await this.month(context, { ...input, page: 1, pageSize: MAX_REPORT_ROWS });
+    if (month.meta.total > MAX_REPORT_ROWS) throw new AttendanceError("ATTENDANCE_REPORT_TOO_LARGE");
+    return month;
   }
 
   /** Saves the changed rows of one day together, or none of them. */

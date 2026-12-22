@@ -2,7 +2,7 @@ openapi: 3.1.0
 jsonSchemaDialect: https://json-schema.org/draft/2020-12/schema
 info:
   title: Core Accounting MVP API
-  version: 1.93.0
+  version: 1.94.0
   description: 'مواصفات REST API للنواة المحاسبية القابلة للتوسع.
 
 
@@ -6107,6 +6107,25 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
       x-permission: hr.leave.view
       security: [{ SessionCookie: [] }]
+  /hr/leave/balances.xlsx:
+    get:
+      tags: [Human Resources]
+      operationId: exportHrLeaveBalancesXlsx
+      summary: تنزيل أرصدة سنة إجازة ومجموع حركاتها بصيغة Excel
+      x-permission: hr.leave.view
+      security: [{ SessionCookie: [] }]
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - { name: leaveYear, in: query, required: true, schema: { type: integer, minimum: 2000, maximum: 2100 } }
+      responses:
+        '200':
+          description: ملف Excel
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema: { type: string, format: binary }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
   /hr/leave/balances/{balanceId}/movements:
     get:
       tags: [Human Resources]
@@ -6631,6 +6650,27 @@ paths:
         '400': { $ref: '#/components/responses/ValidationError' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
+  /attendance/month.xlsx:
+    get:
+      tags: [Attendance]
+      operationId: exportAttendanceMonthXlsx
+      summary: تنزيل ملخص حضور الشهر بصيغة Excel
+      x-permission: attendance.view
+      security: [{ SessionCookie: [] }]
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/Search'
+      - { name: month, in: query, description: الافتراضي هو الشهر الحالي بتوقيت الشركة, schema: { type: string, pattern: '^(19|20)[0-9]{2}-(0[1-9]|1[0-2])$' } }
+      responses:
+        '200':
+          description: ملف Excel
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema: { type: string, format: binary }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
   /employee-advances:
     get:
       tags: [Employee Advances]

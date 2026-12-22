@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { attendanceMonthXlsx } from "../src/attendance/attendance-month-xlsx.js";
 import { AttendanceService, type AttendanceEntry } from "../src/attendance/attendance-service.js";
 import { createDatabase } from "../src/database.js";
 import { parseOpenApiResponseBody } from "../src/generated/openapi-request-guards.js";
@@ -138,6 +139,10 @@ describe.runIf(enabled)("ADR-051 attendance", () => {
     expect(totals["LEFT"]).toMatchObject({ workdays: 3, unrecordedDays: 3 });
     expect(totals["NEW"]).toMatchObject({ workdays: 2 });
     expect(totals["OTHER"]).toBeUndefined();
+    const report = await attendance.monthReport(actor(), { month: "2026-11" });
+    expect(report.data).toEqual(month.data);
+    const file = attendanceMonthXlsx(report).toString("latin1");
+    expect(file.startsWith("PK")).toBe(true);
     expect(await attendance.month(actor(), { page: 1, pageSize: 50, month: "2026-12" })).toMatchObject({ through: null, data: expect.arrayContaining([expect.objectContaining({ workdays: 0 })]) });
   });
 });

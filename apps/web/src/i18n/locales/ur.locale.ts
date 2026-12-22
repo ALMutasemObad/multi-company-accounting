@@ -507,6 +507,8 @@ export const localeDictionary = {
   "attendance.discard": "تبدیلیاں ختم کریں",
   "attendance.unsaved": "غیر محفوظ قطاریں: {count}۔ تاریخ یا تلاش بدلنے سے پہلے محفوظ کریں یا ختم کریں۔",
   "attendance.saved": "حاضری محفوظ ہو گئی۔",
+  "attendance.download": "Excel ڈاؤن لوڈ کریں",
+  "errors.ATTENDANCE_REPORT_TOO_LARGE": "ایک فائل کے لیے ملازم بہت زیادہ ہیں۔ تلاش محدود کر کے دوبارہ ڈاؤن لوڈ کریں۔",
   "attendance.loading": "حاضری لوڈ ہو رہی ہے…",
   "attendance.error": "درخواست مکمل نہیں ہوئی۔ دوبارہ کوشش کریں۔",
   "attendance.retry": "دوبارہ کوشش کریں",

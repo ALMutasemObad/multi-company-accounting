@@ -1,3 +1,4 @@
+import { leaveBalanceRows } from "./hr-leave-balance-report.js";
 import {
   Prisma,
   type Employee,
@@ -451,6 +452,10 @@ export class HrLeaveService {
       orderBy: [{ leaveYear: "desc" }, { id: "asc" }],
     });
     return { data: rows.map(balanceJson) };
+  }
+
+  balanceReport(context: ActorContext, leaveYear: number) {
+    return leaveBalanceRows(this.prisma, context, leaveYear);
   }
 
   async listMovements(context: ActorContext, balancePublicId: string) {

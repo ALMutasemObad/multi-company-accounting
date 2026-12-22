@@ -2,6 +2,7 @@ import { Router, type ErrorRequestHandler, type Request } from "express";
 import { z, ZodError } from "zod";
 import type { AuthService } from "../auth/auth-service.js";
 import { openApiRequestBodySchemas as bodies } from "../generated/openapi-request-guards.js";
+import { attendanceMonthXlsx } from "./attendance-month-xlsx.js";
 import { AttendanceError, type AttendanceService } from "./attendance-service.js";
 
 const idempotencyKey = (request: Request) => z.string().min(16).max(100).parse(request.header("Idempotency-Key"));
@@ -12,6 +13,7 @@ const page = {
 };
 const dayQuery = z.object({ ...page, date: z.iso.date().optional() });
 const monthQuery = z.object({ ...page, month: z.string().regex(/^(19|20)\d{2}-(0[1-9]|1[0-2])$/).optional() });
+const monthReportQuery = monthQuery.omit({ page: true, pageSize: true });
 
 function sid(request: Request) {
   return Object.fromEntries((request.headers.cookie ?? "")
@@ -42,6 +44,14 @@ export function createAttendanceRouter(auth: AuthService, attendance: Attendance
   router.get("/attendance/month", async (request, response) => {
     const context = await authorize(request, "attendance.view", false);
     response.json(await attendance.month(context, monthQuery.parse(request.query)));
+  });
+
+  router.get("/attendance/month.xlsx", async (request, response) => {
+    const context = await authorize(request, "attendance.view", false);
+    const month = await attendance.monthReport(context, monthReportQuery.parse(request.query));
+    response.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+    response.setHeader("Content-Disposition", `attachment; filename=attendance-${month.month}.xlsx`);
+    response.send(attendanceMonthXlsx(month));
   });
 
   const errors: ErrorRequestHandler = (error, _request, response, next) => {

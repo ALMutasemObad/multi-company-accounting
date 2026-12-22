@@ -1,5 +1,5 @@
 import { type FormEvent, useCallback, useRef, useState } from "react";
-import { api, idempotencyKey } from "../api";
+import { api, downloadFile, idempotencyKey } from "../api";
 import { localizedReferenceName, useI18n } from "../i18n";
 import { arHrLeave, enHrLeave, hiHrLeave, urHrLeave, type HrLeaveCopyKey } from "../i18n/locales/hr-leave";
 import type {
@@ -86,6 +86,14 @@ export function HrLeavePanel({ notify, canManage, canViewEmployees }: {
       notify(cause instanceof Error ? cause.message : failure, "error");
     } finally {
       setWorking(false);
+    }
+  }
+
+  async function download() {
+    try {
+      await downloadFile(`/hr/leave/balances.xlsx?leaveYear=${leaveYear}`, `leave-balances-${leaveYear}.xlsx`);
+    } catch (cause) {
+      notify(cause instanceof Error ? cause.message : copy["hrLeave.loadError"], "error");
     }
   }
 
@@ -264,6 +272,7 @@ export function HrLeavePanel({ notify, canManage, canViewEmployees }: {
 
     <article className="panel hr-structure-panel">
       <header><div><h2>{copy["hrLeave.balances"]}</h2><p>{copy["hrLeave.grantDescription"]}</p></div>
+        {balances.length > 0 && <Button variant="secondary" icon="document" onClick={() => void download()}>{copy["hrLeave.download"]}</Button>}
         {canManage && leaveYear >= 2000 && leaveYear < 2100 && <Button variant="secondary" disabled={working} onClick={() => setClosingYear(leaveYear)}>{copy["hrLeave.close"]}</Button>}
       </header>
       <label><span>{copy["hrLeave.leaveYear"]}</span>

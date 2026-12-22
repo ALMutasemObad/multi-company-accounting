@@ -507,6 +507,8 @@ export const localeDictionary = {
   "attendance.discard": "Discard changes",
   "attendance.unsaved": "Unsaved rows: {count}. Save or discard them before changing the date or search.",
   "attendance.saved": "Attendance saved.",
+  "attendance.download": "Download Excel",
+  "errors.ATTENDANCE_REPORT_TOO_LARGE": "There are too many employees for one file. Narrow the search and download again.",
   "attendance.loading": "Loading attendance…",
   "attendance.error": "Could not complete the request. Please retry.",
   "attendance.retry": "Retry",

@@ -1,5 +1,5 @@
 import { type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from "react";
-import { api, idempotencyKey } from "./api";
+import { api, downloadFile, idempotencyKey } from "./api";
 import { allows } from "./authorization";
 import { useAuthorization } from "./authorization-context";
 import { localizedReferenceName, useI18n } from "./i18n";
@@ -70,7 +70,7 @@ function AttendanceWorkspace({ notify }: { notify: Notice }) {
     </div>
     {/* Both stay mounted, so looking at the month does not drop unsaved rows of the day. */}
     <div id="attendance-day-panel" role="tabpanel" aria-labelledby="attendance-day-tab" className="attendance-panel" hidden={tab !== "day"}><DayPanel notify={notify} /></div>
-    <div id="attendance-month-panel" role="tabpanel" aria-labelledby="attendance-month-tab" className="attendance-panel" hidden={tab !== "month"}>{tab === "month" && <MonthPanel />}</div>
+    <div id="attendance-month-panel" role="tabpanel" aria-labelledby="attendance-month-tab" className="attendance-panel" hidden={tab !== "month"}>{tab === "month" && <MonthPanel notify={notify} />}</div>
   </section>;
 }
 
@@ -197,16 +197,25 @@ function DayPanel({ notify }: { notify: Notice }) {
   </>;
 }
 
-function MonthPanel() {
+function MonthPanel({ notify }: { notify: Notice }) {
   const { t, formatNumber } = useI18n();
   const [query, setQuery] = useState({ month: "", search: "", page: 1 });
   const { sheet, error, reload } = useSheet<MonthSheet>(pathOf("month", { month: query.month, search: query.search, page: String(query.page) }), t("attendance.error"));
+  const download = async () => {
+    if (!sheet) return;
+    try {
+      await downloadFile(`/attendance/month.xlsx?${new URLSearchParams({ month: sheet.month, ...(query.search ? { search: query.search } : {}) })}`, `attendance-${sheet.month}.xlsx`);
+    } catch (cause) {
+      notify(cause instanceof Error ? cause.message : t("attendance.error"), "error");
+    }
+  };
   return <>
     <div className="toolbar">
       <label><span>{t("attendance.month")}</span><input type="month" value={query.month || sheet?.month || ""}
         onChange={(event) => { if (event.target.value) setQuery({ ...query, month: event.target.value, page: 1 }); }} /></label>
       <SearchForm onSearch={(search) => setQuery({ ...query, search, page: 1 })} />
       {sheet?.through && <span>{t("attendance.through", { date: sheet.through })}</span>}
+      <Button variant="secondary" icon="document" disabled={!sheet} onClick={() => void download()}>{t("attendance.download")}</Button>
     </div>
     {error ? <div className="error-panel" role="alert"><p>{error}</p><Button variant="secondary" onClick={reload}>{t("attendance.retry")}</Button></div>
       : !sheet ? <Spinner label={t("attendance.loading")} />

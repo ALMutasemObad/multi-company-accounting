@@ -507,6 +507,8 @@ export const localeDictionary = {
   "attendance.discard": "बदलाव हटाएँ",
   "attendance.unsaved": "बिना सहेजी पंक्तियाँ: {count}। तारीख या खोज बदलने से पहले सहेजें या हटाएँ।",
   "attendance.saved": "उपस्थिति सहेजी गई।",
+  "attendance.download": "Excel डाउनलोड करें",
+  "errors.ATTENDANCE_REPORT_TOO_LARGE": "एक फ़ाइल के लिए कर्मचारी बहुत अधिक हैं। खोज सीमित करके फिर डाउनलोड करें।",
   "attendance.loading": "उपस्थिति लोड हो रही है…",
   "attendance.error": "अनुरोध पूरा नहीं हुआ। फिर कोशिश करें।",
   "attendance.retry": "फिर कोशिश करें",

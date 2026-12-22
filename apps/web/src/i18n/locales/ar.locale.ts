@@ -507,6 +507,8 @@ export const localeDictionary = {
   "attendance.discard": "تراجع عن التعديلات",
   "attendance.unsaved": "صفوف غير محفوظة: {count}. احفظها أو تراجع عنها قبل تغيير التاريخ أو البحث.",
   "attendance.saved": "حُفظ الحضور.",
+  "attendance.download": "تنزيل Excel",
+  "errors.ATTENDANCE_REPORT_TOO_LARGE": "الموظفون أكثر من حد الملف. ضيّق البحث ثم أعد التنزيل.",
   "attendance.loading": "جارٍ تحميل الحضور…",
   "attendance.error": "تعذر إكمال الطلب. حاول مرة أخرى.",
   "attendance.retry": "إعادة المحاولة",
