@@ -77,7 +77,6 @@ export function SalesOrdersPanel({ periods, currencies, today, notify, onInvoice
   const canManage = permissionSet.has("sales_orders.manage");
   const canInvoice = permissionSet.has("sales_invoices.create");
   const canDeliver = permissionSet.has("sales_orders.deliver");
-  const [expanded, setExpanded] = useState(false);
   const [orders, setOrders] = useState<SalesOrder[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [revision, setRevision] = useState(0);
@@ -85,13 +84,12 @@ export function SalesOrdersPanel({ periods, currencies, today, notify, onInvoice
   const [selected, setSelected] = useState<SalesOrder | null>(null);
 
   useEffect(() => {
-    if (!expanded) return;
     let active = true;
     api<ListResponse<SalesOrder>>("/sales-orders?page=1&pageSize=25")
       .then((page) => { if (active) { setOrders(page.data); setFailed(false); } })
       .catch(() => { if (active) setFailed(true); });
     return () => { active = false; };
-  }, [expanded, revision]);
+  }, [revision]);
 
   const refresh = useCallback(() => setRevision((value) => value + 1), []);
 
@@ -104,12 +102,11 @@ export function SalesOrdersPanel({ periods, currencies, today, notify, onInvoice
     } catch (cause) { notify(reasonMessage(cause), "error"); }
   }
 
-  return <details className="panel sales-orders-panel" onToggle={(event) => setExpanded(event.currentTarget.open)}>
-    <summary>{t("salesOrders.title")}</summary>
-    <p>{t("salesOrders.description")}</p>
+  return <article className="panel sales-orders-panel">
+    <header><div><h2>{t("salesOrders.title")}</h2><p>{t("salesOrders.description")}</p></div></header>
     {canManage && <Button icon="plus" onClick={() => setCreating(true)}>{t("salesOrders.new")}</Button>}
     {failed ? <div role="alert"><p>{t("salesOrders.loadError")}</p><Button variant="secondary" onClick={refresh}>{t("common.retry")}</Button></div>
-      : !orders ? (expanded ? <Spinner label={t("common.loading")} /> : null)
+      : !orders ? <Spinner label={t("common.loading")} />
       : orders.length === 0 ? <p>{t("salesOrders.empty")}</p>
       : <div className="data-table-wrap flat" role="region" tabIndex={0} aria-label={t("common.scrollableTable")}><table className="data-table">
         <thead><tr><th>{t("salesOrders.code")}</th><th>{t("salesOrders.customer")}</th><th>{t("salesOrders.quotationDate")}</th><th>{t("salesOrders.statusLabel")}</th><th>{t("salesOrders.total")}</th><th>{t("salesOrders.open")}</th></tr></thead>
@@ -117,12 +114,12 @@ export function SalesOrdersPanel({ periods, currencies, today, notify, onInvoice
           <td>{orderStatus(order.status)}{quotationExpired(order, today) && <small> · {t("salesOrders.expired")}</small>}</td><td><bdi>{formatMoney(order.total)} {order.currency.code}</bdi></td>
           <td><Button variant="secondary" onClick={() => setSelected(order)}>{t("salesOrders.open")}</Button></td></tr>)}</tbody>
       </table></div>}
-    {expanded && <SalesOrderBacklogSection notify={notify} />}
+    <SalesOrderBacklogSection notify={notify} />
     {creating && <OrderForm currencies={currencies} today={today} onClose={() => setCreating(false)} onSaved={(order) => { setCreating(false); setSelected(order); refresh(); notify(t("salesOrders.saved")); }} />}
     {selected && <OrderDetails order={selected} periods={periods} today={today} canManage={canManage} canInvoice={canInvoice} canDeliver={canDeliver} onClose={() => setSelected(null)} onCommand={(action) => void command(selected, action)}
       onInvoiced={(order) => { setSelected(order); refresh(); onInvoiceCreated(); notify(t("salesOrders.invoiced")); }}
       onDelivered={(order, message) => { setSelected(order); refresh(); notify(message); }} notifyError={(message) => notify(message, "error")} />}
-  </details>;
+  </article>;
 }
 
 function OrderForm({ currencies, today, onClose, onSaved }: { currencies: Currency[]; today: string; onClose: () => void; onSaved: (order: SalesOrder) => void }) {

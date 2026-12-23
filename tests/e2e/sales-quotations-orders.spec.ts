@@ -194,7 +194,7 @@ test("creates a two-line quotation, sends and confirms it, drafts a partial invo
 
   await page.goto("/#sales");
   await expect(page.getByText(e2eCompany.name).first()).toBeVisible();
-  await page.getByText("Quotations and sales orders", { exact: true }).click();
+  await page.getByRole("tab", { name: "Quotations and sales orders", exact: true }).click();
   await expect(page.getByText("QT-000062")).toBeVisible();
   await page.getByRole("button", { name: "New quotation" }).click();
 

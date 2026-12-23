@@ -44,7 +44,6 @@ export function PurchaseRequestsPanel({ currencies, notify, onOrderCreated }: Pr
   const { permissionSet } = useAuthorization();
   const canManage = permissionSet.has("purchase_requests.manage");
   const canOrder = permissionSet.has("purchase_orders.manage");
-  const [expanded, setExpanded] = useState(false);
   const [requests, setRequests] = useState<PurchaseRequest[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [revision, setRevision] = useState(0);
@@ -54,13 +53,12 @@ export function PurchaseRequestsPanel({ currencies, notify, onOrderCreated }: Pr
   const submitAttempt = useRef<{ body: string; key: string } | null>(null);
 
   useEffect(() => {
-    if (!expanded) return;
     let active = true;
     api<ListResponse<PurchaseRequest>>("/purchase-requests?page=1&pageSize=25")
       .then((page) => { if (active) { setRequests(page.data); setFailed(false); } })
       .catch(() => { if (active) setFailed(true); });
     return () => { active = false; };
-  }, [expanded, revision]);
+  }, [revision]);
 
   const refresh = useCallback(() => setRevision((value) => value + 1), []);
 
@@ -91,12 +89,11 @@ export function PurchaseRequestsPanel({ currencies, notify, onOrderCreated }: Pr
     } catch (cause) { notify(reasonMessage(cause), "error"); } finally { setBusy(false); }
   }
 
-  return <details className="panel purchase-requests-panel" onToggle={(event) => setExpanded(event.currentTarget.open)}>
-    <summary>{t("purchaseRequests.title")}</summary>
-    <p>{t("purchaseRequests.description")}</p>
+  return <article className="panel purchase-requests-panel">
+    <header><div><h2>{t("purchaseRequests.title")}</h2><p>{t("purchaseRequests.description")}</p></div></header>
     {canManage && <Button icon="plus" onClick={() => setEditing("new")}>{t("purchaseRequests.new")}</Button>}
     {failed ? <div role="alert"><p>{t("purchaseRequests.loadError")}</p><Button variant="secondary" onClick={refresh}>{t("common.retry")}</Button></div>
-      : !requests ? (expanded ? <Spinner label={t("common.loading")} /> : null)
+      : !requests ? <Spinner label={t("common.loading")} />
       : requests.length === 0 ? <p>{t("purchaseRequests.empty")}</p>
       : <div className="data-table-wrap flat" role="region" tabIndex={0} aria-label={t("common.scrollableTable")}><table className="data-table">
         <thead><tr><th>{t("purchaseRequests.code")}</th><th>{t("purchaseRequests.purpose")}</th><th>{t("purchaseRequests.requestDate")}</th><th>{t("purchaseRequests.statusLabel")}</th><th>{t("purchaseRequests.estimatedTotal")}</th><th>{t("purchaseRequests.open")}</th></tr></thead>
@@ -108,7 +105,7 @@ export function PurchaseRequestsPanel({ currencies, notify, onOrderCreated }: Pr
     {selected && !editing && <RequestDetails request={selected} currencies={currencies} canManage={canManage} canOrder={canOrder} busy={busy} onClose={() => setSelected(null)}
       onEdit={() => setEditing(selected)} onSubmit={() => void submitForApproval(selected)} onCancel={() => void cancel(selected)}
       onOrdered={(request) => { setSelected(request); refresh(); onOrderCreated(); notify(t("purchaseRequests.ordered")); }} notifyError={(message) => notify(message, "error")} />}
-  </details>;
+  </article>;
 }
 
 function RequestForm({ initial, onClose, onSaved }: { initial: PurchaseRequest | null; onClose: () => void; onSaved: (request: PurchaseRequest) => void }) {

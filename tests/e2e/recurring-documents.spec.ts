@@ -266,7 +266,7 @@ test("drafts a recurring sales invoice for a customer and surfaces the translate
 
   await page.goto("/#sales");
   await expect(page.getByText(e2eCompany.name).first()).toBeVisible();
-  await page.getByText("Recurring sales invoices", { exact: true }).click();
+  await page.getByRole("tab", { name: "Recurring sales invoices", exact: true }).click();
   await expect(page.getByText("No invoice templates yet.")).toBeVisible();
   await page.getByRole("button", { name: "New invoice template" }).click();
 
