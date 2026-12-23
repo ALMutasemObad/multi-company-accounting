@@ -5370,6 +5370,20 @@ export const localeDictionary = {
   "nav.group.projectsDescription": "Service catalog, professional projects and general projects.",
   "nav.group.administration": "Administration and settings",
   "nav.group.administrationDescription": "Company settings, users, subscription, imports, audit and security.",
+  "actionDialog.back": "Go back",
+  "actionDialog.reason": "Reason",
+  "actionDialog.reasonTooShort": "Write a reason of at least {value1} characters.",
+  "actionDialog.dateRequired": "Choose a date.",
+  "actionDialog.reversalDate": "Reversal date",
+  "actionDialog.post.title": "Post document {value1}",
+  "actionDialog.post.message": "The document is recorded in the books and can no longer be edited. To correct it later, reverse it.",
+  "actionDialog.post.confirm": "Post",
+  "actionDialog.cancel.title": "Cancel document {value1}",
+  "actionDialog.cancel.message": "The document stops for good and is never recorded in the books. Cancelling cannot be undone.",
+  "actionDialog.cancel.confirm": "Cancel document",
+  "actionDialog.reverse.title": "Reverse document {value1}",
+  "actionDialog.reverse.message": "An opposite entry is recorded on the reversal date, and the original document stays visible as reversed.",
+  "actionDialog.reverse.confirm": "Reverse document",
 } as const;
 
 const locale = { metadata: localeMetadata, dictionary: localeDictionary } satisfies LocaleDefinition;

@@ -1805,3 +1805,6 @@ h1, h2, h3, .brand strong { font-family: "Cairo", "Noto Sans Devanagari", Tahoma
 .collections-history li p { margin: 0; white-space: pre-wrap; }
 .collections-history li.voided { opacity: 0.6; }
 .collections-history li.voided p { text-decoration: line-through; }
+
+/* ADR-131: a confirmation always sits above the dialog it was opened from. */
+.modal-backdrop:has(> .modal.action-dialog) { z-index: 110; }

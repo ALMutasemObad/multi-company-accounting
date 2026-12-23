@@ -5370,6 +5370,20 @@ export const localeDictionary = {
   "nav.group.projectsDescription": "كتالوج الخدمات والمشاريع المهنية والمشاريع العامة.",
   "nav.group.administration": "الإدارة والإعدادات",
   "nav.group.administrationDescription": "إعدادات الشركة والمستخدمون والاشتراك والاستيراد والتدقيق والأمان.",
+  "actionDialog.back": "رجوع",
+  "actionDialog.reason": "السبب",
+  "actionDialog.reasonTooShort": "اكتب السبب في {value1} أحرف على الأقل.",
+  "actionDialog.dateRequired": "اختر التاريخ.",
+  "actionDialog.reversalDate": "تاريخ العكس",
+  "actionDialog.post.title": "ترحيل المستند {value1}",
+  "actionDialog.post.message": "يُسجَّل المستند في الدفاتر ولا يمكن تعديله بعد ذلك. لتصحيحه لاحقًا اعكسه.",
+  "actionDialog.post.confirm": "ترحيل",
+  "actionDialog.cancel.title": "إلغاء المستند {value1}",
+  "actionDialog.cancel.message": "يتوقف المستند نهائيًا ولا يُسجَّل في الدفاتر. لا يمكن التراجع عن الإلغاء.",
+  "actionDialog.cancel.confirm": "إلغاء المستند",
+  "actionDialog.reverse.title": "عكس المستند {value1}",
+  "actionDialog.reverse.message": "يُسجَّل قيد معاكس بتاريخ العكس، ويبقى المستند الأصلي ظاهرًا بحالة «معكوس».",
+  "actionDialog.reverse.confirm": "عكس المستند",
 } as const;
 
 const locale = { metadata: localeMetadata, dictionary: localeDictionary } satisfies LocaleDefinition;

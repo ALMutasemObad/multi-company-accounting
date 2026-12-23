@@ -56,6 +56,7 @@ import type { Account,
   TaxRate,
   Warehouse } from "./types";
 import { ReferenceCombobox } from "./ReferenceCombobox";
+import { documentCommandDialog, useActionDialog } from "./ActionDialog";
 import { PurchaseOrdersPanel } from "./PurchaseOrdersPanel";
 import { PurchaseRequestsPanel } from "./PurchaseRequestsPanel";
 import {
@@ -146,14 +147,13 @@ export function PurchaseInvoicesPage({ notify }: { notify: Notice }) {
     catch (cause) { notify(cause instanceof Error ? cause.message : t("pages.purchase-invoices.003"), "error"); }
   }
 
+  const { dialog: actionDialog, ask: askAction } = useActionDialog();
   async function command(operation: "post" | "cancel" | "reverse", invoice: PurchaseInvoice) {
     if (!allows(permissionSet, permissions[operation])) return;
     const action = { post: t("pages.manual-journals.004"), cancel: t("pages.accounts.065"), reverse: t("pages.manual-journals.006") }[operation];
-    if (!window.confirm(t("pages.purchase-invoices.007", { value1: action, value2: invoice.document.documentNumber }))) return;
-    const reason = operation === "post" ? "" : window.prompt(t("pages.purchase-invoices.008", { value1: action }));
-    if (operation !== "post" && (!reason || reason.trim().length < 3)) return;
-    const reversalDate = operation === "reverse" ? window.prompt(t("pages.purchase-invoices.009"), companyCalendarDate(selectedCompany?.timezone)) : "";
-    if (operation === "reverse" && !reversalDate) return;
+    const answer = await askAction(documentCommandDialog(t, operation, invoice.document.documentNumber, companyCalendarDate(selectedCompany?.timezone)));
+    if (!answer) return;
+    const { reason, date: reversalDate } = answer;
     try {
       await api(`/purchase-invoices/${invoice.id}/${operation}`, { method: "POST", idempotencyKey: operation === "cancel" ? undefined : idempotencyKey(operation, invoice.id), body: JSON.stringify({ version: invoice.document.version, ...(reason ? { reason: reason.trim() } : {}), ...(reversalDate ? { reversalDate } : {}) }) });
       notify(t("pages.purchase-invoices.010", { value1: action })); setSelected(null); await Promise.all([load(), loadReferences()]);
@@ -177,6 +177,7 @@ export function PurchaseInvoicesPage({ notify }: { notify: Notice }) {
     </div>
     {form && allows(permissionSet, form.invoice ? permissions.update : permissions.create) && <InvoiceForm type={form.type} invoice={form.invoice} references={references} onClose={() => setForm(null)} onSaved={async (invoice) => { setForm(null); setSelected(invoice); notify(form.invoice ? t("pages.purchase-invoices.047") : form.type === "PURCHASE_INVOICE" ? t("pages.purchase-invoices.048") : t("pages.purchase-invoices.049")); await Promise.all([load(), loadReferences()]); }} />}
     {selected && !form && <InvoiceDetails invoice={selected} onClose={() => setSelected(null)} onEdit={() => { if (allows(permissionSet, permissions.update)) setForm({ type: selected.document.documentType as InvoiceType, invoice: selected }); }} onCommand={(operation) => void command(operation, selected)} onPrint={() => { if (allows(permissionSet, permissions.print)) void downloadPdf(`/purchase-invoices/${selected.id}/pdf`).catch((cause) => notify(cause instanceof Error ? cause.message : t("pages.purchase-invoices.050"), "error")); }} />}
+    {actionDialog}
   </section>;
 }
 
