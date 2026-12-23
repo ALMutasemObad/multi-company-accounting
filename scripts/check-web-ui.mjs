@@ -99,8 +99,14 @@ function visit(file, node, ancestors = []) {
   }
 }
 
+// ADR-131: native browser dialogs are being replaced by useActionDialog. This ratchet only
+// goes down: lower it in the same change that converts more call sites.
+const NATIVE_DIALOG_CALL_LIMIT = 69;
+let nativeDialogCalls = 0;
+
 for (const file of await sourceFiles(sourceDir)) {
   const source = await readFile(file, "utf8");
+  if (!/\.test\.tsx?$/u.test(file)) nativeDialogCalls += source.match(/\bwindow\.(?:prompt|confirm)\(/gu)?.length ?? 0;
   if (file.includes(`${path.sep}i18n${path.sep}locales${path.sep}`)) {
     const forbiddenVisibleContent = [
       [/\b(?:SEED|DATABASE|SMTP|JWT|VITE|REDIS|AWS)_[A-Z0-9_]+\b/u, "environment/configuration keys must not appear in user-facing copy"],
@@ -166,6 +172,12 @@ for (const [pattern, description] of responsiveCssContracts) {
 // POS has separate, mutually exclusive headings for scoped content and quarantine.
 if (pageHeaders !== 38) failures.push(`Expected 38 shared PageHeader usages; found ${pageHeaders}`);
 if (tableRegions !== 124) failures.push(`Expected 124 accessible table regions; found ${tableRegions}`);
+
+if (nativeDialogCalls > NATIVE_DIALOG_CALL_LIMIT) {
+  failures.push(`Found ${nativeDialogCalls} window.prompt/window.confirm calls; the limit is ${NATIVE_DIALOG_CALL_LIMIT}. Ask with useActionDialog (ADR-131) instead.`);
+} else if (nativeDialogCalls < NATIVE_DIALOG_CALL_LIMIT) {
+  failures.push(`Only ${nativeDialogCalls} window.prompt/window.confirm calls remain; lower NATIVE_DIALOG_CALL_LIMIT in scripts/check-web-ui.mjs to ${nativeDialogCalls}.`);
+}
 
 if (failures.length) {
   console.error("Web UI contract check failed:\n");

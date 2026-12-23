@@ -94,7 +94,7 @@ test("opens the card-based system directory and the authorized platform dashboar
   await page.goto("/#home");
 
   await expect(page.getByRole("heading", { name: "Every company workflow in one place" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Commercial operations" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Sales and customers" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Open Point of Sale" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Open Human resources" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Open Professional projects" })).toBeVisible();
