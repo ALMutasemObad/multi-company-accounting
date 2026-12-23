@@ -5353,7 +5353,23 @@ export const localeDictionary = {
   "errors.INVALID_MAINTENANCE_DATE": "دیکھ بھال تاریخ درست نہیں ہے۔",
   "errors.MAINTENANCE_ALREADY_OPEN": "اس اثاثے کے لیے کھلا دیکھ بھال ریکارڈ پہلے سے ہے۔",
   "errors.MAINTENANCE_NOT_OPEN": "دیکھ بھال ریکارڈ کھلا نہیں ہے۔",
-  "errors.MAINTENANCE_OPEN": "اثاثے کا کھلا دیکھ بھال ریکارڈ اس عمل کو روکتا ہے۔"
+  "errors.MAINTENANCE_OPEN": "اثاثے کا کھلا دیکھ بھال ریکارڈ اس عمل کو روکتا ہے۔",
+  "nav.group.overview": "جائزہ",
+  "nav.group.overviewDescription": "مرکزی صفحہ، ڈیش بورڈ، زیر التوا منظوریاں اور رپورٹیں۔",
+  "nav.group.sales": "فروخت اور گاہک",
+  "nav.group.salesDescription": "گاہک، مواقع، کوٹیشن، انوائس، وصولی اور پوائنٹ آف سیل۔",
+  "nav.group.purchases": "خریداری اور سپلائرز",
+  "nav.group.purchasesDescription": "سپلائرز، خریداری کی درخواستیں اور آرڈر، خریداری انوائس اور ادائیگیاں۔",
+  "nav.group.finance": "مالیات اور حساب داری",
+  "nav.group.financeDescription": "نقد اور بینک اکاؤنٹس، اکاؤنٹس کا چارٹ، دستی جرنل اور مالی مدتیں۔",
+  "nav.group.inventory": "انوینٹری اور لاگت",
+  "nav.group.inventoryDescription": "اشیاء، گودام، اسٹاک گنتی اور لاگت کا حساب۔",
+  "nav.group.people": "عملہ اور تنخواہ",
+  "nav.group.peopleDescription": "ملازمین، حاضری، رخصت، اخراجات، پیشگیاں اور تنخواہ۔",
+  "nav.group.projects": "منصوبے اور خدمات",
+  "nav.group.projectsDescription": "خدمات کی فہرست، پیشہ ورانہ منصوبے اور عمومی منصوبے۔",
+  "nav.group.administration": "انتظام اور ترتیبات",
+  "nav.group.administrationDescription": "کمپنی کی ترتیبات، صارفین، سبسکرپشن، درآمد، آڈٹ اور سیکیورٹی۔",
 } as const;
 
 const locale = { metadata: localeMetadata, dictionary: localeDictionary } satisfies LocaleDefinition;
