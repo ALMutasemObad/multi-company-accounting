@@ -198,7 +198,7 @@ test("creates a two-line purchase request, refuses the maker's own approval, app
   await page.goto("/#purchases");
   await expect(page.getByText(e2eCompany.name).first()).toBeVisible();
   await expect(page.getByRole("heading", { name: "Purchase invoices" })).toBeVisible();
-  await page.locator(".purchase-requests-panel > summary").click();
+  await page.getByRole("tab", { name: "Purchase requests", exact: true }).click();
   await expect(page.getByText("No purchase requests yet.")).toBeVisible();
   await page.getByRole("button", { name: "New purchase request" }).click();
 
@@ -292,7 +292,7 @@ test("creates a two-line purchase request, refuses the maker's own approval, app
   // still needs its debit account.
   await page.goto("/#purchases");
   await expect(page.getByRole("heading", { name: "Purchase invoices" })).toBeVisible();
-  await page.locator(".purchase-requests-panel > summary").click();
+  await page.getByRole("tab", { name: "Purchase requests", exact: true }).click();
   const requestRow = page.locator(".purchase-requests-panel tbody tr").filter({ hasText: "PRQ-000001" });
   await expect(requestRow).toContainText("Approved");
   await requestRow.getByRole("button", { name: "Open", exact: true }).click();
@@ -326,7 +326,7 @@ test("creates a two-line purchase request, refuses the maker's own approval, app
   // The draft order itself carries both request lines at their quantities
   // and prices.
   await dialog.getByRole("button", { name: "Close", exact: true }).first().click();
-  await page.locator(".purchase-orders-panel > summary").click();
+  await page.getByRole("tab", { name: "Purchase orders", exact: true }).click();
   const orderRow = page.locator(".purchase-orders-panel tbody tr").filter({ hasText: "PO-000001" });
   await expect(orderRow).toContainText("Draft");
   await expect(orderRow).toContainText("600.00");

@@ -157,7 +157,7 @@ test("records partial delivery notes idempotently, surfaces the translated exces
 
   await page.goto("/#sales");
   await expect(page.getByText(e2eCompany.name).first()).toBeVisible();
-  await page.getByText("Quotations and sales orders", { exact: true }).click();
+  await page.getByRole("tab", { name: "Quotations and sales orders", exact: true }).click();
   const orderRow = page.locator("tbody tr").filter({ hasText: "SO-000061" });
   await expect(orderRow).toContainText("Confirmed order");
   await orderRow.getByRole("button", { name: "Open", exact: true }).click();

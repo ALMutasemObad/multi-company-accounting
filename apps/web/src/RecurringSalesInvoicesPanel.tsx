@@ -90,7 +90,6 @@ export function RecurringSalesInvoicesPanel({ notify, onDrafted }: Props) {
   const { permissionSet } = useAuthorization();
   const canManage = permissionSet.has("recurring_sales_invoices.manage");
   const canDraft = canManage && permissionSet.has("sales_invoices.create");
-  const [expanded, setExpanded] = useState(false);
   const [dueOnly, setDueOnly] = useState(false);
   const [templates, setTemplates] = useState<RecurringSalesInvoice[] | null>(null);
   const [failed, setFailed] = useState(false);
@@ -100,13 +99,12 @@ export function RecurringSalesInvoicesPanel({ notify, onDrafted }: Props) {
   const attempts = useRef(new Map<string, string>());
 
   useEffect(() => {
-    if (!expanded) return;
     let active = true;
     api<ListResponse<RecurringSalesInvoice>>(`/recurring-sales-invoices?page=1&pageSize=50${dueOnly ? "&dueOnly=true" : ""}`)
       .then((page) => { if (active) { setTemplates(page.data); setFailed(false); } })
       .catch(() => { if (active) setFailed(true); });
     return () => { active = false; };
-  }, [expanded, dueOnly, revision]);
+  }, [dueOnly, revision]);
 
   const refresh = useCallback(() => setRevision((value) => value + 1), []);
 
@@ -131,15 +129,14 @@ export function RecurringSalesInvoicesPanel({ notify, onDrafted }: Props) {
     } catch (cause) { notify(reasonMessage(cause), "error"); }
   }
 
-  return <details className="panel recurring-sales-invoices-panel" onToggle={(event) => setExpanded(event.currentTarget.open)}>
-    <summary>{t("recurringSalesInvoices.title")}</summary>
-    <p>{t("recurringSalesInvoices.description")}</p>
+  return <article className="panel recurring-sales-invoices-panel">
+    <header><div><h2>{t("recurringSalesInvoices.title")}</h2><p>{t("recurringSalesInvoices.description")}</p></div></header>
     <div className="toolbar">
       {canManage && <Button icon="plus" onClick={() => setCreating(true)}>{t("recurringSalesInvoices.new")}</Button>}
       <label className="checkbox"><input type="checkbox" checked={dueOnly} onChange={(event) => setDueOnly(event.target.checked)} /> {t("recurringJournals.dueOnly")}</label>
     </div>
     {failed ? <div role="alert"><p>{t("recurringSalesInvoices.loadError")}</p><Button variant="secondary" onClick={refresh}>{t("common.retry")}</Button></div>
-      : !templates ? (expanded ? <Spinner label={t("common.loading")} /> : null)
+      : !templates ? <Spinner label={t("common.loading")} />
       : templates.length === 0 ? <p>{t(dueOnly ? "recurringSalesInvoices.noneDue" : "recurringSalesInvoices.empty")}</p>
       : <div className="data-table-wrap flat" role="region" tabIndex={0} aria-label={t("common.scrollableTable")}><table className="data-table">
         <thead><tr><th>{t("recurringJournals.name")}</th><th>{t("recurringSalesInvoices.customer")}</th><th>{t("recurringJournals.frequencyLabel")}</th><th>{t("recurringJournals.nextRunDate")}</th><th>{t("recurringJournals.statusLabel")}</th><th>{t("recurringSalesInvoices.subtotal")}</th><th>{t("recurringJournals.open")}</th></tr></thead>
@@ -164,7 +161,7 @@ export function RecurringSalesInvoicesPanel({ notify, onDrafted }: Props) {
         {selected.status !== "ENDED" && <Button variant="ghost" onClick={() => void command(selected, "end")}>{t("recurringJournals.end")}</Button>}
       </div>}
     </Modal>}
-  </details>;
+  </article>;
 }
 
 function TemplateForm({ onClose, onSaved }: { onClose: () => void; onSaved: (template: RecurringSalesInvoice) => void }) {
