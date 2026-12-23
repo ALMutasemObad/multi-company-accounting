@@ -1,9 +1,9 @@
 import { documentCommandDialog, useActionDialog } from "./ActionDialog";
+import { formatCalendarDate } from "./date-display";
 import { useActiveBranches } from "./BranchesPanel";
 import { DocumentBranchTag } from "./DocumentBranchTag";
 import {
   localizedReferenceName,
-  activeIntlLocale,
   translate as t } from "./i18n";
 import { FormEvent,
   useCallback,
@@ -253,7 +253,7 @@ export function PaymentsPage({ notify }: { notify: Notice }) {
                 {items.map((payment) => (
                   <tr key={payment.id}>
                     <td><button className="text-link strong" dir="ltr" onClick={() => void openDetails(payment.id)}>{payment.document.documentNumber}</button><DocumentBranchTag branchId={payment.document.branchId} branches={branches} /></td>
-                    <td>{new Date(payment.document.documentDate).toLocaleDateString(activeIntlLocale())}</td>
+                    <td>{formatCalendarDate(payment.document.documentDate)}</td>
                     <td>{payment.counterpartyNameSnapshot}</td>
                     <td className="description-cell">{payment.document.description}</td>
                     <td className="money-cell">{formatMoney(payment.amount)}</td>
@@ -559,7 +559,7 @@ function PaymentDetails({
       </div>
       <div className="document-summary">
         <div><span>{t("pages.accounts.043")}</span><strong className={`status-chip ${payment.document.status.toLowerCase()}`}>{statusLabel(payment.document.status)}</strong></div>
-        <div><span>{t("pages.dashboard.037")}</span><strong>{new Date(payment.document.documentDate).toLocaleDateString(activeIntlLocale())}</strong></div>
+        <div><span>{t("pages.dashboard.037")}</span><strong>{formatCalendarDate(payment.document.documentDate)}</strong></div>
         <div><span>{t("pages.dashboard.039")}</span><strong>{formatMoney(payment.amount)} {currency?.code}</strong></div>
       </div>
       <dl className="detail-grid">

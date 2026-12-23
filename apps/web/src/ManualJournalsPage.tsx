@@ -1,4 +1,5 @@
 import { documentCommandDialog, useActionDialog } from "./ActionDialog";
+import { formatCalendarDate } from "./date-display";
 import { useActiveBranches } from "./BranchesPanel";
 import { companyCalendarDate } from "./company-calendar-date";
 import { DocumentBranchTag } from "./DocumentBranchTag";
@@ -331,9 +332,7 @@ export function ManualJournalsPage({ notify }: { notify: Notice }) {
                         <DocumentBranchTag branchId={item.document.branchId} branches={branches} />
                       </td>
                       <td>
-                        {new Date(
-                          item.document.documentDate,
-                        ).toLocaleDateString(activeIntlLocale())}
+                        {formatCalendarDate(item.document.documentDate)}
                       </td>
                       <td className="description-cell">
                         {item.document.description}
@@ -949,9 +948,7 @@ function JournalDetails({
         <div>
           <dt>{t("pages.manual-journals.050")}</dt>
           <dd>
-            {new Date(journal.document.documentDate).toLocaleDateString(
-              activeIntlLocale(),
-            )}
+            {formatCalendarDate(journal.document.documentDate)}
           </dd>
         </div>
         <div>
