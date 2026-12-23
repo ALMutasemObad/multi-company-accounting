@@ -5370,6 +5370,20 @@ export const localeDictionary = {
   "nav.group.projectsDescription": "सेवा सूची, पेशेवर परियोजनाएँ और सामान्य परियोजनाएँ।",
   "nav.group.administration": "प्रशासन और सेटिंग्स",
   "nav.group.administrationDescription": "कंपनी सेटिंग्स, उपयोगकर्ता, सदस्यता, आयात, ऑडिट और सुरक्षा।",
+  "actionDialog.back": "वापस",
+  "actionDialog.reason": "कारण",
+  "actionDialog.reasonTooShort": "कम से कम {value1} अक्षरों में कारण लिखें।",
+  "actionDialog.dateRequired": "तारीख चुनें।",
+  "actionDialog.reversalDate": "उलटने की तारीख",
+  "actionDialog.post.title": "दस्तावेज़ {value1} पोस्ट करें",
+  "actionDialog.post.message": "दस्तावेज़ बहियों में दर्ज होता है और फिर संपादित नहीं हो सकता। बाद में सुधार के लिए इसे उलटें।",
+  "actionDialog.post.confirm": "पोस्ट करें",
+  "actionDialog.cancel.title": "दस्तावेज़ {value1} रद्द करें",
+  "actionDialog.cancel.message": "दस्तावेज़ स्थायी रूप से रुक जाता है और बहियों में दर्ज नहीं होता। रद्द करना वापस नहीं हो सकता।",
+  "actionDialog.cancel.confirm": "दस्तावेज़ रद्द करें",
+  "actionDialog.reverse.title": "दस्तावेज़ {value1} उलटें",
+  "actionDialog.reverse.message": "उलटने की तारीख पर विपरीत प्रविष्टि दर्ज होती है, और मूल दस्तावेज़ उलटा हुआ दिखता रहता है।",
+  "actionDialog.reverse.confirm": "दस्तावेज़ उलटें",
 } as const;
 
 const locale = { metadata: localeMetadata, dictionary: localeDictionary } satisfies LocaleDefinition;

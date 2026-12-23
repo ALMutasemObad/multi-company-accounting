@@ -338,6 +338,10 @@ export function Pagination({
   );
 }
 
+/** Open dialogs, innermost last. Keyboard handling belongs to the innermost dialog only,
+ * so Escape in a confirmation opened over a details dialog closes just the confirmation. */
+const openModals: HTMLElement[] = [];
+
 export function Modal({
   title,
   description,
@@ -370,9 +374,12 @@ export function Modal({
   useEffect(() => {
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
-    modalRef.current?.focus();
+    const element = modalRef.current;
+    if (element) openModals.push(element);
+    element?.focus();
 
     function handleKeyDown(event: KeyboardEvent) {
+      if (openModals.at(-1) !== element) return;
       if (event.key === "Escape") {
         event.preventDefault();
         onCloseRef.current();
@@ -401,6 +408,8 @@ export function Modal({
     document.addEventListener("keydown", handleKeyDown);
     return () => {
       document.removeEventListener("keydown", handleKeyDown);
+      const index = element ? openModals.lastIndexOf(element) : -1;
+      if (index >= 0) openModals.splice(index, 1);
       document.body.style.overflow = previousOverflow;
       returnFocusRef.current?.focus();
     };
