@@ -34,7 +34,8 @@ export function timeZoneOptions(current?: string | null): ReferenceOption[] {
   return options;
 }
 
-/** ISO codes labelled with the country name in the interface language, sorted by that name. */
+/** ISO codes labelled with the country name in the interface language first, so the list sorts and
+ * type-ahead finds a country by its name; the code follows in brackets. */
 export function countryOptions(intlLocale: string, current?: string | null): ReferenceOption[] {
   let displayNames: Intl.DisplayNames | null = null;
   try {
@@ -44,7 +45,7 @@ export function countryOptions(intlLocale: string, current?: string | null): Ref
   }
   const options = ISO_COUNTRY_CODES.map((code) => {
     const name = displayNames?.of(code);
-    return { value: code, label: name && name !== code ? `${code} — ${name}` : code, legacy: false };
+    return { value: code, label: name && name !== code ? `${name} (${code})` : code, legacy: false };
   });
   const collator = new Intl.Collator(intlLocale);
   options.sort((a, b) => collator.compare(a.label, b.label));
@@ -53,7 +54,7 @@ export function countryOptions(intlLocale: string, current?: string | null): Ref
     const name = displayNames?.of(stored);
     options.unshift({
       value: stored,
-      label: name && name !== stored ? `${stored} — ${name}` : stored,
+      label: name && name !== stored ? `${name} (${stored})` : stored,
       legacy: true,
     });
   }

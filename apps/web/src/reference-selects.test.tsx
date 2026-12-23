@@ -44,8 +44,8 @@ describe("countryOptions", () => {
   it("labels codes with the country name in the interface language", () => {
     const arabic = countryOptions("ar").find((option) => option.value === "SA");
     const english = countryOptions("en").find((option) => option.value === "SA");
-    expect(arabic?.label).toBe("SA — المملكة العربية السعودية");
-    expect(english?.label).toBe("SA — Saudi Arabia");
+    expect(arabic?.label).toBe("المملكة العربية السعودية (SA)");
+    expect(english?.label).toBe("Saudi Arabia (SA)");
   });
 
   it("keeps a stored code outside the ISO list as its own option", () => {
@@ -85,7 +85,7 @@ describe("reference selects render", () => {
       </I18nProvider>,
     );
     expect(html).toContain('<option value="">—</option>');
-    expect(html).toContain('<option value="SA" selected="">SA — المملكة العربية السعودية</option>');
+    expect(html).toContain('<option value="SA" selected="">المملكة العربية السعودية (SA)</option>');
   });
 
   it("renders a legacy country code selected instead of dropping it", () => {
