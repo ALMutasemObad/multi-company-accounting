@@ -1806,5 +1806,9 @@ h1, h2, h3, .brand strong { font-family: "Cairo", "Noto Sans Devanagari", Tahoma
 .collections-history li.voided { opacity: 0.6; }
 .collections-history li.voided p { text-decoration: line-through; }
 
+/* ADR-132: payroll lists lead, and their add form opens from the list header. */
+.payroll-card-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.payroll-card-header h2 { margin: 0; }
+
 /* ADR-131: a confirmation always sits above the dialog it was opened from. */
 .modal-backdrop:has(> .modal.action-dialog) { z-index: 110; }

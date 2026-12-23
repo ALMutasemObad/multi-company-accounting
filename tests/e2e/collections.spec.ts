@@ -177,7 +177,12 @@ test("shows overdue aging, logs a promised-to-pay call, voids it with a reason, 
     },
   });
 
-  page.on("dialog", (dialog) => void dialog.accept("E2E-COL logged by mistake"));
+  // ADR-131: the question is asked in the in-app dialog; a native browser dialog is a regression.
+  const nativeDialogs: string[] = [];
+  page.on("dialog", async (dialog) => {
+    nativeDialogs.push(dialog.type());
+    await dialog.dismiss();
+  });
 
   await page.goto("/#sales");
   await expect(page.getByText(e2eCompany.name).first()).toBeVisible();
@@ -239,7 +244,12 @@ test("shows overdue aging, logs a promised-to-pay call, voids it with a reason, 
   // 3. Voiding sends the follow-up's version with the reason, and the
   //    entry stays in the history marked voided with that reason.
   await entry.getByRole("button", { name: "Void", exact: true }).click();
+  const voidQuestion = page.getByRole("dialog", { name: "Void this follow-up" });
+  await expect(voidQuestion).toBeVisible();
+  await voidQuestion.getByLabel("Reason").fill("E2E-COL logged by mistake");
+  await voidQuestion.getByRole("button", { name: "Void follow-up", exact: true }).click();
   await expect(entry).toContainText("Voided: E2E-COL logged by mistake");
+  expect(nativeDialogs).toEqual([]);
   await expect(entry.getByRole("button", { name: "Void", exact: true })).toHaveCount(0);
   expect(writes).toHaveLength(2);
   expect(writes[1]!.path).toBe("/collection-follow-ups/82/void");

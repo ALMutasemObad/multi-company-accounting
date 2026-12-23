@@ -1,3 +1,4 @@
+import { formatCalendarDate } from "./date-display";
 import {
   activeIntlLocale,
   translate as t,
@@ -9,6 +10,7 @@ import { FormEvent,
   useState } from "react";
 import { api,
   idempotencyKey } from "./api";
+import { useActionDialog } from "./ActionDialog";
 import { actionPermissionPolicies } from "./action-permissions";
 import { allows, type PermissionPolicy } from "./authorization";
 import { Can, useAuthorization } from "./authorization-context";
@@ -43,6 +45,7 @@ const newYear = () => ({
 
 export function FiscalPage({ notify }: { notify: Notice }) {
   const { permissionSet } = useAuthorization();
+  const { dialog: actionDialog, ask: askAction } = useActionDialog();
   const permissions = actionPermissionPolicies.fiscalPeriods;
   const [years, setYears] = useState<FiscalYear[]>([]);
   const [meta, setMeta] = useState({ page: 1, pageSize: 10, total: 0, totalPages: 0 });
@@ -70,8 +73,9 @@ export function FiscalPage({ notify }: { notify: Notice }) {
 
   async function reopenPeriod(period: FiscalPeriod) {
     if (!allows(permissionSet, permissions.reopen)) return;
-    const reason = window.prompt(t("pages.fiscal.005"));
-    if (!reason || reason.trim().length < 10) return;
+    const answer = await askAction({ title: t("financeAction.fiscalReopen.title", { value1: period.name }), message: t("financeAction.fiscalReopen.message"), confirmLabel: t("financeAction.fiscalReopen.confirm"), danger: true, reason: { label: t("actionDialog.reason"), minLength: 10 } });
+    if (!answer) return;
+    const reason = answer.reason;
     try {
       await api(`/fiscal-periods/${period.id}/reopen`, {
         method: "POST", idempotencyKey: idempotencyKey("reopen", period.id),
@@ -91,19 +95,21 @@ export function FiscalPage({ notify }: { notify: Notice }) {
       : loading ? <Spinner label={t("pages.fiscal.019")} />
       : visible.length === 0 ? <EmptyState title={t("pages.fiscal.020")} description={t("pages.fiscal.021")} action={<Can policy={permissions.manage}><Button icon="plus" onClick={() => { if (allows(permissionSet, permissions.manage)) setCreating(true); }}>{t("pages.fiscal.022")}</Button></Can>} />
       : <>{visible.map((year) => <article className="fiscal-year-card" key={year.id}>
-        <header><div><h2>{year.name}</h2><p>{new Date(year.startDate).toLocaleDateString(activeIntlLocale())} — {new Date(year.endDate).toLocaleDateString(activeIntlLocale())}</p></div><Can policy={permissions.manage}><Button variant="ghost" icon="edit" onClick={() => { if (allows(permissionSet, permissions.manage)) setEditingYear(year); }}>{t("pages.fiscal.023")}</Button></Can></header>
-        <div className="data-table-wrap" role="region" tabIndex={0} aria-label={t("common.scrollableTable")}><table className="data-table"><thead><tr><th>{t("pages.fiscal.024")}</th><th>{t("pages.dashboard.013")}</th><th>{t("pages.dashboard.014")}</th><th>{t("pages.accounts.043")}</th><th>{t("pages.fiscal.028")}</th></tr></thead><tbody>{year.periods.map((period) => <tr key={period.id}><td><strong>{period.periodNumber}. {period.name}</strong>{period.reopenReason && <small>{t("pages.fiscal.029")}{period.reopenReason}</small>}</td><td>{new Date(period.startDate).toLocaleDateString(activeIntlLocale())}</td><td>{new Date(period.endDate).toLocaleDateString(activeIntlLocale())}</td><td><span className={`status-chip ${period.status.toLowerCase()}`}>{period.status === "CLOSED" ? t("pages.fiscal.017") : period.status === "REOPENED" ? t("pages.fiscal.016") : t("pages.fiscal.015")}</span></td><td className="row-actions"><Can policy={permissions.manage}><Button variant="ghost" icon="edit" onClick={() => { if (allows(permissionSet, permissions.manage)) setEditingPeriod(period); }}>{t("pages.accounts.048")}</Button></Can>{period.status === "CLOSED" ? <Can policy={permissions.reopen}><Button variant="secondary" icon="reverse" onClick={() => void reopenPeriod(period)}>{t("pages.fiscal.031")}</Button></Can> : <Can policy={permissions.close}><Button variant="secondary" icon="check" onClick={() => { if (allows(permissionSet, permissions.close)) setClosingPeriod(period); }}>{t("pages.audit-logs.037")}</Button></Can>}</td></tr>)}</tbody></table></div>
+        <header><div><h2>{year.name}</h2><p>{formatCalendarDate(year.startDate)} — {formatCalendarDate(year.endDate)}</p></div><Can policy={permissions.manage}><Button variant="ghost" icon="edit" onClick={() => { if (allows(permissionSet, permissions.manage)) setEditingYear(year); }}>{t("pages.fiscal.023")}</Button></Can></header>
+        <div className="data-table-wrap" role="region" tabIndex={0} aria-label={t("common.scrollableTable")}><table className="data-table"><thead><tr><th>{t("pages.fiscal.024")}</th><th>{t("pages.dashboard.013")}</th><th>{t("pages.dashboard.014")}</th><th>{t("pages.accounts.043")}</th><th>{t("pages.fiscal.028")}</th></tr></thead><tbody>{year.periods.map((period) => <tr key={period.id}><td><strong>{period.periodNumber}. {period.name}</strong>{period.reopenReason && <small>{t("pages.fiscal.029")}{period.reopenReason}</small>}</td><td>{formatCalendarDate(period.startDate)}</td><td>{formatCalendarDate(period.endDate)}</td><td><span className={`status-chip ${period.status.toLowerCase()}`}>{period.status === "CLOSED" ? t("pages.fiscal.017") : period.status === "REOPENED" ? t("pages.fiscal.016") : t("pages.fiscal.015")}</span></td><td className="row-actions"><Can policy={permissions.manage}><Button variant="ghost" icon="edit" onClick={() => { if (allows(permissionSet, permissions.manage)) setEditingPeriod(period); }}>{t("pages.accounts.048")}</Button></Can>{period.status === "CLOSED" ? <Can policy={permissions.reopen}><Button variant="secondary" icon="reverse" onClick={() => void reopenPeriod(period)}>{t("pages.fiscal.031")}</Button></Can> : <Can policy={permissions.close}><Button variant="secondary" icon="check" onClick={() => { if (allows(permissionSet, permissions.close)) setClosingPeriod(period); }}>{t("pages.audit-logs.037")}</Button></Can>}</td></tr>)}</tbody></table></div>
       </article>)}<Pagination {...meta} page={page} onChange={setPage} /></>}
     </>}
     {creating && allows(permissionSet, permissions.manage) && <YearForm policy={permissions.manage} onClose={() => setCreating(false)} onSaved={async () => { setCreating(false); notify(t("pages.fiscal.033")); await load(); }} />}
     {editingYear && allows(permissionSet, permissions.manage) && <YearEdit policy={permissions.manage} year={editingYear} onClose={() => setEditingYear(null)} onSaved={async () => { setEditingYear(null); notify(t("pages.fiscal.034")); await load(); }} />}
     {editingPeriod && allows(permissionSet, permissions.manage) && <PeriodEdit policy={permissions.manage} period={editingPeriod} onClose={() => setEditingPeriod(null)} onSaved={async () => { setEditingPeriod(null); notify(t("pages.fiscal.035")); await load(); }} />}
     {closingPeriod && allows(permissionSet, permissions.close) && <CloseWorkspace period={closingPeriod} notify={notify} onClose={() => setClosingPeriod(null)} onClosed={async () => { setClosingPeriod(null); await load(); }} />}
+    {actionDialog}
   </section>;
 }
 
 function CloseWorkspace({ period, notify, onClose, onClosed }: { period: FiscalPeriod; notify: Notice; onClose: () => void; onClosed: () => void }) {
   const { permissionSet } = useAuthorization();
+  const { dialog: actionDialog, ask: askAction } = useActionDialog();
   const closePolicy = actionPermissionPolicies.fiscalPeriods.close;
   const [readiness, setReadiness] = useState<FinancialCloseReadiness | null>(null);
   const [run, setRun] = useState<FinancialCloseRun | null>(null);
@@ -164,7 +170,9 @@ function CloseWorkspace({ period, notify, onClose, onClosed }: { period: FiscalP
   }
 
   async function finalizeClose() {
-    if (!allows(permissionSet, closePolicy) || !run || !readiness || !window.confirm(t("financialClose.finalConfirm"))) return;
+    if (!allows(permissionSet, closePolicy) || !run || !readiness) return;
+    const answer = await askAction({ title: t("financeAction.fiscalClose.title", { value1: period.name }), message: t("financialClose.finalConfirm"), confirmLabel: t("financialClose.finalize"), danger: true });
+    if (!answer) return;
     setWorking("close"); setError("");
     try {
       await api(`/fiscal-periods/${period.id}/close`, {
@@ -215,6 +223,7 @@ function CloseWorkspace({ period, notify, onClose, onClosed }: { period: FiscalP
         </>}
       </>}
     </div>
+    {actionDialog}
   </Modal>;
 }
 function YearForm({ policy, onClose, onSaved }: { policy: PermissionPolicy; onClose: () => void; onSaved: () => void }) {
