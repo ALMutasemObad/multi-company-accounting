@@ -26,6 +26,7 @@ import {
   Spinner,
   PageHeader,
 } from "./ui";
+import { CountrySelect } from "./reference-selects";
 
 type Notice = (message: string, tone?: "success" | "error") => void;
 
@@ -395,7 +396,7 @@ function CustomerForm({
             </label>
             <label>
               <span>{t("pages.customers.055")}</span>
-              <input name="countryCode" dir="ltr" maxLength={2} placeholder="SA" />
+              <CountrySelect name="countryCode" ariaLabel={t("pages.customers.055")} />
             </label>
           </fieldset>
         )}
@@ -532,7 +533,7 @@ function AddressForm({
         <label><span>{t("pages.customers.054")}</span><input name="city" defaultValue={address?.city ?? ""} maxLength={100} /></label>
         <label><span>{t("pages.customers.081")}</span><input name="region" defaultValue={address?.region ?? ""} maxLength={100} /></label>
         <label><span>{t("pages.customers.082")}</span><input name="postalCode" dir="ltr" defaultValue={address?.postalCode ?? ""} maxLength={20} /></label>
-        <label><span>{t("pages.customers.055")}</span><input name="countryCode" dir="ltr" defaultValue={address?.countryCode ?? ""} maxLength={2} /></label>
+        <label><span>{t("pages.customers.055")}</span><CountrySelect name="countryCode" defaultValue={address?.countryCode ?? ""} ariaLabel={t("pages.customers.055")} /></label>
         <label className="checkbox-field full"><input type="checkbox" name="isPrimary" defaultChecked={address?.isPrimary} /><span>{t("pages.customers.083")}</span></label>
         <div className="modal-actions full">
           <Button type="button" variant="secondary" onClick={onClose}>{t("pages.accounts.065")}</Button>
