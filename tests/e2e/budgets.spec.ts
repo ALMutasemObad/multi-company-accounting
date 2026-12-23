@@ -167,7 +167,12 @@ test("creates an annual budget, saves period amounts, approves and reopens it, r
     },
   });
 
-  page.on("dialog", (dialog) => void dialog.accept("E2E-B reopened for correction"));
+  // ADR-131: the question is asked in the in-app dialog; a native browser dialog is a regression.
+  const nativeDialogs: string[] = [];
+  page.on("dialog", async (dialog) => {
+    nativeDialogs.push(dialog.type());
+    await dialog.dismiss();
+  });
 
   await page.goto("/#fiscal");
   await expect(page.getByText(e2eCompany.name).first()).toBeVisible();
@@ -213,7 +218,12 @@ test("creates an annual budget, saves period amounts, approves and reopens it, r
   await expect(budgetRow).toContainText("Approved");
   await expect(budgetRow.getByRole("button", { name: "Edit amounts" })).toHaveCount(0);
   await budgetRow.getByRole("button", { name: "Reopen", exact: true }).click();
+  const reopenQuestion = page.getByRole("dialog", { name: "Reopen budget E2E-B Budget" });
+  await expect(reopenQuestion).toBeVisible();
+  await reopenQuestion.getByLabel("Reason").fill("E2E-B reopened for correction");
+  await reopenQuestion.getByRole("button", { name: "Reopen budget", exact: true }).click();
   await expect(budgetRow).toContainText("Draft");
+  expect(nativeDialogs).toEqual([]);
   await expect(budgetRow.getByRole("button", { name: "Edit amounts" })).toBeVisible();
   expect(commands).toEqual([
     { action: "approve", body: { version: 2 } },

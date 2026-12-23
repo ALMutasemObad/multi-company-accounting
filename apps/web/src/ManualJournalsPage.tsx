@@ -1,4 +1,6 @@
+import { documentCommandDialog, useActionDialog } from "./ActionDialog";
 import { useActiveBranches } from "./BranchesPanel";
+import { companyCalendarDate } from "./company-calendar-date";
 import { DocumentBranchTag } from "./DocumentBranchTag";
 import {
   localizedReferenceName,
@@ -96,6 +98,7 @@ const entry = (number: number, currencyId = "", exchangeRate = "1.00000000", ent
 export function ManualJournalsPage({ notify }: { notify: Notice }) {
   const branches = useActiveBranches();
   const { permissionSet, selectedCompany } = useAuthorization();
+  const { dialog: actionDialog, ask: askAction } = useActionDialog();
   const permissions = actionPermissionPolicies.manualJournals;
   const [items, setItems] = useState<ManualJournal[]>([]);
   const [meta, setMeta] = useState({
@@ -196,22 +199,9 @@ export function ManualJournalsPage({ notify }: { notify: Notice }) {
   ) {
     if (!allows(permissionSet, permissions[operation])) return;
     const label = { post: t("pages.manual-journals.004"), cancel: t("pages.accounts.065"), reverse: t("pages.manual-journals.006") }[operation];
-    if (
-      !window.confirm(
-        t("pages.manual-journals.007", { value1: label, value2: journal.document.documentNumber }),
-      )
-    )
-      return;
-    const reason =
-      operation === "post"
-        ? ""
-        : window.prompt(t("pages.manual-journals.008", { value1: label }));
-    if (operation !== "post" && (!reason || reason.trim().length < 3)) return;
-    const reversalDate =
-      operation === "reverse"
-        ? window.prompt(t("pages.manual-journals.009"), today())
-        : "";
-    if (operation === "reverse" && !reversalDate) return;
+    const answer = await askAction(documentCommandDialog(t, operation, journal.document.documentNumber, companyCalendarDate(selectedCompany?.timezone)));
+    if (!answer) return;
+    const { reason, date: reversalDate } = answer;
     try {
       await api(`/manual-journals/${journal.document.id}/${operation}`, {
         method: "POST",
@@ -415,6 +405,7 @@ export function ManualJournalsPage({ notify }: { notify: Notice }) {
           }}
         />
       )}
+      {actionDialog}
     </section>
   );
 }
