@@ -5412,6 +5412,9 @@ export const localeDictionary = {
   "financeAction.fiscalReopen.message": "अवधि फिर से रिकॉर्ड स्वीकार करेगी। सुधार पूरे होने पर उसे फिर से बंद करें।",
   "financeAction.fiscalReopen.confirm": "अवधि फिर से खोलें",
   "financeAction.fiscalClose.title": "अवधि {value1} बंद करें",
+  "payroll.rejectDialog.title": "वेतन रन सुधार के लिए लौटाएँ",
+  "payroll.rejectDialog.message": "रन उसे तैयार करने वाले के पास सुधार और फिर से स्वीकृति के लिए लौटता है। लिखें कि क्या सुधारना है।",
+  "payroll.rejectDialog.confirm": "रन लौटाएँ",
 } as const;
 
 const locale = { metadata: localeMetadata, dictionary: localeDictionary } satisfies LocaleDefinition;
