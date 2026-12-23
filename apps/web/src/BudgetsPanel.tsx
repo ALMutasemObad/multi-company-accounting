@@ -1,4 +1,5 @@
 import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useActionDialog } from "./ActionDialog";
 import { api, downloadFile, idempotencyKey } from "./api";
 import { allows, requestIfAllowed, requestValue } from "./authorization";
 import { Can, useAuthorization } from "./authorization-context";
@@ -109,6 +110,7 @@ const branchText = (budget: Budget) => budget.branch ? `${budget.branch.code} â€
 // ADR-074: annual operating budgets and budget versus actual.
 export function BudgetsPanel({ notify }: { notify: Notice }) {
   const { permissionSet } = useAuthorization();
+  const { dialog: actionDialog, ask: askAction } = useActionDialog();
   const policies = budgetPermissionPolicies;
   const [years, setYears] = useState<FiscalYear[]>([]);
   const [yearId, setYearId] = useState("");
@@ -155,11 +157,14 @@ export function BudgetsPanel({ notify }: { notify: Notice }) {
     if (!allows(permissionSet, policy)) return;
     let body: Record<string, unknown> = { version: item.version };
     if (action === "reopen") {
-      const reason = window.prompt(t("budgets.reopenReason"));
-      if (!reason || reason.trim().length < 3) return;
-      body = { ...body, reason: reason.trim() };
+      const answer = await askAction({ title: t("financeAction.budgetReopen.title", { value1: item.name }), message: t("financeAction.budgetReopen.message"), confirmLabel: t("financeAction.budgetReopen.confirm"), reason: { label: t("actionDialog.reason") } });
+      if (!answer) return;
+      body = { ...body, reason: answer.reason };
     }
-    if (action === "delete" && !window.confirm(t("budgets.deleteConfirm", { value1: item.name }))) return;
+    if (action === "delete") {
+      const answer = await askAction({ title: t("financeAction.budgetDelete.title", { value1: item.name }), message: t("financeAction.budgetDelete.message"), confirmLabel: t("financeAction.budgetDelete.confirm"), danger: true });
+      if (!answer) return;
+    }
     setBusy(item.id);
     try {
       await api(action === "delete" ? `/budgets/${item.id}` : `/budgets/${item.id}/${action}`, {
@@ -205,6 +210,7 @@ export function BudgetsPanel({ notify }: { notify: Notice }) {
     {editing && year && allows(permissionSet, policies.manage) && <BudgetLinesEditor budget={editing} year={year} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); notify(t("budgets.savedNotice")); load(); }} />}
     {copying && allows(permissionSet, policies.manage) && <BudgetCopyForm budget={copying} years={years} onClose={() => setCopying(null)} onSaved={() => { setCopying(null); notify(t("budgets.copiedNotice")); load(); }} />}
     {viewing && <BudgetVarianceView budget={viewing} periodCount={year?.periods.length ?? 0} notify={notify} onClose={() => setViewing(null)} />}
+    {actionDialog}
   </div>;
 }
 
@@ -280,6 +286,7 @@ function BudgetCopyForm({ budget, years, onClose, onSaved }: { budget: Budget; y
 
 function BudgetLinesEditor({ budget, year, onClose, onSaved }: { budget: Budget; year: FiscalYear; onClose: () => void; onSaved: () => void }) {
   const { permissionSet } = useAuthorization();
+  const { dialog: actionDialog, ask: askAction } = useActionDialog();
   const periods = useMemo(() => [...year.periods].sort((a, b) => a.periodNumber - b.periodNumber), [year.periods]);
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [rows, setRows] = useState<BudgetGridRow[]>([]);
@@ -319,9 +326,10 @@ function BudgetLinesEditor({ budget, year, onClose, onSaved }: { budget: Budget;
   const available = accounts.filter((account) => !rows.some((row) => row.accountId === account.id));
   const invalid = rows.some((row) => Object.values(row.amounts).some((value) => !budgetAmountValid(value)));
   const setCell = (accountId: string, periodId: string, value: string) => setRows((items) => items.map((row) => row.accountId === accountId ? { ...row, amounts: { ...row.amounts, [periodId]: value } } : row));
-  function spread(accountId: string) {
-    const total = window.prompt(t("budgets.spreadPrompt"));
-    if (total === null) return;
+  async function spread(accountId: string) {
+    const answer = await askAction({ title: t("financeAction.budgetSpread.title"), message: t("financeAction.budgetSpread.message"), confirmLabel: t("financeAction.budgetSpread.confirm"), reason: { label: t("financeAction.budgetSpread.amount"), minLength: 1 } });
+    if (!answer) return;
+    const total = answer.reason;
     const amounts = spreadAnnualAmount(total, periods.map((period) => period.id));
     if (!amounts) { setError(t("budgets.invalidAmount")); return; }
     setRows((items) => items.map((row) => row.accountId === accountId ? { ...row, amounts } : row));
@@ -354,11 +362,12 @@ function BudgetLinesEditor({ budget, year, onClose, onSaved }: { budget: Budget;
             <td><strong>{accountLabel(row.accountId)}</strong></td>
             {periods.map((period) => <td key={period.id}><input inputMode="decimal" dir="ltr" aria-label={`${accountLabel(row.accountId)} ${period.name}`} aria-invalid={!budgetAmountValid(row.amounts[period.id] ?? "")} value={row.amounts[period.id] ?? ""} onChange={(event) => setCell(row.accountId, period.id, event.target.value)} /></td>)}
             <td dir="ltr"><strong>{sumAmounts(Object.values(row.amounts))}</strong></td>
-            <td className="row-actions"><Button type="button" variant="ghost" onClick={() => spread(row.accountId)}>{t("budgets.spread")}</Button><Button type="button" variant="ghost" icon="trash" aria-label={t("budgets.removeAccount")} onClick={() => setRows((items) => items.filter((item) => item.accountId !== row.accountId))} /></td>
+            <td className="row-actions"><Button type="button" variant="ghost" onClick={() => void spread(row.accountId)}>{t("budgets.spread")}</Button><Button type="button" variant="ghost" icon="trash" aria-label={t("budgets.removeAccount")} onClick={() => setRows((items) => items.filter((item) => item.accountId !== row.accountId))} /></td>
           </tr>)}</tbody>
         </table></div>}
       <div className="form-actions"><Button type="button" variant="ghost" onClick={onClose}>{t("pages.accounts.065")}</Button><Button type="button" disabled={saving || invalid} onClick={() => void save()}>{saving ? t("pages.accounts.066") : t("budgets.saveLines")}</Button></div>
     </div>}
+    {actionDialog}
   </Modal>;
 }
 
