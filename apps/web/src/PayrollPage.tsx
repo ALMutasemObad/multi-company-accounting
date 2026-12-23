@@ -1,5 +1,6 @@
 import { type FormEvent, useLayoutEffect, useRef, useState } from "react";
 import { api, ApiError, idempotencyKey } from "./api";
+import { useActionDialog } from "./ActionDialog";
 import { formatCalendarDate, formatCalendarMonth, formatExclusivePeriod } from "./date-display";
 import { formatCurrencyDecimal } from "./decimal-format";
 import { useI18n, type TranslationKey } from "./i18n";
@@ -59,6 +60,7 @@ function PayrollWorkspace({ companyName, userId, permissions, notify }: Props) {
   const [page, setPage] = useState(1);
   const [agreementPage, setAgreementPage] = useState(1);
   const [agreementFormOpen, setAgreementFormOpen] = useState(false);
+  const { dialog: actionDialog, ask: askAction } = useActionDialog();
   const [selectedId, setSelectedId] = useState("");
   const [month, setMonth] = useState("");
   const [search, setSearch] = useState("");
@@ -246,10 +248,11 @@ function PayrollWorkspace({ companyName, userId, permissions, notify }: Props) {
         {canDecide && approval && <fieldset disabled={locked} className="form-grid"><legend>{t("payroll.approve")}</legend>
           <Button onClick={() => send(`/approval-requests/${approval.id}/approve`, { version: approval.version })}>{t("payroll.approve")}</Button>
           <p>{t("payroll.privateNotice")}</p>
-          <Button variant="secondary" onClick={() => send(`/approval-requests/${approval.id}/reject`, { version: approval.version, reason: "Payroll returned for correction." })}>{t("payroll.reject")}</Button>
+          <Button variant="secondary" onClick={() => void (async () => { const answer = await askAction({ title: t("payroll.rejectDialog.title"), message: t("payroll.rejectDialog.message"), confirmLabel: t("payroll.rejectDialog.confirm"), danger: true, reason: { label: t("actionDialog.reason"), minLength: 10 } }); if (answer) send(`/approval-requests/${approval.id}/reject`, { version: approval.version, reason: answer.reason }); })()}>{t("payroll.reject")}</Button>
         </fieldset>}
       </section>}
     </>}
+    {actionDialog}
   </div>;
 }
 

@@ -5412,6 +5412,9 @@ export const localeDictionary = {
   "financeAction.fiscalReopen.message": "The period will accept records again. Close it again when the corrections are done.",
   "financeAction.fiscalReopen.confirm": "Reopen period",
   "financeAction.fiscalClose.title": "Close period {value1}",
+  "payroll.rejectDialog.title": "Return the payroll run for correction",
+  "payroll.rejectDialog.message": "The run goes back to draft so its preparer can correct it and send it for approval again. Write what needs correcting.",
+  "payroll.rejectDialog.confirm": "Return the run",
 } as const;
 
 const locale = { metadata: localeMetadata, dictionary: localeDictionary } satisfies LocaleDefinition;
