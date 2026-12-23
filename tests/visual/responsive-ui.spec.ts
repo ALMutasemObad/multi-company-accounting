@@ -155,13 +155,14 @@ async function waitForStableInterface(page: Page, screen: Screen) {
   });
 }
 
-async function navigateToWorkspaceScreen(page: Page, index: number) {
-  const navigationButtons = page.locator('.sidebar nav button');
+async function navigateToWorkspaceScreen(page: Page, view: string) {
+  // ADR-130: the sidebar groups modules, so address a page by its view, not by position.
+  const navigationButton = page.locator(`.sidebar nav button[data-view="${view}"]`);
   if ((page.viewportSize()?.width ?? 0) <= 780) {
     await page.locator('.menu-button').click();
     await expect(page.locator('.sidebar')).toHaveClass(/\bopen\b/);
   }
-  await navigationButtons.nth(index).click();
+  await navigationButton.click();
 }
 
 async function interfaceFailures(page: Page) {
@@ -403,11 +404,11 @@ for (const locale of ['ar', 'en', 'ur', 'hi'] as const) {
 
 
     await page.goto(workspaceScreens[0]!.path);
-    await expect(page.locator('.sidebar nav button')).toHaveCount(workspaceScreens.length);
+    await expect(page.locator('.sidebar nav button[data-view]')).toHaveCount(workspaceScreens.length);
     for (const [index, screen] of workspaceScreens.entries()) {
       await test.step(screen.name, async () => {
         visitingPos = screen.name === 'pos';
-        if (index > 0) await navigateToWorkspaceScreen(page, index);
+        if (index > 0) await navigateToWorkspaceScreen(page, screen.name);
         await expect(page).toHaveURL(new RegExp(`#${screen.name}$`));
         await waitForStableInterface(page, screen);
         await auditCurrentInterface(page, locale, screen.name);
