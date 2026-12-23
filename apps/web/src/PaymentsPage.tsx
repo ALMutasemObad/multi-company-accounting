@@ -1,8 +1,9 @@
+import { documentCommandDialog, useActionDialog } from "./ActionDialog";
+import { formatCalendarDate } from "./date-display";
 import { useActiveBranches } from "./BranchesPanel";
 import { DocumentBranchTag } from "./DocumentBranchTag";
 import {
   localizedReferenceName,
-  activeIntlLocale,
   translate as t } from "./i18n";
 import { FormEvent,
   useCallback,
@@ -165,28 +166,16 @@ export function PaymentsPage({ notify }: { notify: Notice }) {
     }
   }
 
+  const { dialog: actionDialog, ask: askAction } = useActionDialog();
   async function command(
     operation: "post" | "cancel" | "reverse",
     payment: Payment,
   ) {
     if (!allows(permissionSet, permissions[operation])) return;
     const labels = { post: t("pages.manual-journals.004"), cancel: t("pages.accounts.065"), reverse: t("pages.manual-journals.006") };
-    if (!window.confirm(t("pages.payments.007", { value1: labels[operation], value2: payment.document.documentNumber })))
-      return;
-    const reason =
-      operation === "post"
-        ? ""
-        : window.prompt(
-            operation === "cancel"
-              ? t("pages.payments.008")
-              : t("pages.payments.009"),
-          );
-    if (operation !== "post" && (!reason || reason.trim().length < 3)) return;
-    const reversalDate =
-      operation === "reverse"
-        ? window.prompt(t("pages.manual-journals.009"), companyCalendarDate(selectedCompany?.timezone))
-        : "";
-    if (operation === "reverse" && !reversalDate) return;
+    const answer = await askAction(documentCommandDialog(t, operation, payment.document.documentNumber, companyCalendarDate(selectedCompany?.timezone)));
+    if (!answer) return;
+    const { reason, date: reversalDate } = answer;
     try {
       await api(`/payments/${payment.id}/${operation}`, {
         method: "POST",
@@ -264,7 +253,7 @@ export function PaymentsPage({ notify }: { notify: Notice }) {
                 {items.map((payment) => (
                   <tr key={payment.id}>
                     <td><button className="text-link strong" dir="ltr" onClick={() => void openDetails(payment.id)}>{payment.document.documentNumber}</button><DocumentBranchTag branchId={payment.document.branchId} branches={branches} /></td>
-                    <td>{new Date(payment.document.documentDate).toLocaleDateString(activeIntlLocale())}</td>
+                    <td>{formatCalendarDate(payment.document.documentDate)}</td>
                     <td>{payment.counterpartyNameSnapshot}</td>
                     <td className="description-cell">{payment.document.description}</td>
                     <td className="money-cell">{formatMoney(payment.amount)}</td>
@@ -302,6 +291,7 @@ export function PaymentsPage({ notify }: { notify: Notice }) {
           onPrint={() => { if (allows(permissionSet, permissions.print)) void downloadPdf(`/payments/${selected.id}/pdf`).catch((cause) => notify(cause instanceof Error ? cause.message : t("pages.payments.043"), "error")); }}
         />
       )}
+      {actionDialog}
     </section>
   );
 }
@@ -569,7 +559,7 @@ function PaymentDetails({
       </div>
       <div className="document-summary">
         <div><span>{t("pages.accounts.043")}</span><strong className={`status-chip ${payment.document.status.toLowerCase()}`}>{statusLabel(payment.document.status)}</strong></div>
-        <div><span>{t("pages.dashboard.037")}</span><strong>{new Date(payment.document.documentDate).toLocaleDateString(activeIntlLocale())}</strong></div>
+        <div><span>{t("pages.dashboard.037")}</span><strong>{formatCalendarDate(payment.document.documentDate)}</strong></div>
         <div><span>{t("pages.dashboard.039")}</span><strong>{formatMoney(payment.amount)} {currency?.code}</strong></div>
       </div>
       <dl className="detail-grid">

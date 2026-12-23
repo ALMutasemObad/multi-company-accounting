@@ -1,5 +1,4 @@
 import { useEffect, useId, useRef, type ButtonHTMLAttributes, type ReactNode } from "react";
-import { localizedBrand } from "./branding";
 import { useI18n } from "./i18n";
 
 export type IconName =
@@ -239,16 +238,17 @@ export function EmptyState({
   title,
   description,
   action,
+  icon = "document",
 }: {
   title: string;
   description: string;
   action?: ReactNode;
+  /** ADR-130: a picture of the missing content, not the brand letter. */
+  icon?: IconName;
 }) {
-  const { t } = useI18n();
-  const brand = localizedBrand(t);
   return (
     <div className="empty-state">
-      <div className="empty-mark">{brand.mark}</div>
+      <div className="empty-mark" aria-hidden="true"><Icon name={icon} size={26} /></div>
       <h3>{title}</h3>
       <p>{description}</p>
       {action}
@@ -338,6 +338,10 @@ export function Pagination({
   );
 }
 
+/** Open dialogs, innermost last. Keyboard handling belongs to the innermost dialog only,
+ * so Escape in a confirmation opened over a details dialog closes just the confirmation. */
+const openModals: HTMLElement[] = [];
+
 export function Modal({
   title,
   description,
@@ -370,9 +374,12 @@ export function Modal({
   useEffect(() => {
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
-    modalRef.current?.focus();
+    const element = modalRef.current;
+    if (element) openModals.push(element);
+    element?.focus();
 
     function handleKeyDown(event: KeyboardEvent) {
+      if (openModals.at(-1) !== element) return;
       if (event.key === "Escape") {
         event.preventDefault();
         onCloseRef.current();
@@ -401,6 +408,8 @@ export function Modal({
     document.addEventListener("keydown", handleKeyDown);
     return () => {
       document.removeEventListener("keydown", handleKeyDown);
+      const index = element ? openModals.lastIndexOf(element) : -1;
+      if (index >= 0) openModals.splice(index, 1);
       document.body.style.overflow = previousOverflow;
       returnFocusRef.current?.focus();
     };
