@@ -241,7 +241,7 @@ test("manage lifecycle sends only the intended customer and address writes", asy
   await modal.locator('input[name="taxNumber"]').fill("310000000099999");
   await modal.locator('input[name="addressLine1"]').fill("Initial Lane");
   await modal.locator('input[name="city"]').fill("Riyadh");
-  await modal.locator('input[name="countryCode"]').fill("sa");
+  await modal.locator('select[name="countryCode"]').selectOption("SA");
   await modal.getByRole("button", { name: "Save customer", exact: true }).click();
   await expect(page.locator(".modal").getByRole("heading", { name: "Created Customer", exact: true })).toBeVisible();
 
@@ -260,7 +260,7 @@ test("manage lifecycle sends only the intended customer and address writes", asy
   await modal.locator('input[name="city"]').fill("Jeddah");
   await modal.locator('input[name="region"]').fill("Makkah");
   await modal.locator('input[name="postalCode"]').fill("23456");
-  await modal.locator('input[name="countryCode"]').fill("ae");
+  await modal.locator('select[name="countryCode"]').selectOption("AE");
   await modal.locator('input[name="isPrimary"]').check();
   await modal.locator('button[type="submit"]').click();
   let addressCard = page.locator(".address-card").filter({ hasText: "Secondary Lane" });

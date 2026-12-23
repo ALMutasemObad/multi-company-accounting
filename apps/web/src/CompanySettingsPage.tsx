@@ -18,6 +18,7 @@ import { Button,
 import { CompanyProfilePanel } from "./company-profile/CompanyProfilePanel";
 import { BranchesPanel } from "./BranchesPanel";
 import { useAuthorization } from "./authorization-context";
+import { TimeZoneSelect } from "./reference-selects";
 
 type Notice = (message: string, tone?: "success" | "error") => void;
 
@@ -239,7 +240,7 @@ export function CompanySettingsPage({ notify }: { notify: Notice }) {
           </label>
           <label>
             <span>{t("settings.timezone")}</span>
-            <input dir="ltr" value={timezone} onChange={(event) => setTimezone(event.target.value)} disabled={!canManageCompanyConfiguration} placeholder="Asia/Riyadh" required />
+            <TimeZoneSelect value={timezone} onChange={setTimezone} ariaLabel={t("settings.timezone")} disabled={!canManageCompanyConfiguration} required />
           </label>
           <label>
             <span>{t("settings.baseCurrency")}</span>
