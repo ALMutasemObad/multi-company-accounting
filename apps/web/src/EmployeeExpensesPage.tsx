@@ -1,3 +1,4 @@
+import { formatCalendarDate } from "./date-display";
 import { type FormEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { api, ApiError, idempotencyKey } from "./api";
 import { allows } from "./authorization";
@@ -279,7 +280,7 @@ export function ExpenseJourney({ notify }: { notify: Notice }) {
             {claim.lines.map((line) => <li key={line.id}>
               <div><strong>{line.merchant}</strong><span>{line.description}</span></div>
               <div><strong>{money(claim, line.amount)}</strong><span>{line.costCenter.code} · {localizedReferenceName(line.costCenter)}</span></div>
-              <div><span>{new Date(`${line.incurredOn}T00:00:00.000Z`).toLocaleDateString(intlLocale)}</span><span>{line.receiptReference ?? t("employeeExpenses.noReceipt")}</span></div>
+              <div><span>{formatCalendarDate(line.incurredOn)}</span><span>{line.receiptReference ?? t("employeeExpenses.noReceipt")}</span></div>
             </li>)}
           </ul>
           {claim.status === "READY_FOR_PAYMENT" && <div className="employee-expense-ready"><strong>{t("employeeExpenses.readyTitle")}</strong><span>{t("employeeExpenses.readyDescription")}</span></div>}

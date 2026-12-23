@@ -1,9 +1,9 @@
 import { documentCommandDialog, useActionDialog } from "./ActionDialog";
+import { formatCalendarDate } from "./date-display";
 import { useActiveBranches } from "./BranchesPanel";
 import { DocumentBranchTag } from "./DocumentBranchTag";
 import {
   localizedReferenceName,
-  activeIntlLocale,
   translate as t } from "./i18n";
 import { FormEvent,
   useCallback,
@@ -253,7 +253,7 @@ export function ReceiptsPage({ notify }: { notify: Notice }) {
                 {items.map((receipt) => (
                   <tr key={receipt.id}>
                     <td><button className="text-link strong" dir="ltr" onClick={() => void openDetails(receipt.id)}>{receipt.document.documentNumber}</button><DocumentBranchTag branchId={receipt.document.branchId} branches={branches} /></td>
-                    <td>{new Date(receipt.document.documentDate).toLocaleDateString(activeIntlLocale())}</td>
+                    <td>{formatCalendarDate(receipt.document.documentDate)}</td>
                     <td>{receipt.counterpartyNameSnapshot}</td>
                     <td className="description-cell">{receipt.document.description}</td>
                     <td className="money-cell">{formatMoney(receipt.amount)}</td>
@@ -579,7 +579,7 @@ function ReceiptDetails({
       </div>
       <div className="document-summary">
         <div><span>{t("pages.accounts.043")}</span><strong className={`status-chip ${receipt.document.status.toLowerCase()}`}>{statusLabel(receipt.document.status)}</strong></div>
-        <div><span>{t("pages.dashboard.037")}</span><strong>{new Date(receipt.document.documentDate).toLocaleDateString(activeIntlLocale())}</strong></div>
+        <div><span>{t("pages.dashboard.037")}</span><strong>{formatCalendarDate(receipt.document.documentDate)}</strong></div>
         <div><span>{t("pages.dashboard.039")}</span><strong>{formatMoney(receipt.amount)} {currency?.code}</strong></div>
       </div>
       <dl className="detail-grid">
@@ -599,7 +599,7 @@ function ReceiptDetails({
         <div className="allocation-detail-list">
           {receipt.allocations.map((allocation) => (
             <div key={allocation.id ?? allocation.receivableItemId}>
-              <span><strong dir="ltr">{allocation.invoiceNumber ?? t("errors.NOT_FOUND")}</strong>{allocation.customerName ? ` — ${allocation.customerName}` : ""}{allocation.dueDate ? ` — ${new Date(allocation.dueDate).toLocaleDateString(activeIntlLocale())}` : ""}{allocation.carryingBaseAmount && allocation.settlementBaseAmount && <small>{t("settlement.fx.carryingBase")}: {formatMoney(allocation.carryingBaseAmount)} · {t("settlement.fx.settlementBase")}: {formatMoney(allocation.settlementBaseAmount)}</small>}</span>
+              <span><strong dir="ltr">{allocation.invoiceNumber ?? t("errors.NOT_FOUND")}</strong>{allocation.customerName ? ` — ${allocation.customerName}` : ""}{allocation.dueDate ? ` — ${formatCalendarDate(allocation.dueDate)}` : ""}{allocation.carryingBaseAmount && allocation.settlementBaseAmount && <small>{t("settlement.fx.carryingBase")}: {formatMoney(allocation.carryingBaseAmount)} · {t("settlement.fx.settlementBase")}: {formatMoney(allocation.settlementBaseAmount)}</small>}</span>
               <strong>{formatMoney(allocation.allocatedAmount)}{allocation.realizedFxBaseAmount && Number(allocation.realizedFxBaseAmount) !== 0 && <small>{Number(allocation.realizedFxBaseAmount) > 0 ? t("settlement.fx.gain") : t("settlement.fx.loss")} {formatMoney(Math.abs(Number(allocation.realizedFxBaseAmount)))}</small>}</strong>
             </div>
           ))}
