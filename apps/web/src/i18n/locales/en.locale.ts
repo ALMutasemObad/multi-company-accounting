@@ -239,6 +239,7 @@ export const localeDictionary = {
   "crm.pipelineDescription": "Values stay grouped by currency; different currencies are never summed.",
   "crm.leads": "Leads",
   "crm.opportunities": "Opportunities",
+  "crm.exportOpportunities": "Export opportunities",
   "crm.activities": "Next action",
   "crm.nextActions": "Open follow-ups",
   "crm.emptyLeads": "No leads",

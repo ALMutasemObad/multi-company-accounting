@@ -239,6 +239,7 @@ export const localeDictionary = {
   "crm.pipelineDescription": "القيم مجمعة داخل كل عملة ولا تُجمع العملات المختلفة.",
   "crm.leads": "العملاء المحتملون",
   "crm.opportunities": "الفرص",
+  "crm.exportOpportunities": "تصدير الفرص",
   "crm.activities": "الإجراء التالي",
   "crm.nextActions": "متابعات مفتوحة",
   "crm.emptyLeads": "لا يوجد عملاء محتملون",
