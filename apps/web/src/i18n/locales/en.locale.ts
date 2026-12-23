@@ -5353,7 +5353,21 @@ export const localeDictionary = {
   "errors.INVALID_MAINTENANCE_DATE": "The maintenance date is invalid.",
   "errors.MAINTENANCE_ALREADY_OPEN": "An open maintenance record already exists for this asset.",
   "errors.MAINTENANCE_NOT_OPEN": "The maintenance record is not open.",
-  "errors.MAINTENANCE_OPEN": "The asset has an open maintenance record that blocks this action."
+  "errors.MAINTENANCE_OPEN": "The asset has an open maintenance record that blocks this action.",
+  "actionDialog.back": "Go back",
+  "actionDialog.reason": "Reason",
+  "actionDialog.reasonTooShort": "Write a reason of at least {value1} characters.",
+  "actionDialog.dateRequired": "Choose a date.",
+  "actionDialog.reversalDate": "Reversal date",
+  "actionDialog.post.title": "Post document {value1}",
+  "actionDialog.post.message": "The document is recorded in the books and can no longer be edited. To correct it later, reverse it.",
+  "actionDialog.post.confirm": "Post",
+  "actionDialog.cancel.title": "Cancel document {value1}",
+  "actionDialog.cancel.message": "The document stops for good and is never recorded in the books. Cancelling cannot be undone.",
+  "actionDialog.cancel.confirm": "Cancel document",
+  "actionDialog.reverse.title": "Reverse document {value1}",
+  "actionDialog.reverse.message": "An opposite entry is recorded on the reversal date, and the original document stays visible as reversed.",
+  "actionDialog.reverse.confirm": "Reverse document",
 } as const;
 
 const locale = { metadata: localeMetadata, dictionary: localeDictionary } satisfies LocaleDefinition;

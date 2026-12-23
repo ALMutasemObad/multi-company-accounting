@@ -5353,7 +5353,21 @@ export const localeDictionary = {
   "errors.INVALID_MAINTENANCE_DATE": "دیکھ بھال تاریخ درست نہیں ہے۔",
   "errors.MAINTENANCE_ALREADY_OPEN": "اس اثاثے کے لیے کھلا دیکھ بھال ریکارڈ پہلے سے ہے۔",
   "errors.MAINTENANCE_NOT_OPEN": "دیکھ بھال ریکارڈ کھلا نہیں ہے۔",
-  "errors.MAINTENANCE_OPEN": "اثاثے کا کھلا دیکھ بھال ریکارڈ اس عمل کو روکتا ہے۔"
+  "errors.MAINTENANCE_OPEN": "اثاثے کا کھلا دیکھ بھال ریکارڈ اس عمل کو روکتا ہے۔",
+  "actionDialog.back": "واپس",
+  "actionDialog.reason": "وجہ",
+  "actionDialog.reasonTooShort": "کم از کم {value1} حروف میں وجہ لکھیں۔",
+  "actionDialog.dateRequired": "تاریخ منتخب کریں۔",
+  "actionDialog.reversalDate": "الٹنے کی تاریخ",
+  "actionDialog.post.title": "دستاویز {value1} پوسٹ کریں",
+  "actionDialog.post.message": "دستاویز کھاتوں میں درج ہو جاتی ہے اور پھر اس میں ترمیم نہیں ہو سکتی۔ بعد میں درستی کے لیے اسے الٹیں۔",
+  "actionDialog.post.confirm": "پوسٹ کریں",
+  "actionDialog.cancel.title": "دستاویز {value1} منسوخ کریں",
+  "actionDialog.cancel.message": "دستاویز مستقل طور پر رک جاتی ہے اور کھاتوں میں درج نہیں ہوتی۔ منسوخی واپس نہیں ہو سکتی۔",
+  "actionDialog.cancel.confirm": "دستاویز منسوخ کریں",
+  "actionDialog.reverse.title": "دستاویز {value1} الٹیں",
+  "actionDialog.reverse.message": "الٹنے کی تاریخ پر الٹا اندراج درج ہوتا ہے، اور اصل دستاویز الٹی ہوئی حالت میں نظر آتی رہتی ہے۔",
+  "actionDialog.reverse.confirm": "دستاویز الٹیں",
 } as const;
 
 const locale = { metadata: localeMetadata, dictionary: localeDictionary } satisfies LocaleDefinition;
