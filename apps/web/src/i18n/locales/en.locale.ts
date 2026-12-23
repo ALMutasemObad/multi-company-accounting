@@ -5353,7 +5353,23 @@ export const localeDictionary = {
   "errors.INVALID_MAINTENANCE_DATE": "The maintenance date is invalid.",
   "errors.MAINTENANCE_ALREADY_OPEN": "An open maintenance record already exists for this asset.",
   "errors.MAINTENANCE_NOT_OPEN": "The maintenance record is not open.",
-  "errors.MAINTENANCE_OPEN": "The asset has an open maintenance record that blocks this action."
+  "errors.MAINTENANCE_OPEN": "The asset has an open maintenance record that blocks this action.",
+  "nav.group.overview": "Overview",
+  "nav.group.overviewDescription": "Home, dashboard, approvals waiting for you and reports.",
+  "nav.group.sales": "Sales and customers",
+  "nav.group.salesDescription": "Customers, opportunities, quotations, invoices, collections and point of sale.",
+  "nav.group.purchases": "Purchasing and suppliers",
+  "nav.group.purchasesDescription": "Suppliers, purchase requests and orders, purchase invoices and payments.",
+  "nav.group.finance": "Finance and accounting",
+  "nav.group.financeDescription": "Cash and bank accounts, chart of accounts, manual journals and fiscal periods.",
+  "nav.group.inventory": "Inventory and costing",
+  "nav.group.inventoryDescription": "Items, warehouses, stock counts and cost calculation.",
+  "nav.group.people": "People and payroll",
+  "nav.group.peopleDescription": "Employees, attendance, leave, expenses, advances and payroll.",
+  "nav.group.projects": "Projects and services",
+  "nav.group.projectsDescription": "Service catalog, professional projects and general projects.",
+  "nav.group.administration": "Administration and settings",
+  "nav.group.administrationDescription": "Company settings, users, subscription, imports, audit and security.",
 } as const;
 
 const locale = { metadata: localeMetadata, dictionary: localeDictionary } satisfies LocaleDefinition;

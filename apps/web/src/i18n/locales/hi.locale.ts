@@ -5353,7 +5353,23 @@ export const localeDictionary = {
   "errors.INVALID_MAINTENANCE_DATE": "रखरखाव तिथि अमान्य है।",
   "errors.MAINTENANCE_ALREADY_OPEN": "इस परिसंपत्ति के लिए खुला रखरखाव रिकॉर्ड पहले से है।",
   "errors.MAINTENANCE_NOT_OPEN": "रखरखाव रिकॉर्ड खुला नहीं है।",
-  "errors.MAINTENANCE_OPEN": "परिसंपत्ति का खुला रखरखाव रिकॉर्ड इस क्रिया को रोकता है।"
+  "errors.MAINTENANCE_OPEN": "परिसंपत्ति का खुला रखरखाव रिकॉर्ड इस क्रिया को रोकता है।",
+  "nav.group.overview": "अवलोकन",
+  "nav.group.overviewDescription": "मुख्य पृष्ठ, डैशबोर्ड, प्रतीक्षित स्वीकृतियाँ और रिपोर्ट।",
+  "nav.group.sales": "बिक्री और ग्राहक",
+  "nav.group.salesDescription": "ग्राहक, अवसर, कोटेशन, इनवॉइस, वसूली और पॉइंट ऑफ़ सेल।",
+  "nav.group.purchases": "खरीद और आपूर्तिकर्ता",
+  "nav.group.purchasesDescription": "आपूर्तिकर्ता, खरीद अनुरोध और आदेश, खरीद इनवॉइस और भुगतान।",
+  "nav.group.finance": "वित्त और लेखांकन",
+  "nav.group.financeDescription": "नकद और बैंक खाते, खातों का चार्ट, मैनुअल जर्नल और वित्तीय अवधियाँ।",
+  "nav.group.inventory": "इन्वेंटरी और लागत",
+  "nav.group.inventoryDescription": "आइटम, गोदाम, स्टॉक गणना और लागत गणना।",
+  "nav.group.people": "कर्मचारी और वेतन",
+  "nav.group.peopleDescription": "कर्मचारी, उपस्थिति, अवकाश, खर्च, अग्रिम और वेतन।",
+  "nav.group.projects": "परियोजनाएँ और सेवाएँ",
+  "nav.group.projectsDescription": "सेवा सूची, पेशेवर परियोजनाएँ और सामान्य परियोजनाएँ।",
+  "nav.group.administration": "प्रशासन और सेटिंग्स",
+  "nav.group.administrationDescription": "कंपनी सेटिंग्स, उपयोगकर्ता, सदस्यता, आयात, ऑडिट और सुरक्षा।",
 } as const;
 
 const locale = { metadata: localeMetadata, dictionary: localeDictionary } satisfies LocaleDefinition;

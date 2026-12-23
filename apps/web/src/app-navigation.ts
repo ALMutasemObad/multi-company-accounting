@@ -44,10 +44,35 @@ export type View =
   | "accountSecurity"
   | "settings";
 
+/** ADR-130: the company's modules are shown in the sidebar under task-based groups
+ * instead of one flat list. Order inside a group follows navigationItems. */
+export type NavigationGroup =
+  | "overview"
+  | "sales"
+  | "purchases"
+  | "finance"
+  | "inventory"
+  | "people"
+  | "projects"
+  | "administration";
+
+export const navigationGroups: readonly { id: NavigationGroup; label: TranslationKey }[] = [
+  { id: "overview", label: "nav.group.overview" },
+  { id: "sales", label: "nav.group.sales" },
+  { id: "purchases", label: "nav.group.purchases" },
+  { id: "finance", label: "nav.group.finance" },
+  { id: "inventory", label: "nav.group.inventory" },
+  { id: "people", label: "nav.group.people" },
+  { id: "projects", label: "nav.group.projects" },
+  { id: "administration", label: "nav.group.administration" },
+];
+
 export type NavigationItem = {
   view: View;
   icon: IconName;
   label: TranslationKey;
+  /** Sidebar group for company views. Platform and organization views have none. */
+  group?: NavigationGroup;
   module?: PlatformModuleCode;
   platformOnly?: boolean;
   organizationOnly?: boolean;
@@ -111,43 +136,43 @@ export const viewPermissionPolicies: Record<TenantProtectedView, PermissionPolic
 };
 
 export const navigationItems: NavigationItem[] = [
-  { view: "home", icon: "home", label: "nav.home" },
-  { view: "dashboard", icon: "dashboard", label: "nav.dashboard", module: 'REPORTING' },
+  { view: "home", icon: "home", label: "nav.home", group: "overview" },
+  { view: "dashboard", icon: "dashboard", label: "nav.dashboard", module: 'REPORTING', group: "overview" },
   { view: "organizationOwner", icon: "building", label: "nav.organizationOwner", organizationOnly: true },
   { view: "platform", icon: "platform", label: "nav.platform", platformOnly: true },
   { view: "platformSubscriptions", icon: "calendar", label: "nav.platformSubscriptions", platformOnly: true },
-  { view: "subscription", icon: "calendar", label: "nav.subscription" },
-  { view: "pos", icon: "wallet", label: "nav.pos", module: 'POS' },
-  { view: "customers", icon: "customers", label: "nav.customers", module: 'SALES' },
-  { view: "crm", icon: "dashboard", label: "nav.crm", module: 'SALES' },
-  { view: "services", icon: "document", label: "nav.services", module: 'SERVICE_CATALOG' },
-  { view: "professionalProjects", icon: "users", label: "nav.professionalProjects", module: 'PROFESSIONAL_PROJECTS' },
-  { view: "generalProjects", icon: "dashboard", label: "nav.generalProjects", module: 'GENERAL_PROJECTS' },
-  { view: "payroll", icon: "wallet", label: "nav.payroll", module: 'PAYROLL' },
-  { view: "humanResources", icon: "building", label: "nav.humanResources", module: 'HUMAN_RESOURCES' },
-  { view: "employeeExpenses", icon: "wallet", label: "nav.employeeExpenses", module: 'HUMAN_RESOURCES' },
-  { view: "attendance", icon: "check", label: "nav.attendance", module: 'HUMAN_RESOURCES' },
-  { view: "leaveRequests", icon: "calendar", label: "nav.leaveRequests", module: 'HUMAN_RESOURCES' },
-  { view: "employeeAdvances", icon: "wallet", label: "nav.employeeAdvances", module: 'HUMAN_RESOURCES' },
-  { view: "sales", icon: "document", label: "nav.sales", module: 'SALES' },
-  { view: "receipts", icon: "receipts", label: "nav.receipts", module: 'TREASURY' },
-  { view: "suppliers", icon: "suppliers", label: "nav.suppliers", module: 'PURCHASES' },
-  { view: "purchases", icon: "document", label: "nav.purchases", module: 'PURCHASES' },
-  { view: "payments", icon: "payments", label: "nav.payments", module: 'TREASURY' },
-  { view: "journals", icon: "journal", label: "nav.journals", module: 'CORE_ACCOUNTING' },
-  { view: "fiscal", icon: "calendar", label: "nav.fiscal", module: 'CORE_ACCOUNTING' },
-  { view: "approvals", icon: "check", label: "nav.approvals", module: 'APPROVALS' },
-  { view: "accounts", icon: "accounts", label: "nav.accounts", module: 'CORE_ACCOUNTING' },
-  { view: "treasury", icon: "treasury", label: "nav.treasury", module: 'TREASURY' },
-  { view: "inventory", icon: "inventory", label: "nav.inventory", module: 'INVENTORY' },
-  { view: "reports", icon: "reports", label: "nav.reports", module: 'REPORTING' },
-  { view: "costing", icon: "reports", label: "nav.costing", module: 'REPORTING' },
-  { view: "imports", icon: "arrowUp", label: "nav.imports", module: 'DATA_IMPORT' },
-  { view: "admin", icon: "users", label: "nav.admin" },
-  { view: "audit", icon: "audit", label: "nav.audit" },
-  { view: "security", icon: "audit", label: "nav.security" },
-  { view: "accountSecurity", icon: "settings", label: "nav.accountSecurity" },
-  { view: "settings", icon: "settings", label: "nav.settings" },
+  { view: "approvals", icon: "check", label: "nav.approvals", module: 'APPROVALS', group: "overview" },
+  { view: "reports", icon: "reports", label: "nav.reports", module: 'REPORTING', group: "overview" },
+  { view: "customers", icon: "customers", label: "nav.customers", module: 'SALES', group: "sales" },
+  { view: "crm", icon: "dashboard", label: "nav.crm", module: 'SALES', group: "sales" },
+  { view: "sales", icon: "document", label: "nav.sales", module: 'SALES', group: "sales" },
+  { view: "receipts", icon: "receipts", label: "nav.receipts", module: 'TREASURY', group: "sales" },
+  { view: "pos", icon: "wallet", label: "nav.pos", module: 'POS', group: "sales" },
+  { view: "suppliers", icon: "suppliers", label: "nav.suppliers", module: 'PURCHASES', group: "purchases" },
+  { view: "purchases", icon: "document", label: "nav.purchases", module: 'PURCHASES', group: "purchases" },
+  { view: "payments", icon: "payments", label: "nav.payments", module: 'TREASURY', group: "purchases" },
+  { view: "treasury", icon: "treasury", label: "nav.treasury", module: 'TREASURY', group: "finance" },
+  { view: "accounts", icon: "accounts", label: "nav.accounts", module: 'CORE_ACCOUNTING', group: "finance" },
+  { view: "journals", icon: "journal", label: "nav.journals", module: 'CORE_ACCOUNTING', group: "finance" },
+  { view: "fiscal", icon: "calendar", label: "nav.fiscal", module: 'CORE_ACCOUNTING', group: "finance" },
+  { view: "inventory", icon: "inventory", label: "nav.inventory", module: 'INVENTORY', group: "inventory" },
+  { view: "costing", icon: "reports", label: "nav.costing", module: 'REPORTING', group: "inventory" },
+  { view: "humanResources", icon: "building", label: "nav.humanResources", module: 'HUMAN_RESOURCES', group: "people" },
+  { view: "attendance", icon: "check", label: "nav.attendance", module: 'HUMAN_RESOURCES', group: "people" },
+  { view: "leaveRequests", icon: "calendar", label: "nav.leaveRequests", module: 'HUMAN_RESOURCES', group: "people" },
+  { view: "employeeExpenses", icon: "wallet", label: "nav.employeeExpenses", module: 'HUMAN_RESOURCES', group: "people" },
+  { view: "employeeAdvances", icon: "wallet", label: "nav.employeeAdvances", module: 'HUMAN_RESOURCES', group: "people" },
+  { view: "payroll", icon: "wallet", label: "nav.payroll", module: 'PAYROLL', group: "people" },
+  { view: "services", icon: "document", label: "nav.services", module: 'SERVICE_CATALOG', group: "projects" },
+  { view: "professionalProjects", icon: "users", label: "nav.professionalProjects", module: 'PROFESSIONAL_PROJECTS', group: "projects" },
+  { view: "generalProjects", icon: "dashboard", label: "nav.generalProjects", module: 'GENERAL_PROJECTS', group: "projects" },
+  { view: "settings", icon: "settings", label: "nav.settings", group: "administration" },
+  { view: "admin", icon: "users", label: "nav.admin", group: "administration" },
+  { view: "subscription", icon: "calendar", label: "nav.subscription", group: "administration" },
+  { view: "imports", icon: "arrowUp", label: "nav.imports", module: 'DATA_IMPORT', group: "administration" },
+  { view: "audit", icon: "audit", label: "nav.audit", group: "administration" },
+  { view: "security", icon: "audit", label: "nav.security", group: "administration" },
+  { view: "accountSecurity", icon: "settings", label: "nav.accountSecurity", group: "administration" },
 ];
 
 export const viewTitleKey = Object.fromEntries(
@@ -182,6 +207,18 @@ export function isNavigationItemVisible(
 
 export const visibleNavigationItems = (access: NavigationAccess) =>
   navigationItems.filter((item) => isNavigationItemVisible(item, access));
+
+export type NavigationSection = { id: NavigationGroup; label: TranslationKey; items: NavigationItem[] };
+
+/** Groups visible company items in sidebar order and drops empty groups. */
+export function groupNavigationItems(items: readonly NavigationItem[]): NavigationSection[] {
+  return navigationGroups
+    .map((group) => ({ ...group, items: items.filter((item) => item.group === group.id) }))
+    .filter((section) => section.items.length > 0);
+}
+
+export const navigationGroupOf = (view: View): NavigationGroup | undefined =>
+  navigationItems.find((item) => item.view === view)?.group;
 
 export function resolveAuthorizedView(requested: View, access: NavigationAccess): View {
   const requestedItem = navigationItems.find((item) => item.view === requested);
@@ -232,42 +269,23 @@ export const companyQuickStarts: QuickStart[] = [
 ];
 
 export type SystemGroup = {
-  key: "business" | "workforce" | "finance" | "administration";
+  key: NavigationGroup;
   title: TranslationKey;
   description: TranslationKey;
   modules: ModuleCard[];
 };
 
-export const systemGroups: SystemGroup[] = [
-  {
-    key: "business",
-    title: "home.group.business",
-    description: "home.group.businessDescription",
-    modules: navigationItems.filter((item) => ["pos", "customers", "crm", "sales", "receipts", "suppliers", "purchases", "payments"].includes(item.view))
-      .map((item) => ({ ...item, description: `home.module.${item.view}` as TranslationKey })),
-  },
-  {
-    key: "workforce",
-    title: "home.group.workforce",
-    description: "home.group.workforceDescription",
-    modules: navigationItems.filter((item) => ["professionalProjects", "generalProjects", "humanResources", "payroll", "attendance", "leaveRequests", "employeeExpenses", "employeeAdvances", "approvals"].includes(item.view))
-      .map((item) => ({ ...item, description: `home.module.${item.view}` as TranslationKey })),
-  },
-  {
-    key: "finance",
-    title: "home.group.finance",
-    description: "home.group.financeDescription",
-    modules: navigationItems.filter((item) => ["dashboard", "journals", "fiscal", "accounts", "treasury", "inventory", "reports", "costing"].includes(item.view))
-      .map((item) => ({ ...item, description: `home.module.${item.view}` as TranslationKey })),
-  },
-  {
-    key: "administration",
-    title: "home.group.administration",
-    description: "home.group.administrationDescription",
-    modules: navigationItems.filter((item) => ["organizationOwner", "subscription", "services", "imports", "admin", "audit", "security", "accountSecurity", "settings"].includes(item.view))
-      .map((item) => ({ ...item, description: `home.module.${item.view}` as TranslationKey })),
-  },
-];
+/** ADR-130: the home page uses the same groups as the sidebar, so a module is
+ * found under one name everywhere. The group workspace card sits with administration. */
+export const systemGroups: SystemGroup[] = navigationGroups.map((group) => ({
+  key: group.id,
+  title: group.label,
+  description: `${group.label}Description` as TranslationKey,
+  modules: navigationItems
+    .filter((item) => item.view !== "home"
+      && (item.group === group.id || (group.id === "administration" && item.view === "organizationOwner")))
+    .map((item) => ({ ...item, description: `home.module.${item.view}` as TranslationKey })),
+}));
 
 export const visibleSystemGroups = (access: NavigationAccess): SystemGroup[] =>
   systemGroups

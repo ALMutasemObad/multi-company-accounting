@@ -1,5 +1,4 @@
 import { useEffect, useId, useRef, type ButtonHTMLAttributes, type ReactNode } from "react";
-import { localizedBrand } from "./branding";
 import { useI18n } from "./i18n";
 
 export type IconName =
@@ -239,16 +238,17 @@ export function EmptyState({
   title,
   description,
   action,
+  icon = "document",
 }: {
   title: string;
   description: string;
   action?: ReactNode;
+  /** ADR-130: a picture of the missing content, not the brand letter. */
+  icon?: IconName;
 }) {
-  const { t } = useI18n();
-  const brand = localizedBrand(t);
   return (
     <div className="empty-state">
-      <div className="empty-mark">{brand.mark}</div>
+      <div className="empty-mark" aria-hidden="true"><Icon name={icon} size={26} /></div>
       <h3>{title}</h3>
       <p>{description}</p>
       {action}
