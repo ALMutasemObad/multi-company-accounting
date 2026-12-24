@@ -11,7 +11,7 @@ export type ActionDialogOptions = {
   message: string;
   confirmLabel: string;
   danger?: boolean;
-  reason?: { label: string; minLength?: number; placeholder?: string };
+  reason?: { label: string; minLength?: number; placeholder?: string; initial?: string };
   date?: { label: string; initial: string; min?: string; max?: string };
 };
 
@@ -53,7 +53,7 @@ export function useActionDialog(): { dialog: ReactNode; ask: (options: ActionDia
 
 export function ActionDialog({ options, onDone }: { options: ActionDialogOptions; onDone: (values: ActionDialogValues | null) => void }) {
   const { t } = useI18n();
-  const [reason, setReason] = useState("");
+  const [reason, setReason] = useState(options.reason?.initial ?? "");
   const [date, setDate] = useState(options.date?.initial ?? "");
   const [problem, setProblem] = useState<ReturnType<typeof validateActionDialog>>(null);
   const reasonId = useId();

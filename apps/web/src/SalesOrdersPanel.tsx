@@ -1,5 +1,7 @@
 import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
+import { documentCommandDialog, useActionDialog } from "./ActionDialog";
 import { api, idempotencyKey } from "./api";
+import { companyCalendarDate } from "./company-calendar-date";
 import { useAuthorization } from "./authorization-context";
 import { formatMoney, statusLabel } from "./domain";
 import { localizedReferenceName, translate as t, type TranslationKey } from "./i18n";
@@ -73,7 +75,8 @@ type Props = { periods: FiscalPeriod[]; currencies: Currency[]; today: string; n
 
 // ADR-075: a quotation becomes a sales order on confirmation; neither posts anything. A confirmed order drafts sales invoices.
 export function SalesOrdersPanel({ periods, currencies, today, notify, onInvoiceCreated }: Props) {
-  const { permissionSet } = useAuthorization();
+  const { permissionSet, selectedCompany } = useAuthorization();
+  const { dialog: actionDialog, ask: askAction } = useActionDialog();
   const canManage = permissionSet.has("sales_orders.manage");
   const canInvoice = permissionSet.has("sales_invoices.create");
   const canDeliver = permissionSet.has("sales_orders.deliver");
@@ -94,8 +97,12 @@ export function SalesOrdersPanel({ periods, currencies, today, notify, onInvoice
   const refresh = useCallback(() => setRevision((value) => value + 1), []);
 
   async function command(order: SalesOrder, action: "send" | "confirm" | "close" | "cancel") {
-    const reason = action === "cancel" ? window.prompt(t("salesOrders.cancelReason")) : "";
-    if (action === "cancel" && (!reason || reason.trim().length < 3)) return;
+    let reason = "";
+    if (action === "cancel") {
+      const answer = await askAction(documentCommandDialog(t, "cancel", salesOrderLabel(order), companyCalendarDate(selectedCompany?.timezone)));
+      if (!answer) return;
+      reason = answer.reason;
+    }
     try {
       const updated = await api<SalesOrder>(`/sales-orders/${order.id}/${action}`, { method: "POST", body: JSON.stringify({ version: order.version, ...(reason ? { reason: reason.trim() } : {}) }) });
       setSelected(updated); refresh(); notify(t(action === "confirm" ? "salesOrders.confirmed" : "salesOrders.saved"));
@@ -119,6 +126,7 @@ export function SalesOrdersPanel({ periods, currencies, today, notify, onInvoice
     {selected && <OrderDetails order={selected} periods={periods} today={today} canManage={canManage} canInvoice={canInvoice} canDeliver={canDeliver} onClose={() => setSelected(null)} onCommand={(action) => void command(selected, action)}
       onInvoiced={(order) => { setSelected(order); refresh(); onInvoiceCreated(); notify(t("salesOrders.invoiced")); }}
       onDelivered={(order, message) => { setSelected(order); refresh(); notify(message); }} notifyError={(message) => notify(message, "error")} />}
+    {actionDialog}
   </article>;
 }
 
@@ -247,6 +255,8 @@ type DeliveriesProps = { order: SalesOrder; today: string; canDeliver: boolean; 
 
 // ADR-080: a delivery note records what was handed to the customer. It moves no stock and does not limit invoicing.
 function DeliveriesSection({ order, today, canDeliver, onDelivered, notifyError }: DeliveriesProps) {
+  const { selectedCompany } = useAuthorization();
+  const { dialog: actionDialog, ask: askAction } = useActionDialog();
   const pending = (line: SalesOrder["lines"][number]) => undeliveredQuantity(line) === "0.000000" ? "" : undeliveredQuantity(line);
   const [deliveryDate, setDeliveryDate] = useState(today || todayIso());
   const [receivedBy, setReceivedBy] = useState("");
@@ -280,8 +290,9 @@ function DeliveriesSection({ order, today, canDeliver, onDelivered, notifyError 
   }
 
   async function cancel(delivery: SalesDelivery) {
-    const reason = window.prompt(t("salesDeliveries.cancelReason"));
-    if (!reason || reason.trim().length < 3) return;
+    const answer = await askAction(documentCommandDialog(t, "cancel", delivery.code, companyCalendarDate(selectedCompany?.timezone)));
+    if (!answer) return;
+    const reason = answer.reason;
     try {
       const updated = await api<SalesOrder>(`/sales-orders/${order.id}/deliveries/${delivery.id}/cancel`, { method: "POST", body: JSON.stringify({ version: delivery.version, reason: reason.trim() }) });
       setQuantities(Object.fromEntries(updated.lines.map((line) => [line.lineNumber, pending(line)])));
@@ -312,5 +323,6 @@ function DeliveriesSection({ order, today, canDeliver, onDelivered, notifyError 
           value={quantities[line.lineNumber] ?? ""} onChange={(event) => setQuantities((current) => ({ ...current, [line.lineNumber]: event.target.value }))} /></label>)}
       <div className="form-actions full"><Button type="submit" disabled={busy}>{busy ? t("common.saving") : t("salesDeliveries.record")}</Button></div>
     </form>}
+    {actionDialog}
   </section>;
 }

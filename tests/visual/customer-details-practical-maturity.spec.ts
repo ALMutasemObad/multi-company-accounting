@@ -224,9 +224,12 @@ test("view-only list, search and details do not expose writes or opaque account 
 
 test("manage lifecycle sends only the intended customer and address writes", async ({ page }, testInfo) => {
   const fixture = await customerFixture(page, "manage");
+  // ADR-131: address deletion and deactivation are asked in the in-app dialog;
+  // a native browser dialog is a regression.
+  const nativeDialogs: string[] = [];
   page.on("dialog", async (dialog) => {
-    if (dialog.type() === "prompt") await dialog.accept("Lifecycle deactivation");
-    else await dialog.accept();
+    nativeDialogs.push(dialog.type());
+    await dialog.dismiss();
   });
   await openCustomers(page);
 
@@ -274,9 +277,17 @@ test("manage lifecycle sends only the intended customer and address writes", asy
   await expect(addressCard).toBeVisible();
 
   await addressCard.getByRole("button", { name: "Delete address", exact: true }).click();
+  const deleteAddressQuestion = page.getByRole("dialog", { name: "Delete address “Updated Lane”" });
+  await expect(deleteAddressQuestion).toBeVisible();
+  await deleteAddressQuestion.getByRole("button", { name: "Delete address", exact: true }).click();
   await expect(addressCard).toHaveCount(0);
   await page.locator(".modal").getByRole("button", { name: "Disable", exact: true }).click();
+  const disableQuestion = page.getByRole("dialog", { name: "Disable “Updated Customer”" });
+  await expect(disableQuestion).toBeVisible();
+  await disableQuestion.getByLabel("Reason").fill("Lifecycle deactivation");
+  await disableQuestion.getByRole("button", { name: "Disable", exact: true }).click();
   await expect(page.getByText("CUS-000002", { exact: true })).toHaveCount(0);
+  expect(nativeDialogs).toEqual([]);
 
   const writes = fixture.customerWrites();
   expect(writes.map((request) => `${request.method} ${request.path}`)).toEqual([

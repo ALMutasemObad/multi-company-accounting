@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
+import { useActionDialog } from "../ActionDialog";
 import { ApiError, api } from "../api";
 import { useAuthorization } from "../authorization-context";
 import { formatMoney } from "../domain";
-import { localizedCopyFor, useI18n } from "../i18n";
+import { localizedCopyFor, translate as t, useI18n } from "../i18n";
 import { costingCopy } from "../i18n/locales/costing";
 import type { ListResponse } from "../types";
 import { Button, EmptyState, PageHeader, Pagination, Spinner } from "../ui";
@@ -126,6 +127,7 @@ function CostingCalculator({ copy, form, setForm, editing, setEditing, notify, c
   notify: Notice;
   canSave: boolean;
 }) {
+  const { dialog: actionDialog, ask: askAction } = useActionDialog();
   const [result, setResult] = useState<CostingResult | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState<"" | "calculate" | "save">("");
@@ -154,8 +156,9 @@ function CostingCalculator({ copy, form, setForm, editing, setEditing, notify, c
     if (!body) { setError(form.lines.length ? copy.invalidNumber : copy.needLine); return; }
     let name = editing?.name;
     if (!editing) {
-      name = window.prompt(copy.cardNamePrompt)?.trim();
-      if (!name) return;
+      const answer = await askAction({ title: t("tradeAction.costingSave.title"), message: t("tradeAction.costingSave.message"), confirmLabel: t("tradeAction.costingSave.confirm"), reason: { label: copy.cardName, minLength: 1 } });
+      if (!answer) return;
+      name = answer.reason;
     }
     setBusy("save");
     try {
@@ -247,6 +250,7 @@ function CostingCalculator({ copy, form, setForm, editing, setEditing, notify, c
     {error && <div className="form-error" role="alert">{error}</div>}
     {result && <CostingResultView copy={copy} result={result} currency={form.currencyCode} />}
     <ScenarioComparePanel copy={copy} form={form} />
+    {actionDialog}
   </div>;
 }
 
@@ -291,6 +295,7 @@ function CostingResultView({ copy, result, currency }: { copy: Copy; result: Cos
 }
 
 function CostingCards({ copy, notify, onOpen, canManage }: { copy: Copy; notify: Notice; onOpen: (id: string) => Promise<void>; canManage: boolean }) {
+  const { dialog: actionDialog, ask: askAction } = useActionDialog();
   const [items, setItems] = useState<CostingCard[]>([]);
   const [meta, setMeta] = useState({ page: 1, pageSize: 20, total: 0, totalPages: 0 });
   const [page, setPage] = useState(1);
@@ -313,8 +318,9 @@ function CostingCards({ copy, notify, onOpen, canManage }: { copy: Copy; notify:
   async function duplicate(card: CostingCard) {
     try {
       const detail = await api<CostingCardDetail>(`/costing/cards/${card.id}`);
-      const name = window.prompt(copy.cardNamePrompt, `${card.name} — ${copy.copySuffix}`)?.trim();
-      if (!name) return;
+      const answer = await askAction({ title: t("tradeAction.costingDuplicate.title"), message: t("tradeAction.costingDuplicate.message"), confirmLabel: t("tradeAction.costingDuplicate.confirm"), reason: { label: copy.cardName, minLength: 1, initial: `${card.name} — ${copy.copySuffix}` } });
+      if (!answer) return;
+      const name = answer.reason;
       await api("/costing/cards", { method: "POST", body: JSON.stringify({ name, calculation: detail.calculation }) });
       notify(copy.duplicated);
       setLoading(true);
@@ -357,5 +363,6 @@ function CostingCards({ copy, notify, onOpen, canManage }: { copy: Copy; notify:
         </tr>)}</tbody>
       </table></div>}
     <Pagination {...meta} page={page} onChange={(next) => { setLoading(true); setPage(next); }} />
+    {actionDialog}
   </div>;
 }

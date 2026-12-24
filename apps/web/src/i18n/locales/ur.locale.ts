@@ -5415,6 +5415,21 @@ export const localeDictionary = {
   "payroll.rejectDialog.title": "تنخواہ رن درستی کے لیے واپس کریں",
   "payroll.rejectDialog.message": "رن اسے تیار کرنے والے کے پاس درستی اور دوبارہ منظوری کے لیے واپس جاتا ہے۔ لکھیں کہ کیا درست کرنا ہے۔",
   "payroll.rejectDialog.confirm": "رن واپس کریں",
+  "tradeAction.deactivate.title": "”{value1}“ غیر فعال کریں",
+  "tradeAction.deactivate.message": "یہ نئے ریکارڈز کے لیے دستیاب نہیں رہے گا۔ موجودہ ریکارڈ ویسے ہی رہیں گے۔",
+  "tradeAction.deactivate.confirm": "غیر فعال کریں",
+  "tradeAction.addressDelete.title": "پتہ ”{value1}“ حذف کریں",
+  "tradeAction.addressDelete.message": "یہ پتہ مستقل طور پر حذف ہو جائے گا۔ یہ واپس نہیں ہو سکتا۔",
+  "tradeAction.addressDelete.confirm": "پتہ حذف کریں",
+  "tradeAction.countUndo.title": "اندراج ”{value1}“ واپس کریں",
+  "tradeAction.countUndo.message": "اس اندراج کی مقدار آئٹم کے مجموعے سے نکل جائے گی۔ اندراج آپ کی وجہ کے ساتھ گنتی کی تاریخ میں رہے گا۔",
+  "tradeAction.countUndo.confirm": "اندراج واپس کریں",
+  "tradeAction.costingSave.title": "لاگت کارڈ محفوظ کریں",
+  "tradeAction.costingSave.message": "ایسا نام چنیں جس سے آپ اسے بعد میں محفوظ کارڈز کی فہرست میں پہچان سکیں۔",
+  "tradeAction.costingSave.confirm": "کارڈ محفوظ کریں",
+  "tradeAction.costingDuplicate.title": "لاگت کارڈ کی نقل بنائیں",
+  "tradeAction.costingDuplicate.message": "اسی حساب کے ساتھ نیا کارڈ بنے گا۔ چاہیں تو نام بدل کر نقل محفوظ کریں۔",
+  "tradeAction.costingDuplicate.confirm": "نقل بنائیں",
 } as const;
 
 const locale = { metadata: localeMetadata, dictionary: localeDictionary } satisfies LocaleDefinition;
