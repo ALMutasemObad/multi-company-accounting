@@ -1235,6 +1235,14 @@ h1, h2, h3, .brand strong { font-family: "Cairo", "Noto Sans Devanagari", Tahoma
 .setting-switch { padding: 18px; border: 1px solid var(--line); border-radius: 14px; background: #f8faf8; }
 .settings-card > .form-actions { display: flex; justify-content: flex-end; gap: 10px; padding: 0 28px 24px; }
 .currency-settings-card { margin-top: 20px; }
+.company-basics-card .card-heading { display: flex; align-items: center; justify-content: space-between; gap: 15px; padding: 20px 24px; border-bottom: 1px solid var(--line); }
+.company-basics-card .card-heading h2 { margin-bottom: 4px; font-size: 1.05rem; }
+.company-basics-card .card-heading p { margin: 0; color: var(--muted); font-size: .78rem; }
+.static-field { display: grid; align-content: start; gap: 6px; min-width: 0; }
+.static-field > span { color: var(--muted); font-size: .78rem; font-weight: 700; }
+.static-field strong { color: var(--ink); }
+.static-field small { color: var(--muted); font-size: .75rem; line-height: 1.6; }
+.exchange-rate-form .form-actions { grid-column: 1 / -1; }
 .currency-settings-card .card-heading { display: flex; align-items: center; justify-content: space-between; gap: 15px; padding: 20px 24px; border-bottom: 1px solid var(--line); }
 .currency-settings-card .card-heading h2 { margin-bottom: 4px; font-size: 1.05rem; }
 .currency-settings-card .card-heading p { margin: 0; color: var(--muted); font-size: .78rem; }
