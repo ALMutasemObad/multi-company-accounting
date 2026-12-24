@@ -5,9 +5,10 @@ import { Icon } from "./ui";
 import { initialRetailStep, retailActions, retailOutputCapabilities, retailSteps, type RetailFactId, type RetailStepId, type RetailSetupTarget } from "./retail-onboarding-model";
 import { canReadRetailFact, initialRetailFacts, readRetailFacts, retailFactDefinitions } from "./retail-onboarding-read";
 
-export function RetailOnboardingGuide({ access, onNavigate, onOpenSetupTarget }: {
+export function RetailOnboardingGuide({ access, onNavigate, onOpenSetupTarget, onFinish }: {
   access: NavigationAccess; onNavigate: (view: View) => void;
   onOpenSetupTarget?: (target: RetailSetupTarget) => void;
+  onFinish?: () => void;
 }) {
   const { t, formatNumber } = useI18n();
   const [selected, setSelected] = useState<RetailStepId>(() => initialRetailStep(access));
@@ -49,9 +50,12 @@ export function RetailOnboardingGuide({ access, onNavigate, onOpenSetupTarget }:
   return <section className="retail-onboarding" aria-labelledby="retail-guide-title">
     <header className="retail-guide-header">
       <div><h2 id="retail-guide-title">{t("home.setup.title")}</h2><p>{t("home.setup.description")}</p></div>
-      {canCheck && <button className="retail-button" type="button" onClick={() => void check()} disabled={checking}>
-        <Icon name="search" size={18} />{t(checking ? "home.setup.checking" : "home.setup.check")}
-      </button>}
+      <div className="retail-guide-header-actions">
+        {canCheck && <button className="retail-button" type="button" onClick={() => void check()} disabled={checking}>
+          <Icon name="search" size={18} />{t(checking ? "home.setup.checking" : "home.setup.check")}
+        </button>}
+        {onFinish && <button className="retail-button" type="button" onClick={onFinish}>{t("home.setup.finish")}</button>}
+      </div>
     </header>
     <p className="retail-guide-notice">{t("home.setup.readOnly")}</p>
     {checking && <p role="status">{t("home.setup.checking")}</p>}

@@ -1353,8 +1353,9 @@ h1, h2, h3, .brand strong { font-family: "Cairo", "Noto Sans Devanagari", Tahoma
 .system-home-hero .page-heading { position: relative; z-index: 1; width: 100%; max-width: none; align-items: center; margin: 0; }
 .system-home-hero .page-heading > div:first-child { max-width: 690px; }
 .system-home-hero .page-heading h1 { color: #fff; }
-.system-home-hero .page-heading p { max-width: 690px; color: rgba(255,255,255,.76); }
-.system-home-hero .page-heading .eyebrow { color: #efd995; }
+.system-home-hero .page-heading p { max-width: 690px; color: rgba(255,255,255,.88); }
+.system-home-hero .page-heading .section-kicker { color: #f7e3ac; }
+.system-home-hero .retail-company { color: #f5ead0; }
 .home-hero-actions { display: flex; flex: 0 0 auto; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: 9px; }
 .home-hero-actions .button.primary { background: #f0cf75; color: var(--green-950); box-shadow: 0 9px 24px rgba(0,0,0,.17); }
 .home-hero-actions .button.primary:hover { background: #f5da91; }
