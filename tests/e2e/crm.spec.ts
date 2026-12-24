@@ -89,7 +89,7 @@ for (const viewport of [{ name: "mobile-390", width: 390, height: 844 }, { name:
       `/crm/leads/${leadId}/convert`,
     ]);
     expect(commands.every(({ key }) => key.length >= 16)).toBe(true);
-    await expect(page.locator(".crm-boundary-note")).toContainText("F2");
+    await expect(page.locator(".crm-boundary-note")).toContainText("فحص تعارض مصالح");
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
   });
 }
