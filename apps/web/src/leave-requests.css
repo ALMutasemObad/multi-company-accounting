@@ -1,3 +1,9 @@
+/* Task 56: the page description is not a link, so it carries no underline;
+   the half day is a separate badge beside the period, not inside it. */
+.leave-requests-workspace .page-heading p { text-decoration: none; }
+.leave-dates { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.leave-dates small { flex-basis: 100%; }
+.leave-half-badge { background: var(--gold-soft); color: var(--green-950); }
 .leave-requests-workspace { display: grid; gap: 1.4rem; align-content: start; }
 .leave-requests-workspace > div { display: grid; gap: .8rem; }
 .leave-requests-workspace h2 { margin: 0; font-size: 1.15rem; }
