@@ -115,7 +115,7 @@ test("previews a costing, saves it as a card, and reopens it without posting an 
 
   await page.goto("/#costing");
   await expect(page.getByRole("heading", { name: "Costing calculator" })).toBeVisible();
-  await expect(page.getByText(/posts no entry, changes no stock/u)).toBeVisible();
+  await expect(page.getByText(/no effect on journal entries, stock, cost of sales/u)).toBeVisible();
 
   // Materials 2 x 30 plus labor 1 x 40: direct (and full) cost 100 per unit,
   // suggested price at the default 25% margin is 133.3333 before tax,

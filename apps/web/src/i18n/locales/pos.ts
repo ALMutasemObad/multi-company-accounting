@@ -1,5 +1,5 @@
 export const arPos = {
-  "pos.retryExpired": "تعذرت إعادة المحاولة بأمان بسبب انتهاء المهلة أو تغيّر الساعة. أبقِ السلة مقفلة وراجع الفاتورة والقبض مع المسؤول؛ لا تنشئ بيعًا بديلًا قبل حسم النتيجة.",
+  "pos.retryExpired": "انتهت مهلة إعادة إرسال هذه العملية أو تغيّر وقت الجهاز، فلا يمكن إعادة إرسالها الآن. أبقِ السلة كما هي وراجع الفاتورة والقبض مع المسؤول، ولا تنشئ بيعًا بديلًا قبل معرفة النتيجة.",
   "pos.cashierDescription": "ابحث أو امسح الصنف، راجع السلة ثم أكمل البيع النقدي.",
   "pos.catalog": "كتالوج البيع",
   "pos.displayMode": "طريقة عرض الأصناف",
@@ -29,7 +29,7 @@ export const arPos = {
   "pos.contextReview": "راجع المستودع والصندوق",
   "pos.contextHelp": "راجع هذه الاختيارات لكل بيع. يمكن طيّها بعد المراجعة؛ لا تُحفظ إعدادات محاسبية في المتصفح.",
   "pos.sessionWizardTitle": "إعداد جلسة البيع",
-  "pos.sessionWizardDescription": "ثلاث خطوات قصيرة قبل البيع. لا تنشئ هذه الشاشة بيعًا أو قيدًا، ولا تمس السلة.",
+  "pos.sessionWizardDescription": "أكمل ثلاث خطوات قصيرة قبل بدء البيع. سلتك تبقى كما هي أثناء التجهيز.",
   "pos.sessionStepContext": "سياق البيع",
   "pos.sessionStepDetails": "تفاصيل البيع والدفع",
   "pos.sessionStepReview": "مراجعة الجاهزية",
@@ -47,7 +47,7 @@ export const arPos = {
   "pos.pendingBlocked": "انتظر انتهاء المسح وقراءة إعدادات الأسعار قبل إتمام البيع.",
   "pos.invalidCart": "راجع الكمية والسعر والخصم وحساب الإيراد لكل بند. لا يُقرب الإدخال غير الصالح بصمت.",
   "pos.unknownTitle": "نتيجة البيع غير مؤكدة",
-  "pos.unknownHelp": "قد يكون الخادم أكمل البيع. السلة مقفلة ومحفوظة هنا. لا تنشئ بيعًا بديلًا؛ إعادة المحاولة ترسل العملية نفسها بالمفتاح نفسه.",
+  "pos.unknownHelp": "قد يكون البيع قد اكتمل فعلًا. السلة محفوظة ومقفلة هنا، فلا تنشئ بيعًا بديلًا؛ إعادة المحاولة ترسل العملية نفسها ولن تكرر البيع.",
   "pos.reloadWarning": "لا تُحدّث المتصفح أو تغلقه قبل التحقق؛ استعادة المحاولة متاحة في هذه الجلسة فقط، وليست وضعًا دون اتصال.",
   "pos.retrySameSale": "التحقق بإعادة المحاولة نفسها",
   "pos.openSalesList": "فتح قائمة فواتير المبيعات",
@@ -96,7 +96,7 @@ export const arPos = {
 } as const;
 
 export const enPos: Record<keyof typeof arPos, string> = {
-  "pos.retryExpired": "Safe retry is unavailable because the window expired or the clock changed. Keep this basket locked and review the invoice and receipt with an administrator; do not create a replacement sale until the outcome is resolved.",
+  "pos.retryExpired": "The time allowed to resend this sale has passed, or the device clock changed, so it cannot be resent now. Keep the basket as it is, review the invoice and receipt with an administrator, and do not create a replacement sale before the outcome is known.",
   "pos.cashierDescription": "Search or scan an item, review the basket, then complete the cash sale.",
   "pos.catalog": "Sales catalog",
   "pos.displayMode": "Product display",
@@ -126,7 +126,7 @@ export const enPos: Record<keyof typeof arPos, string> = {
   "pos.contextReview": "Review warehouse and cash account",
   "pos.contextHelp": "Review these selections for each sale. Collapse after review; accounting settings are not saved in browser storage.",
   "pos.sessionWizardTitle": "Prepare sale session",
-  "pos.sessionWizardDescription": "Three short steps before selling. This screen creates no sale or entry and never changes the basket.",
+  "pos.sessionWizardDescription": "Complete three short steps before you start selling. Your basket stays as it is while you get ready.",
   "pos.sessionStepContext": "Sale context",
   "pos.sessionStepDetails": "Sale & payment details",
   "pos.sessionStepReview": "Readiness review",
@@ -144,7 +144,7 @@ export const enPos: Record<keyof typeof arPos, string> = {
   "pos.pendingBlocked": "Wait for scans and selling-default lookups before checkout.",
   "pos.invalidCart": "Review quantity, price, discount and revenue account for each line. Invalid input is not silently rounded.",
   "pos.unknownTitle": "Sale outcome is uncertain",
-  "pos.unknownHelp": "The server may have completed the sale. This basket is retained and locked. Do not create a replacement sale; retry sends the same operation with the same key.",
+  "pos.unknownHelp": "The sale may already be complete. The basket is saved and locked here, so do not create a replacement sale; retrying sends the same sale again and will not duplicate it.",
   "pos.reloadWarning": "Do not reload or close the browser before verification; attempt recovery is available only in this session, not offline.",
   "pos.retrySameSale": "Retry the same sale to verify",
   "pos.openSalesList": "Open sales invoice list",
@@ -193,7 +193,7 @@ export const enPos: Record<keyof typeof arPos, string> = {
 };
 
 export const hiPos: Record<keyof typeof arPos, string> = {
-  "pos.retryExpired": "समय सीमा समाप्त होने या घड़ी बदलने से सुरक्षित पुनः प्रयास उपलब्ध नहीं है। टोकरी बंद रखें और प्रशासक के साथ चालान व रसीद जाँचें; परिणाम स्पष्ट होने तक नई बिक्री न बनाएँ।",
+  "pos.retryExpired": "इस बिक्री को फिर भेजने का समय बीत गया है या डिवाइस की घड़ी बदल गई है, इसलिए अब यह फिर नहीं भेजी जा सकती। टोकरी वैसी ही रखें, प्रशासक के साथ चालान और रसीद जाँचें, और परिणाम ज्ञात होने से पहले नई बिक्री न बनाएँ।",
   "pos.cashierDescription": "वस्तु खोजें या स्कैन करें, टोकरी जाँचें और नकद बिक्री पूरी करें।",
   "pos.catalog": "बिक्री सूची",
   "pos.displayMode": "वस्तु प्रदर्शन",
@@ -223,7 +223,7 @@ export const hiPos: Record<keyof typeof arPos, string> = {
   "pos.contextReview": "गोदाम और नकद खाता जाँचें",
   "pos.contextHelp": "हर बिक्री के लिए चयन जाँचें। जाँच के बाद बंद करें; लेखांकन सेटिंग ब्राउज़र में सहेजी नहीं जाती।",
   "pos.sessionWizardTitle": "बिक्री सत्र तैयार करें",
-  "pos.sessionWizardDescription": "बिक्री से पहले तीन छोटे चरण। यह स्क्रीन कोई बिक्री, प्रविष्टि या टोकरी परिवर्तन नहीं करती।",
+  "pos.sessionWizardDescription": "बिक्री शुरू करने से पहले तीन छोटे चरण पूरे करें। तैयारी के दौरान आपकी टोकरी वैसी ही रहेगी।",
   "pos.sessionStepContext": "बिक्री संदर्भ",
   "pos.sessionStepDetails": "बिक्री और भुगतान विवरण",
   "pos.sessionStepReview": "तैयारी समीक्षा",
@@ -241,7 +241,7 @@ export const hiPos: Record<keyof typeof arPos, string> = {
   "pos.pendingBlocked": "चेकआउट से पहले स्कैन और बिक्री डिफ़ॉल्ट की खोज पूरी होने दें।",
   "pos.invalidCart": "हर पंक्ति की मात्रा, मूल्य, छूट और राजस्व खाता जाँचें। अमान्य मान चुपचाप पूर्णांकित नहीं होते।",
   "pos.unknownTitle": "बिक्री का परिणाम अनिश्चित है",
-  "pos.unknownHelp": "सर्वर बिक्री पूरी कर चुका हो सकता है। टोकरी सुरक्षित और बंद है। नई बिक्री न बनाएँ; पुनः प्रयास वही प्रक्रिया और कुंजी भेजता है।",
+  "pos.unknownHelp": "बिक्री पहले ही पूरी हो चुकी हो सकती है। टोकरी यहाँ सहेजी और बंद है, इसलिए नई बिक्री न बनाएँ; फिर प्रयास करने से वही बिक्री जाएगी और दोहराई नहीं जाएगी।",
   "pos.reloadWarning": "सत्यापन से पहले ब्राउज़र रीफ़्रेश या बंद न करें; पुनर्प्राप्ति इसी सत्र में उपलब्ध है, ऑफ़लाइन नहीं।",
   "pos.retrySameSale": "सत्यापन के लिए वही बिक्री फिर भेजें",
   "pos.openSalesList": "बिक्री चालान सूची खोलें",
@@ -290,7 +290,7 @@ export const hiPos: Record<keyof typeof arPos, string> = {
 };
 
 export const urPos: Record<keyof typeof arPos, string> = {
-  "pos.retryExpired": "مدت ختم ہونے یا گھڑی بدلنے سے محفوظ دوبارہ کوشش دستیاب نہیں۔ ٹوکری مقفل رکھیں اور منتظم کے ساتھ انوائس اور رسید دیکھیں؛ نتیجہ واضح ہونے تک متبادل فروخت نہ بنائیں۔",
+  "pos.retryExpired": "اس فروخت کو دوبارہ بھیجنے کی مدت گزر گئی ہے یا آلے کی گھڑی بدل گئی ہے، اس لیے اب یہ دوبارہ نہیں بھیجی جا سکتی۔ ٹوکری ویسی ہی رکھیں، منتظم کے ساتھ انوائس اور رسید دیکھیں، اور نتیجہ معلوم ہونے سے پہلے متبادل فروخت نہ بنائیں۔",
   "pos.cashierDescription": "آئٹم تلاش یا اسکین کریں، ٹوکری دیکھیں اور نقد فروخت مکمل کریں۔",
   "pos.catalog": "فروخت کی فہرست",
   "pos.displayMode": "آئٹمز کی نمائش",
@@ -320,7 +320,7 @@ export const urPos: Record<keyof typeof arPos, string> = {
   "pos.contextReview": "گودام اور نقد اکاؤنٹ دیکھیں",
   "pos.contextHelp": "ہر فروخت کے لیے انتخاب دیکھیں۔ جائزے کے بعد سمیٹیں؛ حسابی ترتیبات براؤزر میں محفوظ نہیں ہوتیں۔",
   "pos.sessionWizardTitle": "فروخت سیشن تیار کریں",
-  "pos.sessionWizardDescription": "فروخت سے پہلے تین مختصر مراحل۔ یہ اسکرین فروخت، اندراج یا ٹوکری میں تبدیلی نہیں کرتی۔",
+  "pos.sessionWizardDescription": "فروخت شروع کرنے سے پہلے تین مختصر مراحل مکمل کریں۔ تیاری کے دوران آپ کی ٹوکری ویسی ہی رہے گی۔",
   "pos.sessionStepContext": "فروخت کا سیاق",
   "pos.sessionStepDetails": "فروخت اور ادائیگی کی تفصیل",
   "pos.sessionStepReview": "تیاری کا جائزہ",
@@ -338,7 +338,7 @@ export const urPos: Record<keyof typeof arPos, string> = {
   "pos.pendingBlocked": "چیک آؤٹ سے پہلے اسکین اور فروخت کی ترتیب کی تلاش مکمل ہونے دیں۔",
   "pos.invalidCart": "ہر سطر کی مقدار، قیمت، رعایت اور آمدنی اکاؤنٹ دیکھیں۔ غلط اندراج خاموشی سے گول نہیں کیے جاتے۔",
   "pos.unknownTitle": "فروخت کا نتیجہ غیر یقینی ہے",
-  "pos.unknownHelp": "ممکن ہے سرور فروخت مکمل کر چکا ہو۔ ٹوکری محفوظ اور مقفل ہے۔ متبادل فروخت نہ بنائیں؛ دوبارہ کوشش وہی عمل اور کلید بھیجتی ہے۔",
+  "pos.unknownHelp": "ممکن ہے فروخت پہلے ہی مکمل ہو چکی ہو۔ ٹوکری یہاں محفوظ اور مقفل ہے، اس لیے متبادل فروخت نہ بنائیں؛ دوبارہ کوشش وہی فروخت بھیجے گی اور اسے دہرائے گی نہیں۔",
   "pos.reloadWarning": "تصدیق سے پہلے براؤزر ری لوڈ یا بند نہ کریں؛ بحالی صرف اسی سیشن میں ہے، آف لائن نہیں۔",
   "pos.retrySameSale": "تصدیق کے لیے وہی فروخت دوبارہ بھیجیں",
   "pos.openSalesList": "سیلز انوائس کی فہرست کھولیں",

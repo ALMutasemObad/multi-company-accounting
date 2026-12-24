@@ -1,4 +1,5 @@
 import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
+import { useActionDialog } from "./ActionDialog";
 import { api, idempotencyKey } from "./api";
 import { useAuthorization } from "./authorization-context";
 import { formatMoney, statusLabel } from "./domain";
@@ -87,6 +88,7 @@ type Props = { notify: (message: string, tone?: "success" | "error") => void; on
 
 // ADR-079: a template writes nothing to the ledger. On a due date a person drafts the sales invoice, then posts it as usual.
 export function RecurringSalesInvoicesPanel({ notify, onDrafted }: Props) {
+  const { dialog, ask } = useActionDialog();
   const { permissionSet } = useAuthorization();
   const canManage = permissionSet.has("recurring_sales_invoices.manage");
   const canDraft = canManage && permissionSet.has("sales_invoices.create");
@@ -109,7 +111,7 @@ export function RecurringSalesInvoicesPanel({ notify, onDrafted }: Props) {
   const refresh = useCallback(() => setRevision((value) => value + 1), []);
 
   async function command(template: RecurringSalesInvoice, action: "pause" | "resume" | "end") {
-    if (action === "end" && !window.confirm(t("recurringSalesInvoices.endConfirm"))) return;
+    if (action === "end" && !(await ask({ title: t("recurringSalesInvoices.endDialog.title"), message: t("recurringSalesInvoices.endConfirm"), confirmLabel: t("recurringSalesInvoices.endDialog.confirm"), danger: true }))) return;
     try {
       setSelected(await api<RecurringSalesInvoice>(`/recurring-sales-invoices/${template.id}/${action}`, { method: "POST", body: JSON.stringify({ version: template.version }) }));
       refresh(); notify(t("recurringSalesInvoices.saved"), "success");
@@ -161,6 +163,7 @@ export function RecurringSalesInvoicesPanel({ notify, onDrafted }: Props) {
         {selected.status !== "ENDED" && <Button variant="ghost" onClick={() => void command(selected, "end")}>{t("recurringJournals.end")}</Button>}
       </div>}
     </Modal>}
+    {dialog}
   </article>;
 }
 

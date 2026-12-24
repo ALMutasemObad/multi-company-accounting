@@ -1,4 +1,5 @@
 import { type FormEvent, useEffect, useState } from "react";
+import { useActionDialog } from "../ActionDialog";
 import { api, ApiError, downloadPdf } from "../api";
 import { useAuthorization } from "../authorization-context";
 import { branchLabel, useActiveBranches } from "../BranchesPanel";
@@ -175,7 +176,8 @@ function AssetsSection({ copy, canManage, canPrint, canDispose, categories, noti
   const [moving, setMoving] = useState<FixedAsset | null>(null);
   const [historyAsset, setHistoryAsset] = useState<FixedAsset | null>(null);
   const movementsCopy = useMovementsCopy();
-  const { locale } = useI18n();
+  const { dialog: actionDialog, ask: askAction } = useActionDialog();
+  const { locale, t } = useI18n();
   const importCopy = localizedCopyFor(fixedAssetImportCopy, locale, "ar");
   const depreciationCopy = useDepreciationCopy();
   const disposalCopy = useDisposalCopy();
@@ -199,8 +201,15 @@ function AssetsSection({ copy, canManage, canPrint, canDispose, categories, noti
   const money = (value: string) => Number(value).toLocaleString(activeIntlLocale(), { minimumFractionDigits: 2, maximumFractionDigits: 4 });
 
   async function voidCard(asset: FixedAsset) {
-    const reason = window.prompt(copy.voidPrompt.replace("{code}", asset.code));
-    if (!reason || reason.trim().length < 3) return;
+    const answer = await askAction({
+      title: t("peopleAdminAction.assetVoid.title", { value1: asset.code }),
+      message: t("peopleAdminAction.assetVoid.message"),
+      confirmLabel: t("peopleAdminAction.assetVoid.confirm"),
+      danger: true,
+      reason: { label: t("actionDialog.reason") },
+    });
+    if (!answer) return;
+    const reason = answer.reason;
     try {
       await api(`/fixed-assets/${asset.id}/void`, { method: "POST", body: JSON.stringify({ version: asset.version, reason: reason.trim() }) });
       notify(copy.assetVoided);
@@ -277,6 +286,7 @@ function AssetsSection({ copy, canManage, canPrint, canDispose, categories, noti
       onSaved={(message) => { setDisposing(null); notify(message); reload(); }} />}
     {importing && canManage && <FixedAssetImportModal categories={categories} onClose={() => setImporting(false)}
       onImported={(message) => { setImporting(false); notify(message); reload(); }} />}
+    {actionDialog}
   </>;
 }
 
