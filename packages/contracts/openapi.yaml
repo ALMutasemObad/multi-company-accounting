@@ -29642,6 +29642,54 @@ components:
         holdsCheques:
           type: boolean
           description: حساب وسيط للشيكات الآجلة المستلمة أو الصادرة قبل تحصيلها (ADR-071).
+        ledgerAccount:
+          description: حساب الأستاذ المربوط، في القائمة والتفاصيل فقط (ADR-133).
+          oneOf:
+          - $ref: '#/components/schemas/CashBankLedgerAccount'
+          - type: 'null'
+        balance:
+          $ref: '#/components/schemas/CashBankBalance'
+        sharedLedgerAccount:
+          type: boolean
+          description: صحيح إذا رُبط حساب الأستاذ نفسه بأكثر من صندوق أو حساب بنكي، فيظهر الرصيد نفسه على كل منها (ADR-133).
+    CashBankLedgerAccount:
+      type: object
+      required:
+      - id
+      - code
+      - nameAr
+      properties:
+        id:
+          type: string
+          pattern: ^[1-9][0-9]*$
+        code:
+          type: string
+        nameAr:
+          type: string
+        nameEn:
+          type:
+          - string
+          - 'null'
+    CashBankBalance:
+      type: object
+      description: رصيد حساب الأستاذ بالعملة الأساسية من المستندات المرحّلة والمعكوسة حتى asOf، في القائمة والتفاصيل فقط (ADR-133).
+      required:
+      - amount
+      - currencyCode
+      - asOf
+      - scope
+      properties:
+        amount:
+          $ref: '#/components/schemas/SignedAmount'
+        currencyCode:
+          type: string
+        asOf:
+          type: string
+          format: date
+        scope:
+          type: string
+          enum: [COMPANY, BRANCHES]
+          description: BRANCHES يعني أن الرصيد مجموع سطور فروع المستخدم فقط.
     CashBankAccountCreateRequest:
       type: object
       additionalProperties: false

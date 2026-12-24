@@ -5505,6 +5505,10 @@ export const localeDictionary = {
   "recurringSalesInvoices.endDialog.confirm": "End template",
   "employeeExpenses.submitDialog.title": "Send claim for review",
   "employeeExpenses.submitDialog.confirm": "Send for review",
+  "treasury.balance.column": "Balance",
+  "treasury.balance.asOf": "As of {date}",
+  "treasury.balance.branches": "Your branches only",
+  "treasury.balance.shared": "Its ledger account is linked to another cash or bank account, so both show this same balance",
 } as const;
 
 const locale = { metadata: localeMetadata, dictionary: localeDictionary } satisfies LocaleDefinition;

@@ -130,6 +130,15 @@ describe.runIf(enabled)("Treasury ownership, concurrency and company isolation",
       ibanMasked: "****7890",
     });
     expect(created.body).not.toHaveProperty("accountNumber");
+    // ADR-133: the balance belongs to reads, not to the write response.
+    expect(created.body).not.toHaveProperty("balance");
+    const read = await agent.get(`/api/v1/cash-bank-accounts/${created.body.id}`).expect(200);
+    expect(read.body).toMatchObject({
+      ledgerAccount: { id: ledgerAccountId.toString() },
+      balance: { scope: "COMPANY" },
+      sharedLedgerAccount: expect.any(Boolean),
+    });
+    expect(read.body.balance.amount).toMatch(/^-?\d+\.\d{4}$/u);
     const deactivated = await agent.post(`/api/v1/cash-bank-accounts/${created.body.id}/deactivate`)
       .set("X-CSRF-Token", csrf)
       .send({ version: 0, reason: "تعطيل مرجع تكاملي" })

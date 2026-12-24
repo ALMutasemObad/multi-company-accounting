@@ -5505,6 +5505,10 @@ export const localeDictionary = {
   "recurringSalesInvoices.endDialog.confirm": "إنهاء القالب",
   "employeeExpenses.submitDialog.title": "إرسال المطالبة للمراجعة",
   "employeeExpenses.submitDialog.confirm": "إرسال للمراجعة",
+  "treasury.balance.column": "الرصيد",
+  "treasury.balance.asOf": "حتى {date}",
+  "treasury.balance.branches": "رصيد فروعك فقط",
+  "treasury.balance.shared": "حساب الأستاذ نفسه مربوط بصندوق آخر، فيظهر الرصيد نفسه عليهما",
 } as const;
 
 const locale = { metadata: localeMetadata, dictionary: localeDictionary } satisfies LocaleDefinition;

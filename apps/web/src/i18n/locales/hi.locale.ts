@@ -5505,6 +5505,10 @@ export const localeDictionary = {
   "recurringSalesInvoices.endDialog.confirm": "टेम्पलेट समाप्त करें",
   "employeeExpenses.submitDialog.title": "दावा समीक्षा के लिए भेजें",
   "employeeExpenses.submitDialog.confirm": "समीक्षा के लिए भेजें",
+  "treasury.balance.column": "शेष",
+  "treasury.balance.asOf": "{date} तक",
+  "treasury.balance.branches": "केवल आपकी शाखाएँ",
+  "treasury.balance.shared": "इसका खाता-बही खाता किसी अन्य नकद या बैंक खाते से भी जुड़ा है, इसलिए दोनों पर यही शेष दिखता है",
 } as const;
 
 const locale = { metadata: localeMetadata, dictionary: localeDictionary } satisfies LocaleDefinition;

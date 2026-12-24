@@ -5505,6 +5505,10 @@ export const localeDictionary = {
   "recurringSalesInvoices.endDialog.confirm": "سانچہ ختم کریں",
   "employeeExpenses.submitDialog.title": "دعویٰ جائزے کے لیے بھیجیں",
   "employeeExpenses.submitDialog.confirm": "جائزے کے لیے بھیجیں",
+  "treasury.balance.column": "بیلنس",
+  "treasury.balance.asOf": "{date} تک",
+  "treasury.balance.branches": "صرف آپ کی شاخیں",
+  "treasury.balance.shared": "اس کا لیجر اکاؤنٹ کسی دوسرے نقد یا بینک اکاؤنٹ سے بھی جڑا ہے، اس لیے دونوں پر یہی بیلنس نظر آتا ہے",
 } as const;
 
 const locale = { metadata: localeMetadata, dictionary: localeDictionary } satisfies LocaleDefinition;
