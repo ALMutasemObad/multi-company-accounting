@@ -427,14 +427,6 @@ export default function App() {
           <div><strong>{brand.shortName}</strong><span>{t("app.trustedFinance")}</span></div>
         </div>
         <nav aria-label={t("app.mainNavigation")}>
-          {allowedNavigationItems.some((item) => item.platformOnly) && <>
-            <span className="sidebar-section-label platform">{t("app.platformWorkspace")}</span>
-            {allowedNavigationItems.filter((item) => item.platformOnly).map((item) => (
-              <button type="button" key={item.view} data-view={item.view} className={`platform-nav-item ${activeView === item.view ? "active" : ""}`} aria-current={activeView === item.view ? "page" : undefined} onClick={() => navigate(item.view)}>
-                <Icon name={item.icon} /><span>{t(item.label)}</span>
-              </button>
-            ))}
-          </>}
           {allowedNavigationItems.some((item) => item.organizationOnly) && <>
             <span className="sidebar-section-label">{t("app.organizationWorkspace")}</span>
             {allowedNavigationItems.filter((item) => item.organizationOnly).map((item) => (
@@ -444,6 +436,14 @@ export default function App() {
             ))}
           </>}
           <SidebarNavigation key={user.id} items={allowedNavigationItems} activeView={activeView} userId={user.id} onNavigate={navigate} />
+          {allowedNavigationItems.some((item) => item.platformOnly) && <>
+            <span className="sidebar-section-label platform">{t("app.platformWorkspace")}</span>
+            {allowedNavigationItems.filter((item) => item.platformOnly).map((item) => (
+              <button type="button" key={item.view} data-view={item.view} className={`platform-nav-item ${activeView === item.view ? "active" : ""}`} aria-current={activeView === item.view ? "page" : undefined} onClick={() => navigate(item.view)}>
+                <Icon name={item.icon} /><span>{t(item.label)}</span>
+              </button>
+            ))}
+          </>}
         </nav>
         {(company || companies.length > 1) && <div className="sidebar-footer">
           {company && <div className="company-badge"><Icon name="building" /><div><span>{t("app.currentCompany")}</span><strong>{company.name}</strong></div></div>}
