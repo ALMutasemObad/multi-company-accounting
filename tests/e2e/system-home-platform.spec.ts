@@ -94,10 +94,10 @@ test("opens the card-based system directory and the authorized platform dashboar
   await page.goto("/#home");
 
   await expect(page.getByRole("heading", { name: "Every company workflow in one place" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Sales and customers" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Open Point of Sale" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Open Human resources" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Open Professional projects" })).toBeVisible();
+  // Task 53: one card per navigation group, which opens the group's first page.
+  await expect(page.getByRole("button", { name: /from Sales and customers$/u })).toBeVisible();
+  await expect(page.getByRole("button", { name: /from People and payroll$/u })).toBeVisible();
+  await expect(page.getByRole("button", { name: /from Projects and services$/u })).toBeVisible();
   await expect(page.getByRole("heading", { name: "What do you want to complete now?" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Start Sales invoices" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Measure adoption and billing across companies" })).toBeVisible();
