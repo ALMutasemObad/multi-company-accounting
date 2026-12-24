@@ -42,6 +42,7 @@ test("Arabic settings, master-data, inventory and import entry points render at 
 
   await openFixture(page, "settings");
   await expect(page.getByRole("heading", { name: "إعدادات الشركة", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "بيانات الشركة وضوابطها", exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "عملات الشركة", exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "أسعار الصرف", exact: true })).toBeVisible();
   await expectNoPageOverflow(page, "settings");

@@ -121,17 +121,19 @@ function LeaveWorkspace({ notify }: { notify: Notice }) {
     if (failure) notify(failure, "error");
   }
 
-  const table = (label: string, rows: LeaveRequest[], showEmployee: boolean) => <TableRegion label={label}><table className="data-table">
+  // data-label repeats the column heading so the phone card layout (leave-requests.css)
+  // can name each field without a second copy of the strings.
+  const table = (label: string, rows: LeaveRequest[], showEmployee: boolean) => <TableRegion label={label}><table className="data-table leave-requests-table">
     <thead><tr>{showEmployee && <th scope="col">{t("leaveRequests.employee")}</th>}{(["type", "dates", "days", "status", "note", "actions"] as const)
       .map((column) => <th scope="col" key={column}>{t(`leaveRequests.${column}`)}</th>)}</tr></thead>
     <tbody>{rows.map((row) => <tr key={row.id}>
-      {showEmployee && <th scope="row">{row.employee.employeeNumber} — {localizedReferenceName(row.employee)}</th>}
-      <td>{localizedReferenceName(row.leaveType)}</td>
-      <td><LeaveDates request={row} /></td>
-      <td>{formatNumber(row.actualDays ?? row.days)}</td>
-      <td><span className={`status-chip ${row.status.toLowerCase()}`}>{t(`leaveRequests.status.${row.status}`)}</span></td>
-      <td>{row.returnReason ?? row.cancelReason ?? row.decisionReason ?? row.reason ?? "—"}</td>
-      <td><div className="inline-actions">{leaveActions(row, { request: canRequest, manage: canManage })
+      {showEmployee && <th scope="row" data-label={t("leaveRequests.employee")}>{row.employee.employeeNumber} — {localizedReferenceName(row.employee)}</th>}
+      <td data-label={t("leaveRequests.type")}>{localizedReferenceName(row.leaveType)}</td>
+      <td data-label={t("leaveRequests.dates")}><LeaveDates request={row} /></td>
+      <td data-label={t("leaveRequests.days")}>{formatNumber(row.actualDays ?? row.days)}</td>
+      <td data-label={t("leaveRequests.status")}><span className={`status-chip ${row.status.toLowerCase()}`}>{t(`leaveRequests.status.${row.status}`)}</span></td>
+      <td data-label={t("leaveRequests.note")}>{row.returnReason ?? row.cancelReason ?? row.decisionReason ?? row.reason ?? "—"}</td>
+      <td data-label={t("leaveRequests.actions")}><div className="inline-actions">{leaveActions(row, { request: canRequest, manage: canManage })
         .map((action) => <Button key={action} variant={action === "submit" ? "secondary" : action === "discard" || action === "cancel" ? "danger" : "ghost"} disabled={busy === row.id}
           onClick={() => void act(row, action)}>{t(`leaveRequests.action.${action}`)}</Button>)}</div></td>
     </tr>)}</tbody>
@@ -150,11 +152,14 @@ function LeaveWorkspace({ notify }: { notify: Notice }) {
         {mine && <div>
           <h2>{t("leaveRequests.mine")}</h2>
           {!mine.employee ? <p role="note">{t("leaveRequests.notLinked")}</p> : <>
-            {mine.balances.length > 0 && <TableRegion label={t("leaveRequests.balances")}><table className="data-table">
+            {mine.balances.length > 0 && <TableRegion label={t("leaveRequests.balances")}><table className="data-table leave-balances-table">
               <thead><tr>{(["type", "leaveYear", "entitlement", "remaining", "pending"] as const).map((column) => <th scope="col" key={column}>{t(`leaveRequests.${column}`)}</th>)}</tr></thead>
               <tbody>{mine.balances.map((row) => <tr key={row.id}>
-                <th scope="row">{localizedReferenceName(row.leaveType)}</th><td><bdi>{row.leaveYear}</bdi></td><td>{formatNumber(row.entitlementDays)} {t("leaveRequests.dayUnit")}</td>
-                <td><strong>{formatNumber(row.currentBalanceDays)} {t("leaveRequests.dayUnit")}</strong></td><td>{formatNumber(row.pendingDays)} {t("leaveRequests.dayUnit")}</td>
+                <th scope="row" data-label={t("leaveRequests.type")}>{localizedReferenceName(row.leaveType)}</th>
+                <td data-label={t("leaveRequests.leaveYear")}><bdi>{row.leaveYear}</bdi></td>
+                <td data-label={t("leaveRequests.entitlement")}>{formatNumber(row.entitlementDays)} {t("leaveRequests.dayUnit")}</td>
+                <td className="leave-balance-remaining" data-label={t("leaveRequests.remaining")}><strong>{formatNumber(row.currentBalanceDays)} {t("leaveRequests.dayUnit")}</strong></td>
+                <td data-label={t("leaveRequests.pending")}>{formatNumber(row.pendingDays)} {t("leaveRequests.dayUnit")}</td>
               </tr>)}</tbody>
             </table></TableRegion>}
             {mine.requests.length === 0 ? <EmptyState title={t("leaveRequests.empty")} description={t("leaveRequests.emptyHint")} />

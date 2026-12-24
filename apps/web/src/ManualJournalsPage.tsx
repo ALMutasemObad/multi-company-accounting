@@ -51,8 +51,9 @@ import type {
   Supplier,
   } from "./types";
 import { Button,
-  EmptyState,
-  Icon,
+  FilterField,
+  ListEmptyState,
+  SearchFilter,
   Modal,
   Pagination,
   Spinner,
@@ -227,64 +228,37 @@ export function ManualJournalsPage({ notify }: { notify: Notice }) {
       await details(journal.document.id);
     }
   }
+  const filtersActive = Boolean(submittedSearch || status || dateFrom || dateTo);
+  function clearFilters() {
+    setPage(1);
+    setSearch("");
+    setSubmittedSearch("");
+    setStatus("");
+    setDateFrom("");
+    setDateTo("");
+  }
+
   return (
     <section className="workspace-page">
       <PageHeader kicker={t("pages.manual-journals.012")} title={t("pages.manual-journals.013")} description={t("pages.manual-journals.014")} actions={<Can policy={permissions.create}><Button icon="plus" onClick={() => { if (allows(permissionSet, permissions.create)) setForm("create"); }}>{t("pages.manual-journals.015")}</Button></Can>} />
       {permissionSet.has("recurring_journals.view") && <RecurringJournalsPanel accounts={references.accounts} notify={notify} onDrafted={() => void load()} />}
       <div className="toolbar journal-filters">
-        <form
-          className="search-box"
-          onSubmit={(e) => {
-            e.preventDefault();
-            setPage(1);
-            setSubmittedSearch(search.trim());
-          }}
-        >
-          <Icon name="search" size={18} />
-          <input
-            aria-label={t("pages.manual-journals.016")}
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder={t("pages.manual-journals.016")}
-          />
-          <button type="submit">{t("pages.accounts.026")}</button>
-        </form>
-        <select
-          aria-label={t("pages.accounts.027")}
-          value={status}
-          onChange={(e) => {
-            setPage(1);
-            setStatus(e.target.value);
-          }}
-        >
-          <option value="">{t("pages.accounts.027")}</option>
-          <option value="DRAFT">{t("pages.dashboard.044")}</option>
-          <option value="POSTED">{t("pages.dashboard.045")}</option>
-          <option value="CANCELLED">{t("pages.dashboard.046")}</option>
-          <option value="REVERSED">{t("pages.dashboard.047")}</option>
-        </select>
-        <label className="date-filter">
-          <span>{t("pages.dashboard.013")}</span>
-          <input
-            type="date"
-            value={dateFrom}
-            onChange={(e) => {
-              setPage(1);
-              setDateFrom(e.target.value);
-            }}
-          />
-        </label>
-        <label className="date-filter">
-          <span>{t("pages.dashboard.014")}</span>
-          <input
-            type="date"
-            value={dateTo}
-            onChange={(e) => {
-              setPage(1);
-              setDateTo(e.target.value);
-            }}
-          />
-        </label>
+        <SearchFilter label={t("listToolbar.searchJournals")} placeholder={t("pages.manual-journals.016")} value={search} onChange={setSearch} onSubmit={() => { setPage(1); setSubmittedSearch(search.trim()); }} />
+        <FilterField label={t("listToolbar.journalStatus")}>
+          <select aria-label={t("listToolbar.journalStatus")} value={status} onChange={(e) => { setPage(1); setStatus(e.target.value); }}>
+            <option value="">{t("pages.accounts.027")}</option>
+            <option value="DRAFT">{t("pages.dashboard.044")}</option>
+            <option value="POSTED">{t("pages.dashboard.045")}</option>
+            <option value="CANCELLED">{t("pages.dashboard.046")}</option>
+            <option value="REVERSED">{t("pages.dashboard.047")}</option>
+          </select>
+        </FilterField>
+        <FilterField label={t("listToolbar.dateFrom")}>
+          <input aria-label={t("listToolbar.dateFrom")} type="date" value={dateFrom} onChange={(e) => { setPage(1); setDateFrom(e.target.value); }} />
+        </FilterField>
+        <FilterField label={t("listToolbar.dateTo")}>
+          <input aria-label={t("listToolbar.dateTo")} type="date" value={dateTo} onChange={(e) => { setPage(1); setDateTo(e.target.value); }} />
+        </FilterField>
       </div>
       {error ? (
         <div className="error-panel" role="alert">
@@ -294,12 +268,13 @@ export function ManualJournalsPage({ notify }: { notify: Notice }) {
       ) : loading ? (
         <Spinner label={t("pages.manual-journals.026")} />
       ) : !items.length ? (
-        <EmptyState
+        <ListEmptyState
+          filtered={filtersActive}
           title={t("pages.manual-journals.027")}
-          description={t("pages.manual-journals.028")}
-          action={
-            <Can policy={permissions.create}><Button icon="plus" onClick={() => { if (allows(permissionSet, permissions.create)) setForm("create"); }}>{t("pages.manual-journals.029")}</Button></Can>
-          }
+          description={allows(permissionSet, permissions.create) ? t("pages.manual-journals.028") : t("listToolbar.emptyDescription")}
+          createActionLabel={allows(permissionSet, permissions.create) ? t("pages.manual-journals.015") : undefined}
+          onClearFilters={clearFilters}
+          icon="journal"
         />
       ) : (
         <>
