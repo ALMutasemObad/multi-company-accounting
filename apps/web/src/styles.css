@@ -372,7 +372,7 @@ h1, h2, h3, .brand strong { font-family: "Cairo", "Noto Sans Devanagari", Tahoma
 
 .toolbar {
   display: flex;
-  align-items: center;
+  align-items: flex-end;
   flex-wrap: wrap;
   gap: 12px;
   margin-bottom: 18px;
@@ -382,6 +382,13 @@ h1, h2, h3, .brand strong { font-family: "Cairo", "Noto Sans Devanagari", Tahoma
   background: rgba(255,255,255,.75);
 }
 .toolbar > select { width: auto; min-width: 145px; }
+/* Task 54: visible label above every list filter (invoices, receipts, payments, journals). */
+.filter-field { display: grid; gap: 5px; min-width: 0; }
+.filter-field > span { margin: 0; color: var(--muted); font-size: .78rem; font-weight: 700; white-space: nowrap; }
+.filter-field > select, .filter-field > input { width: auto; min-width: 145px; }
+.filter-field.search-filter { flex: 1 1 260px; max-width: 520px; }
+.filter-field .search-box { width: 100%; max-width: none; flex: 0 0 auto; }
+.search-box button.search-submit { display: grid; place-items: center; padding: 6px; }
 .search-box { display: flex; min-width: 0; max-width: 520px; flex: 1 1 260px; align-items: center; gap: 8px; padding: 0 11px; border: 1px solid #cfd9d4; border-radius: 11px; background: #fff; color: var(--muted); }
 .search-box:focus-within { border-color: var(--green-700); box-shadow: 0 0 0 3px rgba(33,107,86,.1); }
 .search-box input { min-width: 80px; border: 0; box-shadow: none; }
@@ -1103,6 +1110,8 @@ h1, h2, h3, .brand strong { font-family: "Cairo", "Noto Sans Devanagari", Tahoma
   .toolbar { align-items: stretch; flex-direction: column; }
   .toolbar .search-box { width: 100%; min-width: 0; max-width: none; flex: 0 0 auto; }
   .toolbar > select, .date-filter input { width: 100%; }
+  .filter-field, .filter-field.search-filter { width: 100%; max-width: none; flex: 0 0 auto; }
+  .filter-field > select, .filter-field > input { width: 100%; min-width: 0; }
   .date-filter { display: grid; grid-template-columns: 35px 1fr; }
   .form-grid { grid-template-columns: 1fr; }
   .form-grid > * { grid-column: 1 !important; }

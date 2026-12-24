@@ -256,6 +256,117 @@ export function EmptyState({
   );
 }
 
+/** Task 54: every list filter carries a visible label above its control, so two
+ * adjacent selects are distinguishable before either is opened. */
+export function FilterField({
+  label,
+  className = "",
+  children,
+}: {
+  label: string;
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
+    <label className={`filter-field${className ? ` ${className}` : ""}`}>
+      <span>{label}</span>
+      {children}
+    </label>
+  );
+}
+
+/** Task 54: the search filter is labelled once, above the field; the placeholder
+ * describes what is searched (document number, party, description) without
+ * repeating the word "search", and the submit control is an icon button so the
+ * word does not also sit inside the field as a second, ambiguous label. */
+export function SearchFilter({
+  label,
+  placeholder,
+  value,
+  onChange,
+  onSubmit,
+}: {
+  label: string;
+  placeholder: string;
+  value: string;
+  onChange: (value: string) => void;
+  onSubmit: () => void;
+}) {
+  const { t } = useI18n();
+  const labelId = useId();
+  return (
+    <div className="filter-field search-filter">
+      <span id={labelId}>{label}</span>
+      <form
+        className="search-box"
+        onSubmit={(event) => {
+          event.preventDefault();
+          onSubmit();
+        }}
+      >
+        <input
+          aria-labelledby={labelId}
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+          placeholder={placeholder}
+        />
+        <button type="submit" className="search-submit" aria-label={t("common.search")}>
+          <Icon name="search" size={18} />
+        </button>
+      </form>
+    </div>
+  );
+}
+
+/** Task 54: a list has one create button, in the page header. The empty state
+ * points to it in words instead of offering a second create button, and it
+ * distinguishes "no records yet" from "no results for these filters", the
+ * latter with a clear-filters action. Callers pass `createActionLabel` only
+ * when the user may create; without it the description they pass stays neutral
+ * and gives no instruction the user cannot carry out. */
+export function ListEmptyState({
+  filtered,
+  title,
+  description,
+  createActionLabel,
+  onClearFilters,
+  icon,
+}: {
+  filtered: boolean;
+  title: string;
+  description: string;
+  createActionLabel?: string;
+  onClearFilters: () => void;
+  icon?: IconName;
+}) {
+  const { t } = useI18n();
+  if (filtered) {
+    return (
+      <EmptyState
+        title={t("listToolbar.noResultsTitle")}
+        description={t("listToolbar.noResultsDescription")}
+        icon={icon}
+        action={
+          <Button variant="secondary" onClick={onClearFilters}>
+            {t("listToolbar.clearFilters")}
+          </Button>
+        }
+      />
+    );
+  }
+  return (
+    <EmptyState
+      title={title}
+      description={
+        createActionLabel
+          ? `${description} ${t("listToolbar.useHeaderAction", { action: createActionLabel.trim() })}`
+          : description
+      }
+      icon={icon}
+    />
+  );
+}
+
 export function ErrorState({
   title,
   message,
