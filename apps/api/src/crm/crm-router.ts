@@ -16,6 +16,10 @@ const opportunityQuery = pagination.extend({
   search: z.string().trim().min(1).max(200).optional(),
   stage: z.enum(["DISCOVERY", "PROPOSAL", "NEGOTIATION", "WON", "LOST"]).optional(),
 });
+const opportunityExportQuery = z.object({
+  search: z.string().trim().min(1).max(200).optional(),
+  stage: z.enum(["DISCOVERY", "PROPOSAL", "NEGOTIATION", "WON", "LOST"]).optional(),
+});
 const activityQuery = pagination.extend({ status: z.enum(["OPEN", "COMPLETED", "CANCELLED"]).optional() });
 const optionQuery = z.object({ search: z.string().trim().min(1).max(200).optional() });
 
@@ -85,6 +89,15 @@ export function createCrmRouter(auth: AuthService, crm: CrmService) {
   router.get("/crm/opportunities", async (request, response) => {
     const context = await authorize(request, "crm.view", false);
     response.json(await crm.listOpportunities(context, opportunityQuery.parse(request.query)));
+  });
+  router.get("/crm/opportunities/export/:format", async (request, response) => {
+    const context = await authorize(request, "crm.view", false);
+    const format = z.enum(["csv", "xlsx", "pdf"]).parse(request.params.format);
+    const exported = await crm.exportOpportunities(context, opportunityExportQuery.parse(request.query), format);
+    response.setHeader("Content-Type", format === "csv" ? "text/csv; charset=utf-8"
+      : format === "xlsx" ? "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" : "application/pdf");
+    response.setHeader("Content-Disposition", `attachment; filename="${exported.filename}"`);
+    response.send(exported.content);
   });
   router.post("/crm/opportunities/:opportunityId/stage", async (request, response) => {
     const context = await authorize(request, "crm.manage", true);

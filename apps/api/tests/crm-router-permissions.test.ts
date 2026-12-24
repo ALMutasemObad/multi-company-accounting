@@ -102,4 +102,24 @@ describe("CRM route permissions and generated guards", () => {
     expect(crm.updateOpportunity).toHaveBeenCalledTimes(1);
     expect(crm.reopenOpportunity).toHaveBeenCalledWith(context, opportunityId, expect.objectContaining({ probabilityBps: 4000, idempotencyKey: "crm-command-test-key-1234" }));
   });
+
+  it("exports opportunities with the view permission and the list filters", async () => {
+    const context = { companyId: 1n, userId: 2n };
+    const authorize = vi.fn().mockResolvedValue(context);
+    const crm = {
+      exportOpportunities: vi.fn().mockResolvedValue({ content: Buffer.from("csv"), filename: "crm-opportunities.csv", rowCount: 1 }),
+    };
+    const app = express();
+    app.use(express.json());
+    app.use(createCrmRouter({ authorize } as never, crm as never));
+
+    const response = await request(app).get("/crm/opportunities/export/csv?stage=PROPOSAL&search=%20تجديد%20").set("Cookie", "sid=test-session").expect(200);
+    expect(response.headers["content-type"]).toContain("text/csv");
+    expect(response.headers["content-disposition"]).toBe('attachment; filename="crm-opportunities.csv"');
+    expect(crm.exportOpportunities).toHaveBeenCalledExactlyOnceWith(context, { stage: "PROPOSAL", search: "تجديد" }, "csv");
+    await request(app).get("/crm/opportunities/export/docx").set("Cookie", "sid=test-session").expect(400);
+    await request(app).get("/crm/opportunities/export/pdf?stage=OPEN").set("Cookie", "sid=test-session").expect(400);
+    expect(new Set(authorize.mock.calls.map(([input]) => input.permission))).toEqual(new Set(["crm.view"]));
+    expect(authorize.mock.calls.every(([input]) => input.requireCsrf === false)).toBe(true);
+  });
 });

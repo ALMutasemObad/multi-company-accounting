@@ -244,6 +244,7 @@ export const localeDictionary = {
   "crm.pipelineDescription": "मान हर मुद्रा में अलग समूहित रहते हैं; अलग-अलग मुद्राओं को जोड़ा नहीं जाता।",
   "crm.leads": "लीड",
   "crm.opportunities": "अवसर",
+  "crm.exportOpportunities": "अवसर निर्यात करें",
   "crm.activities": "अगली कार्रवाई",
   "crm.nextActions": "खुले फ़ॉलो-अप",
   "crm.emptyLeads": "कोई लीड नहीं",

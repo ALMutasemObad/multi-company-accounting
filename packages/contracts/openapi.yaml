@@ -2,7 +2,7 @@ openapi: 3.1.0
 jsonSchemaDialect: https://json-schema.org/draft/2020-12/schema
 info:
   title: Core Accounting MVP API
-  version: 1.99.0
+  version: 1.100.0
   description: 'مواصفات REST API للنواة المحاسبية القابلة للتوسع.
 
 
@@ -20297,6 +20297,23 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
         '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+  /crm/opportunities/export/{format}:
+    get:
+      tags: [CRM]
+      summary: تصدير فرص تطوير الأعمال
+      description: كل الفرص المطابقة لمرشحات قائمة الفرص (البحث والمرحلة) وبنفس أرقامها، المبلغ التقديري بأربع خانات عشرية على الأكثر، بصلاحية crm.view نفسها ودون صلاحية أو حدث تدقيق جديد، على نمط تصدير سجل السلف والعهد.
+      operationId: exportCrmOpportunities
+      x-permission: crm.view
+      security: [{ SessionCookie: [] }]
+      parameters:
+      - { name: format, in: path, required: true, schema: { type: string, enum: [csv, xlsx, pdf] } }
+      - { name: search, in: query, schema: { type: string, minLength: 1, maxLength: 200 } }
+      - { name: stage, in: query, schema: { $ref: '#/components/schemas/CrmOpportunityStage' } }
+      responses:
+        '200': { description: ملف فرص تطوير الأعمال }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
   /crm/opportunities/{opportunityId}:
     patch:
       tags: [CRM]
