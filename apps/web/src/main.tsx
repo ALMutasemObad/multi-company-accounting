@@ -12,7 +12,7 @@ import { storageKey } from "./branding";
 import { I18nProvider, loadLocale, resolveLocale } from "./i18n";
 import { readLocalStorageItem, writeLocalStorageItem } from "./safe-local-storage";
 import { captureSubscriptionPlanPreference, isPublicPlansLocation } from "./public-plans";
-import { Spinner } from "./ui";
+import { Spinner, TableScrollShadows } from "./ui";
 import { useI18n } from "./i18n";
 import "./styles.css";
 
@@ -32,7 +32,7 @@ function EntryPage() {
     window.addEventListener("popstate", route);
     return () => { window.removeEventListener("hashchange", route); window.removeEventListener("popstate", route); };
   }, []);
-  return <Suspense fallback={<Spinner label={t("common.loading")} />}>{publicPage ? <PublicPlansPage /> : <App />}</Suspense>;
+  return <><TableScrollShadows /><Suspense fallback={<Spinner label={t("common.loading")} />}>{publicPage ? <PublicPlansPage /> : <App />}</Suspense></>;
 }
 
 async function bootstrap() {

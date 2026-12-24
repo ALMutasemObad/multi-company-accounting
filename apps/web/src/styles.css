@@ -399,7 +399,17 @@ h1, h2, h3, .brand strong { font-family: "Cairo", "Noto Sans Devanagari", Tahoma
 .date-filter > span { margin: 0; white-space: nowrap; }
 .date-filter input { width: 145px; }
 
-.data-table-wrap { width: 100%; max-width: 100%; overflow-x: auto; contain: layout paint; overscroll-behavior-inline: contain; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); box-shadow: 0 8px 30px rgba(24,53,45,.045); scrollbar-color: #a9bdb5 transparent; }
+/* --wrap-shadow lets flat embedded tables drop the outer shadow while the
+   clipped-edge inset shadows below still apply. TableScrollShadows marks
+   data-clipped-start/end in reading direction; the inset shadow sits on
+   the physical edge where content is hidden and leaves at that end. */
+.data-table-wrap { --wrap-shadow: 0 8px 30px rgba(24,53,45,.045); width: 100%; max-width: 100%; overflow-x: auto; contain: layout paint; overscroll-behavior-inline: contain; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); box-shadow: var(--wrap-shadow); scrollbar-color: #a9bdb5 transparent; }
+:root[dir="ltr"] .data-table-wrap[data-clipped-end="true"] { box-shadow: var(--wrap-shadow), inset -18px 0 14px -12px rgba(24,53,45,.45); }
+:root[dir="ltr"] .data-table-wrap[data-clipped-start="true"] { box-shadow: var(--wrap-shadow), inset 18px 0 14px -12px rgba(24,53,45,.45); }
+:root[dir="ltr"] .data-table-wrap[data-clipped-start="true"][data-clipped-end="true"] { box-shadow: var(--wrap-shadow), inset 18px 0 14px -12px rgba(24,53,45,.45), inset -18px 0 14px -12px rgba(24,53,45,.45); }
+:root[dir="rtl"] .data-table-wrap[data-clipped-end="true"] { box-shadow: var(--wrap-shadow), inset 18px 0 14px -12px rgba(24,53,45,.45); }
+:root[dir="rtl"] .data-table-wrap[data-clipped-start="true"] { box-shadow: var(--wrap-shadow), inset -18px 0 14px -12px rgba(24,53,45,.45); }
+:root[dir="rtl"] .data-table-wrap[data-clipped-start="true"][data-clipped-end="true"] { box-shadow: var(--wrap-shadow), inset -18px 0 14px -12px rgba(24,53,45,.45), inset 18px 0 14px -12px rgba(24,53,45,.45); }
 .data-table-wrap:focus-visible { border-color: var(--focus); }
 .data-table { width: max-content; min-width: 100%; border-collapse: collapse; }
 .data-table th { padding: 13px 16px; border-bottom: 1px solid var(--line); background: #f8faf8; color: #657972; font-size: .76rem; font-weight: 700; text-align: start; white-space: nowrap; }
@@ -522,7 +532,7 @@ h1, h2, h3, .brand strong { font-family: "Cairo", "Noto Sans Devanagari", Tahoma
 .fiscal-year-card > header { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 16px; }
 .fiscal-year-card h2 { margin: 0 0 5px; color: var(--ink); font-size: 1.15rem; }
 .fiscal-year-card p { margin: 0; color: var(--muted); font-size: .82rem; }
-.fiscal-year-card .data-table-wrap { box-shadow: none; }
+.fiscal-year-card .data-table-wrap { --wrap-shadow: 0 0 0 transparent; }
 .fiscal-year-card .row-actions { min-width: 190px; gap: 5px; }
 .fiscal-year-card .row-actions .button { display: inline-flex; width: auto; height: auto; padding: 7px 9px; }
 .financial-close-workspace { display: grid; gap: 16px; padding: 22px 28px 26px; }
@@ -867,7 +877,7 @@ h1, h2, h3, .brand strong { font-family: "Cairo", "Noto Sans Devanagari", Tahoma
 .preview-lines { max-height: 420px; }
 .table-note { color: var(--muted); font-size: .75rem; }
 .pending-imports header, .reconciliation-sessions header { align-items: center; }
-.pending-imports .data-table-wrap, .reconciliation-sessions .data-table-wrap { border: 0; border-radius: 0 0 17px 17px; box-shadow: none; }
+.pending-imports .data-table-wrap, .reconciliation-sessions .data-table-wrap { --wrap-shadow: 0 0 0 transparent; border: 0; border-radius: 0 0 17px 17px; }
 .reconciliation-sessions header select { max-width: 190px; }
 .amount-balanced { color: var(--success); font-weight: 800; }
 .amount-difference { color: var(--danger); font-weight: 800; }
