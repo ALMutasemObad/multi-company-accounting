@@ -76,6 +76,8 @@ test('treasury methods and inventory tab history honor their known section', asy
   await page.goto('/#treasury?section=methods');
   await expect(page.getByRole('tab', { name: 'Payment methods', exact: true })).toHaveAttribute('aria-selected', 'true');
   await page.goto('/#inventory?section=items');
+  // Task 56: specialist tabs live under "More".
+  await page.getByRole('button', { name: 'More', exact: true }).click();
   await page.getByRole('tab', { name: 'Units of measure', exact: true }).click();
   await expect(page).toHaveURL(/#inventory\?section=units$/);
   await page.goBack();

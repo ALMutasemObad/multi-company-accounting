@@ -19,7 +19,8 @@ import { ProductImageField } from "./ProductImageField";
 import { sellingWorkspace } from "./i18n/locales/selling-profile-workspace";
 import type { InventoryBalance, InventoryBarcodeSymbology, InventoryItem, InventoryItemBarcode, InventoryMovement, InventoryMovementType, ListResponse, UnitOfMeasure, Warehouse } from "./types";
 import { Button, EmptyState, Icon, Modal, PageHeader, Pagination, Spinner } from "./ui";
-import { visibleInventorySections, type InventorySection } from "./page-section-navigation";
+import { groupInventoryTabs, visibleInventorySections, type InventorySection, type InventoryTab } from "./page-section-navigation";
+import "./inventory-tabs.css";
 import { InventoryValuationReportPanel } from "./inventory-valuation-report/InventoryValuationReportPanel";
 import { inventoryValuationReportCopy } from "./i18n/locales/inventory-valuation-report";
 import { inventoryCountCopy } from "./i18n/locales/inventory-count";
@@ -44,7 +45,7 @@ import { inventoryStockCardCopy } from "./i18n/locales/inventory-stock-card";
 import { useOnChange } from "./use-on-change";
 
 type Notice = (message: string, tone?: "success" | "error") => void;
-type Tab = InventorySection | "valuation-report" | "external-stock" | "inventory-count" | "fixed-assets" | "reorder-levels" | "bin-locations" | "abc-report";
+type Tab = InventoryTab;
 type PageMeta = { page: number; pageSize: number; total: number; totalPages: number };
 
 const emptyMeta: PageMeta = { page: 1, pageSize: 10, total: 0, totalPages: 0 };
@@ -64,10 +65,27 @@ export function InventoryPage({ notify, section, onSectionChange }: {
   const [selectedTab, setTab] = useState<Tab>(section ?? "warehouses");
   const tab = tabs.includes(selectedTab) ? selectedTab : tabs[0];
   useOnChange(section, () => setTab(section ?? "warehouses"));
+  const [moreOpen, setMoreOpen] = useState(false);
+  const { primary: primaryTabs, overflow: overflowTabs } = groupInventoryTabs(tabs, tab);
+  const tabLabel = (value: Tab) => value === "valuation-report" ? reportCopy.tab : value === "external-stock" ? complianceCopy.externalStockTab : value === "inventory-count" ? complianceCopy.countTab : value === "fixed-assets" ? assetsCopy.tab : value === "reorder-levels" ? reorderCopy.tab : value === "bin-locations" ? binLocationsCopy.tab : value === "abc-report" ? abcCopy.tab : t(`inventory.tabs.${value}`);
+  const chooseTab = (value: Tab) => {
+    setTab(value);
+    setMoreOpen(false);
+    if (value !== "valuation-report" && value !== "external-stock" && value !== "inventory-count" && value !== "fixed-assets" && value !== "reorder-levels" && value !== "bin-locations" && value !== "abc-report") onSectionChange?.(value);
+  };
+  const tabButton = (value: Tab) => <button key={value} type="button" role="tab" data-tab={value} aria-selected={tab === value} className={tab === value ? "active" : ""} onClick={() => chooseTab(value)}>{tabLabel(value)}</button>;
   return <section className="workspace-page">
     <PageHeader kicker={t("inventory.kicker")} title={t("inventory.title")} description={t("inventory.description")} />
-    <div className="section-tabs" role="tablist" aria-label={t("inventory.tabs.label")}>
-      {tabs.map((value) => <button key={value} type="button" role="tab" aria-selected={tab === value} className={tab === value ? "active" : ""} onClick={() => { setTab(value); if (value !== "valuation-report" && value !== "external-stock" && value !== "inventory-count" && value !== "fixed-assets" && value !== "reorder-levels" && value !== "bin-locations" && value !== "abc-report") onSectionChange?.(value); }}>{value === "valuation-report" ? reportCopy.tab : value === "external-stock" ? complianceCopy.externalStockTab : value === "inventory-count" ? complianceCopy.countTab : value === "fixed-assets" ? assetsCopy.tab : value === "reorder-levels" ? reorderCopy.tab : value === "bin-locations" ? binLocationsCopy.tab : value === "abc-report" ? abcCopy.tab : t(`inventory.tabs.${value}`)}</button>)}
+    <div className="inventory-tabs-wrap">
+      <div className="section-tabs inventory-tabs" role="tablist" aria-label={t("inventory.tabs.label")}>
+        {primaryTabs.map(tabButton)}
+        {overflowTabs.length > 0 && <button type="button" className="inventory-tabs-more" aria-label={t("inventory.tabs.more")} aria-haspopup="true" aria-expanded={moreOpen}
+          onClick={() => setMoreOpen((open) => !open)} onKeyDown={(event) => { if (event.key === "Escape") setMoreOpen(false); }}>{t("inventory.tabs.more")}</button>}
+      </div>
+      {moreOpen && overflowTabs.length > 0 && <div className="inventory-tabs-overflow" role="tablist" aria-label={t("inventory.tabs.more")}
+        onKeyDown={(event) => { if (event.key === "Escape") setMoreOpen(false); }}>
+        {overflowTabs.map(tabButton)}
+      </div>}
     </div>
     {tab === "balances" && <BalancesPanel notify={notify} />}
     {tab === "movements" && <MovementsPanel notify={notify} />}
@@ -537,7 +555,7 @@ function ItemsPanel({ notify }: { notify: Notice }) {
   return <>
     <div className="toolbar treasury-filters inventory-catalog-toolbar">
       <SearchBox value={search} label={t("inventory.items.search")} onChange={setSearch} onSubmit={() => { setPage(1); setSubmittedSearch(search.trim()); }} />
-      <select aria-label={t("inventory.status")} value={status} onChange={(event) => { setPage(1); setStatus(event.target.value); }}><option value="">{t("inventory.status")}</option><option value="true">{t("inventory.active")}</option><option value="false">{t("inventory.inactive")}</option></select>
+      <select aria-label={t("inventory.status")} value={status} onChange={(event) => { setPage(1); setStatus(event.target.value); }}><option value="">{t("inventory.allStatuses")}</option><option value="true">{t("inventory.active")}</option><option value="false">{t("inventory.inactive")}</option></select>
       <select aria-label={t("inventory.items.unitFilter")} value={unitFilter} onChange={(event) => { setPage(1); setUnitFilter(event.target.value); }}><option value="">{t("inventory.items.allUnits")}</option>{units.map((unit) => <option key={unit.id} value={unit.id}>{unit.code} — {localizedReferenceName(unit)}</option>)}</select>
       <Can policy={inventoryPermissionPolicies.manageCatalog}><Button icon="plus" disabled={!units.length} onClick={() => { if (canManageCatalog) setForm("new"); }}>{t("inventory.items.create")}</Button></Can>
       <Can policy={inventoryPermissionPolicies.manageCatalog}><Button variant="ghost" disabled={!units.length} onClick={() => setImportOpen(true)}>{t("inventory.import.open")}</Button></Can>
@@ -769,7 +787,7 @@ function BarcodeCreateForm({ itemId, publicationIdentifier, canManage, onCancel,
 }
 
 function CatalogToolbar({ createPolicy, search, status, searchLabel, createLabel, onSearch, onSubmit, onStatus, onCreate }: { createPolicy: PermissionPolicy; search: string; status: string; searchLabel: string; createLabel: string; onSearch: (value: string) => void; onSubmit: () => void; onStatus: (value: string) => void; onCreate: () => void }) {
-  return <div className="toolbar treasury-filters inventory-catalog-toolbar"><SearchBox value={search} label={searchLabel} onChange={onSearch} onSubmit={onSubmit} /><select aria-label={t("inventory.status")} value={status} onChange={(event) => onStatus(event.target.value)}><option value="">{t("inventory.status")}</option><option value="true">{t("inventory.active")}</option><option value="false">{t("inventory.inactive")}</option></select><Can policy={createPolicy}><Button icon="plus" onClick={onCreate}>{createLabel}</Button></Can></div>;
+  return <div className="toolbar treasury-filters inventory-catalog-toolbar"><SearchBox value={search} label={searchLabel} onChange={onSearch} onSubmit={onSubmit} /><select aria-label={t("inventory.status")} value={status} onChange={(event) => onStatus(event.target.value)}><option value="">{t("inventory.allStatuses")}</option><option value="true">{t("inventory.active")}</option><option value="false">{t("inventory.inactive")}</option></select><Can policy={createPolicy}><Button icon="plus" onClick={onCreate}>{createLabel}</Button></Can></div>;
 }
 
 function SearchBox({ value, label, onChange, onSubmit }: { value: string; label: string; onChange: (value: string) => void; onSubmit: () => void }) {
