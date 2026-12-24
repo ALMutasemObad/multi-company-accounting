@@ -81,14 +81,8 @@ export function ApprovalsPage({ notify }: { notify: Notice }) {
 
   return <section className="workspace-page">
     <PageHeader kicker={t("approvals.kicker")} title={t("approvals.title")} description={t("approvals.description")} />
-    <div className="toolbar approvals-toolbar">
-      <label><span>{t("approvals.statusFilter")}</span><select value={status} onChange={(event) => { setStatus(event.target.value as ApprovalStatus); setPage(1); }}>
-        <option value="PENDING">{t("approvals.status.PENDING")}</option>
-        <option value="APPROVED">{t("approvals.status.APPROVED")}</option>
-        <option value="REJECTED">{t("approvals.status.REJECTED")}</option>
-        <option value="CANCELLED">{t("approvals.status.CANCELLED")}</option>
-        <option value="">{t("approvals.status.ALL")}</option>
-      </select></label>
+    <div className="section-tabs approvals-tabs" role="tablist" aria-label={t("approvals.statusFilter")}>
+      {(["PENDING", "APPROVED", "REJECTED", "CANCELLED", ""] as ApprovalStatus[]).map((value) => <button key={value || "ALL"} type="button" role="tab" aria-selected={status === value} className={status === value ? "active" : ""} onClick={() => { setStatus(value); setPage(1); }}>{t(`approvals.status.${value || "ALL"}`)}</button>)}
     </div>
     {error ? <div className="error-panel" role="alert"><p>{error}</p><Button variant="secondary" onClick={() => void load()}>{t("common.retry")}</Button></div>
       : loading ? <Spinner label={t("approvals.loading")} />
