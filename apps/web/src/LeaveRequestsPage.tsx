@@ -2,6 +2,7 @@ import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "rea
 import { api, idempotencyKey } from "./api";
 import { allows, type PermissionPolicy } from "./authorization";
 import { useAuthorization } from "./authorization-context";
+import { formatCalendarDate } from "./date-display";
 import { localizedReferenceName, useI18n } from "./i18n";
 import type { Employee, HrLeaveBalance, HrLeaveType, ListResponse } from "./types";
 import { Button, EmptyState, Modal, PageHeader, Pagination, Spinner, TableRegion } from "./ui";
@@ -120,18 +121,20 @@ function LeaveWorkspace({ notify }: { notify: Notice }) {
     if (failure) notify(failure, "error");
   }
 
-  const table = (label: string, rows: LeaveRequest[], showEmployee: boolean) => <TableRegion label={label}><table className="data-table">
+  // data-label repeats the column heading so the phone card layout (leave-requests.css)
+  // can name each field without a second copy of the strings.
+  const table = (label: string, rows: LeaveRequest[], showEmployee: boolean) => <TableRegion label={label}><table className="data-table leave-requests-table">
     <thead><tr>{showEmployee && <th scope="col">{t("leaveRequests.employee")}</th>}{(["type", "dates", "days", "status", "note", "actions"] as const)
       .map((column) => <th scope="col" key={column}>{t(`leaveRequests.${column}`)}</th>)}</tr></thead>
     <tbody>{rows.map((row) => <tr key={row.id}>
-      {showEmployee && <th scope="row">{row.employee.employeeNumber} — {localizedReferenceName(row.employee)}</th>}
-      <td>{localizedReferenceName(row.leaveType)}</td>
-      <td><LeaveDates request={row} /></td>
-      <td>{formatNumber(row.actualDays ?? row.days)}</td>
-      <td><span className={`status-chip ${row.status.toLowerCase()}`}>{t(`leaveRequests.status.${row.status}`)}</span></td>
-      <td>{row.returnReason ?? row.cancelReason ?? row.decisionReason ?? row.reason ?? "—"}</td>
-      <td><div className="inline-actions">{leaveActions(row, { request: canRequest, manage: canManage })
-        .map((action) => <Button key={action} variant={action === "submit" ? "secondary" : "ghost"} disabled={busy === row.id}
+      {showEmployee && <th scope="row" data-label={t("leaveRequests.employee")}>{row.employee.employeeNumber} — {localizedReferenceName(row.employee)}</th>}
+      <td data-label={t("leaveRequests.type")}>{localizedReferenceName(row.leaveType)}</td>
+      <td data-label={t("leaveRequests.dates")}><LeaveDates request={row} /></td>
+      <td data-label={t("leaveRequests.days")}>{formatNumber(row.actualDays ?? row.days)}</td>
+      <td data-label={t("leaveRequests.status")}><span className={`status-chip ${row.status.toLowerCase()}`}>{t(`leaveRequests.status.${row.status}`)}</span></td>
+      <td data-label={t("leaveRequests.note")}>{row.returnReason ?? row.cancelReason ?? row.decisionReason ?? row.reason ?? "—"}</td>
+      <td data-label={t("leaveRequests.actions")}><div className="inline-actions">{leaveActions(row, { request: canRequest, manage: canManage })
+        .map((action) => <Button key={action} variant={action === "submit" ? "secondary" : action === "discard" || action === "cancel" ? "danger" : "ghost"} disabled={busy === row.id}
           onClick={() => void act(row, action)}>{t(`leaveRequests.action.${action}`)}</Button>)}</div></td>
     </tr>)}</tbody>
   </table></TableRegion>;
@@ -149,11 +152,14 @@ function LeaveWorkspace({ notify }: { notify: Notice }) {
         {mine && <div>
           <h2>{t("leaveRequests.mine")}</h2>
           {!mine.employee ? <p role="note">{t("leaveRequests.notLinked")}</p> : <>
-            {mine.balances.length > 0 && <TableRegion label={t("leaveRequests.balances")}><table className="data-table">
+            {mine.balances.length > 0 && <TableRegion label={t("leaveRequests.balances")}><table className="data-table leave-balances-table">
               <thead><tr>{(["type", "leaveYear", "entitlement", "remaining", "pending"] as const).map((column) => <th scope="col" key={column}>{t(`leaveRequests.${column}`)}</th>)}</tr></thead>
               <tbody>{mine.balances.map((row) => <tr key={row.id}>
-                <th scope="row">{localizedReferenceName(row.leaveType)}</th><td><bdi>{row.leaveYear}</bdi></td><td>{formatNumber(row.entitlementDays)}</td>
-                <td><strong>{formatNumber(row.currentBalanceDays)}</strong></td><td>{formatNumber(row.pendingDays)}</td>
+                <th scope="row" data-label={t("leaveRequests.type")}>{localizedReferenceName(row.leaveType)}</th>
+                <td data-label={t("leaveRequests.leaveYear")}><bdi>{row.leaveYear}</bdi></td>
+                <td data-label={t("leaveRequests.entitlement")}>{formatNumber(row.entitlementDays)} {t("leaveRequests.dayUnit")}</td>
+                <td className="leave-balance-remaining" data-label={t("leaveRequests.remaining")}><strong>{formatNumber(row.currentBalanceDays)} {t("leaveRequests.dayUnit")}</strong></td>
+                <td data-label={t("leaveRequests.pending")}>{formatNumber(row.pendingDays)} {t("leaveRequests.dayUnit")}</td>
               </tr>)}</tbody>
             </table></TableRegion>}
             {mine.requests.length === 0 ? <EmptyState title={t("leaveRequests.empty")} description={t("leaveRequests.emptyHint")} />
@@ -182,15 +188,22 @@ const pathOf = (request: LeaveRequest, action: string) => `/hr/leave/requests/${
 
 export function LeaveDates({ request }: { request: LeaveRequest }) {
   const { t } = useI18n();
-  return <>
-    <bdi>{request.startDate}</bdi>{request.startHalf && ` (${t("leaveRequests.fromMidday")})`} – <bdi>{request.actualEndDate ?? request.endDate}</bdi>
-    {(request.actualEndDate ? request.actualEndHalf : request.endHalf) && ` (${t("leaveRequests.toMidday")})`}
-    {request.actualEndDate && <small>{t("leaveRequests.returnedEarly", { date: request.endDate })}</small>}
-  </>;
+  const endHalf = request.actualEndDate ? request.actualEndHalf : request.endHalf;
+  // ADR-132 dates in reading order (start first in RTL and LTR alike); the
+  // half day is its own badge instead of a parenthetical inside the period.
+  return <span className="leave-dates">
+    <bdi>{formatCalendarDate(request.startDate)}</bdi>
+    {request.startHalf && <span className="status-chip leave-half-badge">{t("leaveRequests.fromMidday")}</span>}
+    <span aria-hidden="true">–</span>
+    <bdi>{formatCalendarDate(request.actualEndDate ?? request.endDate)}</bdi>
+    {endHalf && <span className="status-chip leave-half-badge">{t("leaveRequests.toMidday")}</span>}
+    {request.actualEndDate && <small>{t("leaveRequests.returnedEarly", { date: formatCalendarDate(request.endDate) })}</small>}
+  </span>;
 }
 
-function LeaveForm({ title, description, onClose, onSubmit, children }: {
-  title: string; description: string; onClose: () => void; onSubmit: () => Promise<string | null>; children: ReactNode;
+function LeaveForm({ title, description, onClose, onSubmit, submitVariant, children }: {
+  title: string; description: string; onClose: () => void; onSubmit: () => Promise<string | null>;
+  submitVariant?: "primary" | "danger"; children: ReactNode;
 }) {
   const { t } = useI18n();
   const [error, setError] = useState("");
@@ -208,7 +221,7 @@ function LeaveForm({ title, description, onClose, onSubmit, children }: {
     <form className="document-form" onSubmit={(event) => void submit(event)}>
       {error && <div className="form-error" role="alert">{error}</div>}
       <fieldset disabled={saving} className="form-grid"><legend className="sr-only">{title}</legend>{children}</fieldset>
-      <div className="form-actions"><Button type="button" variant="ghost" onClick={onClose}>{t("leaveRequests.close")}</Button><Button type="submit" disabled={saving}>{title}</Button></div>
+      <div className="form-actions"><Button type="button" variant="ghost" onClick={onClose}>{t("leaveRequests.close")}</Button><Button type="submit" variant={submitVariant} disabled={saving}>{title}</Button></div>
     </form>
   </Modal>;
 }
@@ -286,7 +299,7 @@ type RowForm = { request: LeaveRequest; send: Send; onClose: () => void };
 function CancelForm({ request, send, onClose }: RowForm) {
   const { t } = useI18n();
   const [reason, setReason] = useState("");
-  return <LeaveForm title={t("leaveRequests.action.cancel")} description={t("leaveRequests.cancelHint")} onClose={onClose}
+  return <LeaveForm title={t("leaveRequests.action.cancel")} description={t("leaveRequests.cancelHint")} onClose={onClose} submitVariant="danger"
     onSubmit={() => send({ path: pathOf(request, "cancel"), body: { version: request.version, reason: reason.trim() } })}>
     <ReasonField value={reason} onChange={setReason} />
   </LeaveForm>;

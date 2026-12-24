@@ -1,6 +1,7 @@
 import { resolveAuthorizedView, views, type NavigationAccess, type View } from './app-navigation';
 
 export type InventorySection = 'warehouses' | 'balances' | 'movements' | 'units' | 'items' | 'barcode-settings';
+export type InventoryTab = InventorySection | 'valuation-report' | 'external-stock' | 'inventory-count' | 'fixed-assets' | 'reorder-levels' | 'bin-locations' | 'abc-report';
 export type TreasurySection = 'accounts' | 'methods';
 export type PageRoute =
   | { view: 'inventory'; section?: InventorySection }
@@ -44,4 +45,21 @@ export function authorizedPageRoute(requested: PageRoute, access: NavigationAcce
   if (requested.view === 'inventory' && requested.section
     && !visibleInventorySections(access.permissionSet).includes(requested.section)) return { view: 'inventory' };
   return requested;
+}
+
+/** The inventory tabs people open daily; the rest are specialist sections. */
+const primaryInventoryTabs: ReadonlySet<InventoryTab> = new Set(['warehouses', 'balances', 'movements', 'items']);
+
+/**
+ * Task 56 (walkthrough item 8): eleven-plus tabs in one strip were clipped
+ * with no sign more existed. With more than six tabs the specialist ones go
+ * under "More"; a small permission set keeps every tab visible, and the
+ * selected tab is always promoted into the visible row so a deep link to a
+ * specialist section never lands on a hidden active tab.
+ */
+export function groupInventoryTabs(tabs: readonly InventoryTab[], selected: InventoryTab | undefined): { primary: InventoryTab[]; overflow: InventoryTab[] } {
+  if (tabs.length <= 6) return { primary: [...tabs], overflow: [] };
+  const primary = tabs.filter((tab) => primaryInventoryTabs.has(tab) || tab === selected);
+  const overflow = tabs.filter((tab) => !primary.includes(tab));
+  return overflow.length ? { primary, overflow } : { primary: [...tabs], overflow: [] };
 }

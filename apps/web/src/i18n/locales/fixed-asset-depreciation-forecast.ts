@@ -2,7 +2,7 @@
 export const fixedAssetDepreciationForecastCopy = {
   ar: {
     view: "توقع الإهلاك", title: "توقع إهلاك الأصول الثابتة",
-    description: "إسقاط للقراءة فقط للإهلاك الشهري الذي كان محرك التشغيل سيرحّله، حتى يبلغ صافي القيمة قيمة الخردة. لا ينشئ تشغيلًا ولا قيدًا. البداية الافتراضية هي الشهر التالي لآخر تشغيل مرحّل.",
+    description: "يعرض هذا التقدير الإهلاك الشهري المتوقع حتى تصل القيمة الدفترية إلى قيمة الخردة، بدءًا من الشهر التالي لآخر إهلاك مرحّل. لا أثر له في القيود، ولا ينشئ تشغيل إهلاك.",
     fromMonth: "من شهر", months: "عدد الأشهر", download: "تنزيل Excel", downloaded: "تم تنزيل توقع الإهلاك.", loadError: "تعذر تحميل توقع الإهلاك.",
     loading: "جارٍ تحميل توقع الإهلاك", empty: "لا توجد أصول قابلة للإهلاك في هذا النطاق تطابق الفلاتر.",
     allBranches: "كل الفروع", allCategories: "كل الفئات",
@@ -14,7 +14,7 @@ export const fixedAssetDepreciationForecastCopy = {
   },
   en: {
     view: "Depreciation forecast", title: "Fixed-asset depreciation forecast",
-    description: "A read-only projection of the monthly depreciation the run engine would post, until net book value reaches salvage value. It creates no run and no journal. By default it starts the month after the last posted run.",
+    description: "This estimate shows the expected monthly depreciation until the book value reaches salvage value, starting the month after the last posted depreciation. It has no effect on journal entries and creates no depreciation run.",
     fromMonth: "From month", months: "Months", download: "Download Excel", downloaded: "Depreciation forecast downloaded.", loadError: "Could not load the depreciation forecast.",
     loading: "Loading the depreciation forecast", empty: "No depreciable assets in this range match the filters.",
     allBranches: "All branches", allCategories: "All categories",
@@ -26,7 +26,7 @@ export const fixedAssetDepreciationForecastCopy = {
   },
   ur: {
     view: "فرسودگی کی پیش گوئی", title: "مستقل اثاثوں کی فرسودگی کی پیش گوئی",
-    description: "ماہانہ فرسودگی کا صرف پڑھنے کے لیے تخمینہ جو رن انجن پوسٹ کرتا، جب تک خالص کتابی قدر بقایا قدر تک نہ پہنچے۔ یہ کوئی رن یا جرنل نہیں بناتا۔ طے شدہ آغاز آخری پوسٹ شدہ رن کے اگلے مہینے سے ہے۔",
+    description: "یہ اندازہ متوقع ماہانہ فرسودگی دکھاتا ہے جب تک کتابی قدر بقایا قدر تک نہ پہنچے، آخری پوسٹ شدہ فرسودگی کے اگلے مہینے سے شروع ہو کر۔ جرنل اندراجات پر اس کا کوئی اثر نہیں اور اس سے فرسودگی کا کوئی رن نہیں بنتا۔",
     fromMonth: "مہینے سے", months: "مہینے", download: "Excel ڈاؤن لوڈ", downloaded: "فرسودگی کی پیش گوئی ڈاؤن لوڈ ہو گئی۔", loadError: "فرسودگی کی پیش گوئی لوڈ نہیں ہو سکی۔",
     loading: "فرسودگی کی پیش گوئی لوڈ ہو رہی ہے", empty: "اس حد میں فلٹر سے مطابقت رکھنے والا کوئی قابلِ فرسودگی اثاثہ نہیں۔",
     allBranches: "تمام شاخیں", allCategories: "تمام اقسام",
@@ -38,7 +38,7 @@ export const fixedAssetDepreciationForecastCopy = {
   },
   hi: {
     view: "मूल्यह्रास पूर्वानुमान", title: "स्थायी परिसंपत्ति मूल्यह्रास पूर्वानुमान",
-    description: "मासिक मूल्यह्रास का केवल-पढ़ने योग्य अनुमान जो रन इंजन पोस्ट करता, जब तक शुद्ध पुस्तक मूल्य अवशेष मूल्य तक न पहुँचे। यह कोई रन या जर्नल नहीं बनाता। डिफ़ॉल्ट शुरुआत अंतिम पोस्ट किए रन के अगले महीने से है।",
+    description: "यह अनुमान अपेक्षित मासिक मूल्यह्रास दिखाता है जब तक पुस्तक मूल्य अवशेष मूल्य तक न पहुँचे, अंतिम पोस्ट किए मूल्यह्रास के अगले महीने से शुरू होकर। जर्नल प्रविष्टियों पर इसका कोई प्रभाव नहीं है और इससे मूल्यह्रास का कोई रन नहीं बनता।",
     fromMonth: "महीने से", months: "महीने", download: "Excel डाउनलोड", downloaded: "मूल्यह्रास पूर्वानुमान डाउनलोड हुआ।", loadError: "मूल्यह्रास पूर्वानुमान लोड नहीं हुआ।",
     loading: "मूल्यह्रास पूर्वानुमान लोड हो रहा है", empty: "इस सीमा में फ़िल्टर से मेल खाती कोई मूल्यह्रास योग्य परिसंपत्ति नहीं है।",
     allBranches: "सभी शाखाएँ", allCategories: "सभी श्रेणियाँ",

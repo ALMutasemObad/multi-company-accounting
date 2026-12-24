@@ -24,6 +24,12 @@ const permissions = [
 ];
 
 test("creates a legal matter, approves time, configures rates, and posts professional billing", async ({ page }) => {
+  // ADR-131: these actions are asked in the in-app dialog; a native dialog is a regression.
+  const nativeDialogs: string[] = [];
+  page.on("dialog", async (dialog) => {
+    nativeDialogs.push(dialog.type());
+    await dialog.dismiss();
+  });
   const projectId = "b1af217e-7c7b-43bb-b15f-61184df1d6b9";
   const entryId = "cbcc08ff-99bc-40c4-8757-bc90016584e3";
   const customer = { id: "41", code: "CUS-000041", nameAr: "شركة العميل التجريبية", nameEn: "Example Client" };
@@ -386,8 +392,10 @@ test("creates a legal matter, approves time, configures rates, and posts profess
   await accessPanel.getByLabel("Grant reason").fill("Matter consultation");
   await accessPanel.getByRole("button", { name: "Grant access" }).click();
   await expect(accessPanel.getByRole("cell", { name: /External Consultant/u })).toBeVisible();
-  page.once("dialog", (dialog) => dialog.accept("Engagement ended"));
   await accessPanel.getByRole("button", { name: "Revoke access" }).click();
+  const revokeQuestion = page.getByRole("dialog", { name: "Revoke this access" });
+  await revokeQuestion.getByLabel("Reason").fill("Engagement ended");
+  await revokeQuestion.getByRole("button", { name: "Revoke access", exact: true }).click();
   await expect(accessPanel.getByText("Revoked")).toBeVisible();
 
   const planPanel = page.locator(".professional-plan-panel");
@@ -446,8 +454,9 @@ test("creates a legal matter, approves time, configures rates, and posts profess
   await page.getByLabel("Week start (Sunday)").fill("2026-08-23");
   await page.getByRole("button", { name: "Create week" }).click();
   await expect(page.getByText("2026-08-23")).toBeVisible();
-  page.once("dialog", (dialog) => dialog.accept());
   await page.getByRole("button", { name: "Submit for approval" }).click();
+  const submitQuestion = page.getByRole("dialog", { name: "Submit this week for approval" });
+  await submitQuestion.getByRole("button", { name: "Submit for approval", exact: true }).click();
   await expect(page.getByText("Awaiting approval")).toBeVisible();
 
   timesheetApproved = true;
@@ -469,8 +478,10 @@ test("creates a legal matter, approves time, configures rates, and posts profess
   await billingForm.getByLabel("Time to").fill("2026-08-27");
   await billingForm.getByLabel("Revenue account").click();
   await page.getByRole("option", { name: /4100/u }).click();
-  page.once("dialog", (dialog) => dialog.accept());
   await billingForm.getByRole("button", { name: "Create and post invoice" }).click();
+  const billingQuestion = page.getByRole("dialog", { name: "Create and post the invoice" });
+  await billingQuestion.getByRole("button", { name: "Create and post invoice", exact: true }).click();
   await expect(page.getByText("SINV-000001")).toBeVisible();
   await expect(page.getByText("675.00 SAR")).toBeVisible();
+  expect(nativeDialogs).toEqual([]);
 });

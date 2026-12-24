@@ -198,7 +198,7 @@ test("creates a two-line purchase request, refuses the maker's own approval, app
   await page.goto("/#purchases");
   await expect(page.getByText(e2eCompany.name).first()).toBeVisible();
   await expect(page.getByRole("heading", { name: "Purchase invoices" })).toBeVisible();
-  await page.locator(".purchase-requests-panel > summary").click();
+  await page.getByRole("tab", { name: "Purchase requests", exact: true }).click();
   await expect(page.getByText("No purchase requests yet.")).toBeVisible();
   await page.getByRole("button", { name: "New purchase request" }).click();
 
@@ -252,6 +252,8 @@ test("creates a two-line purchase request, refuses the maker's own approval, app
   await expect(makerRow).toContainText(maker.displayName);
   await expect(makerRow).toContainText("Independent checker required");
   await makerRow.getByRole("button", { name: "Approve", exact: true }).click();
+  // ADR-131: approving is asked in the app's own dialog.
+  await page.getByRole("dialog", { name: "Approve this request" }).getByRole("button", { name: "Approve", exact: true }).click();
   await expect(page.getByRole("alert").filter({
     hasText: "Requesters cannot approve their own work; use an independent checker.",
   })).toBeVisible();
@@ -270,12 +272,12 @@ test("creates a two-line purchase request, refuses the maker's own approval, app
       user: checker,
       handler: handlerFor(checker),
     });
-    checkerPage.on("dialog", (confirm) => void confirm.accept());
     await checkerPage.goto("/#approvals");
     await expect(checkerPage.getByRole("heading", { name: "Approval inbox" })).toBeVisible();
     const checkerRow = checkerPage.getByRole("row").filter({ hasText: publicId });
     await expect(checkerRow).toContainText(maker.displayName);
     await checkerRow.getByRole("button", { name: "Approve", exact: true }).click();
+    await checkerPage.getByRole("dialog", { name: "Approve this request" }).getByRole("button", { name: "Approve", exact: true }).click();
     await expect(checkerPage.getByRole("status").filter({
       hasText: "The request was approved and the checker decision was recorded.",
     })).toBeVisible();
@@ -292,7 +294,7 @@ test("creates a two-line purchase request, refuses the maker's own approval, app
   // still needs its debit account.
   await page.goto("/#purchases");
   await expect(page.getByRole("heading", { name: "Purchase invoices" })).toBeVisible();
-  await page.locator(".purchase-requests-panel > summary").click();
+  await page.getByRole("tab", { name: "Purchase requests", exact: true }).click();
   const requestRow = page.locator(".purchase-requests-panel tbody tr").filter({ hasText: "PRQ-000001" });
   await expect(requestRow).toContainText("Approved");
   await requestRow.getByRole("button", { name: "Open", exact: true }).click();
@@ -326,7 +328,7 @@ test("creates a two-line purchase request, refuses the maker's own approval, app
   // The draft order itself carries both request lines at their quantities
   // and prices.
   await dialog.getByRole("button", { name: "Close", exact: true }).first().click();
-  await page.locator(".purchase-orders-panel > summary").click();
+  await page.getByRole("tab", { name: "Purchase orders", exact: true }).click();
   const orderRow = page.locator(".purchase-orders-panel tbody tr").filter({ hasText: "PO-000001" });
   await expect(orderRow).toContainText("Draft");
   await expect(orderRow).toContainText("600.00");

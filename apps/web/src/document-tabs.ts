@@ -1,13 +1,37 @@
-export type DocumentTab = "invoices" | "aging" | "collections" | "taxes";
+export type DocumentTab =
+  | "invoices"
+  | "purchase-requests"
+  | "purchase-orders"
+  | "sales-orders"
+  | "recurring-invoices"
+  | "aging"
+  | "collections"
+  | "taxes";
 export type DocumentTabScope = "sales" | "purchases";
 export type DocumentTabDirection = "ltr" | "rtl";
 
+export type DocumentTabPermissions = {
+  aging?: boolean;
+  collections?: boolean;
+  purchaseRequests?: boolean;
+  purchaseOrders?: boolean;
+  salesOrders?: boolean;
+  recurringInvoices?: boolean;
+};
+
 // ADR-078: the collections tab exists on the sales side only, beside aging.
-export function availableDocumentTabs(canViewAging: boolean, canViewCollections = false): DocumentTab[] {
+// Task 51: purchase requests/orders and sales orders/recurring invoices are
+// tabs beside invoices instead of folded sections under the invoice table;
+// each keeps the permission that used to gate its section.
+export function availableDocumentTabs(permissions: DocumentTabPermissions = {}): DocumentTab[] {
   return [
     "invoices",
-    ...(canViewAging ? (["aging"] as const) : []),
-    ...(canViewCollections ? (["collections"] as const) : []),
+    ...(permissions.purchaseRequests ? (["purchase-requests"] as const) : []),
+    ...(permissions.purchaseOrders ? (["purchase-orders"] as const) : []),
+    ...(permissions.salesOrders ? (["sales-orders"] as const) : []),
+    ...(permissions.recurringInvoices ? (["recurring-invoices"] as const) : []),
+    ...(permissions.aging ? (["aging"] as const) : []),
+    ...(permissions.collections ? (["collections"] as const) : []),
     "taxes",
   ];
 }

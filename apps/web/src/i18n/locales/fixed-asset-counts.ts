@@ -1,7 +1,7 @@
 // ADR-038: copy for fixed-asset counts.
 export const fixedAssetCountsCopy = {
   ar: {
-    view: "جرد الأصول", description: "افتح جردًا لفرع، وامسح كود كل أصل أو رقمه التسلسلي، ثم أقفل الجرد لترى المفقود وما وُجد في غير مكانه. الجرد لا ينشئ قيدًا محاسبيًا.",
+    view: "جرد الأصول", description: "افتح جردًا لفرع وامسح كود كل أصل أو رقمه التسلسلي، ثم أقفل الجرد لترى المفقود وما وُجد في غير مكانه. لا أثر للجرد في القيود.",
     openCount: "جرد جديد", openTitle: "فتح جرد أصول", openDescription: "يأخذ الجرد لقطة من بطاقات الفرع عند فتحه. يبقى العمل على البطاقات متاحًا أثناء الجرد.",
     open: "فتح", back: "العودة إلى قائمة الجرد", close: "إغلاق", save: "حفظ", saving: "جارٍ الحفظ",
     loading: "جارٍ تحميل جرد الأصول", loadError: "تعذر تحميل جرد الأصول.", saveError: "تعذر حفظ البيانات.", empty: "لا يوجد جرد أصول بعد",
@@ -24,7 +24,7 @@ export const fixedAssetCountsCopy = {
     readOnly: "هذا الجرد مقفل ولا يقبل مسحًا.", reportXlsx: "تقرير الجرد Excel", reportPdf: "تقرير الجرد PDF", reportDownloaded: "تم تنزيل تقرير الجرد.", noLines: "لا توجد سطور تطابق هذا العرض",
   },
   en: {
-    view: "Asset counts", description: "Open a count for a branch, scan each asset's code or serial, then complete it to see what is missing or out of place. A count creates no journal entry.",
+    view: "Asset counts", description: "Open a count for a branch, scan each asset's code or serial number, then close the count to see what is missing or out of place. The count has no effect on journal entries.",
     openCount: "New count", openTitle: "Open an asset count", openDescription: "The count takes a snapshot of the branch's cards when it opens. Cards can still be changed during the count.",
     open: "Open", back: "Back to counts", close: "Close", save: "Save", saving: "Saving",
     loading: "Loading asset counts", loadError: "Could not load asset counts.", saveError: "Could not save.", empty: "No asset counts yet",
@@ -47,7 +47,7 @@ export const fixedAssetCountsCopy = {
     readOnly: "This count is closed and takes no scans.", reportXlsx: "Count report Excel", reportPdf: "Count report PDF", reportDownloaded: "Count report downloaded.", noLines: "No lines match this view",
   },
   ur: {
-    view: "اثاثوں کی گنتی", description: "کسی شاخ کی گنتی کھولیں، ہر اثاثے کا کوڈ یا سیریل نمبر اسکین کریں، پھر گنتی مکمل کریں تاکہ گم شدہ اور غلط جگہ پر موجود اثاثے نظر آئیں۔ گنتی کوئی جرنل اندراج نہیں بناتی۔",
+    view: "اثاثوں کی گنتی", description: "کسی شاخ کی گنتی کھولیں، ہر اثاثے کا کوڈ یا سیریل نمبر اسکین کریں، پھر گنتی بند کریں تاکہ گم شدہ اور غلط جگہ پر موجود اثاثے نظر آئیں۔ گنتی کا جرنل اندراجات پر کوئی اثر نہیں۔",
     openCount: "نئی گنتی", openTitle: "اثاثوں کی گنتی کھولیں", openDescription: "گنتی کھلتے وقت شاخ کے کارڈز کی تصویر لیتی ہے۔ گنتی کے دوران کارڈز میں تبدیلی ممکن رہتی ہے۔",
     open: "کھولیں", back: "گنتیوں کی فہرست پر واپس", close: "بند کریں", save: "محفوظ کریں", saving: "محفوظ ہو رہا ہے",
     loading: "اثاثوں کی گنتی لوڈ ہو رہی ہے", loadError: "اثاثوں کی گنتی لوڈ نہیں ہو سکی۔", saveError: "محفوظ نہیں ہو سکا۔", empty: "ابھی کوئی اثاثہ گنتی نہیں",
@@ -70,7 +70,7 @@ export const fixedAssetCountsCopy = {
     readOnly: "یہ گنتی بند ہے اور اسکین قبول نہیں کرتی۔", reportXlsx: "گنتی رپورٹ Excel", reportPdf: "گنتی رپورٹ PDF", reportDownloaded: "گنتی رپورٹ ڈاؤن لوڈ ہو گئی۔", noLines: "اس منظر سے کوئی سطر مطابقت نہیں رکھتی",
   },
   hi: {
-    view: "परिसंपत्ति गणना", description: "किसी शाखा की गणना खोलें, हर परिसंपत्ति का कोड या सीरियल नंबर स्कैन करें, फिर गणना पूरी करें ताकि गुम और गलत जगह पर मिली परिसंपत्तियाँ दिखें। गणना कोई जर्नल प्रविष्टि नहीं बनाती।",
+    view: "परिसंपत्ति गणना", description: "किसी शाखा की गणना खोलें, हर परिसंपत्ति का कोड या सीरियल नंबर स्कैन करें, फिर गणना बंद करें ताकि गुम और गलत जगह पर मिली परिसंपत्तियाँ दिखें। गणना का जर्नल प्रविष्टियों पर कोई प्रभाव नहीं है।",
     openCount: "नई गणना", openTitle: "परिसंपत्ति गणना खोलें", openDescription: "गणना खुलते समय शाखा के कार्डों का स्नैपशॉट लेती है। गणना के दौरान कार्ड बदले जा सकते हैं।",
     open: "खोलें", back: "गणनाओं की सूची पर वापस", close: "बंद करें", save: "सहेजें", saving: "सहेजा जा रहा है",
     loading: "परिसंपत्ति गणना लोड हो रही है", loadError: "परिसंपत्ति गणना लोड नहीं हो सकी।", saveError: "सहेजा नहीं जा सका।", empty: "अभी कोई परिसंपत्ति गणना नहीं",

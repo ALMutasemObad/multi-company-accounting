@@ -50,7 +50,8 @@ async function readOnlySmoke(page: Page, permissions: string[]) {
   await expect(page.getByRole("button", { name: "المستخدمون", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "الأدوار والصلاحيات", exact: true })).toBeVisible();
   await openView(page, "approvals", "صندوق الموافقات");
-  await expect(page.getByRole("combobox", { name: "حالة الطلب", exact: true })).toBeVisible();
+  await expect(page.getByRole("tablist", { name: "حالة الطلب", exact: true })).toBeVisible();
+  await expect(page.getByRole("tab", { name: "بانتظار القرار", exact: true })).toHaveAttribute("aria-selected", "true");
   await openView(page, "audit", "سجل التدقيق");
   await expect(page.getByRole("button", { name: "تطبيق", exact: true })).toBeVisible();
   await openView(page, "security", "سجل الأمان");

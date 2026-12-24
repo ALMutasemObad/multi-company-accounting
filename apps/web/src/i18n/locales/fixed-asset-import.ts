@@ -3,7 +3,7 @@ export const fixedAssetImportCopy = {
   ar: {
     open: "استيراد من ملف", openHint: "إدخال أصول الشركة الحالية دفعة واحدة من Excel أو CSV.",
     title: "استيراد سجل الأصول الافتتاحي",
-    description: "ارفع ملف Excel أو CSV بأصول الشركة الحالية. تُعاين الصفوف أولًا ولا يُحفظ شيء حتى تعتمد. الاستيراد ينشئ بطاقات فقط ولا ينشئ قيدًا محاسبيًا.",
+    description: "ارفع ملف Excel أو CSV بأصول شركتك الحالية، وراجع الصفوف في المعاينة قبل الاعتماد. عند الاعتماد تُنشأ بطاقات الأصول فقط، ولا أثر للاستيراد في القيود.",
     file: "الملف (Excel أو CSV، حتى 512 كيلوبايت و500 أصل)",
     columns: "الأعمدة الإلزامية: source_key (مفتاح ثابت لكل أصل في ملفك) و name_ar و category_code و acquisition_date بصيغة 2024-01-31 و acquisition_cost. الاختيارية: name_en و description و branch_code (يُسجّل في الفرع الرئيسي إن تُرك فارغًا) و serial_number و location و custodian_name و status، وحقول الإهلاك: depreciation_start_date (تاريخ الاقتناء إن تُرك فارغًا) و useful_life_months (عمر الفئة إن تُرك فارغًا) و residual_value و opening_accumulated_depreciation.",
     replayHint: "إعادة رفع الملف نفسه آمنة: الصفوف التي استُوردت مفاتيحها سابقًا تُتخطى.",
@@ -32,7 +32,7 @@ export const fixedAssetImportCopy = {
   en: {
     open: "Import from file", openHint: "Enter the company's existing assets at once from Excel or CSV.",
     title: "Import the opening asset register",
-    description: "Upload an Excel or CSV file of the assets the company already owns. Rows are previewed first and nothing is saved until you commit. The import creates cards only and no journal entry.",
+    description: "Upload an Excel or CSV file of the assets your company already owns, and review the rows in the preview before committing. On commit, only asset cards are created, and the import has no effect on journal entries.",
     file: "File (Excel or CSV, up to 512 KB and 500 assets)",
     columns: "Required columns: source_key (a fixed key per asset in your file), name_ar, category_code, acquisition_date as 2024-01-31 and acquisition_cost. Optional: name_en, description, branch_code (head office when empty), serial_number, location, custodian_name, status and the depreciation fields: depreciation_start_date (acquisition date when empty), useful_life_months (category life when empty), residual_value and opening_accumulated_depreciation.",
     replayHint: "Uploading the same file again is safe: rows whose keys were imported before are skipped.",
@@ -61,7 +61,7 @@ export const fixedAssetImportCopy = {
   ur: {
     open: "فائل سے درآمد", openHint: "کمپنی کے موجودہ اثاثے Excel یا CSV سے ایک ساتھ درج کریں۔",
     title: "ابتدائی اثاثہ رجسٹر درآمد کریں",
-    description: "کمپنی کے موجودہ اثاثوں کی Excel یا CSV فائل اپ لوڈ کریں۔ پہلے قطاروں کا پیش نظارہ ہوتا ہے اور منظوری تک کچھ محفوظ نہیں ہوتا۔ درآمد صرف کارڈ بناتی ہے، کوئی جرنل اندراج نہیں۔",
+    description: "اپنی کمپنی کے موجودہ اثاثوں کی Excel یا CSV فائل اپ لوڈ کریں، اور منظوری سے پہلے پیش نظارے میں قطاریں دیکھیں۔ منظوری پر صرف اثاثوں کے کارڈ بنتے ہیں، اور درآمد کا جرنل اندراجات پر کوئی اثر نہیں۔",
     file: "فائل (Excel یا CSV، زیادہ سے زیادہ 512 کلوبائٹ اور 500 اثاثے)",
     columns: "لازمی کالم: source_key (آپ کی فائل میں ہر اثاثے کی مستقل کلید)، name_ar، category_code، acquisition_date بشکل 2024-01-31 اور acquisition_cost۔ اختیاری: name_en، description، branch_code (خالی ہو تو مرکزی شاخ)، serial_number، location، custodian_name، status اور فرسودگی کے خانے: depreciation_start_date (خالی ہو تو حصول کی تاریخ)، useful_life_months (خالی ہو تو قسم کی عمر)، residual_value اور opening_accumulated_depreciation۔",
     replayHint: "وہی فائل دوبارہ اپ لوڈ کرنا محفوظ ہے: پہلے درآمد شدہ کلیدوں والی قطاریں چھوڑ دی جاتی ہیں۔",
@@ -90,7 +90,7 @@ export const fixedAssetImportCopy = {
   hi: {
     open: "फ़ाइल से आयात", openHint: "कंपनी की मौजूदा परिसंपत्तियाँ Excel या CSV से एक साथ दर्ज करें।",
     title: "प्रारंभिक परिसंपत्ति रजिस्टर आयात करें",
-    description: "कंपनी की मौजूदा परिसंपत्तियों की Excel या CSV फ़ाइल अपलोड करें। पहले पंक्तियों का पूर्वावलोकन होता है और स्वीकृति तक कुछ सहेजा नहीं जाता। आयात केवल कार्ड बनाता है, कोई जर्नल प्रविष्टि नहीं।",
+    description: "अपनी कंपनी की मौजूदा परिसंपत्तियों की Excel या CSV फ़ाइल अपलोड करें, और स्वीकृति से पहले पूर्वावलोकन में पंक्तियाँ देखें। स्वीकृति पर केवल परिसंपत्ति कार्ड बनते हैं, और आयात का जर्नल प्रविष्टियों पर कोई प्रभाव नहीं है।",
     file: "फ़ाइल (Excel या CSV, अधिकतम 512 KB और 500 परिसंपत्तियाँ)",
     columns: "आवश्यक कॉलम: source_key (आपकी फ़ाइल में हर परिसंपत्ति की स्थायी कुंजी), name_ar, category_code, acquisition_date 2024-01-31 के रूप में और acquisition_cost। वैकल्पिक: name_en, description, branch_code (ख़ाली हो तो मुख्य शाखा), serial_number, location, custodian_name, status और मूल्यह्रास फ़ील्ड: depreciation_start_date (ख़ाली हो तो अधिग्रहण तिथि), useful_life_months (ख़ाली हो तो श्रेणी की आयु), residual_value और opening_accumulated_depreciation।",
     replayHint: "वही फ़ाइल फिर अपलोड करना सुरक्षित है: पहले आयात की गई कुंजियों वाली पंक्तियाँ छोड़ दी जाती हैं।",

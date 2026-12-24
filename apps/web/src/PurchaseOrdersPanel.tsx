@@ -1,5 +1,7 @@
 import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
+import { documentCommandDialog, useActionDialog } from "./ActionDialog";
 import { api, idempotencyKey } from "./api";
+import { companyCalendarDate } from "./company-calendar-date";
 import { useAuthorization } from "./authorization-context";
 import { formatMoney, statusLabel } from "./domain";
 import { localizedReferenceName, translate as t, type TranslationKey } from "./i18n";
@@ -58,11 +60,11 @@ type Props = { periods: FiscalPeriod[]; currencies: Currency[]; notify: (message
 
 // ADR-033: orders carry no ledger effect; an approved order drafts purchase invoices within its open quantities.
 export function PurchaseOrdersPanel({ periods, currencies, notify, onInvoiceCreated }: Props) {
-  const { permissionSet } = useAuthorization();
+  const { permissionSet, selectedCompany } = useAuthorization();
+  const { dialog: actionDialog, ask: askAction } = useActionDialog();
   const canManage = permissionSet.has("purchase_orders.manage");
   const canInvoice = permissionSet.has("purchase_invoices.create");
   const canReceive = permissionSet.has("purchase_orders.receive");
-  const [expanded, setExpanded] = useState(false);
   const [orders, setOrders] = useState<PurchaseOrder[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [revision, setRevision] = useState(0);
@@ -70,19 +72,19 @@ export function PurchaseOrdersPanel({ periods, currencies, notify, onInvoiceCrea
   const [selected, setSelected] = useState<PurchaseOrder | null>(null);
 
   useEffect(() => {
-    if (!expanded) return;
     let active = true;
     api<ListResponse<PurchaseOrder>>("/purchase-orders?page=1&pageSize=25")
       .then((page) => { if (active) { setOrders(page.data); setFailed(false); } })
       .catch(() => { if (active) setFailed(true); });
     return () => { active = false; };
-  }, [expanded, revision]);
+  }, [revision]);
 
   const refresh = useCallback(() => setRevision((value) => value + 1), []);
 
   async function cancelReceipt(order: PurchaseOrder, receipt: PurchaseOrder["receipts"][number]) {
-    const reason = window.prompt(t("purchaseOrders.cancelReceiptReason"));
-    if (!reason || reason.trim().length < 3) return;
+    const answer = await askAction(documentCommandDialog(t, "cancel", receipt.code, companyCalendarDate(selectedCompany?.timezone)));
+    if (!answer) return;
+    const reason = answer.reason;
     try {
       const updated = await api<PurchaseOrder>(`/purchase-orders/${order.id}/receipts/${receipt.id}/cancel`, { method: "POST", body: JSON.stringify({ version: receipt.version, reason: reason.trim() }) });
       setSelected(updated); refresh(); notify(t("purchaseOrders.saved"));
@@ -90,32 +92,36 @@ export function PurchaseOrdersPanel({ periods, currencies, notify, onInvoiceCrea
   }
 
   async function command(order: PurchaseOrder, action: "approve" | "close" | "cancel") {
-    const reason = action === "cancel" ? window.prompt(t("purchaseOrders.cancelReason")) : "";
-    if (action === "cancel" && (!reason || reason.trim().length < 3)) return;
+    let reason = "";
+    if (action === "cancel") {
+      const answer = await askAction(documentCommandDialog(t, "cancel", order.code, companyCalendarDate(selectedCompany?.timezone)));
+      if (!answer) return;
+      reason = answer.reason;
+    }
     try {
       const updated = await api<PurchaseOrder>(`/purchase-orders/${order.id}/${action}`, { method: "POST", body: JSON.stringify({ version: order.version, ...(reason ? { reason: reason.trim() } : {}) }) });
       setSelected(updated); refresh(); notify(t("purchaseOrders.saved"));
     } catch (cause) { notify(reasonMessage(cause), "error"); }
   }
 
-  return <details className="panel purchase-orders-panel" onToggle={(event) => setExpanded(event.currentTarget.open)}>
-    <summary>{t("purchaseOrders.title")}</summary>
-    <p>{t("purchaseOrders.description")}</p>
+  return <article className="panel purchase-orders-panel">
+    <header><div><h2>{t("purchaseOrders.title")}</h2><p>{t("purchaseOrders.description")}</p></div></header>
     {canManage && <Button icon="plus" onClick={() => setCreating(true)}>{t("purchaseOrders.new")}</Button>}
     {failed ? <div role="alert"><p>{t("purchaseOrders.loadError")}</p><Button variant="secondary" onClick={refresh}>{t("common.retry")}</Button></div>
-      : !orders ? (expanded ? <Spinner label={t("common.loading")} /> : null)
+      : !orders ? <Spinner label={t("common.loading")} />
       : orders.length === 0 ? <p>{t("purchaseOrders.empty")}</p>
       : <div className="data-table-wrap flat" role="region" tabIndex={0} aria-label={t("common.scrollableTable")}><table className="data-table">
         <thead><tr><th>{t("purchaseOrders.code")}</th><th>{t("purchaseOrders.supplier")}</th><th>{t("purchaseOrders.orderDate")}</th><th>{t("purchaseOrders.statusLabel")}</th><th>{t("purchaseOrders.total")}</th><th>{t("purchaseOrders.open")}</th></tr></thead>
         <tbody>{orders.map((order) => <tr key={order.id}><td><bdi>{order.code}</bdi></td><td>{order.supplierName}</td><td><bdi>{order.orderDate}</bdi></td><td>{orderStatus(order.status)}</td><td><bdi>{formatMoney(order.total)} {order.currency.code}</bdi></td>
           <td><Button variant="secondary" onClick={() => setSelected(order)}>{t("purchaseOrders.open")}</Button></td></tr>)}</tbody>
       </table></div>}
-    {expanded && <PurchaseOrderBacklogSection notify={notify} />}
+    <PurchaseOrderBacklogSection notify={notify} />
     {creating && <OrderForm currencies={currencies} onClose={() => setCreating(false)} onSaved={(order) => { setCreating(false); setSelected(order); refresh(); notify(t("purchaseOrders.saved")); }} />}
     {selected && <OrderDetails order={selected} periods={periods} canManage={canManage} canInvoice={canInvoice} canReceive={canReceive} onClose={() => setSelected(null)} onCommand={(action) => void command(selected, action)}
       onReceived={(order) => { setSelected(order); refresh(); notify(t("purchaseOrders.received")); }} onCancelReceipt={(receipt) => void cancelReceipt(selected, receipt)}
       onInvoiced={(order) => { setSelected(order); refresh(); onInvoiceCreated(); notify(t("purchaseOrders.invoiced")); }} notifyError={(message) => notify(message, "error")} />}
-  </details>;
+    {actionDialog}
+  </article>;
 }
 
 function OrderForm({ currencies, onClose, onSaved }: { currencies: Currency[]; onClose: () => void; onSaved: (order: PurchaseOrder) => void }) {

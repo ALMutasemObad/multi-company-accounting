@@ -1,4 +1,5 @@
 import { type FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { useActionDialog } from "./ActionDialog";
 import { api, downloadFile, idempotencyKey } from "./api";
 import { allows, requestIfAllowed, requestValue } from "./authorization";
 import { Can, useAuthorization } from "./authorization-context";
@@ -70,6 +71,7 @@ const statusText = (status: ChequeStatus) => t(statusKeys[status]);
 // ADR-071: post-dated cheques sit in a holding account until they clear.
 export function ChequesPanel({ notify }: { notify: Notice }) {
   const { permissionSet } = useAuthorization();
+  const { dialog: actionDialog, ask: askAction } = useActionDialog();
   const policies = chequePermissionPolicies;
   const [items, setItems] = useState<Cheque[]>([]);
   const [meta, setMeta] = useState({ page: 1, pageSize: 10, total: 0, totalPages: 0 });
@@ -112,8 +114,9 @@ export function ChequesPanel({ notify }: { notify: Notice }) {
 
   async function markReturned(cheque: Cheque) {
     if (!allows(permissionSet, policies.manage)) return;
-    const reason = window.prompt(t("cheques.returnReason"));
-    if (!reason || reason.trim().length < 3) return;
+    const answer = await askAction({ title: t("financeAction.chequeReturn.title", { value1: cheque.chequeNumber }), message: t("financeAction.chequeReturn.message"), confirmLabel: t("financeAction.chequeReturn.confirm"), danger: true, reason: { label: t("actionDialog.reason") } });
+    if (!answer) return;
+    const reason = answer.reason;
     setBusy(cheque.id);
     try {
       await api(`/cheques/${cheque.id}/return`, { method: "POST", body: JSON.stringify({ version: cheque.version, reason: reason.trim() }) });
@@ -166,6 +169,7 @@ export function ChequesPanel({ notify }: { notify: Notice }) {
     <Pagination {...meta} page={page} onChange={(next) => { setLoading(true); setPage(next); }} />
     {registering && allows(permissionSet, policies.manage) && <ChequeRegisterForm accounts={accounts} onClose={() => setRegistering(false)} onSaved={() => { setRegistering(false); notify(t("cheques.created")); load(); }} />}
     {acting && <ChequeActionForm cheque={acting.cheque} action={acting.action} accounts={accounts} onClose={() => setActing(null)} onSaved={() => { const done = acting.action; setActing(null); notify(t(done === "deposit" ? "cheques.deposited" : "cheques.cleared")); load(); }} />}
+    {actionDialog}
   </div>;
 }
 

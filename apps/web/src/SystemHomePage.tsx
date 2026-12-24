@@ -1,3 +1,4 @@
+import { useState } from "react";
 import {
   companyQuickStarts,
   isNavigationItemVisible,
@@ -7,6 +8,8 @@ import {
   type View,
 } from "./app-navigation";
 import { useAuthorization } from "./authorization-context";
+import { storageKey } from "./branding";
+import { readLocalStorageItem, writeLocalStorageItem } from "./safe-local-storage";
 import { useI18n } from "./i18n";
 import { Button, Icon, PageHeader } from "./ui";
 import { RetailOnboardingGuide } from "./RetailOnboardingGuide";
@@ -41,6 +44,20 @@ export function SystemHomePage({
   // Remount synchronously on identity/access changes: no stale evidence or selected
   // setup action survives a tenant, user, entitlement or permission change.
   const scope = JSON.stringify([user.id, selectedCompany?.id, [...moduleSet].sort(), [...permissionSet].sort()]);
+  // The first-sale guide stays only while setup is unfinished: the user marks
+  // it done once, per account and company, and can bring it back. Evidence
+  // checks never complete it on their own.
+  const guidePreferenceKey = selectedCompany
+    ? storageKey(`app-home-guide-done.v1.${encodeURIComponent(user.id)}.${encodeURIComponent(selectedCompany.id)}`)
+    : null;
+  const [guideDoneScope, setGuideDoneScope] = useState<string | null>(null);
+  const guideDone = guidePreferenceKey !== null
+    && (guideDoneScope === guidePreferenceKey || readLocalStorageItem(guidePreferenceKey) === "done");
+  const setGuideDone = (done: boolean) => {
+    if (!guidePreferenceKey) return;
+    writeLocalStorageItem(guidePreferenceKey, done ? "done" : "open");
+    setGuideDoneScope(done ? guidePreferenceKey : null);
+  };
 
   return (
     <section className="workspace-page system-home-page retail-home">
@@ -84,7 +101,9 @@ export function SystemHomePage({
           </div>
         </section>}
 
-        {showRetailGuide(access) && <RetailOnboardingGuide key={scope} access={access} onNavigate={onNavigate} onOpenSetupTarget={onOpenSetupTarget} />}
+        {showRetailGuide(access) && (guideDone
+          ? <button type="button" className="retail-button retail-guide-show" onClick={() => setGuideDone(false)}>{t("home.setup.show")}</button>
+          : <RetailOnboardingGuide key={scope} access={access} onNavigate={onNavigate} onOpenSetupTarget={onOpenSetupTarget} onFinish={() => setGuideDone(true)} />)}
 
         {platformOperator && <aside className="home-platform-entry" aria-label={t("home.platform.aria")}>
           <span className="home-platform-entry-icon"><Icon name="platform" size={28} /></span>
@@ -98,35 +117,29 @@ export function SystemHomePage({
 
         <header className="retail-directory-header"><h2>{t("home.directory")}</h2><p>{t("home.directoryDescription")}</p></header>
         {groups.length === 0 && <p className="retail-empty" role="status">{t("home.noModules")}</p>}
-        {groups.map((group) => (
-          <section className="system-group" key={group.key} aria-labelledby={`system-group-${group.key}`}>
-            <header>
-              <div>
-                <h2 id={`system-group-${group.key}`}>{t(group.title)}</h2>
-                <p>{t(group.description)}</p>
-              </div>
-              <span>{t("home.moduleCount", { value1: group.modules.length })}</span>
-            </header>
-            <div className="system-card-grid">
-              {group.modules.map((module) => (
-                <button
-                  type="button"
-                  className="system-card"
-                  key={module.view}
-                  onClick={() => onNavigate(module.view)}
-                  aria-label={t("home.openModule", { value1: t(module.label) })}
-                >
-                  <span className={`system-card-icon ${group.key}`}><Icon name={module.icon} size={25} /></span>
-                  <span className="system-card-copy">
-                    <strong>{t(module.label)}</strong>
-                    <span>{t(module.description)}</span>
-                  </span>
-                  <span className="system-card-open">{t("home.open")}<Icon name="back" size={16} /></span>
-                </button>
-              ))}
-            </div>
-          </section>
-        ))}
+        <div className="system-card-grid">
+          {groups.map((group) => {
+            const first = group.modules[0]!;
+            return (
+              <button
+                type="button"
+                className="system-card"
+                key={group.key}
+                data-home-group={group.key}
+                onClick={() => onNavigate(first.view)}
+                aria-label={t("home.openGroup", { value1: t(first.label), value2: t(group.title) })}
+              >
+                <span className={`system-card-icon ${group.key}`}><Icon name={first.icon} size={25} /></span>
+                <span className="system-card-copy">
+                  <strong>{t(group.title)}</strong>
+                  <span>{t(group.description)}</span>
+                  <span>{group.modules.map((module) => t(module.label)).join(" · ")}</span>
+                </span>
+                <span className="system-card-open">{t("home.moduleCount", { value1: group.modules.length })} — {t(first.label)}<Icon name="back" size={16} /></span>
+              </button>
+            );
+          })}
+        </div>
       </>}
     </section>
   );

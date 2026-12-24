@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { NavigationAccess } from './app-navigation';
 import { effectivePermissionSet } from './module-entitlements';
-import { authorizedPageRoute, pageRouteHash, parsePageRoute, visibleInventorySections } from './page-section-navigation';
+import { authorizedPageRoute, groupInventoryTabs, pageRouteHash, parsePageRoute, visibleInventorySections, type InventoryTab } from './page-section-navigation';
 import type { PlatformModuleCode } from './types';
 
 function access(permissions: string[], modules: PlatformModuleCode[] = ['INVENTORY', 'TREASURY']): NavigationAccess {
@@ -56,5 +56,20 @@ describe('permission-aware page sections', () => {
     expect(authorizedPageRoute(route, access(['services.manage'], ['PROFESSIONAL_PROJECTS']))).toEqual({ view: 'home' });
     expect(authorizedPageRoute(route, access(['services.view'], ['SERVICE_CATALOG']))).toEqual({ view: 'home' });
     expect(authorizedPageRoute(route, access(['services.manage'], ['SERVICE_CATALOG']))).toEqual(route);
+  });
+
+  it('groups specialist inventory tabs under More only when the strip would clip', () => {
+    const all: InventoryTab[] = ['warehouses', 'balances', 'movements', 'units', 'items', 'barcode-settings',
+      'valuation-report', 'external-stock', 'inventory-count', 'abc-report', 'fixed-assets', 'reorder-levels', 'bin-locations'];
+    expect(groupInventoryTabs(all, 'warehouses')).toEqual({
+      primary: ['warehouses', 'balances', 'movements', 'items'],
+      overflow: ['units', 'barcode-settings', 'valuation-report', 'external-stock', 'inventory-count', 'abc-report', 'fixed-assets', 'reorder-levels', 'bin-locations'],
+    });
+    // A selected specialist tab (deep link) stays visible instead of hiding active.
+    expect(groupInventoryTabs(all, 'units').primary).toEqual(['warehouses', 'balances', 'movements', 'units', 'items']);
+    expect(groupInventoryTabs(all, 'units').overflow).not.toContain('units');
+    // Small permission sets are not grouped at all.
+    const few: InventoryTab[] = ['warehouses', 'valuation-report', 'external-stock', 'inventory-count', 'abc-report', 'bin-locations'];
+    expect(groupInventoryTabs(few, 'inventory-count')).toEqual({ primary: few, overflow: [] });
   });
 });
