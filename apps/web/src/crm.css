@@ -12,7 +12,8 @@
 .crm-search label { flex: 1; display: grid; gap: .4rem; }
 .crm-search input { width: 100%; }
 .crm-section { min-width: 0; padding: 1rem; border: 1px solid var(--border); border-radius: 18px; background: var(--surface, #fff); }
-.crm-section-heading { display: flex; justify-content: space-between; gap: 1rem; margin-bottom: .85rem; }
+.crm-section-heading { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 1rem; margin-bottom: .85rem; }
+.crm-section-heading > * { min-width: 0; }
 .crm-section-heading h2 { margin: 0 0 .25rem; }
 .crm-section-heading p { margin: 0; color: var(--muted); }
 .crm-pipeline { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .65rem; }

@@ -244,6 +244,7 @@ export const localeDictionary = {
   "crm.pipelineDescription": "قدریں ہر کرنسی کے اندر الگ رہتی ہیں؛ مختلف کرنسیاں جمع نہیں کی جاتیں۔",
   "crm.leads": "لیڈز",
   "crm.opportunities": "مواقع",
+  "crm.exportOpportunities": "مواقع برآمد کریں",
   "crm.activities": "اگلا اقدام",
   "crm.nextActions": "کھلے فالو اپ",
   "crm.emptyLeads": "کوئی لیڈ نہیں",

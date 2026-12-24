@@ -35,4 +35,6 @@ export interface CrmCurrencyQueryPort {
     currencyId: bigint,
   ): Promise<CrmCurrencyReference | null>;
   listEnabled(companyId: bigint): Promise<CrmCurrencyReference[]>;
+  /** Codes for amounts already recorded in a currency, enabled or not (exports keep history). */
+  listByInternalIds(companyId: bigint, ids: bigint[]): Promise<CrmCurrencyReference[]>;
 }
