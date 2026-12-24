@@ -1810,3 +1810,5 @@ h1, h2, h3, .brand strong { font-family: "Cairo", "Noto Sans Devanagari", Tahoma
 
 /* ADR-131: a confirmation always sits above the dialog it was opened from. */
 .modal-backdrop:has(> .modal.action-dialog) { z-index: 110; }
+/* ADR-133: the treasury balance and its notes. */
+.treasury-balance-cell small { display: block; max-width: 240px; color: var(--muted); font-weight: 400; white-space: normal; }
