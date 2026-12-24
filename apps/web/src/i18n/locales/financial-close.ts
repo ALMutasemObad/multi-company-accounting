@@ -14,7 +14,7 @@ export const arFinancialClose = {
   "financialClose.submitApproval": "إرسال للموافقة",
   "financialClose.submitSuccess": "أرسلت حزمة الإقفال إلى مراجع مستقل.",
   "financialClose.awaitingApproval": "بانتظار الموافقة",
-  "financialClose.awaitingApprovalDescription": "حزمة الإقفال مجمدة وتنتظر قرار Checker مستقل.",
+  "financialClose.awaitingApprovalDescription": "أرقام الإقفال ثابتة الآن وتنتظر قرار مستخدم آخر مستقل. لن تتغير حتى يصدر القرار.",
   "financialClose.openApprovals": "فتح صندوق الموافقات",
   "financialClose.finalize": "إقفال الفترة نهائيًا",
   "financialClose.return": "إعادة للتحضير",
@@ -68,7 +68,7 @@ export const enFinancialClose = {
   "financialClose.submitApproval": "Submit for approval",
   "financialClose.submitSuccess": "The close pack was sent to an independent checker.",
   "financialClose.awaitingApproval": "Awaiting approval",
-  "financialClose.awaitingApprovalDescription": "The close pack is sealed and awaits an independent checker decision.",
+  "financialClose.awaitingApprovalDescription": "The closing figures are fixed now and await a decision from another, independent user. They will not change until that decision is made.",
   "financialClose.openApprovals": "Open approval inbox",
   "financialClose.finalize": "Close period",
   "financialClose.return": "Return to preparation",
@@ -111,7 +111,7 @@ export const urFinancialClose = {
   "financialClose.submitApproval": "منظوری کے لیے بھیجیں",
   "financialClose.submitSuccess": "اختتامی پیک آزاد جانچ کنندہ کو بھیج دیا گیا۔",
   "financialClose.awaitingApproval": "منظوری کا منتظر",
-  "financialClose.awaitingApprovalDescription": "اختتامی پیک محفوظ ہے اور آزاد جانچ کنندہ کے فیصلے کا منتظر ہے۔",
+  "financialClose.awaitingApprovalDescription": "اختتامی اعداد اب طے ہیں اور کسی دوسرے آزاد صارف کے فیصلے کے منتظر ہیں۔ فیصلہ ہونے تک یہ نہیں بدلیں گے۔",
   "financialClose.openApprovals": "منظوری ان باکس کھولیں",
 } as const satisfies Record<keyof typeof arFinancialClose, string>;
 
@@ -120,6 +120,6 @@ export const hiFinancialClose = {
   "financialClose.submitApproval": "अनुमोदन के लिए भेजें",
   "financialClose.submitSuccess": "समापन पैक स्वतंत्र जाँचकर्ता को भेज दिया गया।",
   "financialClose.awaitingApproval": "अनुमोदन की प्रतीक्षा",
-  "financialClose.awaitingApprovalDescription": "समापन पैक सुरक्षित है और स्वतंत्र जाँचकर्ता के निर्णय की प्रतीक्षा में है।",
+  "financialClose.awaitingApprovalDescription": "समापन के आँकड़े अब तय हैं और किसी अन्य स्वतंत्र उपयोगकर्ता के निर्णय की प्रतीक्षा में हैं। निर्णय होने तक वे नहीं बदलेंगे।",
   "financialClose.openApprovals": "अनुमोदन इनबॉक्स खोलें",
 } as const satisfies Record<keyof typeof arFinancialClose, string>;

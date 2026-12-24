@@ -26,6 +26,7 @@ import { NotificationBell } from "./NotificationBell";
 import { effectivePermissionSet } from './module-entitlements';
 import { authorizedPageRoute, pageRouteHash, parsePageRoute, type PageRoute } from './page-section-navigation';
 import { createSubscriptionUpgradeDismissals } from './subscription-upgrade-dismissal';
+import { SidebarNavigation } from "./SidebarNavigation";
 
 const SystemHomePage = lazy(() => import("./SystemHomePage").then((module) => ({ default: module.SystemHomePage })));
 const SubscriptionUpgradeHome = lazy(() => import('./SubscriptionUpgradeHome').then(module => ({ default: module.SubscriptionUpgradeHome })));
@@ -426,37 +427,22 @@ export default function App() {
           <div><strong>{brand.shortName}</strong><span>{t("app.trustedFinance")}</span></div>
         </div>
         <nav aria-label={t("app.mainNavigation")}>
-          {allowedNavigationItems.some((item) => item.view === "home" || item.view === "dashboard") && <>
-            <span className="sidebar-section-label">{t("app.companyWorkspace")}</span>
-            {allowedNavigationItems.filter((item) => item.view === "home" || item.view === "dashboard").map((item) => (
-              <button type="button" key={item.view} className={activeView === item.view ? "active" : ""} aria-current={activeView === item.view ? "page" : undefined} onClick={() => navigate(item.view)}>
-                <Icon name={item.icon} /><span>{t(item.label)}</span>
-              </button>
-            ))}
-          </>}
-          {allowedNavigationItems.some((item) => item.platformOnly) && <>
-            <span className="sidebar-section-label platform">{t("app.platformWorkspace")}</span>
-            {allowedNavigationItems.filter((item) => item.platformOnly).map((item) => (
-              <button type="button" key={item.view} className={`platform-nav-item ${activeView === item.view ? "active" : ""}`} aria-current={activeView === item.view ? "page" : undefined} onClick={() => navigate(item.view)}>
-                <Icon name={item.icon} /><span>{t(item.label)}</span>
-              </button>
-            ))}
-          </>}
           {allowedNavigationItems.some((item) => item.organizationOnly) && <>
             <span className="sidebar-section-label">{t("app.organizationWorkspace")}</span>
             {allowedNavigationItems.filter((item) => item.organizationOnly).map((item) => (
-              <button type="button" key={item.view} className={activeView === item.view ? "active" : ""} aria-current={activeView === item.view ? "page" : undefined} onClick={() => navigate(item.view)}>
+              <button type="button" key={item.view} data-view={item.view} className={activeView === item.view ? "active" : ""} aria-current={activeView === item.view ? "page" : undefined} onClick={() => navigate(item.view)}>
                 <Icon name={item.icon} /><span>{t(item.label)}</span>
               </button>
             ))}
           </>}
-          {allowedNavigationItems.some((item) => !item.platformOnly && !item.organizationOnly && item.view !== "home" && item.view !== "dashboard") && <>
-            <span className="sidebar-section-label modules">{t("app.companyModules")}</span>
-            {allowedNavigationItems.filter((item) => !item.platformOnly && !item.organizationOnly && item.view !== "home" && item.view !== "dashboard").map((item) => (
-              <button type="button" key={item.view} className={activeView === item.view ? "active" : ""} aria-current={activeView === item.view ? "page" : undefined} onClick={() => navigate(item.view)}>
-              <Icon name={item.icon} /><span>{t(item.label)}</span>
-            </button>
-          ))}
+          <SidebarNavigation key={user.id} items={allowedNavigationItems} activeView={activeView} userId={user.id} onNavigate={navigate} />
+          {allowedNavigationItems.some((item) => item.platformOnly) && <>
+            <span className="sidebar-section-label platform">{t("app.platformWorkspace")}</span>
+            {allowedNavigationItems.filter((item) => item.platformOnly).map((item) => (
+              <button type="button" key={item.view} data-view={item.view} className={`platform-nav-item ${activeView === item.view ? "active" : ""}`} aria-current={activeView === item.view ? "page" : undefined} onClick={() => navigate(item.view)}>
+                <Icon name={item.icon} /><span>{t(item.label)}</span>
+              </button>
+            ))}
           </>}
         </nav>
         {(company || companies.length > 1) && <div className="sidebar-footer">
@@ -504,13 +490,13 @@ export default function App() {
         <main id="main-content" className="content" tabIndex={-1}>
           <Suspense key={`${user.id}:${company?.id ?? "platform"}`} fallback={<div className="loading"><Spinner /><span>{t("app.loadingModule")}</span></div>}>
             {activeView === "home" && <>
-              <SubscriptionUpgradeHome dismissals={subscriptionDismissals} onOpenSubscription={() => navigate('subscription')} />
               <SystemHomePage
                 onNavigate={navigate}
                 onOpenSetupTarget={navigateRoute}
                 platformOperator={platformOperator === true}
                 organizationWorkspace={organizationWorkspace === true}
               />
+              <SubscriptionUpgradeHome dismissals={subscriptionDismissals} onOpenSubscription={() => navigate('subscription')} />
             </>}
             {activeView === "dashboard" && <DashboardPage onNavigate={navigate} />}
             {activeView === "organizationOwner" && organizationWorkspace && <OrganizationOwnerPage onSwitchCompany={switchFromOrganization} notify={notify} />}

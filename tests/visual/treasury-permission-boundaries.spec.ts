@@ -103,7 +103,8 @@ test("treasury view-only stays readable without actions, writes, or raw ledger i
 
   await expect(page.getByText("Permission fixture treasury account", { exact: true })).toBeVisible();
   const cashRow = page.locator(".data-table tbody tr").filter({ hasText: "CB-000001" });
-  await expect(cashRow.locator("td").nth(2)).toHaveText("—");
+  // ADR-133 column order: code, balance, type, ledger account.
+  await expect(cashRow.locator("td").nth(3)).toHaveText("—");
   await expect(page.getByText(rawLedgerId, { exact: true })).toHaveCount(0);
   for (const action of ["New treasury account", "Edit", "Disable"] as const) {
     await expect(page.getByRole("button", { name: action, exact: true })).toHaveCount(0);

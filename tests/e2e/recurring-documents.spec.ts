@@ -112,8 +112,6 @@ test("drafts a due recurring journal idempotently, pauses, resumes, and ends the
     },
   });
 
-  page.on("dialog", (dialog) => void dialog.accept());
-
   await page.goto("/#journals");
   await expect(page.getByText(e2eCompany.name).first()).toBeVisible();
   await page.getByText("Recurring journals", { exact: true }).click();
@@ -164,6 +162,11 @@ test("drafts a due recurring journal idempotently, pauses, resumes, and ends the
   await expect(dialog.getByText(/Monthly · Active ·/u)).toBeVisible();
   await expect(draftButton).toBeVisible();
   await dialog.getByRole("button", { name: "End template", exact: true }).click();
+  // Ending is final, so the app asks first in its own dialog (ADR-131).
+  const endQuestion = page.getByRole("dialog", { name: "End recurring template" });
+  await expect(endQuestion.getByText("Ending the template is final and it cannot be resumed. Continue?")).toBeVisible();
+  await endQuestion.getByRole("button", { name: "End template", exact: true }).click();
+  await expect(endQuestion).toHaveCount(0);
   await expect(dialog.getByText(/Monthly · Ended ·/u)).toBeVisible();
   await expect(dialog.getByText("This template has no more dates.")).toBeVisible();
   await expect(draftButton).toHaveCount(0);
@@ -266,7 +269,7 @@ test("drafts a recurring sales invoice for a customer and surfaces the translate
 
   await page.goto("/#sales");
   await expect(page.getByText(e2eCompany.name).first()).toBeVisible();
-  await page.getByText("Recurring sales invoices", { exact: true }).click();
+  await page.getByRole("tab", { name: "Recurring sales invoices", exact: true }).click();
   await expect(page.getByText("No invoice templates yet.")).toBeVisible();
   await page.getByRole("button", { name: "New invoice template" }).click();
 
