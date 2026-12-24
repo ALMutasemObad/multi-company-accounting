@@ -490,13 +490,13 @@ export default function App() {
         <main id="main-content" className="content" tabIndex={-1}>
           <Suspense key={`${user.id}:${company?.id ?? "platform"}`} fallback={<div className="loading"><Spinner /><span>{t("app.loadingModule")}</span></div>}>
             {activeView === "home" && <>
-              <SubscriptionUpgradeHome dismissals={subscriptionDismissals} onOpenSubscription={() => navigate('subscription')} />
               <SystemHomePage
                 onNavigate={navigate}
                 onOpenSetupTarget={navigateRoute}
                 platformOperator={platformOperator === true}
                 organizationWorkspace={organizationWorkspace === true}
               />
+              <SubscriptionUpgradeHome dismissals={subscriptionDismissals} onOpenSubscription={() => navigate('subscription')} />
             </>}
             {activeView === "dashboard" && <DashboardPage onNavigate={navigate} />}
             {activeView === "organizationOwner" && organizationWorkspace && <OrganizationOwnerPage onSwitchCompany={switchFromOrganization} notify={notify} />}
