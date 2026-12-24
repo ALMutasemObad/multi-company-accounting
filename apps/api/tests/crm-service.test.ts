@@ -37,13 +37,14 @@ function fixture() {
       ? { customerId }
       : null),
     listActiveCustomers: vi.fn(),
+    listByInternalIds: vi.fn().mockResolvedValue([]),
   };
   const service = new CrmService(
     prisma as never,
     { findAssignable: vi.fn(), listAssignable: vi.fn(), listByInternalIds: vi.fn() },
     customers,
     { provisionCustomer: vi.fn() },
-    { findEnabled: vi.fn(), listEnabled: vi.fn() },
+    { findEnabled: vi.fn(), listEnabled: vi.fn(), listByInternalIds: vi.fn().mockResolvedValue([]) },
     { append: vi.fn() },
   );
   return { service, customers, tx };
@@ -88,8 +89,8 @@ describe("CRM read isolation", () => {
       $queryRaw: vi.fn().mockResolvedValue([]),
     };
     const workforce = { findAssignable: vi.fn(), listAssignable: vi.fn().mockResolvedValue([]), listByInternalIds: vi.fn().mockResolvedValue([]) };
-    const customers = { findActiveCustomer: vi.fn(), listActiveCustomers: vi.fn().mockResolvedValue([]) };
-    const currencies = { findEnabled: vi.fn(), listEnabled: vi.fn().mockResolvedValue([]) };
+    const customers = { findActiveCustomer: vi.fn(), listActiveCustomers: vi.fn().mockResolvedValue([]), listByInternalIds: vi.fn().mockResolvedValue([]) };
+    const currencies = { findEnabled: vi.fn(), listEnabled: vi.fn().mockResolvedValue([]), listByInternalIds: vi.fn().mockResolvedValue([]) };
     const service = new CrmService(
       prisma as never,
       workforce,

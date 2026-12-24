@@ -65,6 +65,8 @@ export interface CrmCustomerQueryPort {
     companyId: bigint,
     input: { search?: string | undefined; limit: number },
   ): Promise<CrmCustomerOptionReference[]>;
+  /** Names for records already linked to a customer, active or not (exports keep history). */
+  listByInternalIds(companyId: bigint, ids: bigint[]): Promise<CrmCustomerOptionReference[]>;
 }
 
 export interface CrmCustomerProvisioningPort {

@@ -1,5 +1,5 @@
 import { type FormEvent, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { api } from "./api";
+import { api, downloadFile } from "./api";
 import { useAuthorization } from "./authorization-context";
 import { useI18n } from "./i18n";
 import { Button, EmptyState, Modal, PageHeader, Pagination, Spinner } from "./ui";
@@ -37,6 +37,11 @@ type FormState = { kind: "lead" } | { kind: "qualify"; lead: Lead } | { kind: "c
   | { kind: "newOpportunity" } | { kind: "editOpportunity"; opportunity: Opportunity } | { kind: "disqualify"; lead: Lead } | { kind: "cancelActivity"; activity: Activity }
   | { kind: "editLead"; lead: Lead } | { kind: "editActivity"; activity: Activity };
 const blankMeta: Meta = { page: 1, pageSize: 8, total: 0, totalPages: 0 };
+
+/** The export carries the screen's submitted search, so the file matches the list. */
+export function crmOpportunitiesExportPath(search: string, format: "csv" | "xlsx" | "pdf") {
+  return `/crm/opportunities/export/${format}${search ? `?search=${encodeURIComponent(search)}` : ""}`;
+}
 
 export function CrmPage({ notify }: { notify: Notice }) {
   const { selectedCompany, user, permissionSet } = useAuthorization();
@@ -202,7 +207,13 @@ function CrmWorkspace({ notify }: { notify: Notice }) {
           </section>
 
           <section className="crm-section" aria-labelledby="crm-opportunities-title">
-            <div className="crm-section-heading"><div><h2 id="crm-opportunities-title">{t("crm.opportunities")}</h2><p>{formatNumber(opportunityMeta.total)} {t("crm.count")}</p></div>{canManage && <Button disabled={busy} variant="secondary" icon="plus" onClick={() => setForm({ kind: "newOpportunity" })}>{t("crm.newOpportunity")}</Button>}</div>
+            <div className="crm-section-heading"><div><h2 id="crm-opportunities-title">{t("crm.opportunities")}</h2><p>{formatNumber(opportunityMeta.total)} {t("crm.count")}</p></div>
+              <div className="report-export-actions" role="group" aria-label={t("crm.exportOpportunities")}>
+                {(["csv", "xlsx", "pdf"] as const).map((format) => <Button key={format} disabled={busy} variant="secondary"
+                  onClick={() => void downloadFile(crmOpportunitiesExportPath(submittedSearch, format), `crm-opportunities.${format}`)}>
+                  {format === "xlsx" ? "Excel" : format.toUpperCase()}</Button>)}
+              </div>
+              {canManage && <Button disabled={busy} variant="secondary" icon="plus" onClick={() => setForm({ kind: "newOpportunity" })}>{t("crm.newOpportunity")}</Button>}</div>
             {!opportunities.length ? <EmptyState title={t("crm.emptyOpportunities")} description={t(submittedSearch ? "crm.noSearchResults" : "crm.emptyOpportunitiesDescription")} /> : <div className="crm-record-list">
               {opportunities.map((opportunity) => <article className="crm-record opportunity" key={opportunity.id}>
                 <header><div><strong>{opportunity.title}</strong><span>{opportunity.code}</span></div><span className={`status-pill stage-${opportunity.stage.toLowerCase()}`}>{t(`crm.stage.${opportunity.stage}`)}</span></header>

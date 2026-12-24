@@ -35,4 +35,14 @@ export class CrmCurrencyAdapter implements CrmCurrencyQueryPort {
     });
     return rows.map(reference);
   }
+
+  async listByInternalIds(companyId: bigint, ids: bigint[]) {
+    if (ids.length === 0) return [];
+    const rows = await this.prisma.companyCurrency.findMany({
+      where: { companyId, currencyId: { in: ids } },
+      select,
+      orderBy: [{ currency: { code: "asc" } }],
+    });
+    return rows.map(reference);
+  }
 }
