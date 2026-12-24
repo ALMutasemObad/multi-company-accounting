@@ -51,12 +51,11 @@ test("creates a category and asset card, counts it by scan, previews/drafts/post
   const mutations: string[] = [];
   const bodies: Record<string, unknown> = {};
   const idempotencyKeys: Record<string, string | null> = {};
-  const dialogs: string[] = [];
-
+  // ADR-131: post and reverse are asked in the in-app dialog; a native dialog is a regression.
+  const nativeDialogs: string[] = [];
   page.on("dialog", async (dialog) => {
-    dialogs.push(`${dialog.type()}: ${dialog.message()}`);
-    if (dialog.type() === "prompt") await dialog.accept("E2E-FA wrong month");
-    else await dialog.accept();
+    nativeDialogs.push(dialog.type());
+    await dialog.dismiss();
   });
 
   const categoryBody = () => category;
@@ -321,12 +320,19 @@ test("creates a category and asset card, counts it by scan, previews/drafts/post
   expect(bodies.runCreate).toEqual({ month: "2026-02" });
 
   await page.getByRole("button", { name: "Post", exact: true }).click();
+  const depreciationPostQuestion = page.getByRole("dialog", { name: "Post document DEP-E2E-2026-02" });
+  await expect(depreciationPostQuestion).toContainText("Post 2026-02 depreciation for a total of 200.00?");
+  await depreciationPostQuestion.getByRole("button", { name: "Post", exact: true }).click();
   await expect(page.getByRole("status").filter({ hasText: "Depreciation posted." })).toBeVisible();
   await expect(page.getByText("Posted").first()).toBeVisible();
   expect(bodies.runPost).toEqual({ version: 0 });
   expect(idempotencyKeys.runPost).toBeTruthy();
 
   await page.getByRole("button", { name: "Reverse", exact: true }).click();
+  const depreciationReverseQuestion = page.getByRole("dialog", { name: "Reverse document DEP-E2E-2026-02" });
+  await expect(depreciationReverseQuestion.getByLabel("Reversal date")).toHaveValue("2026-02-28");
+  await depreciationReverseQuestion.getByLabel("Reason").fill("E2E-FA wrong month");
+  await depreciationReverseQuestion.getByRole("button", { name: "Reverse document", exact: true }).click();
   await expect(page.getByRole("status").filter({ hasText: "Depreciation reversed; the month can run again." })).toBeVisible();
   await expect(page.getByText("Reversed").first()).toBeVisible();
   expect(bodies.runReverse).toEqual({ version: 1, reversalDate: "2026-02-28", reason: "E2E-FA wrong month" });
@@ -367,6 +373,9 @@ test("creates a category and asset card, counts it by scan, previews/drafts/post
   await page.getByRole("button", { name: "Disposals", exact: true }).click();
   await expect(page.getByText("Approved", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Post", exact: true }).click();
+  const disposalPostQuestion = page.getByRole("dialog", { name: "Post document DISP-E2E-0001" });
+  await expect(disposalPostQuestion).toContainText("Post the disposal of FA-E2E-0001? The asset leaves the register and the books.");
+  await disposalPostQuestion.getByRole("button", { name: "Post", exact: true }).click();
   await expect(page.getByRole("status").filter({ hasText: "Disposal posted; the asset has left the register." })).toBeVisible();
   await expect(page.getByText("Posted").first()).toBeVisible();
   expect(bodies.disposalPost).toEqual({ version: 0 });
@@ -377,11 +386,7 @@ test("creates a category and asset card, counts it by scan, previews/drafts/post
   await expect(page.locator(".status-chip", { hasText: "Disposed" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Dispose or sell" })).toHaveCount(0);
 
-  expect(dialogs).toEqual([
-    "confirm: Post 2026-02 depreciation for a total of 200.00?",
-    "prompt: Reason for reversing 2026-02 depreciation? It is reversed on the month's last day.",
-    "confirm: Post the disposal of FA-E2E-0001? The asset leaves the register and the books.",
-  ]);
+  expect(nativeDialogs).toEqual([]);
   expect(mutations).toEqual([
     "POST /fixed-asset-categories",
     "POST /fixed-assets",

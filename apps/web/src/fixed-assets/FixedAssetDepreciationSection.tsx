@@ -1,5 +1,8 @@
 import { type FormEvent, useEffect, useState } from "react";
+import { documentCommandDialog, useActionDialog } from "../ActionDialog";
 import { api, ApiError, idempotencyKey } from "../api";
+import { useAuthorization } from "../authorization-context";
+import { companyCalendarDate } from "../company-calendar-date";
 import { activeIntlLocale, localizedCopyFor, localizedReferenceName, useI18n } from "../i18n";
 import { fixedAssetDepreciationCopy } from "../i18n/locales/fixed-asset-depreciation";
 import type {
@@ -49,6 +52,9 @@ export function depreciationErrorMessage(cause: unknown, copy: DepreciationCopy)
 
 export function FixedAssetDepreciationSection({ permissionSet, notify }: { permissionSet: ReadonlySet<string>; notify: Notice }) {
   const copy = useDepreciationCopy();
+  const { selectedCompany } = useAuthorization();
+  const { dialog: actionDialog, ask: askAction } = useActionDialog();
+  const { t } = useI18n();
   const { canView, canDepreciate } = fixedAssetDepreciationAccess(permissionSet);
   const [runs, setRuns] = useState<FixedAssetDepreciationRun[]>([]);
   const [meta, setMeta] = useState<PageMeta>(emptyMeta);
@@ -110,8 +116,12 @@ export function FixedAssetDepreciationSection({ permissionSet, notify }: { permi
     if (done) setPreview(null);
   }
 
-  function post(value: FixedAssetDepreciationRun) {
-    if (!window.confirm(copy.confirmPost.replace("{month}", value.month).replace("{total}", money(value.totalAmount)))) return;
+  async function post(value: FixedAssetDepreciationRun) {
+    const answer = await askAction({
+      ...documentCommandDialog(t, "post", value.document.documentNumber, companyCalendarDate(selectedCompany?.timezone)),
+      message: copy.confirmPost.replace("{month}", value.month).replace("{total}", money(value.totalAmount)),
+    });
+    if (!answer) return;
     void run(() => api(`/fixed-asset-depreciation-runs/${value.id}/post`, {
       method: "POST",
       idempotencyKey: idempotencyKey("fad-post", value.id),
@@ -119,22 +129,25 @@ export function FixedAssetDepreciationSection({ permissionSet, notify }: { permi
     }), copy.posted);
   }
 
-  function cancel(value: FixedAssetDepreciationRun) {
-    const reason = window.prompt(copy.cancelPrompt.replace("{month}", value.month));
-    if (!reason || reason.trim().length < 3) return;
+  async function cancel(value: FixedAssetDepreciationRun) {
+    const answer = await askAction(documentCommandDialog(t, "cancel", value.document.documentNumber, companyCalendarDate(selectedCompany?.timezone)));
+    if (!answer) return;
+    const reason = answer.reason;
     void run(() => api(`/fixed-asset-depreciation-runs/${value.id}/cancel`, {
       method: "POST",
       body: JSON.stringify({ version: value.document.version, reason: reason.trim() }),
     }), copy.cancelled);
   }
 
-  function reverse(value: FixedAssetDepreciationRun) {
-    const reason = window.prompt(copy.reversePrompt.replace("{month}", value.month));
-    if (!reason || reason.trim().length < 3) return;
+  async function reverse(value: FixedAssetDepreciationRun) {
+    // The reversal date stays the month's last day, as before; the dialog only makes it visible.
+    const answer = await askAction(documentCommandDialog(t, "reverse", value.document.documentNumber, lastDayOfMonth(value.month)));
+    if (!answer) return;
+    const reason = answer.reason;
     void run(() => api(`/fixed-asset-depreciation-runs/${value.id}/reverse`, {
       method: "POST",
       idempotencyKey: idempotencyKey("fad-reverse", value.id),
-      body: JSON.stringify({ version: value.document.version, reversalDate: lastDayOfMonth(value.month), reason: reason.trim() }),
+      body: JSON.stringify({ version: value.document.version, reversalDate: answer.date, reason: reason.trim() }),
     }), copy.reversed);
   }
 
@@ -157,14 +170,15 @@ export function FixedAssetDepreciationSection({ permissionSet, notify }: { permi
           <td dir="ltr">{money(value.totalAmount)}</td>
           <td><span className={`status-chip ${statusTone[value.document.status]}`}>{copy[value.document.status]}</span></td>
           <td>{canDepreciate && <div className="inline-actions">
-            {value.document.status === "DRAFT" && <Button variant="ghost" icon="check" disabled={busy} onClick={() => post(value)}>{copy.post}</Button>}
-            {value.document.status === "DRAFT" && <Button variant="ghost" icon="ban" disabled={busy} onClick={() => cancel(value)}>{copy.cancelRun}</Button>}
-            {value.document.status === "POSTED" && <Button variant="ghost" icon="reverse" disabled={busy} onClick={() => reverse(value)}>{copy.reverse}</Button>}
+            {value.document.status === "DRAFT" && <Button variant="ghost" icon="check" disabled={busy} onClick={() => void post(value)}>{copy.post}</Button>}
+            {value.document.status === "DRAFT" && <Button variant="ghost" icon="ban" disabled={busy} onClick={() => void cancel(value)}>{copy.cancelRun}</Button>}
+            {value.document.status === "POSTED" && <Button variant="ghost" icon="reverse" disabled={busy} onClick={() => void reverse(value)}>{copy.reverse}</Button>}
           </div>}</td>
         </tr>)}</tbody>
       </table>
     </div>}
     <Pagination {...meta} page={page} onChange={(next) => { setPage(next); setLoading(true); }} />
+    {actionDialog}
   </>;
 }
 

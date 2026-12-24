@@ -1,5 +1,8 @@
 import { type FormEvent, useEffect, useState } from "react";
+import { documentCommandDialog, useActionDialog } from "../ActionDialog";
 import { api, ApiError, idempotencyKey } from "../api";
+import { useAuthorization } from "../authorization-context";
+import { companyCalendarDate } from "../company-calendar-date";
 import { activeIntlLocale, localizedCopyFor, localizedReferenceName, useI18n } from "../i18n";
 import { fixedAssetDisposalCopy } from "../i18n/locales/fixed-asset-disposal";
 import type { Account, FixedAsset, FixedAssetDisposal, ListResponse } from "../types";
@@ -63,6 +66,9 @@ const today = () => new Date().toISOString().slice(0, 10);
 
 export function FixedAssetDisposalSection({ permissionSet, notify }: { permissionSet: ReadonlySet<string>; notify: Notice }) {
   const copy = useDisposalCopy();
+  const { selectedCompany } = useAuthorization();
+  const { dialog: actionDialog, ask: askAction } = useActionDialog();
+  const { t } = useI18n();
   const { canView, canDispose } = fixedAssetDisposalAccess(permissionSet);
   const [rows, setRows] = useState<FixedAssetDisposal[]>([]);
   const [meta, setMeta] = useState<PageMeta>(emptyMeta);
@@ -104,8 +110,12 @@ export function FixedAssetDisposalSection({ permissionSet, notify }: { permissio
     body: JSON.stringify({ subjectType: "FIXED_ASSET_DISPOSAL", subjectId: value.id, subjectVersion: value.document.version }),
   }), copy.requested);
 
-  function post(value: FixedAssetDisposal) {
-    if (!window.confirm(copy.confirmPost.replace("{code}", value.fixedAsset.code))) return;
+  async function post(value: FixedAssetDisposal) {
+    const answer = await askAction({
+      ...documentCommandDialog(t, "post", value.document.documentNumber, companyCalendarDate(selectedCompany?.timezone)),
+      message: copy.confirmPost.replace("{code}", value.fixedAsset.code),
+    });
+    if (!answer) return;
     void run(() => api(`/fixed-asset-disposals/${value.id}/post`, {
       method: "POST",
       idempotencyKey: idempotencyKey("fax-post", value.id),
@@ -113,22 +123,24 @@ export function FixedAssetDisposalSection({ permissionSet, notify }: { permissio
     }), copy.posted);
   }
 
-  function cancel(value: FixedAssetDisposal) {
-    const reason = window.prompt(copy.cancelPrompt.replace("{code}", value.fixedAsset.code));
-    if (!reason || reason.trim().length < 3) return;
+  async function cancel(value: FixedAssetDisposal) {
+    const answer = await askAction(documentCommandDialog(t, "cancel", value.document.documentNumber, companyCalendarDate(selectedCompany?.timezone)));
+    if (!answer) return;
+    const reason = answer.reason;
     void run(() => api(`/fixed-asset-disposals/${value.id}/cancel`, {
       method: "POST",
       body: JSON.stringify({ version: value.document.version, reason: reason.trim() }),
     }), copy.cancelled);
   }
 
-  function reverse(value: FixedAssetDisposal) {
-    const reason = window.prompt(copy.reversePrompt.replace("{code}", value.fixedAsset.code));
-    if (!reason || reason.trim().length < 3) return;
+  async function reverse(value: FixedAssetDisposal) {
+    const answer = await askAction(documentCommandDialog(t, "reverse", value.document.documentNumber, companyCalendarDate(selectedCompany?.timezone)));
+    if (!answer) return;
+    const reason = answer.reason;
     void run(() => api(`/fixed-asset-disposals/${value.id}/reverse`, {
       method: "POST",
       idempotencyKey: idempotencyKey("fax-reverse", value.id),
-      body: JSON.stringify({ version: value.document.version, reversalDate: today(), reason: reason.trim() }),
+      body: JSON.stringify({ version: value.document.version, reversalDate: answer.date, reason: reason.trim() }),
     }), copy.reversed);
   }
 
@@ -150,15 +162,16 @@ export function FixedAssetDisposalSection({ permissionSet, notify }: { permissio
             <td><span className={`status-chip ${documentTone[value.document.status]}`}>{copy[value.document.status]}</span><small dir="ltr">{value.document.documentNumber}</small></td>
             <td>{canDispose && <div className="inline-actions">
               {can.requestApproval && <Button variant="ghost" icon="check" disabled={busy} onClick={() => requestApproval(value)}>{copy.requestApproval}</Button>}
-              {can.post && <Button variant="ghost" icon="journal" disabled={busy} onClick={() => post(value)}>{copy.post}</Button>}
-              {can.cancel && <Button variant="ghost" icon="ban" disabled={busy} onClick={() => cancel(value)}>{copy.cancel}</Button>}
-              {can.reverse && <Button variant="ghost" icon="reverse" disabled={busy} onClick={() => reverse(value)}>{copy.reverse}</Button>}
+              {can.post && <Button variant="ghost" icon="journal" disabled={busy} onClick={() => void post(value)}>{copy.post}</Button>}
+              {can.cancel && <Button variant="ghost" icon="ban" disabled={busy} onClick={() => void cancel(value)}>{copy.cancel}</Button>}
+              {can.reverse && <Button variant="ghost" icon="reverse" disabled={busy} onClick={() => void reverse(value)}>{copy.reverse}</Button>}
             </div>}</td>
           </tr>;
         })}</tbody>
       </table>
     </div>}
     <Pagination {...meta} page={page} onChange={(next) => { setPage(next); setLoading(true); }} />
+    {actionDialog}
   </>;
 }
 

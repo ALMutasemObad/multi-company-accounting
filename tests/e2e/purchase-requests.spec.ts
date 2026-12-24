@@ -252,6 +252,8 @@ test("creates a two-line purchase request, refuses the maker's own approval, app
   await expect(makerRow).toContainText(maker.displayName);
   await expect(makerRow).toContainText("Independent checker required");
   await makerRow.getByRole("button", { name: "Approve", exact: true }).click();
+  // ADR-131: approving is asked in the app's own dialog.
+  await page.getByRole("dialog", { name: "Approve this request" }).getByRole("button", { name: "Approve", exact: true }).click();
   await expect(page.getByRole("alert").filter({
     hasText: "Requesters cannot approve their own work; use an independent checker.",
   })).toBeVisible();
@@ -270,12 +272,12 @@ test("creates a two-line purchase request, refuses the maker's own approval, app
       user: checker,
       handler: handlerFor(checker),
     });
-    checkerPage.on("dialog", (confirm) => void confirm.accept());
     await checkerPage.goto("/#approvals");
     await expect(checkerPage.getByRole("heading", { name: "Approval inbox" })).toBeVisible();
     const checkerRow = checkerPage.getByRole("row").filter({ hasText: publicId });
     await expect(checkerRow).toContainText(maker.displayName);
     await checkerRow.getByRole("button", { name: "Approve", exact: true }).click();
+    await checkerPage.getByRole("dialog", { name: "Approve this request" }).getByRole("button", { name: "Approve", exact: true }).click();
     await expect(checkerPage.getByRole("status").filter({
       hasText: "The request was approved and the checker decision was recorded.",
     })).toBeVisible();
