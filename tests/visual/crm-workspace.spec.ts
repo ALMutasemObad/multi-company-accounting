@@ -12,7 +12,8 @@ for (const locale of locales) {
     await expect(page.locator(".crm-page")).toBeVisible();
     await expect(page.locator(".crm-page .loading")).toHaveCount(0);
     await expect(page.locator(".crm-pipeline-card")).toHaveCount(5);
-    await expect(page.locator(".crm-boundary-note")).toContainText("F2");
+    const conflictCheckText = { ar: "فحص تعارض مصالح", en: "conflict-of-interest check", ur: "مفادات کے تضاد", hi: "हित-टकराव जाँच" }[locale];
+    await expect(page.locator(".crm-boundary-note")).toContainText(conflictCheckText);
     await expect(page.locator("html")).toHaveAttribute("dir", locale === "ar" || locale === "ur" ? "rtl" : "ltr");
     const overflow = await page.evaluate(() => ({
       document: document.documentElement.scrollWidth - document.documentElement.clientWidth,

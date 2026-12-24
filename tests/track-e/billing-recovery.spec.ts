@@ -192,7 +192,7 @@ test("storage failure stops the command before sending and still allows safe rea
   page.on("request", (request) => { if (request.method() === "POST") writes++; });
   await page.goto("/tests/track-e/");
   await panel(page).getByRole("button", { name: "Pay now", exact: true }).click();
-  await expect(panel(page).getByRole("alert")).toContainText("could not be safely saved");
+  await expect(panel(page).getByRole("alert")).toContainText("could not be saved or read");
   await panel(page).getByRole("button", { name: "Read current billing state" }).click();
   await expect(panel(page).getByRole("button", { name: "Pay now", exact: true })).toBeDisabled();
   expect(writes).toBe(0);
@@ -212,7 +212,7 @@ test("confirmed success stays clear if saving its acknowledgement fails; the ret
   await page.goto("/tests/track-e/");
   await panel(page).getByRole("button", { name: "Cancel attempt", exact: true }).click();
   await expect(panel(page).locator(".billing-recovery-notice")).toContainText("confirmed");
-  await expect(panel(page).getByRole("alert")).toContainText("could not be safely saved");
+  await expect(panel(page).getByRole("alert")).toContainText("could not be saved or read");
   await expect(panel(page).getByRole("alert")).not.toContainText("result is uncertain");
   await expect(panel(page).getByRole("button", { name: "Cancel attempt", exact: true })).toBeDisabled();
   expect(writes).toBe(1);
