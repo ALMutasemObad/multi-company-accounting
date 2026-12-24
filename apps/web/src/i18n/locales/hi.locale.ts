@@ -679,7 +679,7 @@ export const localeDictionary = {
   "employeeExpenses.summary.pending": "समीक्षा में",
   "employeeExpenses.summary.ready": "भुगतान के लिए तैयार",
   "employeeExpenses.submit": "समीक्षा के लिए भेजें",
-  "employeeExpenses.submitConfirm": "इन मदों को स्थिर करके स्वतंत्र जाँचकर्ता को भेजना है?",
+  "employeeExpenses.submitConfirm": "भेजने के बाद दावे की मदें तय हो जाती हैं और आप उन्हें संपादित नहीं कर सकते। जमा करने वाले के अलावा कोई अन्य उपयोगकर्ता इसकी समीक्षा करता है।",
   "employeeExpenses.readyTitle": "मंज़ूर और भुगतान के लिए तैयार",
   "employeeExpenses.readyDescription": "कोई भुगतान वाउचर या जर्नल प्रविष्टि नहीं बनी। इसके लिए स्वीकृत समाशोधन-खाता नीति और Treasury/PostingEngine एकीकरण चाहिए।",
   "employeeExpenses.noReceipt": "रसीद संदर्भ नहीं",
@@ -5430,6 +5430,12 @@ export const localeDictionary = {
   "tradeAction.costingDuplicate.title": "लागत कार्ड की प्रतिलिपि बनाएँ",
   "tradeAction.costingDuplicate.message": "उसी गणना के साथ नया कार्ड बनेगा। चाहें तो नाम बदलकर प्रति सहेजें।",
   "tradeAction.costingDuplicate.confirm": "प्रतिलिपि बनाएँ",
+  "recurringJournals.endDialog.title": "आवर्ती टेम्पलेट समाप्त करें",
+  "recurringJournals.endDialog.confirm": "टेम्पलेट समाप्त करें",
+  "recurringSalesInvoices.endDialog.title": "आवर्ती चालान टेम्पलेट समाप्त करें",
+  "recurringSalesInvoices.endDialog.confirm": "टेम्पलेट समाप्त करें",
+  "employeeExpenses.submitDialog.title": "दावा समीक्षा के लिए भेजें",
+  "employeeExpenses.submitDialog.confirm": "समीक्षा के लिए भेजें",
 } as const;
 
 const locale = { metadata: localeMetadata, dictionary: localeDictionary } satisfies LocaleDefinition;

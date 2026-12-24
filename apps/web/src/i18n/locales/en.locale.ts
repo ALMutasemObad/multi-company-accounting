@@ -679,7 +679,7 @@ export const localeDictionary = {
   "employeeExpenses.summary.pending": "In review",
   "employeeExpenses.summary.ready": "Ready for payment",
   "employeeExpenses.submit": "Send for review",
-  "employeeExpenses.submitConfirm": "Freeze these items and send them to an independent checker?",
+  "employeeExpenses.submitConfirm": "Once sent, the claim's items are fixed and you can't edit them. Another user, not the person who submitted it, reviews it.",
   "employeeExpenses.readyTitle": "Approved and ready for payment",
   "employeeExpenses.readyDescription": "This claim has not been paid. No payment voucher or journal entry was created. Payment is a separate financial step after the financial integration policy is approved.",
   "employeeExpenses.noReceipt": "No receipt reference",
@@ -5430,6 +5430,12 @@ export const localeDictionary = {
   "tradeAction.costingDuplicate.title": "Duplicate cost card",
   "tradeAction.costingDuplicate.message": "A new card with the same calculation will be created. Change the name if you like, then save the copy.",
   "tradeAction.costingDuplicate.confirm": "Duplicate card",
+  "recurringJournals.endDialog.title": "End recurring template",
+  "recurringJournals.endDialog.confirm": "End template",
+  "recurringSalesInvoices.endDialog.title": "End recurring invoice template",
+  "recurringSalesInvoices.endDialog.confirm": "End template",
+  "employeeExpenses.submitDialog.title": "Send claim for review",
+  "employeeExpenses.submitDialog.confirm": "Send for review",
 } as const;
 
 const locale = { metadata: localeMetadata, dictionary: localeDictionary } satisfies LocaleDefinition;

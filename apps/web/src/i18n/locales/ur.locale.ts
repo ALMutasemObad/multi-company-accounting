@@ -679,7 +679,7 @@ export const localeDictionary = {
   "employeeExpenses.summary.pending": "زیر جائزہ",
   "employeeExpenses.summary.ready": "ادائیگی کے لیے تیار",
   "employeeExpenses.submit": "جائزے کے لیے بھیجیں",
-  "employeeExpenses.submitConfirm": "ان مدات کو منجمد کرکے آزاد جانچ کنندہ کو بھیجنا ہے؟",
+  "employeeExpenses.submitConfirm": "بھیجنے کے بعد دعوے کی مدات طے ہو جاتی ہیں اور آپ ان میں ترمیم نہیں کر سکتے۔ جمع کرانے والے کے علاوہ کوئی دوسرا صارف اس کا جائزہ لیتا ہے۔",
   "employeeExpenses.readyTitle": "منظور اور ادائیگی کے لیے تیار",
   "employeeExpenses.readyDescription": "کوئی ادائیگی واؤچر یا جرنل اندراج نہیں بنا۔ اس کے لیے منظور شدہ کلیئرنگ اکاؤنٹ پالیسی اور Treasury/PostingEngine ربط درکار ہے۔",
   "employeeExpenses.noReceipt": "رسید کا حوالہ نہیں",
@@ -5430,6 +5430,12 @@ export const localeDictionary = {
   "tradeAction.costingDuplicate.title": "لاگت کارڈ کی نقل بنائیں",
   "tradeAction.costingDuplicate.message": "اسی حساب کے ساتھ نیا کارڈ بنے گا۔ چاہیں تو نام بدل کر نقل محفوظ کریں۔",
   "tradeAction.costingDuplicate.confirm": "نقل بنائیں",
+  "recurringJournals.endDialog.title": "بار بار چلنے والا سانچہ ختم کریں",
+  "recurringJournals.endDialog.confirm": "سانچہ ختم کریں",
+  "recurringSalesInvoices.endDialog.title": "بار بار والی انوائس کا سانچہ ختم کریں",
+  "recurringSalesInvoices.endDialog.confirm": "سانچہ ختم کریں",
+  "employeeExpenses.submitDialog.title": "دعویٰ جائزے کے لیے بھیجیں",
+  "employeeExpenses.submitDialog.confirm": "جائزے کے لیے بھیجیں",
 } as const;
 
 const locale = { metadata: localeMetadata, dictionary: localeDictionary } satisfies LocaleDefinition;
