@@ -5462,6 +5462,21 @@ export const localeDictionary = {
   "peopleAdminAction.voidInvoice.title": "إلغاء الفاتورة {value1}",
   "peopleAdminAction.voidInvoice.message": "تُوسم الفاتورة بأنها ملغاة مع سببك. الفاتورة التي عليها دفعات لا يمكن إلغاؤها.",
   "peopleAdminAction.voidInvoice.confirm": "إلغاء الفاتورة",
+  "tradeAction.deactivate.title": "تعطيل «{value1}»",
+  "tradeAction.deactivate.message": "لن يعود متاحًا للسجلات الجديدة، وتبقى السجلات الحالية كما هي.",
+  "tradeAction.deactivate.confirm": "تعطيل",
+  "tradeAction.addressDelete.title": "حذف العنوان «{value1}»",
+  "tradeAction.addressDelete.message": "سيُحذف هذا العنوان نهائيًا، ولا يمكن التراجع عن ذلك.",
+  "tradeAction.addressDelete.confirm": "حذف العنوان",
+  "tradeAction.countUndo.title": "التراجع عن إدخال «{value1}»",
+  "tradeAction.countUndo.message": "ستُلغى كمية هذا الإدخال من إجمالي الصنف، ويبقى الإدخال ظاهرًا في سجل العد مع السبب.",
+  "tradeAction.countUndo.confirm": "التراجع عن الإدخال",
+  "tradeAction.costingSave.title": "حفظ بطاقة التكلفة",
+  "tradeAction.costingSave.message": "اختر اسمًا تجد به هذه البطاقة لاحقًا في قائمة البطاقات المحفوظة.",
+  "tradeAction.costingSave.confirm": "حفظ البطاقة",
+  "tradeAction.costingDuplicate.title": "نسخ بطاقة التكلفة",
+  "tradeAction.costingDuplicate.message": "ستُنشأ بطاقة جديدة بنفس الحساب. عدّل الاسم إن أردت، ثم احفظ النسخة.",
+  "tradeAction.costingDuplicate.confirm": "نسخ البطاقة",
 } as const;
 
 const locale = { metadata: localeMetadata, dictionary: localeDictionary } satisfies LocaleDefinition;

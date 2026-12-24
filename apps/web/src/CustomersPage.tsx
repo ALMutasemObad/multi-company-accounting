@@ -1,3 +1,4 @@
+import { useActionDialog } from "./ActionDialog";
 import {
   localizedReferenceName,
   translate as t } from "./i18n";
@@ -32,6 +33,7 @@ type Notice = (message: string, tone?: "success" | "error") => void;
 
 export function CustomersPage({ notify }: { notify: Notice }) {
   const { permissionSet } = useAuthorization();
+  const { dialog: actionDialog, ask: askAction } = useActionDialog();
   const managePolicy = actionPermissionPolicies.customers.manage;
   const canManage = allows(permissionSet, managePolicy);
   const [items, setItems] = useState<Customer[]>([]);
@@ -98,10 +100,10 @@ export function CustomersPage({ notify }: { notify: Notice }) {
   }
 
   async function deactivate() {
-    if (!canManage || !selected || !window.confirm(t("pages.customers.003", { value1: localizedReferenceName(selected) })))
-      return;
-    const reason = window.prompt(t("pages.customers.004"));
-    if (!reason || reason.trim().length < 3) return;
+    if (!canManage || !selected) return;
+    const answer = await askAction({ title: t("tradeAction.deactivate.title", { value1: localizedReferenceName(selected) }), message: t("tradeAction.deactivate.message"), confirmLabel: t("tradeAction.deactivate.confirm"), danger: true, reason: { label: t("actionDialog.reason") } });
+    if (!answer) return;
+    const reason = answer.reason;
     try {
       await api(`/customers/${selected.id}/deactivate`, {
         method: "POST",
@@ -116,7 +118,9 @@ export function CustomersPage({ notify }: { notify: Notice }) {
   }
 
   async function removeAddress(address: Address) {
-    if (!canManage || !selected || !window.confirm(t("pages.customers.007"))) return;
+    if (!canManage || !selected) return;
+    const answer = await askAction({ title: t("tradeAction.addressDelete.title", { value1: address.line1 }), message: t("tradeAction.addressDelete.message"), confirmLabel: t("tradeAction.addressDelete.confirm"), danger: true });
+    if (!answer) return;
     try {
       await api<void>(
         `/customers/${selected.id}/addresses/${address.id}`,
@@ -274,6 +278,7 @@ export function CustomersPage({ notify }: { notify: Notice }) {
           }}
         />
       )}
+      {actionDialog}
     </section>
   );
 }

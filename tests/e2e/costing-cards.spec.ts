@@ -77,7 +77,12 @@ test("previews a costing, saves it as a card, and reopens it without posting an 
   const cardDetail = () => ({ ...cardSummary(), calculation: saved.card!.calculation, result: resultFor(saved.card!.calculation) });
 
   await page.addInitScript(() => localStorage.setItem("mcap.locale", "en"));
-  page.on("dialog", (dialog) => void dialog.accept("E2E-PC-Card"));
+  // ADR-131: the card name is asked in the in-app dialog; a native browser dialog is a regression.
+  const nativeDialogs: string[] = [];
+  page.on("dialog", async (dialog) => {
+    nativeDialogs.push(dialog.type());
+    await dialog.dismiss();
+  });
   await page.route("**/api/v1/**", async (route) => {
     const request = route.request();
     const url = new URL(request.url());
@@ -147,7 +152,12 @@ test("previews a costing, saves it as a card, and reopens it without posting an 
   expect(mutations).toEqual(["POST /costing/preview"]);
 
   await page.getByRole("button", { name: "Save as card" }).click();
+  const saveQuestion = page.getByRole("dialog", { name: "Save cost card" });
+  await expect(saveQuestion).toBeVisible();
+  await saveQuestion.getByLabel("Card name").fill("E2E-PC-Card");
+  await saveQuestion.getByRole("button", { name: "Save card", exact: true }).click();
   await expect(page.getByRole("status").filter({ hasText: "Cost card saved." })).toBeVisible();
+  expect(nativeDialogs).toEqual([]);
   await expect(page.getByText("Editing: E2E-PC-Card")).toBeVisible();
   expect(saved.card?.name).toBe("E2E-PC-Card");
   expect(saved.card?.calculation).toEqual(previewBodies[0]);
