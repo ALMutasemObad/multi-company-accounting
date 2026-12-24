@@ -3,3 +3,58 @@
 .leave-requests-workspace h2 { margin: 0; font-size: 1.15rem; }
 .leave-requests-workspace td small { display: block; }
 .status-chip.pending_approval { background: var(--gold-soft); color: var(--green-950); }
+
+/* Phone cards instead of a clipped table (task 55): reordering columns would
+   still hide the rest behind horizontal scrolling, and the balance and the
+   actions live in two different tables competing for the first slots. A card
+   per row keeps the current balance and every action visible at 390px with
+   each field named by its column heading (data-label). */
+@media (max-width: 600px) {
+  .leave-requests-workspace .data-table-wrap {
+    --wrap-shadow: 0 0 0 transparent;
+    overflow: visible;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+  }
+  .leave-requests-workspace .data-table { display: block; width: 100%; min-width: 0; }
+  .leave-requests-workspace .data-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+  }
+  .leave-requests-workspace .data-table tbody { display: grid; gap: .8rem; }
+  .leave-requests-workspace .data-table tr {
+    display: grid;
+    gap: .15rem;
+    padding: .8rem 1rem;
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    background: var(--surface);
+    box-shadow: 0 8px 30px rgba(24, 53, 45, .045);
+  }
+  .leave-requests-workspace .data-table th,
+  .leave-requests-workspace .data-table td {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: .4rem 0;
+    border-bottom: 1px solid #edf1ef;
+    text-align: end;
+  }
+  .leave-requests-workspace .data-table tr > :last-child { border-bottom: 0; }
+  .leave-requests-workspace .data-table [data-label]::before {
+    content: attr(data-label);
+    color: #657972;
+    font-size: .76rem;
+    font-weight: 700;
+    text-align: start;
+    white-space: nowrap;
+  }
+  .leave-requests-workspace .leave-balance-remaining strong { font-size: 1.15rem; }
+  .leave-requests-workspace .data-table .inline-actions { flex-wrap: wrap; justify-content: flex-end; white-space: normal; }
+}

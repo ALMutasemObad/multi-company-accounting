@@ -130,8 +130,9 @@ test('employee home guidance has no commercial read, and errors never advertise 
   let reads = 0;
   await page.route('**/api/v1/subscription?*', route => { reads += 1; return route.fulfill({ status: 503, json: { code: 'UNAVAILABLE' } }); });
   await page.goto('/#home');
-  await expect(page.locator('.subscription-upgrade-banner')).toBeVisible();
-  await expect(page.locator('.subscription-upgrade-banner .subscription-upgrade-button')).toHaveCount(0);
+  await expect(page.locator('.retail-home')).toBeVisible();
+  // Without subscription permissions the card does not appear at all.
+  await expect(page.locator('.subscription-upgrade-banner')).toHaveCount(0);
   expect(reads).toBe(0);
   await page.unroute('**/api/v1/auth/me');
   await page.reload();

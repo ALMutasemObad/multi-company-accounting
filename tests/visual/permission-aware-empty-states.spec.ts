@@ -6,6 +6,11 @@ type EmptyStateCase = {
   actionPermission: string;
   headerAction: string;
   emptyAction: string;
+  // Task 54: receipts and payments keep a single create button in the page
+  // header; their empty state points to it in words and has no button of its
+  // own. Suppliers are outside that task and still offer the empty-state action.
+  emptyActionVisible: boolean;
+  neutralDescription: string;
   createDescription: string;
 };
 
@@ -16,6 +21,8 @@ const cases: EmptyStateCase[] = [
     actionPermission: "suppliers.manage",
     headerAction: "New supplier",
     emptyAction: "Add supplier",
+    emptyActionVisible: true,
+    neutralDescription: "No matching results.",
     createDescription: "Add the first supplier to begin recording payment vouchers.",
   },
   {
@@ -24,7 +31,9 @@ const cases: EmptyStateCase[] = [
     actionPermission: "receipts.create",
     headerAction: "New receipt voucher",
     emptyAction: "Create voucher",
-    createDescription: "Create a voucher to record a customer collection or direct receipt to an account.",
+    emptyActionVisible: false,
+    neutralDescription: "Records will appear here once they are created.",
+    createDescription: "Create a voucher to record a customer collection or direct receipt to an account. Use the “New receipt voucher” button at the top of the page to get started.",
   },
   {
     route: "payments",
@@ -32,7 +41,9 @@ const cases: EmptyStateCase[] = [
     actionPermission: "payments.create",
     headerAction: "New payment voucher",
     emptyAction: "Create voucher",
-    createDescription: "Create a new voucher to record a payment to a supplier or a direct disbursement to an account.",
+    emptyActionVisible: false,
+    neutralDescription: "Records will appear here once they are created.",
+    createDescription: "Create a new voucher to record a payment to a supplier or a direct disbursement to an account. Use the “New payment voucher” button at the top of the page to get started.",
   },
 ];
 
@@ -85,7 +96,7 @@ test("view-only users see neutral empty states and no create actions", async ({ 
     const scenarioPage = await openCase(context, emptyStateCase);
     const emptyState = scenarioPage.locator(".empty-state");
 
-    await expect(emptyState.locator("p")).toHaveText("No matching results.");
+    await expect(emptyState.locator("p")).toHaveText(emptyStateCase.neutralDescription);
     await expect(emptyState).not.toContainText(emptyStateCase.createDescription);
     await expect(scenarioPage.getByRole("button", { name: emptyStateCase.headerAction, exact: true })).toHaveCount(0);
     await expect(emptyState.getByRole("button", { name: emptyStateCase.emptyAction, exact: true })).toHaveCount(0);
@@ -107,7 +118,13 @@ test("the exact manage or create permission restores the existing guidance and a
 
     await expect(emptyState.locator("p")).toHaveText(emptyStateCase.createDescription);
     await expect(scenarioPage.getByRole("button", { name: emptyStateCase.headerAction, exact: true })).toBeVisible();
-    await expect(emptyState.getByRole("button", { name: emptyStateCase.emptyAction, exact: true })).toBeVisible();
+    if (emptyStateCase.emptyActionVisible) {
+      await expect(emptyState.getByRole("button", { name: emptyStateCase.emptyAction, exact: true })).toBeVisible();
+    } else {
+      // One create button only: the header's. The empty state has none.
+      await expect(emptyState.getByRole("button")).toHaveCount(0);
+      await expect(scenarioPage.getByRole("button", { name: emptyStateCase.headerAction, exact: true })).toHaveCount(1);
+    }
     expect(fixture.writes).toEqual([]);
     await scenarioPage.close();
   }
