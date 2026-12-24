@@ -47,7 +47,9 @@ import type {
   } from "./types";
 import {
   Button,
-  EmptyState,
+  FilterField,
+  ListEmptyState,
+  SearchFilter,
   Icon,
   Modal,
   Pagination,
@@ -198,37 +200,37 @@ export function ReceiptsPage({ notify }: { notify: Notice }) {
     }
   }
 
+  const filtersActive = Boolean(submittedSearch || status || dateFrom || dateTo);
+  function clearFilters() {
+    setPage(1);
+    setSearch("");
+    setSubmittedSearch("");
+    setStatus("");
+    setDateFrom("");
+    setDateTo("");
+  }
+
   return (
     <section className="workspace-page">
       <PageHeader kicker={t("pages.receipts.013")} title={t("pages.receipts.014")} description={t("pages.payments.015")} actions={<Can policy={permissions.create}><Button icon="plus" onClick={() => setForm("create")}>{t("pages.receipts.016")}</Button></Can>} />
 
       <div className="toolbar receipt-filters">
-        <form
-          className="search-box"
-          onSubmit={(event) => {
-            event.preventDefault();
-            setPage(1);
-            setSubmittedSearch(search.trim());
-          }}
-        >
-          <Icon name="search" size={18} />
-          <input
-            aria-label={t("pages.receipts.017")}
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            placeholder={t("pages.payments.018")}
-          />
-          <button type="submit">{t("pages.accounts.026")}</button>
-        </form>
-        <select aria-label={t("pages.payments.020")} value={status} onChange={(event) => { setPage(1); setStatus(event.target.value); }}>
-          <option value="">{t("pages.accounts.027")}</option>
-          <option value="DRAFT">{t("pages.dashboard.044")}</option>
-          <option value="POSTED">{t("pages.dashboard.045")}</option>
-          <option value="CANCELLED">{t("pages.dashboard.046")}</option>
-          <option value="REVERSED">{t("pages.dashboard.047")}</option>
-        </select>
-        <label className="date-filter"><span>{t("pages.dashboard.013")}</span><input type="date" value={dateFrom} onChange={(event) => { setPage(1); setDateFrom(event.target.value); }} /></label>
-        <label className="date-filter"><span>{t("pages.dashboard.014")}</span><input type="date" value={dateTo} onChange={(event) => { setPage(1); setDateTo(event.target.value); }} /></label>
+        <SearchFilter label={t("pages.receipts.017")} placeholder={t("pages.payments.018")} value={search} onChange={setSearch} onSubmit={() => { setPage(1); setSubmittedSearch(search.trim()); }} />
+        <FilterField label={t("pages.payments.020")}>
+          <select aria-label={t("pages.payments.020")} value={status} onChange={(event) => { setPage(1); setStatus(event.target.value); }}>
+            <option value="">{t("pages.accounts.027")}</option>
+            <option value="DRAFT">{t("pages.dashboard.044")}</option>
+            <option value="POSTED">{t("pages.dashboard.045")}</option>
+            <option value="CANCELLED">{t("pages.dashboard.046")}</option>
+            <option value="REVERSED">{t("pages.dashboard.047")}</option>
+          </select>
+        </FilterField>
+        <FilterField label={t("listToolbar.dateFrom")}>
+          <input aria-label={t("listToolbar.dateFrom")} type="date" value={dateFrom} onChange={(event) => { setPage(1); setDateFrom(event.target.value); }} />
+        </FilterField>
+        <FilterField label={t("listToolbar.dateTo")}>
+          <input aria-label={t("listToolbar.dateTo")} type="date" value={dateTo} onChange={(event) => { setPage(1); setDateTo(event.target.value); }} />
+        </FilterField>
       </div>
 
       {error ? (
@@ -239,10 +241,13 @@ export function ReceiptsPage({ notify }: { notify: Notice }) {
       ) : loading ? (
         <Spinner label={t("pages.receipts.029")} />
       ) : items.length === 0 ? (
-        <EmptyState
+        <ListEmptyState
+          filtered={filtersActive}
           title={t("pages.receipts.030")}
-          description={allows(permissionSet, permissions.create) ? t("pages.receipts.031") : t("referencePicker.empty")}
-          action={<Can policy={permissions.create}><Button icon="plus" onClick={() => setForm("create")}>{t("pages.payments.032")}</Button></Can>}
+          description={allows(permissionSet, permissions.create) ? t("pages.receipts.031") : t("listToolbar.emptyDescription")}
+          createActionLabel={allows(permissionSet, permissions.create) ? t("pages.receipts.016") : undefined}
+          onClearFilters={clearFilters}
+          icon="receipts"
         />
       ) : (
         <>
