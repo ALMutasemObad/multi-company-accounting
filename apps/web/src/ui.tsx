@@ -299,6 +299,61 @@ export function TableRegion({
   );
 }
 
+/** Which inline edges of a scrollable table still hide content, in reading direction. */
+export function tableClipState(scrollLeft: number, scrollWidth: number, clientWidth: number, rtl: boolean) {
+  const max = scrollWidth - clientWidth;
+  if (max <= 1) return { clippedStart: false, clippedEnd: false };
+  // RTL scrollLeft runs 0 to -max in current browsers; LTR runs 0 to max.
+  const offset = Math.min(max, Math.max(0, rtl ? -scrollLeft : scrollLeft));
+  return { clippedStart: offset > 1, clippedEnd: offset < max - 1 };
+}
+
+function markTableClip(element: HTMLElement) {
+  const { clippedStart, clippedEnd } = tableClipState(
+    element.scrollLeft, element.scrollWidth, element.clientWidth,
+    getComputedStyle(element).direction === "rtl",
+  );
+  for (const [name, clipped] of [["data-clipped-start", clippedStart], ["data-clipped-end", clippedEnd]] as const) {
+    if (clipped && element.getAttribute(name) !== "true") element.setAttribute(name, "true");
+    if (!clipped && element.hasAttribute(name)) element.removeAttribute(name);
+  }
+}
+
+/**
+ * Edge shadows for every horizontally scrollable table (.data-table-wrap),
+ * including the many raw regions that do not go through TableRegion.
+ * The shadow sits on the clipped edge in reading direction and leaves
+ * once the reader reaches that end; styles.css draws it from the marks.
+ */
+export function TableScrollShadows() {
+  useEffect(() => {
+    let frame = 0;
+    const scan = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        document.querySelectorAll<HTMLElement>(".data-table-wrap").forEach(markTableClip);
+      });
+    };
+    const onScroll = (event: Event) => {
+      if (event.target instanceof HTMLElement && event.target.classList.contains("data-table-wrap")) {
+        markTableClip(event.target);
+      }
+    };
+    scan();
+    document.addEventListener("scroll", onScroll, true);
+    window.addEventListener("resize", scan);
+    const observer = new MutationObserver(scan);
+    observer.observe(document.body, { childList: true, subtree: true });
+    return () => {
+      cancelAnimationFrame(frame);
+      document.removeEventListener("scroll", onScroll, true);
+      window.removeEventListener("resize", scan);
+      observer.disconnect();
+    };
+  }, []);
+  return null;
+}
+
 export function Pagination({
   page,
   totalPages,
@@ -311,7 +366,8 @@ export function Pagination({
   onChange: (page: number) => void;
 }) {
   const { formatNumber, t } = useI18n();
-  if (!total) return null;
+  // One page needs no navigation; the results count alone is noise on a phone.
+  if (!total || totalPages <= 1) return null;
   return (
     <div className="pagination" aria-label={t("common.paginationNavigation")}>
       <span>{t("common.results", { total: formatNumber(total) })}</span>
