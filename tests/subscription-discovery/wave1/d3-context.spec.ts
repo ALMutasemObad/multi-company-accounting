@@ -122,7 +122,7 @@ test('D3: confirmation after a shared-session switch sends only the captured A p
     await other.locator('.company-grid button').nth(1).click();
     await expect(other.locator('.company-badge')).toContainText('QA Company B');
     await page.getByRole('button', { name: confirmName, exact: true }).click();
-    await expect(page.locator('.subscription-context-notice')).toContainText('outcome remains uncertain');
+    await expect(page.locator('.subscription-context-notice')).toContainText('The result of the previous attempt is not known yet');
     expect(commands).toHaveLength(1);
     expect(JSON.parse(commands[0]!.body!)).toMatchObject({ expectedCompanyId: '1', subscriptionVersion: fixture.snapshot.subscription.version });
     expect(authReads).toBe(initialAuthReads); // No racy auth GET before the command.
@@ -201,7 +201,7 @@ for (const refusal of ['FORBIDDEN', 'INVALID_CSRF'] as const) {
       await other.locator('.company-grid button').nth(1).click();
       await expect(other.locator('.company-badge')).toContainText('QA Company B');
       await retry.click();
-      await expect(page.locator('.subscription-context-notice')).toContainText('outcome remains uncertain');
+      await expect(page.locator('.subscription-context-notice')).toContainText('The result of the previous attempt is not known yet');
       await expect(retry).toBeDisabled();
       expect(await rememberedBytes(page, fixture.scope)).toBe(original);
       expect(commands).toHaveLength(2); expect(commands[1]).toEqual(commands[0]);

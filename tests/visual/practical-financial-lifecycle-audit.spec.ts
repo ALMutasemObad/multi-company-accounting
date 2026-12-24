@@ -286,13 +286,11 @@ test("documents post, reverse and remain traceable into journal reports", async 
   const fixture = await configureLifecycle(page);
   await page.clock.install({ time: new Date("2026-09-08T22:30:00.000Z") });
   const reversalPromptDefaults: string[] = [];
+  // ADR-131: post and reverse are asked in the in-app dialog; a native dialog is a regression.
+  const nativeDialogs: string[] = [];
   page.on("dialog", async (dialog) => {
-    if (dialog.type() === "confirm") return dialog.accept();
-    if (dialog.defaultValue()) {
-      reversalPromptDefaults.push(dialog.defaultValue());
-      return dialog.accept(dialog.defaultValue());
-    }
-    return dialog.accept("Synthetic lifecycle reversal");
+    nativeDialogs.push(dialog.type());
+    await dialog.dismiss();
   });
 
   const documents = [
@@ -308,12 +306,18 @@ test("documents post, reverse and remain traceable into journal reports", async 
     let modal = page.locator(".modal");
     await expect(modal).toBeVisible();
     await modal.getByRole("button", { name: "Post", exact: true }).click();
+    const postQuestion = page.getByRole("dialog", { name: `Post document ${document.number}` });
+    await postQuestion.getByRole("button", { name: "Post", exact: true }).click();
     await expect(page.getByRole("row", { name: new RegExp(document.number, "u") })).toContainText("Posted");
 
     await page.getByRole("button", { name: document.number, exact: true }).click();
     modal = page.locator(".modal");
     await expect(modal).toBeVisible();
     await modal.getByRole("button", { name: document.reverse, exact: true }).click();
+    const reverseQuestion = page.getByRole("dialog", { name: `Reverse document ${document.number}` });
+    reversalPromptDefaults.push(await reverseQuestion.getByLabel("Reversal date").inputValue());
+    await reverseQuestion.getByLabel("Reason").fill("Synthetic lifecycle reversal");
+    await reverseQuestion.getByRole("button", { name: "Reverse document", exact: true }).click();
     await expect(page.getByRole("row", { name: new RegExp(document.number, "u") })).toContainText("Reversed");
   }
 
@@ -334,6 +338,7 @@ test("documents post, reverse and remain traceable into journal reports", async 
   // company's calendar date across the UTC midnight boundary.
   expect(dateInTimeZone("2026-09-08T22:30:00.000Z", "Asia/Riyadh")).toBe("2026-09-09");
   expect(reversalPromptDefaults).toEqual(["2026-09-09", "2026-09-09", "2026-09-09", "2026-09-09"]);
+  expect(nativeDialogs).toEqual([]);
 
   await openView(page, "reports", "Indirect cash flow statement");
   await page.getByRole("tab", { name: "Journal", exact: true }).click();

@@ -1,3 +1,4 @@
+import { formatCalendarDate } from "./date-display";
 import { useActiveBranches } from "./BranchesPanel";
 import { DocumentBranchTag } from "./DocumentBranchTag";
 import {
@@ -56,6 +57,7 @@ import type { Account,
   TaxRate,
   Warehouse } from "./types";
 import { ReferenceCombobox } from "./ReferenceCombobox";
+import { documentCommandDialog, useActionDialog } from "./ActionDialog";
 import { PurchaseOrdersPanel } from "./PurchaseOrdersPanel";
 import { PurchaseRequestsPanel } from "./PurchaseRequestsPanel";
 import {
@@ -64,6 +66,9 @@ import {
 } from "./InventoryBarcodeScanner";
 import { Button,
   EmptyState,
+  FilterField,
+  ListEmptyState,
+  SearchFilter,
   Modal,
   Pagination,
   Spinner,
@@ -94,7 +99,7 @@ export function PurchaseInvoicesPage({ notify }: { notify: Notice }) {
   const [selected, setSelected] = useState<PurchaseInvoice | null>(null);
   const [form, setForm] = useState<{ type: InvoiceType; invoice: PurchaseInvoice | null } | null>(null);
   const [references, setReferences] = useState<References>(emptyReferences);
-  const availableSections = availableDocumentTabs(allows(permissionSet, endpointPermissionPolicies.payablesAging));
+  const availableSections = availableDocumentTabs({ aging: allows(permissionSet, endpointPermissionPolicies.payablesAging), purchaseRequests: permissionSet.has("purchase_requests.view"), purchaseOrders: permissionSet.has("purchase_orders.view") });
   const activeSection = resolveDocumentTab(section, availableSections);
 
   const load = useCallback(async () => {
@@ -146,37 +151,54 @@ export function PurchaseInvoicesPage({ notify }: { notify: Notice }) {
     catch (cause) { notify(cause instanceof Error ? cause.message : t("pages.purchase-invoices.003"), "error"); }
   }
 
+  const { dialog: actionDialog, ask: askAction } = useActionDialog();
   async function command(operation: "post" | "cancel" | "reverse", invoice: PurchaseInvoice) {
     if (!allows(permissionSet, permissions[operation])) return;
     const action = { post: t("pages.manual-journals.004"), cancel: t("pages.accounts.065"), reverse: t("pages.manual-journals.006") }[operation];
-    if (!window.confirm(t("pages.purchase-invoices.007", { value1: action, value2: invoice.document.documentNumber }))) return;
-    const reason = operation === "post" ? "" : window.prompt(t("pages.purchase-invoices.008", { value1: action }));
-    if (operation !== "post" && (!reason || reason.trim().length < 3)) return;
-    const reversalDate = operation === "reverse" ? window.prompt(t("pages.purchase-invoices.009"), companyCalendarDate(selectedCompany?.timezone)) : "";
-    if (operation === "reverse" && !reversalDate) return;
+    const answer = await askAction(documentCommandDialog(t, operation, invoice.document.documentNumber, companyCalendarDate(selectedCompany?.timezone)));
+    if (!answer) return;
+    const { reason, date: reversalDate } = answer;
     try {
       await api(`/purchase-invoices/${invoice.id}/${operation}`, { method: "POST", idempotencyKey: operation === "cancel" ? undefined : idempotencyKey(operation, invoice.id), body: JSON.stringify({ version: invoice.document.version, ...(reason ? { reason: reason.trim() } : {}), ...(reversalDate ? { reversalDate } : {}) }) });
       notify(t("pages.purchase-invoices.010", { value1: action })); setSelected(null); await Promise.all([load(), loadReferences()]);
     } catch (cause) { notify(cause instanceof Error ? cause.message : t("pages.fiscal.008"), "error"); await openDetails(invoice.id); }
   }
 
+  const filtersActive = Boolean(submittedSearch || documentType || status);
+  function clearFilters() {
+    setPage(1);
+    setSearch("");
+    setSubmittedSearch("");
+    setDocumentType("");
+    setStatus("");
+  }
+
   return <section className="workspace-page sales-workspace">
     <PageHeader kicker={t("pages.purchase-invoices.012")} title={t("pages.purchase-invoices.013")} description={t("pages.purchase-invoices.014")} actions={activeSection === "invoices" && <Can policy={permissions.create}><div className="page-actions"><Button variant="secondary" icon="reverse" onClick={() => setForm({ type: "PURCHASE_DEBIT_NOTE", invoice: null })}>{t("pages.purchase-invoices.015")}</Button><Button icon="plus" onClick={() => setForm({ type: "PURCHASE_INVOICE", invoice: null })}>{t("pages.purchase-invoices.016")}</Button></div></Can>} />
     <div className="section-tabs sales-tabs" role="tablist" aria-label={t("pages.purchase-invoices.013")}>
-      {availableSections.map((item) => <button key={item} type="button" id={documentTabId("purchases", item)} role="tab" aria-selected={activeSection === item} aria-controls={documentPanelId("purchases")} tabIndex={activeSection === item ? 0 : -1} className={activeSection === item ? "active" : ""} onClick={() => selectSection(item)} onKeyDown={(event) => moveSection(event, item)}>{t(item === "invoices" ? "pages.purchase-invoices.017" : item === "aging" ? "pages.purchase-invoices.018" : "pages.purchase-invoices.019")}</button>)}
+      {availableSections.map((item) => <button key={item} type="button" id={documentTabId("purchases", item)} role="tab" aria-selected={activeSection === item} aria-controls={documentPanelId("purchases")} tabIndex={activeSection === item ? 0 : -1} className={activeSection === item ? "active" : ""} onClick={() => selectSection(item)} onKeyDown={(event) => moveSection(event, item)}>{t(item === "invoices" ? "pages.purchase-invoices.017" : item === "purchase-requests" ? "purchaseRequests.title" : item === "purchase-orders" ? "purchaseOrders.title" : item === "aging" ? "pages.purchase-invoices.018" : "pages.purchase-invoices.019")}</button>)}
     </div>
     <div id={documentPanelId("purchases")} role="tabpanel" aria-labelledby={documentTabId("purchases", activeSection)}>
     {activeSection === "invoices" && <>
-      <div className="toolbar sales-filters"><form className="search-box" onSubmit={(event) => { event.preventDefault(); setPage(1); setSubmittedSearch(search.trim()); }}><input aria-label={t("pages.purchase-invoices.020")} value={search} onChange={(event) => setSearch(event.target.value)} placeholder={t("pages.purchase-invoices.021")} /><button type="submit">{t("pages.accounts.026")}</button></form><select aria-label={t("pages.purchase-invoices.023")} value={documentType} onChange={(event) => { setPage(1); setDocumentType(event.target.value); }}><option value="">{t("pages.purchase-invoices.024")}</option><option value="PURCHASE_INVOICE">{t("pages.purchase-invoices.025")}</option><option value="PURCHASE_DEBIT_NOTE">{t("pages.purchase-invoices.015")}</option></select><select aria-label={t("pages.purchase-invoices.026")} value={status} onChange={(event) => { setPage(1); setStatus(event.target.value); }}><option value="">{t("pages.accounts.027")}</option><option value="DRAFT">{t("pages.dashboard.044")}</option><option value="POSTED">{t("pages.dashboard.045")}</option><option value="CANCELLED">{t("pages.dashboard.046")}</option><option value="REVERSED">{t("pages.dashboard.047")}</option></select></div>
-      {error ? <div className="error-panel" role="alert"><p>{error}</p><Button variant="secondary" onClick={() => void load()}>{t("pages.accounts.030")}</Button></div> : loading ? <Spinner label={t("pages.purchase-invoices.033")} /> : !items.length ? <EmptyState title={t("pages.purchase-invoices.034")} description={t("pages.purchase-invoices.035")} action={<Can policy={permissions.create}><Button icon="plus" onClick={() => setForm({ type: "PURCHASE_INVOICE", invoice: null })}>{t("pages.purchase-invoices.036")}</Button></Can>} /> : <><div className="data-table-wrap" role="region" tabIndex={0} aria-label={t("common.scrollableTable")}><table className="data-table sales-invoices-table"><thead><tr><th>{t("pages.purchase-invoices.037")}</th><th>{t("pages.accounts.040")}</th><th>{t("pages.purchase-invoices.039")}</th><th>{t("pages.purchase-invoices.040")}</th><th>{t("pages.purchase-invoices.041")}</th><th>{t("pages.purchase-invoices.042")}</th><th>{t("pages.accounts.043")}</th><th></th></tr></thead><tbody>{items.map((invoice) => <tr key={invoice.id}><td><button className="text-link strong" dir="ltr" onClick={() => void openDetails(invoice.id)}>{invoice.document.documentNumber}</button><DocumentBranchTag branchId={invoice.document.branchId} branches={branches} /></td><td>{invoice.document.documentType === "PURCHASE_INVOICE" ? t("pages.purchase-invoices.044") : t("pages.purchase-invoices.015")}</td><td>{invoice.supplierNameSnapshot}</td><td>{invoice.document.documentDate}<small>{t("pages.purchase-invoices.045")}{invoice.dueDate}</small></td><td className="money-cell">{formatMoney(invoice.total)}</td><td className="money-cell">{invoice.document.documentType === "PURCHASE_INVOICE" ? formatMoney(invoice.outstandingAmount) : "—"}</td><td><span className={`status-chip ${invoice.document.status.toLowerCase()}`}>{statusLabel(invoice.document.status)}</span>{invoice.document.status === "POSTED" && invoice.document.documentType === "PURCHASE_INVOICE" && <small>{settlementLabel(invoice.settlementStatus)}</small>}</td><td><Button variant="ghost" onClick={() => void openDetails(invoice.id)}>{t("pages.payments.040")}</Button></td></tr>)}</tbody></table></div><Pagination {...meta} page={page} onChange={setPage} /></>}
+      <div className="toolbar sales-filters">
+        <SearchFilter label={t("pages.purchase-invoices.020")} placeholder={t("pages.purchase-invoices.021")} value={search} onChange={setSearch} onSubmit={() => { setPage(1); setSubmittedSearch(search.trim()); }} />
+        <FilterField label={t("pages.purchase-invoices.023")}>
+          <select aria-label={t("pages.purchase-invoices.023")} value={documentType} onChange={(event) => { setPage(1); setDocumentType(event.target.value); }}><option value="">{t("pages.purchase-invoices.024")}</option><option value="PURCHASE_INVOICE">{t("pages.purchase-invoices.025")}</option><option value="PURCHASE_DEBIT_NOTE">{t("pages.purchase-invoices.015")}</option></select>
+        </FilterField>
+        <FilterField label={t("pages.purchase-invoices.026")}>
+          <select aria-label={t("pages.purchase-invoices.026")} value={status} onChange={(event) => { setPage(1); setStatus(event.target.value); }}><option value="">{t("pages.accounts.027")}</option><option value="DRAFT">{t("pages.dashboard.044")}</option><option value="POSTED">{t("pages.dashboard.045")}</option><option value="CANCELLED">{t("pages.dashboard.046")}</option><option value="REVERSED">{t("pages.dashboard.047")}</option></select>
+        </FilterField>
+      </div>
+      {error ? <div className="error-panel" role="alert"><p>{error}</p><Button variant="secondary" onClick={() => void load()}>{t("pages.accounts.030")}</Button></div> : loading ? <Spinner label={t("pages.purchase-invoices.033")} /> : !items.length ? <ListEmptyState filtered={filtersActive} title={t("pages.purchase-invoices.034")} description={allows(permissionSet, permissions.create) ? t("pages.purchase-invoices.035") : t("listToolbar.emptyDescription")} createActionLabel={allows(permissionSet, permissions.create) ? t("pages.purchase-invoices.016") : undefined} onClearFilters={clearFilters} icon="document" /> : <><div className="data-table-wrap" role="region" tabIndex={0} aria-label={t("common.scrollableTable")}><table className="data-table sales-invoices-table"><thead><tr><th>{t("pages.purchase-invoices.037")}</th><th>{t("pages.accounts.040")}</th><th>{t("pages.purchase-invoices.039")}</th><th>{t("pages.purchase-invoices.040")}</th><th>{t("pages.purchase-invoices.041")}</th><th>{t("pages.purchase-invoices.042")}</th><th>{t("pages.accounts.043")}</th><th></th></tr></thead><tbody>{items.map((invoice) => <tr key={invoice.id}><td><button className="text-link strong" dir="ltr" onClick={() => void openDetails(invoice.id)}>{invoice.document.documentNumber}</button><DocumentBranchTag branchId={invoice.document.branchId} branches={branches} /></td><td>{invoice.document.documentType === "PURCHASE_INVOICE" ? t("pages.purchase-invoices.044") : t("pages.purchase-invoices.015")}</td><td>{invoice.supplierNameSnapshot}</td><td>{formatCalendarDate(invoice.document.documentDate)}<small>{t("pages.purchase-invoices.045")}{formatCalendarDate(invoice.dueDate)}</small></td><td className="money-cell">{formatMoney(invoice.total)}</td><td className="money-cell">{invoice.document.documentType === "PURCHASE_INVOICE" ? formatMoney(invoice.outstandingAmount) : "—"}</td><td><span className={`status-chip ${invoice.document.status.toLowerCase()}`}>{statusLabel(invoice.document.status)}</span>{invoice.document.status === "POSTED" && invoice.document.documentType === "PURCHASE_INVOICE" && <small>{settlementLabel(invoice.settlementStatus)}</small>}</td><td><Button variant="ghost" onClick={() => void openDetails(invoice.id)}>{t("pages.payments.040")}</Button></td></tr>)}</tbody></table></div><Pagination {...meta} page={page} onChange={setPage} /></>}
     </>}
-    {activeSection === "invoices" && permissionSet.has("purchase_requests.view") && <PurchaseRequestsPanel currencies={references.currencies} notify={notify} onOrderCreated={() => setOrdersRevision((value) => value + 1)} />}
-    {activeSection === "invoices" && permissionSet.has("purchase_orders.view") && <PurchaseOrdersPanel key={ordersRevision} periods={references.periods} currencies={references.currencies} notify={notify} onInvoiceCreated={() => void load()} />}
+    {activeSection === "purchase-requests" && <PurchaseRequestsPanel currencies={references.currencies} notify={notify} onOrderCreated={() => setOrdersRevision((value) => value + 1)} />}
+    {activeSection === "purchase-orders" && <PurchaseOrdersPanel key={ordersRevision} periods={references.periods} currencies={references.currencies} notify={notify} onInvoiceCreated={() => void load()} />}
     {activeSection === "aging" && <AgingReport />}
     {activeSection === "taxes" && <TaxRatesPanel notify={notify} />}
     </div>
     {form && allows(permissionSet, form.invoice ? permissions.update : permissions.create) && <InvoiceForm type={form.type} invoice={form.invoice} references={references} onClose={() => setForm(null)} onSaved={async (invoice) => { setForm(null); setSelected(invoice); notify(form.invoice ? t("pages.purchase-invoices.047") : form.type === "PURCHASE_INVOICE" ? t("pages.purchase-invoices.048") : t("pages.purchase-invoices.049")); await Promise.all([load(), loadReferences()]); }} />}
     {selected && !form && <InvoiceDetails invoice={selected} onClose={() => setSelected(null)} onEdit={() => { if (allows(permissionSet, permissions.update)) setForm({ type: selected.document.documentType as InvoiceType, invoice: selected }); }} onCommand={(operation) => void command(operation, selected)} onPrint={() => { if (allows(permissionSet, permissions.print)) void downloadPdf(`/purchase-invoices/${selected.id}/pdf`).catch((cause) => notify(cause instanceof Error ? cause.message : t("pages.purchase-invoices.050"), "error")); }} />}
+    {actionDialog}
   </section>;
 }
 

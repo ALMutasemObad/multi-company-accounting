@@ -50,6 +50,8 @@ test("prepares private payroll and obtains a separate owner approval through the
       }
       const ownerPage = await ownerContext.newPage();
       await login(ownerPage, ownerEmail);
+      // ADR-132: the agreement form opens from the agreements list.
+      await ownerPage.getByRole("button", { name: "Add salary agreement", exact: true }).click();
       await ownerPage.getByRole("combobox", { name: /^Employee/ }).selectOption({ label: "PAYROLL-E2E — موظف اختبار المسير" });
       await ownerPage.getByLabel("Effective from", { exact: true }).fill("2026-01-01");
       await ownerPage.getByLabel("Basic salary (SAR)").fill("7123.45");

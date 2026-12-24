@@ -255,7 +255,7 @@ test("printing a quotation shows its sheet with the quotation data, then unmount
 
   await page.goto("/#sales");
   await expect(page.getByText(e2eCompany.name).first()).toBeVisible();
-  await page.getByText("Quotations and sales orders", { exact: true }).click();
+  await page.getByRole("tab", { name: "Quotations and sales orders", exact: true }).click();
 
   const quotationRow = page.locator("tbody tr").filter({ hasText: quotation.quotationCode });
   await expect(quotationRow).toContainText(quotation.customerName);

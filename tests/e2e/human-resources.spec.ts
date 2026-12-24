@@ -242,11 +242,19 @@ test("a completed mutation refreshes the live selection without restoring its ol
     }
     return respond(route, { code: "NOT_FOUND" }, 404);
   });
-  page.on("dialog", (dialog) => void dialog.accept("Approved leave"));
+  // ADR-131: the status change is asked in the in-app dialog; a native dialog is a regression.
+  const nativeDialogs: string[] = [];
+  page.on("dialog", async (dialog) => {
+    nativeDialogs.push(dialog.type());
+    await dialog.dismiss();
+  });
 
   await page.goto("/#humanResources");
   await expect(page.getByRole("heading", { name: "Mutation Employee" })).toBeVisible();
   await page.getByRole("button", { name: "Put on leave" }).click();
+  const statusQuestion = page.getByRole("dialog", { name: "Change Mutation Employee to On leave" });
+  await statusQuestion.getByLabel("Reason").fill("Approved leave");
+  await statusQuestion.getByRole("button", { name: "Change status", exact: true }).click();
   await expect.poll(() => mutationStarted).toBe(true);
 
   await page.getByRole("button", { name: /Current Employee EMP-000092/u }).click();
@@ -261,6 +269,7 @@ test("a completed mutation refreshes the live selection without restoring its ol
   await expect(page.getByRole("heading", { name: "Mutation Employee" })).toHaveCount(0);
   await expect.poll(() => detailTargets.at(-1)).toBe(employeeB.id);
   expect(transitionTargets).toEqual([employeeA.id]);
+  expect(nativeDialogs).toEqual([]);
 });
 
 test("late employee and filter responses cannot restore a stale actionable record", async ({ page }) => {

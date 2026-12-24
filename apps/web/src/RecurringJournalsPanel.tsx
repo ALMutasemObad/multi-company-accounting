@@ -1,4 +1,5 @@
 import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
+import { useActionDialog } from "./ActionDialog";
 import { api, idempotencyKey } from "./api";
 import { useAuthorization } from "./authorization-context";
 import { formatMoney, statusLabel } from "./domain";
@@ -60,6 +61,7 @@ type Props = { accounts: Account[]; notify: (message: string, tone?: "success" |
 
 // ADR-076: a template writes nothing to the ledger. On a due date a person drafts the manual journal, then posts it as usual.
 export function RecurringJournalsPanel({ accounts, notify, onDrafted }: Props) {
+  const { dialog, ask } = useActionDialog();
   const { permissionSet } = useAuthorization();
   const canManage = permissionSet.has("recurring_journals.manage");
   const canDraft = canManage && permissionSet.has("manual_journals.create");
@@ -84,7 +86,7 @@ export function RecurringJournalsPanel({ accounts, notify, onDrafted }: Props) {
   const refresh = useCallback(() => setRevision((value) => value + 1), []);
 
   async function command(template: RecurringJournal, action: "pause" | "resume" | "end") {
-    if (action === "end" && !window.confirm(t("recurringJournals.endConfirm"))) return;
+    if (action === "end" && !(await ask({ title: t("recurringJournals.endDialog.title"), message: t("recurringJournals.endConfirm"), confirmLabel: t("recurringJournals.endDialog.confirm"), danger: true }))) return;
     try {
       setSelected(await api<RecurringJournal>(`/recurring-journals/${template.id}/${action}`, { method: "POST", body: JSON.stringify({ version: template.version }) }));
       refresh(); notify(t("recurringJournals.saved"), "success");
@@ -141,6 +143,7 @@ export function RecurringJournalsPanel({ accounts, notify, onDrafted }: Props) {
         {selected.status !== "ENDED" && <Button variant="ghost" onClick={() => void command(selected, "end")}>{t("recurringJournals.end")}</Button>}
       </div>}
     </Modal>}
+    {dialog}
   </details>;
 }
 

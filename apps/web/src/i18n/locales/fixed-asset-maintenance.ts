@@ -2,7 +2,7 @@
 export const fixedAssetMaintenanceCopy = {
   ar: {
     view: "الصيانة", title: "سجل صيانة الأصل",
-    description: "إرسال الأصل للصيانة وعودته بتاريخهما ومورده وتكلفته المعلوماتية. لا ينشئ هذا السجل قيدًا ولا ذمة مورد.",
+    description: "سجّل إرسال الأصل للصيانة وعودته وتاريخيهما والمورّد والتكلفة للاطلاع. لا أثر لهذا التسجيل في القيود، ولا ينشئ مبلغًا مستحقًا للمورّد.",
     sentDate: "تاريخ الإرسال", expectedReturnDate: "العودة المتوقعة", returnedDate: "تاريخ العودة",
     vendorName: "المورد", descriptionField: "الوصف", cost: "التكلفة (معلوماتية)", status: "الحالة",
     previousStatus: "الحالة قبل الصيانة", openedBy: "فتحه", actions: "الإجراءات", cancelReason: "سبب الإلغاء",
@@ -28,7 +28,7 @@ export const fixedAssetMaintenanceCopy = {
   },
   en: {
     view: "Maintenance", title: "Asset maintenance log",
-    description: "Sending this asset for maintenance and its return, with dates, vendor and informational cost. This log creates no journal entry and no supplier payable.",
+    description: "Record sending this asset for maintenance and its return, with both dates, the vendor and the cost for reference. This record has no effect on journal entries and creates no amount owed to the vendor.",
     sentDate: "Sent date", expectedReturnDate: "Expected return", returnedDate: "Returned date",
     vendorName: "Vendor", descriptionField: "Description", cost: "Cost (information only)", status: "Status",
     previousStatus: "Status before maintenance", openedBy: "Opened by", actions: "Actions", cancelReason: "Cancel reason",
@@ -54,7 +54,7 @@ export const fixedAssetMaintenanceCopy = {
   },
   ur: {
     view: "مرمت", title: "اثاثہ مرمت لاگ",
-    description: "اس اثاثے کو مرمت کے لیے بھیجنا اور اس کی واپسی، تاریخ، وینڈر اور معلوماتی لاگت کے ساتھ۔ اس لاگ سے جرنل انٹری یا سپلائر واجبات نہیں بنتے۔",
+    description: "اس اثاثے کو مرمت کے لیے بھیجنا اور اس کی واپسی، دونوں تاریخوں، وینڈر اور لاگت سمیت حوالے کے لیے درج کریں۔ اس اندراج کا جرنل اندراجات پر کوئی اثر نہیں اور اس سے وینڈر کا کوئی واجب الادا مبلغ نہیں بنتا۔",
     sentDate: "بھیجنے کی تاریخ", expectedReturnDate: "متوقع واپسی", returnedDate: "واپسی کی تاریخ",
     vendorName: "وینڈر", descriptionField: "تفصیل", cost: "لاگت (صرف معلومات)", status: "حالت",
     previousStatus: "مرمت سے پہلے حالت", openedBy: "کھولنے والا", actions: "اقدامات", cancelReason: "منسوخی کی وجہ",
@@ -80,7 +80,7 @@ export const fixedAssetMaintenanceCopy = {
   },
   hi: {
     view: "मरम्मत", title: "परिसंपत्ति मरम्मत लॉग",
-    description: "इस परिसंपत्ति को मरम्मत के लिए भेजना और उसकी वापसी, तिथि, विक्रेता और सूचनात्मक लागत सहित। इस लॉग से जर्नल प्रविष्टि या आपूर्तिकर्ता देय नहीं बनता।",
+    description: "इस परिसंपत्ति को मरम्मत के लिए भेजना और उसकी वापसी, दोनों तिथियों, विक्रेता और लागत सहित संदर्भ के लिए दर्ज करें। इस रिकॉर्ड का जर्नल प्रविष्टियों पर कोई प्रभाव नहीं है और इससे विक्रेता का कोई देय مبلغ नहीं बनता।",
     sentDate: "भेजने की तिथि", expectedReturnDate: "अपेक्षित वापसी", returnedDate: "वापसी तिथि",
     vendorName: "विक्रेता", descriptionField: "विवरण", cost: "लागत (केवल जानकारी)", status: "स्थिति",
     previousStatus: "मरम्मत से पहले स्थिति", openedBy: "खोला", actions: "कार्रवाइयाँ", cancelReason: "रद्द करने का कारण",
