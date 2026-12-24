@@ -1,5 +1,7 @@
 import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
+import { documentCommandDialog, useActionDialog } from "./ActionDialog";
 import { api, idempotencyKey } from "./api";
+import { companyCalendarDate } from "./company-calendar-date";
 import { useAuthorization } from "./authorization-context";
 import { formatMoney, statusLabel } from "./domain";
 import { localizedReferenceName, translate as t, type TranslationKey } from "./i18n";
@@ -58,7 +60,8 @@ type Props = { periods: FiscalPeriod[]; currencies: Currency[]; notify: (message
 
 // ADR-033: orders carry no ledger effect; an approved order drafts purchase invoices within its open quantities.
 export function PurchaseOrdersPanel({ periods, currencies, notify, onInvoiceCreated }: Props) {
-  const { permissionSet } = useAuthorization();
+  const { permissionSet, selectedCompany } = useAuthorization();
+  const { dialog: actionDialog, ask: askAction } = useActionDialog();
   const canManage = permissionSet.has("purchase_orders.manage");
   const canInvoice = permissionSet.has("purchase_invoices.create");
   const canReceive = permissionSet.has("purchase_orders.receive");
@@ -79,8 +82,9 @@ export function PurchaseOrdersPanel({ periods, currencies, notify, onInvoiceCrea
   const refresh = useCallback(() => setRevision((value) => value + 1), []);
 
   async function cancelReceipt(order: PurchaseOrder, receipt: PurchaseOrder["receipts"][number]) {
-    const reason = window.prompt(t("purchaseOrders.cancelReceiptReason"));
-    if (!reason || reason.trim().length < 3) return;
+    const answer = await askAction(documentCommandDialog(t, "cancel", receipt.code, companyCalendarDate(selectedCompany?.timezone)));
+    if (!answer) return;
+    const reason = answer.reason;
     try {
       const updated = await api<PurchaseOrder>(`/purchase-orders/${order.id}/receipts/${receipt.id}/cancel`, { method: "POST", body: JSON.stringify({ version: receipt.version, reason: reason.trim() }) });
       setSelected(updated); refresh(); notify(t("purchaseOrders.saved"));
@@ -88,8 +92,12 @@ export function PurchaseOrdersPanel({ periods, currencies, notify, onInvoiceCrea
   }
 
   async function command(order: PurchaseOrder, action: "approve" | "close" | "cancel") {
-    const reason = action === "cancel" ? window.prompt(t("purchaseOrders.cancelReason")) : "";
-    if (action === "cancel" && (!reason || reason.trim().length < 3)) return;
+    let reason = "";
+    if (action === "cancel") {
+      const answer = await askAction(documentCommandDialog(t, "cancel", order.code, companyCalendarDate(selectedCompany?.timezone)));
+      if (!answer) return;
+      reason = answer.reason;
+    }
     try {
       const updated = await api<PurchaseOrder>(`/purchase-orders/${order.id}/${action}`, { method: "POST", body: JSON.stringify({ version: order.version, ...(reason ? { reason: reason.trim() } : {}) }) });
       setSelected(updated); refresh(); notify(t("purchaseOrders.saved"));
@@ -112,6 +120,7 @@ export function PurchaseOrdersPanel({ periods, currencies, notify, onInvoiceCrea
     {selected && <OrderDetails order={selected} periods={periods} canManage={canManage} canInvoice={canInvoice} canReceive={canReceive} onClose={() => setSelected(null)} onCommand={(action) => void command(selected, action)}
       onReceived={(order) => { setSelected(order); refresh(); notify(t("purchaseOrders.received")); }} onCancelReceipt={(receipt) => void cancelReceipt(selected, receipt)}
       onInvoiced={(order) => { setSelected(order); refresh(); onInvoiceCreated(); notify(t("purchaseOrders.invoiced")); }} notifyError={(message) => notify(message, "error")} />}
+    {actionDialog}
   </article>;
 }
 

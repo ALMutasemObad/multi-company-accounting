@@ -56,4 +56,13 @@ describe("action dialog (ADR-131)", () => {
     expect(html).not.toContain('type="date"');
     vi.unstubAllGlobals();
   });
+
+  it("starts the reason field from the initial value when one is given", () => {
+    state.locale = "en";
+    vi.stubGlobal("HTMLElement", class {});
+    vi.stubGlobal("document", { activeElement: null });
+    const html = renderToStaticMarkup(<ActionDialog options={{ title: "Duplicate card", message: "A new card is created.", confirmLabel: "Duplicate", reason: { label: "Card name", minLength: 1, initial: "Card — copy" } }} onDone={() => undefined} />);
+    expect(html).toContain("Card — copy");
+    vi.unstubAllGlobals();
+  });
 });

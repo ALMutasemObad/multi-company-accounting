@@ -1,4 +1,5 @@
 import { type FormEvent, useCallback, useEffect, useState } from "react";
+import { useActionDialog } from "./ActionDialog";
 import { ApiError, api, downloadFile, fetchFileBlob } from "./api";
 import { allows, type PermissionPolicy } from "./authorization";
 import { Can, useAuthorization } from "./authorization-context";
@@ -358,6 +359,7 @@ function MovementReversalForm({ movement, onClose, onSaved }: { movement: Invent
 
 function WarehousesPanel({ notify }: { notify: Notice }) {
   const { permissionSet } = useAuthorization();
+  const { dialog: actionDialog, ask: askAction } = useActionDialog();
   const canManage = allows(permissionSet, inventoryPermissionPolicies.manageWarehouses);
   const [items, setItems] = useState<Warehouse[]>([]);
   const [meta, setMeta] = useState<PageMeta>(emptyMeta);
@@ -388,8 +390,9 @@ function WarehousesPanel({ notify }: { notify: Notice }) {
 
   async function deactivate(item: Warehouse) {
     if (!canManage) return;
-    const reason = window.prompt(t("inventory.deactivatePrompt", { name: localizedReferenceName(item) }));
-    if (!reason || reason.trim().length < 3) return;
+    const answer = await askAction({ title: t("tradeAction.deactivate.title", { value1: localizedReferenceName(item) }), message: t("tradeAction.deactivate.message"), confirmLabel: t("tradeAction.deactivate.confirm"), danger: true, reason: { label: t("actionDialog.reason") } });
+    if (!answer) return;
+    const reason = answer.reason;
     try {
       await api(`/warehouses/${item.id}/deactivate`, { method: "POST", body: JSON.stringify({ version: item.version, reason: reason.trim() }) });
       notify(t("inventory.deactivated"));
@@ -404,11 +407,13 @@ function WarehousesPanel({ notify }: { notify: Notice }) {
     {error ? <ErrorPanel error={error} retry={load} /> : loading ? <Spinner label={t("inventory.loading")} /> : !items.length ? <EmptyState title={t("inventory.emptyTitle")} description={t("inventory.emptyDescription")} action={<Can policy={inventoryPermissionPolicies.manageWarehouses}><Button icon="plus" onClick={() => { if (canManage) setForm("new"); }}>{t("inventory.create")}</Button></Can>} /> : <div className="data-table-wrap" role="region" tabIndex={0} aria-label={t("common.scrollableTable")}><table className="data-table"><thead><tr><th>{t("inventory.code")}</th><th>{t("inventory.name")}</th><th>{t("inventory.address")}</th><th>{t("inventory.status")}</th><th>{t("inventory.actions")}</th></tr></thead><tbody>{items.map((item) => <tr key={item.id}><td><strong dir="ltr">{item.code}</strong></td><td><strong>{localizedReferenceName(item)}</strong>{item.nameEn && <small dir="ltr">{item.nameEn}</small>}</td><td>{item.address || "—"}</td><td><Status active={item.isActive} /></td><td><div className="inline-actions"><Can policy={inventoryPermissionPolicies.manageWarehouses}><Button variant="ghost" icon="edit" onClick={() => { if (canManage) setForm(item); }}>{t("inventory.edit")}</Button>{item.isActive && <Button variant="ghost" icon="ban" onClick={() => void deactivate(item)}>{t("inventory.deactivate")}</Button>}</Can></div></td></tr>)}</tbody></table></div>}
     <Pagination {...meta} page={page} onChange={setPage} />
     {form && canManage && <WarehouseForm warehouse={form === "new" ? null : form} onClose={() => setForm(null)} onSaved={async () => { const created = form === "new"; setForm(null); notify(t(created ? "inventory.created" : "inventory.updated")); await load(); }} />}
+    {actionDialog}
   </>;
 }
 
 function UnitsPanel({ notify }: { notify: Notice }) {
   const { permissionSet } = useAuthorization();
+  const { dialog: actionDialog, ask: askAction } = useActionDialog();
   const canManage = allows(permissionSet, inventoryPermissionPolicies.manageCatalog);
   const [items, setItems] = useState<UnitOfMeasure[]>([]);
   const [meta, setMeta] = useState<PageMeta>(emptyMeta);
@@ -439,8 +444,9 @@ function UnitsPanel({ notify }: { notify: Notice }) {
 
   async function deactivate(item: UnitOfMeasure) {
     if (!canManage) return;
-    const reason = window.prompt(t("inventory.units.deactivatePrompt", { name: localizedReferenceName(item) }));
-    if (!reason || reason.trim().length < 3) return;
+    const answer = await askAction({ title: t("tradeAction.deactivate.title", { value1: localizedReferenceName(item) }), message: t("tradeAction.deactivate.message"), confirmLabel: t("tradeAction.deactivate.confirm"), danger: true, reason: { label: t("actionDialog.reason") } });
+    if (!answer) return;
+    const reason = answer.reason;
     try {
       await api(`/units-of-measure/${item.id}/deactivate`, { method: "POST", body: JSON.stringify({ version: item.version, reason: reason.trim() }) });
       notify(t("inventory.units.deactivated"));
@@ -455,6 +461,7 @@ function UnitsPanel({ notify }: { notify: Notice }) {
     {error ? <ErrorPanel error={error} retry={load} /> : loading ? <Spinner label={t("inventory.units.loading")} /> : !items.length ? <EmptyState title={t("inventory.units.emptyTitle")} description={t("inventory.units.emptyDescription")} action={<Can policy={inventoryPermissionPolicies.manageCatalog}><Button icon="plus" onClick={() => { if (canManage) setForm("new"); }}>{t("inventory.units.create")}</Button></Can>} /> : <div className="data-table-wrap" role="region" tabIndex={0} aria-label={t("common.scrollableTable")}><table className="data-table"><thead><tr><th>{t("inventory.code")}</th><th>{t("inventory.units.name")}</th><th>{t("inventory.units.decimals")}</th><th>{t("inventory.status")}</th><th>{t("inventory.actions")}</th></tr></thead><tbody>{items.map((item) => <tr key={item.id}><td><strong dir="ltr">{item.code}</strong></td><td><strong>{localizedReferenceName(item)}</strong>{item.nameEn && <small dir="ltr">{item.nameEn}</small>}</td><td>{item.decimalPlaces}</td><td><Status active={item.isActive} /></td><td><div className="inline-actions"><Can policy={inventoryPermissionPolicies.manageCatalog}><Button variant="ghost" icon="edit" onClick={() => { if (canManage) setForm(item); }}>{t("inventory.edit")}</Button>{item.isActive && <Button variant="ghost" icon="ban" onClick={() => void deactivate(item)}>{t("inventory.deactivate")}</Button>}</Can></div></td></tr>)}</tbody></table></div>}
     <Pagination {...meta} page={page} onChange={setPage} />
     {form && canManage && <UnitForm unit={form === "new" ? null : form} onClose={() => setForm(null)} onSaved={async () => { const created = form === "new"; setForm(null); notify(t(created ? "inventory.units.created" : "inventory.units.updated")); await load(); }} />}
+    {actionDialog}
   </>;
 }
 
@@ -548,6 +555,7 @@ function ItemsPanel({ notify }: { notify: Notice }) {
 
 function BarcodeManager({ item, notify, onClose }: { item: InventoryItem; notify: Notice; onClose: () => void }) {
   const { permissionSet } = useAuthorization();
+  const { dialog: actionDialog, ask: askAction } = useActionDialog();
   const canView = canViewInventoryBarcodes(permissionSet);
   const canManage = canManageInventoryItemBarcodes(permissionSet, item.isActive);
   const [barcodes, setBarcodes] = useState<InventoryItemBarcode[]>([]);
@@ -610,12 +618,9 @@ function BarcodeManager({ item, notify, onClose }: { item: InventoryItem; notify
 
   async function deactivate(barcode: InventoryItemBarcode) {
     if (!canManage || busyBarcodeId) return;
-    const reason = window.prompt(t("inventory.barcodes.deactivatePrompt", { value: barcode.value }));
-    if (reason === null) return;
-    if (reason.trim().length < 3) {
-      setCommandError(t("inventory.barcodes.reasonTooShort"));
-      return;
-    }
+    const answer = await askAction({ title: t("tradeAction.deactivate.title", { value1: barcode.value }), message: t("tradeAction.deactivate.message"), confirmLabel: t("tradeAction.deactivate.confirm"), danger: true, reason: { label: t("actionDialog.reason") } });
+    if (!answer) return;
+    const reason = answer.reason;
     setBusyBarcodeId(barcode.id);
     setCommandError("");
     try {
@@ -720,6 +725,7 @@ function BarcodeManager({ item, notify, onClose }: { item: InventoryItem; notify
     </section>}
     {error ? <ErrorPanel error={error} retry={load} /> : loading ? <Spinner label={t("inventory.barcodes.loading")} /> : !barcodes.length ? <EmptyState title={t("inventory.barcodes.emptyTitle")} description={t("inventory.barcodes.emptyDescription")} /> : <div className="data-table-wrap flat barcode-table" role="region" tabIndex={0} aria-label={t("inventory.barcodes.tableLabel")}><table className="data-table"><thead><tr><th>{t("inventory.barcodes.value")}</th><th>{t("inventory.barcodes.symbology")}</th><th>{t("inventory.barcodes.primary")}</th><th>{t("inventory.status")}</th><th>{t("inventory.actions")}</th></tr></thead><tbody>{barcodes.map((barcode) => <tr key={barcode.id}><td><strong dir="ltr">{barcode.value}</strong></td><td><span className="code-pill" dir="ltr">{t(`inventory.barcodes.symbologies.${barcode.symbology}`)}</span></td><td><span className={`status-chip ${barcode.isPrimary ? "active" : "inactive"}`}>{t(barcode.isPrimary ? "inventory.barcodes.primaryYes" : "inventory.barcodes.primaryNo")}</span></td><td><Status active={barcode.isActive} /></td><td><div className="inline-actions">{canPrintInventoryBarcode(permissionSet, item.isActive, barcode.isActive) && <Button variant="ghost" icon="print" disabled={Boolean(busyBarcodeId || downloadingBarcodeId)} onClick={() => void downloadLabel(barcode)}>{downloadingBarcodeId === barcode.id ? t("inventory.barcodes.labelDownloading") : t("inventory.barcodes.downloadLabel")}</Button>}{canPrintInventoryBarcode(permissionSet, item.isActive, barcode.isActive) && <Button variant="ghost" disabled={Boolean(busyBarcodeId || downloadingBarcodeId)} onClick={() => void viewCompactLabel(barcode)}>{t("inventory.barcodes.viewCompactLabel")}</Button>}{canPrintInventoryBarcode(permissionSet, item.isActive, barcode.isActive) && <Button variant="ghost" icon="print" disabled={Boolean(busyBarcodeId || downloadingBarcodeId)} onClick={() => void downloadCompactLabel(barcode)}>{t("inventory.barcodes.printCompactLabel")}</Button>}{canManage && barcode.isActive && !barcode.isPrimary && <Button variant="ghost" icon="check" disabled={Boolean(busyBarcodeId || downloadingBarcodeId)} onClick={() => void setPrimary(barcode)}>{t("inventory.barcodes.setPrimary")}</Button>}{canManage && barcode.isActive && <Button variant="ghost" icon="ban" disabled={Boolean(busyBarcodeId || downloadingBarcodeId)} onClick={() => void deactivate(barcode)}>{t("inventory.barcodes.deactivate")}</Button>}</div></td></tr>)}</tbody></table></div>}
     <Pagination {...meta} page={page} onChange={setPage} />
+    {actionDialog}
   </Modal>;
 }
 
