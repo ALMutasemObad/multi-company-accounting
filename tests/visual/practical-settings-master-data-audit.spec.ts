@@ -55,6 +55,8 @@ test("Arabic settings, master-data, inventory and import entry points render at 
 
   await openFixture(page, "inventory");
   for (const tab of ["المستودعات", "الأرصدة الحالية", "حركات المخزون", "وحدات القياس", "كتالوج الأصناف"]) {
+    // Task 56: specialist tabs (units here) live under "المزيد".
+    if (tab === "وحدات القياس") await page.getByRole("button", { name: "المزيد", exact: true }).click();
     await page.getByRole("tab", { name: tab, exact: true }).click();
     await expect(page.getByRole("tab", { name: tab, exact: true })).toHaveAttribute("aria-selected", "true");
     await expect(page.locator(".workspace-page .loading")).toHaveCount(0);
@@ -98,6 +100,7 @@ test("P1: inventory view-only sections do not expose write actions", async ({ pa
   await page.getByRole("tab", { name: "حركات المخزون", exact: true }).click();
   await expect(page.getByRole("button", { name: "إنشاء حركة مخزون", exact: true })).toHaveCount(0);
 
+  await page.getByRole("button", { name: "المزيد", exact: true }).click();
   await page.getByRole("tab", { name: "وحدات القياس", exact: true }).click();
   await expect(page.getByRole("button", { name: "إنشاء وحدة قياس", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "تعديل", exact: true })).toHaveCount(0);
