@@ -1,5 +1,7 @@
 import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
+import { documentCommandDialog, useActionDialog } from "./ActionDialog";
 import { api, idempotencyKey } from "./api";
+import { companyCalendarDate } from "./company-calendar-date";
 import { useAuthorization } from "./authorization-context";
 import { formatMoney, statusLabel } from "./domain";
 import { localizedReferenceName, translate as t, type TranslationKey } from "./i18n";
@@ -73,11 +75,11 @@ type Props = { periods: FiscalPeriod[]; currencies: Currency[]; today: string; n
 
 // ADR-075: a quotation becomes a sales order on confirmation; neither posts anything. A confirmed order drafts sales invoices.
 export function SalesOrdersPanel({ periods, currencies, today, notify, onInvoiceCreated }: Props) {
-  const { permissionSet } = useAuthorization();
+  const { permissionSet, selectedCompany } = useAuthorization();
+  const { dialog: actionDialog, ask: askAction } = useActionDialog();
   const canManage = permissionSet.has("sales_orders.manage");
   const canInvoice = permissionSet.has("sales_invoices.create");
   const canDeliver = permissionSet.has("sales_orders.deliver");
-  const [expanded, setExpanded] = useState(false);
   const [orders, setOrders] = useState<SalesOrder[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [revision, setRevision] = useState(0);
@@ -85,31 +87,33 @@ export function SalesOrdersPanel({ periods, currencies, today, notify, onInvoice
   const [selected, setSelected] = useState<SalesOrder | null>(null);
 
   useEffect(() => {
-    if (!expanded) return;
     let active = true;
     api<ListResponse<SalesOrder>>("/sales-orders?page=1&pageSize=25")
       .then((page) => { if (active) { setOrders(page.data); setFailed(false); } })
       .catch(() => { if (active) setFailed(true); });
     return () => { active = false; };
-  }, [expanded, revision]);
+  }, [revision]);
 
   const refresh = useCallback(() => setRevision((value) => value + 1), []);
 
   async function command(order: SalesOrder, action: "send" | "confirm" | "close" | "cancel") {
-    const reason = action === "cancel" ? window.prompt(t("salesOrders.cancelReason")) : "";
-    if (action === "cancel" && (!reason || reason.trim().length < 3)) return;
+    let reason = "";
+    if (action === "cancel") {
+      const answer = await askAction(documentCommandDialog(t, "cancel", salesOrderLabel(order), companyCalendarDate(selectedCompany?.timezone)));
+      if (!answer) return;
+      reason = answer.reason;
+    }
     try {
       const updated = await api<SalesOrder>(`/sales-orders/${order.id}/${action}`, { method: "POST", body: JSON.stringify({ version: order.version, ...(reason ? { reason: reason.trim() } : {}) }) });
       setSelected(updated); refresh(); notify(t(action === "confirm" ? "salesOrders.confirmed" : "salesOrders.saved"));
     } catch (cause) { notify(reasonMessage(cause), "error"); }
   }
 
-  return <details className="panel sales-orders-panel" onToggle={(event) => setExpanded(event.currentTarget.open)}>
-    <summary>{t("salesOrders.title")}</summary>
-    <p>{t("salesOrders.description")}</p>
+  return <article className="panel sales-orders-panel">
+    <header><div><h2>{t("salesOrders.title")}</h2><p>{t("salesOrders.description")}</p></div></header>
     {canManage && <Button icon="plus" onClick={() => setCreating(true)}>{t("salesOrders.new")}</Button>}
     {failed ? <div role="alert"><p>{t("salesOrders.loadError")}</p><Button variant="secondary" onClick={refresh}>{t("common.retry")}</Button></div>
-      : !orders ? (expanded ? <Spinner label={t("common.loading")} /> : null)
+      : !orders ? <Spinner label={t("common.loading")} />
       : orders.length === 0 ? <p>{t("salesOrders.empty")}</p>
       : <div className="data-table-wrap flat" role="region" tabIndex={0} aria-label={t("common.scrollableTable")}><table className="data-table">
         <thead><tr><th>{t("salesOrders.code")}</th><th>{t("salesOrders.customer")}</th><th>{t("salesOrders.quotationDate")}</th><th>{t("salesOrders.statusLabel")}</th><th>{t("salesOrders.total")}</th><th>{t("salesOrders.open")}</th></tr></thead>
@@ -117,12 +121,13 @@ export function SalesOrdersPanel({ periods, currencies, today, notify, onInvoice
           <td>{orderStatus(order.status)}{quotationExpired(order, today) && <small> · {t("salesOrders.expired")}</small>}</td><td><bdi>{formatMoney(order.total)} {order.currency.code}</bdi></td>
           <td><Button variant="secondary" onClick={() => setSelected(order)}>{t("salesOrders.open")}</Button></td></tr>)}</tbody>
       </table></div>}
-    {expanded && <SalesOrderBacklogSection notify={notify} />}
+    <SalesOrderBacklogSection notify={notify} />
     {creating && <OrderForm currencies={currencies} today={today} onClose={() => setCreating(false)} onSaved={(order) => { setCreating(false); setSelected(order); refresh(); notify(t("salesOrders.saved")); }} />}
     {selected && <OrderDetails order={selected} periods={periods} today={today} canManage={canManage} canInvoice={canInvoice} canDeliver={canDeliver} onClose={() => setSelected(null)} onCommand={(action) => void command(selected, action)}
       onInvoiced={(order) => { setSelected(order); refresh(); onInvoiceCreated(); notify(t("salesOrders.invoiced")); }}
       onDelivered={(order, message) => { setSelected(order); refresh(); notify(message); }} notifyError={(message) => notify(message, "error")} />}
-  </details>;
+    {actionDialog}
+  </article>;
 }
 
 function OrderForm({ currencies, today, onClose, onSaved }: { currencies: Currency[]; today: string; onClose: () => void; onSaved: (order: SalesOrder) => void }) {
@@ -250,6 +255,8 @@ type DeliveriesProps = { order: SalesOrder; today: string; canDeliver: boolean; 
 
 // ADR-080: a delivery note records what was handed to the customer. It moves no stock and does not limit invoicing.
 function DeliveriesSection({ order, today, canDeliver, onDelivered, notifyError }: DeliveriesProps) {
+  const { selectedCompany } = useAuthorization();
+  const { dialog: actionDialog, ask: askAction } = useActionDialog();
   const pending = (line: SalesOrder["lines"][number]) => undeliveredQuantity(line) === "0.000000" ? "" : undeliveredQuantity(line);
   const [deliveryDate, setDeliveryDate] = useState(today || todayIso());
   const [receivedBy, setReceivedBy] = useState("");
@@ -283,8 +290,9 @@ function DeliveriesSection({ order, today, canDeliver, onDelivered, notifyError 
   }
 
   async function cancel(delivery: SalesDelivery) {
-    const reason = window.prompt(t("salesDeliveries.cancelReason"));
-    if (!reason || reason.trim().length < 3) return;
+    const answer = await askAction(documentCommandDialog(t, "cancel", delivery.code, companyCalendarDate(selectedCompany?.timezone)));
+    if (!answer) return;
+    const reason = answer.reason;
     try {
       const updated = await api<SalesOrder>(`/sales-orders/${order.id}/deliveries/${delivery.id}/cancel`, { method: "POST", body: JSON.stringify({ version: delivery.version, reason: reason.trim() }) });
       setQuantities(Object.fromEntries(updated.lines.map((line) => [line.lineNumber, pending(line)])));
@@ -315,5 +323,6 @@ function DeliveriesSection({ order, today, canDeliver, onDelivered, notifyError 
           value={quantities[line.lineNumber] ?? ""} onChange={(event) => setQuantities((current) => ({ ...current, [line.lineNumber]: event.target.value }))} /></label>)}
       <div className="form-actions full"><Button type="submit" disabled={busy}>{busy ? t("common.saving") : t("salesDeliveries.record")}</Button></div>
     </form>}
+    {actionDialog}
   </section>;
 }

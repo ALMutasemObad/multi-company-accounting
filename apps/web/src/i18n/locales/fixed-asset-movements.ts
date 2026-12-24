@@ -2,7 +2,7 @@
 export const fixedAssetMovementsCopy = {
   ar: {
     view: "الحركات", move: "نقل", title: "حركات الأصل",
-    description: "سجل نقل الأصل بين الفروع والمواقع والعهد بتاريخه وسببه. النقل لا ينشئ قيدًا محاسبيًا.",
+    description: "سجّل نقل الأصل بين الفروع والمواقع والعهد مع التاريخ والسبب. لا أثر للنقل في القيود.",
     effectiveDate: "تاريخ الفعالية", fromBranch: "من فرع", toBranch: "إلى فرع",
     fromLocation: "من موقع", toLocation: "إلى موقع", fromCustodian: "من عهدة", toCustodian: "إلى عهدة",
     branch: "الفرع", location: "الموقع", custodian: "صاحب العهدة", reason: "السبب", actor: "نفّذه",
@@ -20,7 +20,7 @@ export const fixedAssetMovementsCopy = {
   },
   en: {
     view: "Movements", move: "Move", title: "Asset movements",
-    description: "The record of this asset moving between branches, locations and custodians, with dates and reasons. A move creates no journal entry.",
+    description: "Record this asset moving between branches, locations and custodians, with the date and reason. The move has no effect on journal entries.",
     effectiveDate: "Effective date", fromBranch: "From branch", toBranch: "To branch",
     fromLocation: "From location", toLocation: "To location", fromCustodian: "From custodian", toCustodian: "To custodian",
     branch: "Branch", location: "Location", custodian: "Custodian", reason: "Reason", actor: "Moved by",
@@ -38,7 +38,7 @@ export const fixedAssetMovementsCopy = {
   },
   ur: {
     view: "نقلیں", move: "منتقل کریں", title: "اثاثے کی نقلیں",
-    description: "اس اثاثے کی شاخوں، مقامات اور تحویل داروں کے درمیان نقل کا ریکارڈ، تاریخ اور وجہ کے ساتھ۔ نقل سے جرنل انٹری نہیں بنتی۔",
+    description: "اس اثاثے کی شاخوں، مقامات اور تحویل داروں کے درمیان نقل تاریخ اور وجہ کے ساتھ درج کریں۔ نقل کا جرنل اندراجات پر کوئی اثر نہیں۔",
     effectiveDate: "موثر تاریخ", fromBranch: "شاخ سے", toBranch: "شاخ تک",
     fromLocation: "مقام سے", toLocation: "مقام تک", fromCustodian: "تحویل دار سے", toCustodian: "تحویل دار تک",
     branch: "شاخ", location: "مقام", custodian: "تحویل دار", reason: "وجہ", actor: "منتقل کنندہ",
@@ -56,7 +56,7 @@ export const fixedAssetMovementsCopy = {
   },
   hi: {
     view: "स्थानांतरण", move: "स्थानांतरित करें", title: "परिसंपत्ति स्थानांतरण",
-    description: "इस परिसंपत्ति के शाखाओं, स्थानों और संरक्षकों के बीच स्थानांतरण का रिकॉर्ड, तिथि और कारण सहित। स्थानांतरण से जर्नल प्रविष्टि नहीं बनती।",
+    description: "इस परिसंपत्ति का शाखाओं, स्थानों और संरक्षकों के बीच स्थानांतरण तिथि और कारण सहित दर्ज करें। स्थानांतरण का जर्नल प्रविष्टियों पर कोई प्रभाव नहीं है।",
     effectiveDate: "प्रभावी तिथि", fromBranch: "शाखा से", toBranch: "शाखा तक",
     fromLocation: "स्थान से", toLocation: "स्थान तक", fromCustodian: "संरक्षक से", toCustodian: "संरक्षक तक",
     branch: "शाखा", location: "स्थान", custodian: "संरक्षक", reason: "कारण", actor: "स्थानांतरित किया",

@@ -30,6 +30,8 @@ vi.mock("react", async original => {
 });
 vi.mock("../api", () => ({ api: vi.fn(), idempotencyKey: (_: string, id: string) => id }));
 vi.mock("../authorization-context", () => ({ useAuthorization: () => auth }));
+const answer = vi.hoisted(() => ({ value: { reason: "", date: "" } as { reason: string; date: string } | null }));
+vi.mock("../ActionDialog", () => ({ useActionDialog: () => ({ dialog: null, ask: vi.fn(async () => answer.value) }) }));
 const translate = (key: string) => key;
 vi.mock("../i18n", () => ({ useI18n: () => ({ t: translate, intlLocale: "en" }), localizedReferenceName: () => "Name" }));
 const notify = vi.fn();
@@ -50,7 +52,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   auth.user.id = "user-a"; auth.selectedCompany.id = "company-a";
   auth.permissionSet = new Set(["employee_expenses.view", "employee_expenses.submit", "employee_expenses.review"]);
-  vi.stubGlobal("window", { confirm: vi.fn(() => true) });
+  answer.value = { reason: "", date: "" };
   transport.mockImplementation(async path => path === "/employee-expense-cost-centers" ? { data: [{ id: "center-a", code: "CC" }] } : response());
 });
 describe("expense journey", () => {
@@ -97,10 +99,18 @@ describe("expense journey", () => {
     render(); let tree = await flush();
     const pending = deferred<object>(); transport.mockImplementation(async () => pending.promise);
     const submit = nodes(tree, Button).find(node => node.props.children === "employeeExpenses.submit")!.props.onClick;
-    submit(); submit(); expect(posts()).toHaveLength(1);
+    submit(); submit(); await flush(); expect(posts()).toHaveLength(1);
     pending.reject(new Error("offline")); tree = await flush();
     nodes(tree, Button).find(node => node.props.children === "employeeExpenses.submit")!.props.onClick(); await flush();
     expect(posts()[0][1]?.idempotencyKey).toBe(posts()[1][1]?.idempotencyKey);
+  });
+  it("sends nothing when the submit question is cancelled, and allows a later submit", async () => {
+    answer.value = null; render(); let tree = await flush();
+    nodes(tree, Button).find(node => node.props.children === "employeeExpenses.submit")!.props.onClick(); tree = await flush();
+    expect(posts()).toHaveLength(0);
+    answer.value = { reason: "", date: "" };
+    nodes(tree, Button).find(node => node.props.children === "employeeExpenses.submit")!.props.onClick(); await flush();
+    expect(posts()).toHaveLength(1);
   });
   it("ignores write completion after unmount", async () => {
     render(); let tree = await flush();

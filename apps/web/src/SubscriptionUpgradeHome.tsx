@@ -11,7 +11,9 @@ type Props = { dismissals: SubscriptionUpgradeDismissals; onOpenSubscription: ()
 
 export function SubscriptionUpgradeHome(props: Props) {
   const { user, selectedCompany, permissionSet, modules } = useAuthorization();
-  if (!selectedCompany) return null;
+  // The home card is commercial guidance: without both subscription
+  // permissions it does not appear at all (no contact-owner notice either).
+  if (!selectedCompany || !permissionSet.has('subscriptions.view') || !permissionSet.has('subscriptions.manage')) return null;
   const key = JSON.stringify([user.id, selectedCompany.id, [...permissionSet].sort(), [...modules].sort()]);
   return <SubscriptionUpgradeHomeBody key={key} {...props}
     access={{ actorId: user.id, companyId: selectedCompany.id, permissions: permissionSet }} />;

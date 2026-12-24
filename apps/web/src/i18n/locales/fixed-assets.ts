@@ -2,7 +2,7 @@
 export const fixedAssetsCopy = {
   ar: {
     printLabels: "طباعة الملصقات", printLabel: "ملصق", printLabelsHint: "ملف PDF بملصق لكل أصل مطابق للبحث والمرشحات، بحد 300 ملصق، على مقاس ملصقات الشركة.", noLabels: "لا توجد أصول مطابقة لطباعة ملصقاتها.", tooManyLabels: "الأصول المطابقة أكثر من 300. ضيّق البحث بالفرع أو الفئة ثم اطبع.", labelTooWide: "كود الأصل أطول من عرض الملصق. اختر مقاس 75 × 50 في إعدادات الملصقات.", labelsError: "تعذر تنزيل الملصقات.",
-    tab: "سجل الأصول", title: "سجل الأصول الثابتة", description: "بطاقة لكل أصل بفئته وفرعه وموقعه وعهدته. التسجيل هنا لا ينشئ قيدًا محاسبيًا.",
+    tab: "سجل الأصول", title: "سجل الأصول الثابتة", description: "بطاقة لكل أصل فيها فئته وفرعه وموقعه وعهدته. لا أثر لتسجيل البطاقة في القيود.",
     assetsView: "الأصول", categoriesView: "الفئات", createAsset: "أصل جديد", createCategory: "فئة جديدة", edit: "تعديل", void: "إلغاء البطاقة", cancel: "إغلاق", save: "حفظ", saving: "جارٍ الحفظ",
     loading: "جارٍ تحميل سجل الأصول", loadError: "تعذر تحميل سجل الأصول.", saveError: "تعذر حفظ البيانات.", emptyAssets: "لا توجد أصول مسجلة بعد", emptyCategories: "لا توجد فئات أصول بعد", needCategory: "أنشئ فئة أصول أولًا ثم سجّل الأصول تحتها.",
     search: "ابحث بالكود أو الاسم أو الرقم التسلسلي أو العهدة", allBranches: "كل الفروع", allCategories: "كل الفئات", allStatuses: "كل الحالات",
@@ -17,7 +17,7 @@ export const fixedAssetsCopy = {
   },
   en: {
     printLabels: "Print labels", printLabel: "Label", printLabelsHint: "A PDF with one label per asset matching the search and filters, up to 300, on the company label size.", noLabels: "No matching assets to print labels for.", tooManyLabels: "More than 300 assets match. Narrow the search by branch or category, then print.", labelTooWide: "The asset code is wider than the label. Choose 75 x 50 in the label settings.", labelsError: "Could not download the labels.",
-    tab: "Asset register", title: "Fixed-asset register", description: "One card per asset with its category, branch, location and custodian. Registering here creates no journal entry.",
+    tab: "Asset register", title: "Fixed-asset register", description: "One card per asset with its category, branch, location and custodian. Registering the card has no effect on journal entries.",
     assetsView: "Assets", categoriesView: "Categories", createAsset: "New asset", createCategory: "New category", edit: "Edit", void: "Void card", cancel: "Close", save: "Save", saving: "Saving",
     loading: "Loading the asset register", loadError: "Could not load the asset register.", saveError: "Could not save.", emptyAssets: "No assets registered yet", emptyCategories: "No asset categories yet", needCategory: "Create an asset category first, then register assets under it.",
     search: "Search code, name, serial or custodian", allBranches: "All branches", allCategories: "All categories", allStatuses: "All statuses",
@@ -32,7 +32,7 @@ export const fixedAssetsCopy = {
   },
   ur: {
     printLabels: "لیبل پرنٹ کریں", printLabel: "لیبل", printLabelsHint: "تلاش اور فلٹرز سے مطابقت رکھنے والے ہر اثاثے کا ایک لیبل، زیادہ سے زیادہ 300، کمپنی کے لیبل سائز پر PDF میں۔", noLabels: "لیبل پرنٹ کرنے کے لیے کوئی مطابقت رکھنے والا اثاثہ نہیں۔", tooManyLabels: "300 سے زیادہ اثاثے مطابقت رکھتے ہیں۔ شاخ یا قسم سے تلاش محدود کریں، پھر پرنٹ کریں۔", labelTooWide: "اثاثے کا کوڈ لیبل کی چوڑائی سے لمبا ہے۔ لیبل کی ترتیبات میں 75 x 50 منتخب کریں۔", labelsError: "لیبل ڈاؤن لوڈ نہیں ہو سکے۔",
-    tab: "اثاثہ رجسٹر", title: "مستقل اثاثہ رجسٹر", description: "ہر اثاثے کا کارڈ اس کی قسم، شاخ، مقام اور تحویل کے ساتھ۔ یہاں اندراج سے جرنل انٹری نہیں بنتی۔",
+    tab: "اثاثہ رجسٹر", title: "مستقل اثاثہ رجسٹر", description: "ہر اثاثے کا کارڈ اس کی قسم، شاخ، مقام اور تحویل کے ساتھ۔ کارڈ کے اندراج کا جرنل اندراجات پر کوئی اثر نہیں۔",
     assetsView: "اثاثے", categoriesView: "اقسام", createAsset: "نیا اثاثہ", createCategory: "نئی قسم", edit: "ترمیم", void: "کارڈ منسوخ کریں", cancel: "بند کریں", save: "محفوظ کریں", saving: "محفوظ ہو رہا ہے",
     loading: "اثاثہ رجسٹر لوڈ ہو رہا ہے", loadError: "اثاثہ رجسٹر لوڈ نہیں ہو سکا۔", saveError: "محفوظ نہیں ہو سکا۔", emptyAssets: "ابھی کوئی اثاثہ درج نہیں", emptyCategories: "ابھی کوئی اثاثہ قسم نہیں", needCategory: "پہلے اثاثہ قسم بنائیں، پھر اس کے تحت اثاثے درج کریں۔",
     search: "کوڈ، نام، سیریل یا تحویل دار تلاش کریں", allBranches: "تمام شاخیں", allCategories: "تمام اقسام", allStatuses: "تمام حالتیں",
@@ -47,7 +47,7 @@ export const fixedAssetsCopy = {
   },
   hi: {
     printLabels: "लेबल प्रिंट करें", printLabel: "लेबल", printLabelsHint: "खोज और फ़िल्टर से मेल खाने वाली हर परिसंपत्ति का एक लेबल, अधिकतम 300, कंपनी के लेबल आकार पर PDF में।", noLabels: "लेबल प्रिंट करने के लिए कोई मेल खाती परिसंपत्ति नहीं है।", tooManyLabels: "300 से अधिक परिसंपत्तियाँ मेल खाती हैं। शाखा या श्रेणी से खोज सीमित करें, फिर प्रिंट करें।", labelTooWide: "परिसंपत्ति का कोड लेबल की चौड़ाई से लंबा है। लेबल सेटिंग में 75 x 50 चुनें।", labelsError: "लेबल डाउनलोड नहीं हो सके।",
-    tab: "परिसंपत्ति रजिस्टर", title: "स्थायी परिसंपत्ति रजिस्टर", description: "हर परिसंपत्ति का कार्ड उसकी श्रेणी, शाखा, स्थान और संरक्षक के साथ। यहाँ पंजीकरण से जर्नल प्रविष्टि नहीं बनती।",
+    tab: "परिसंपत्ति रजिस्टर", title: "स्थायी परिसंपत्ति रजिस्टर", description: "हर परिसंपत्ति का कार्ड उसकी श्रेणी, शाखा, स्थान और संरक्षक के साथ। कार्ड के पंजीकरण का जर्नल प्रविष्टियों पर कोई प्रभाव नहीं है।",
     assetsView: "परिसंपत्तियाँ", categoriesView: "श्रेणियाँ", createAsset: "नई परिसंपत्ति", createCategory: "नई श्रेणी", edit: "संपादित करें", void: "कार्ड रद्द करें", cancel: "बंद करें", save: "सहेजें", saving: "सहेजा जा रहा है",
     loading: "परिसंपत्ति रजिस्टर लोड हो रहा है", loadError: "परिसंपत्ति रजिस्टर लोड नहीं हुआ।", saveError: "सहेजा नहीं जा सका।", emptyAssets: "अभी कोई परिसंपत्ति दर्ज नहीं", emptyCategories: "अभी कोई परिसंपत्ति श्रेणी नहीं", needCategory: "पहले परिसंपत्ति श्रेणी बनाएँ, फिर उसके अंतर्गत परिसंपत्तियाँ दर्ज करें।",
     search: "कोड, नाम, सीरियल या संरक्षक खोजें", allBranches: "सभी शाखाएँ", allCategories: "सभी श्रेणियाँ", allStatuses: "सभी स्थितियाँ",

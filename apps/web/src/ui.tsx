@@ -1,5 +1,4 @@
 import { useEffect, useId, useRef, type ButtonHTMLAttributes, type ReactNode } from "react";
-import { localizedBrand } from "./branding";
 import { useI18n } from "./i18n";
 
 export type IconName =
@@ -239,20 +238,132 @@ export function EmptyState({
   title,
   description,
   action,
+  icon = "document",
 }: {
   title: string;
   description: string;
   action?: ReactNode;
+  /** ADR-130: a picture of the missing content, not the brand letter. */
+  icon?: IconName;
 }) {
-  const { t } = useI18n();
-  const brand = localizedBrand(t);
   return (
     <div className="empty-state">
-      <div className="empty-mark">{brand.mark}</div>
+      <div className="empty-mark" aria-hidden="true"><Icon name={icon} size={26} /></div>
       <h3>{title}</h3>
       <p>{description}</p>
       {action}
     </div>
+  );
+}
+
+/** Task 54: every list filter carries a visible label above its control, so two
+ * adjacent selects are distinguishable before either is opened. */
+export function FilterField({
+  label,
+  className = "",
+  children,
+}: {
+  label: string;
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
+    <label className={`filter-field${className ? ` ${className}` : ""}`}>
+      <span>{label}</span>
+      {children}
+    </label>
+  );
+}
+
+/** Task 54: the search filter is labelled once, above the field; the placeholder
+ * describes what is searched (document number, party, description) without
+ * repeating the word "search", and the submit control is an icon button so the
+ * word does not also sit inside the field as a second, ambiguous label. */
+export function SearchFilter({
+  label,
+  placeholder,
+  value,
+  onChange,
+  onSubmit,
+}: {
+  label: string;
+  placeholder: string;
+  value: string;
+  onChange: (value: string) => void;
+  onSubmit: () => void;
+}) {
+  const { t } = useI18n();
+  const labelId = useId();
+  return (
+    <div className="filter-field search-filter">
+      <span id={labelId}>{label}</span>
+      <form
+        className="search-box"
+        onSubmit={(event) => {
+          event.preventDefault();
+          onSubmit();
+        }}
+      >
+        <input
+          aria-labelledby={labelId}
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+          placeholder={placeholder}
+        />
+        <button type="submit" className="search-submit" aria-label={t("common.search")}>
+          <Icon name="search" size={18} />
+        </button>
+      </form>
+    </div>
+  );
+}
+
+/** Task 54: a list has one create button, in the page header. The empty state
+ * points to it in words instead of offering a second create button, and it
+ * distinguishes "no records yet" from "no results for these filters", the
+ * latter with a clear-filters action. Callers pass `createActionLabel` only
+ * when the user may create; without it the description they pass stays neutral
+ * and gives no instruction the user cannot carry out. */
+export function ListEmptyState({
+  filtered,
+  title,
+  description,
+  createActionLabel,
+  onClearFilters,
+  icon,
+}: {
+  filtered: boolean;
+  title: string;
+  description: string;
+  createActionLabel?: string;
+  onClearFilters: () => void;
+  icon?: IconName;
+}) {
+  const { t } = useI18n();
+  if (filtered) {
+    return (
+      <EmptyState
+        title={t("listToolbar.noResultsTitle")}
+        description={t("listToolbar.noResultsDescription")}
+        icon={icon}
+        action={
+          <Button variant="secondary" onClick={onClearFilters}>
+            {t("listToolbar.clearFilters")}
+          </Button>
+        }
+      />
+    );
+  }
+  return (
+    <EmptyState
+      title={title}
+      description={
+        createActionLabel
+          ? `${description} ${t("listToolbar.useHeaderAction", { action: createActionLabel.trim() })}`
+          : description
+      }
+      icon={icon}
+    />
   );
 }
 
@@ -299,6 +410,61 @@ export function TableRegion({
   );
 }
 
+/** Which inline edges of a scrollable table still hide content, in reading direction. */
+export function tableClipState(scrollLeft: number, scrollWidth: number, clientWidth: number, rtl: boolean) {
+  const max = scrollWidth - clientWidth;
+  if (max <= 1) return { clippedStart: false, clippedEnd: false };
+  // RTL scrollLeft runs 0 to -max in current browsers; LTR runs 0 to max.
+  const offset = Math.min(max, Math.max(0, rtl ? -scrollLeft : scrollLeft));
+  return { clippedStart: offset > 1, clippedEnd: offset < max - 1 };
+}
+
+function markTableClip(element: HTMLElement) {
+  const { clippedStart, clippedEnd } = tableClipState(
+    element.scrollLeft, element.scrollWidth, element.clientWidth,
+    getComputedStyle(element).direction === "rtl",
+  );
+  for (const [name, clipped] of [["data-clipped-start", clippedStart], ["data-clipped-end", clippedEnd]] as const) {
+    if (clipped && element.getAttribute(name) !== "true") element.setAttribute(name, "true");
+    if (!clipped && element.hasAttribute(name)) element.removeAttribute(name);
+  }
+}
+
+/**
+ * Edge shadows for every horizontally scrollable table (.data-table-wrap),
+ * including the many raw regions that do not go through TableRegion.
+ * The shadow sits on the clipped edge in reading direction and leaves
+ * once the reader reaches that end; styles.css draws it from the marks.
+ */
+export function TableScrollShadows() {
+  useEffect(() => {
+    let frame = 0;
+    const scan = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        document.querySelectorAll<HTMLElement>(".data-table-wrap").forEach(markTableClip);
+      });
+    };
+    const onScroll = (event: Event) => {
+      if (event.target instanceof HTMLElement && event.target.classList.contains("data-table-wrap")) {
+        markTableClip(event.target);
+      }
+    };
+    scan();
+    document.addEventListener("scroll", onScroll, true);
+    window.addEventListener("resize", scan);
+    const observer = new MutationObserver(scan);
+    observer.observe(document.body, { childList: true, subtree: true });
+    return () => {
+      cancelAnimationFrame(frame);
+      document.removeEventListener("scroll", onScroll, true);
+      window.removeEventListener("resize", scan);
+      observer.disconnect();
+    };
+  }, []);
+  return null;
+}
+
 export function Pagination({
   page,
   totalPages,
@@ -311,7 +477,8 @@ export function Pagination({
   onChange: (page: number) => void;
 }) {
   const { formatNumber, t } = useI18n();
-  if (!total) return null;
+  // One page needs no navigation; the results count alone is noise on a phone.
+  if (!total || totalPages <= 1) return null;
   return (
     <div className="pagination" aria-label={t("common.paginationNavigation")}>
       <span>{t("common.results", { total: formatNumber(total) })}</span>
@@ -337,6 +504,10 @@ export function Pagination({
     </div>
   );
 }
+
+/** Open dialogs, innermost last. Keyboard handling belongs to the innermost dialog only,
+ * so Escape in a confirmation opened over a details dialog closes just the confirmation. */
+const openModals: HTMLElement[] = [];
 
 export function Modal({
   title,
@@ -370,9 +541,12 @@ export function Modal({
   useEffect(() => {
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
-    modalRef.current?.focus();
+    const element = modalRef.current;
+    if (element) openModals.push(element);
+    element?.focus();
 
     function handleKeyDown(event: KeyboardEvent) {
+      if (openModals.at(-1) !== element) return;
       if (event.key === "Escape") {
         event.preventDefault();
         onCloseRef.current();
@@ -401,6 +575,8 @@ export function Modal({
     document.addEventListener("keydown", handleKeyDown);
     return () => {
       document.removeEventListener("keydown", handleKeyDown);
+      const index = element ? openModals.lastIndexOf(element) : -1;
+      if (index >= 0) openModals.splice(index, 1);
       document.body.style.overflow = previousOverflow;
       returnFocusRef.current?.focus();
     };

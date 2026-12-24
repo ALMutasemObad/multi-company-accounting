@@ -218,18 +218,13 @@ async function installScenario(page: Page, scenario: Scenario) {
 }
 
 for (const scenario of scenarios) {
-  test(`${scenario.title} reversal prompt and body use the company calendar date`, async ({ page }) => {
+  test(`${scenario.title} reversal dialog and body use the company calendar date`, async ({ page }) => {
     const record = await installScenario(page, scenario);
-    const promptDefaults: string[] = [];
-    const dialogTypes: string[] = [];
+    // ADR-131: the reversal is asked in the in-app dialog; a native browser dialog is a regression.
+    const nativeDialogs: string[] = [];
     page.on("dialog", async (dialog) => {
-      dialogTypes.push(dialog.type());
-      if (dialog.type() === "confirm") {
-        await dialog.accept();
-        return;
-      }
-      promptDefaults.push(dialog.defaultValue());
-      await dialog.accept(dialog.defaultValue() || reason);
+      nativeDialogs.push(dialog.type());
+      await dialog.dismiss();
     });
 
     await page.goto(`/?qa=reversal-company-date#${scenario.view}`);
@@ -242,10 +237,16 @@ for (const scenario of scenarios) {
       request.method() === "POST"
       && new URL(request.url()).pathname === `/api/v1/${scenario.basePath}/${scenario.id}/reverse`);
     await page.getByRole("button", { name: scenario.reverseButton, exact: true }).click();
+    const question = page.getByRole("dialog", { name: `Reverse document ${scenario.documentNumber}` });
+    await expect(question).toBeVisible();
+    await expect(question.getByLabel("Reversal date")).toHaveValue(scenario.expectedDate);
+    await question.getByRole("button", { name: "Reverse document", exact: true }).click();
+    await expect(question.getByRole("alert")).toHaveText("Write a reason of at least 3 characters.");
+    await question.getByLabel("Reason").fill(reason);
+    await question.getByRole("button", { name: "Reverse document", exact: true }).click();
     const request = await reversalRequest;
 
-    expect(dialogTypes).toEqual(["confirm", "prompt", "prompt"]);
-    expect(promptDefaults).toEqual(["", scenario.expectedDate]);
+    expect(nativeDialogs).toEqual([]);
     expect(request.postDataJSON()).toEqual({
       version: record.document.version,
       reason,

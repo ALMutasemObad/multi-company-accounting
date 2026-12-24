@@ -1,5 +1,7 @@
 import { type FormEvent, type KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useActionDialog } from "./ActionDialog";
 import { api, idempotencyKey } from "./api";
+import { companyCalendarDate } from "./company-calendar-date";
 import { allows } from "./authorization";
 import { useAuthorization } from "./authorization-context";
 import { branchLabel, useActiveBranches } from "./BranchesPanel";
@@ -68,7 +70,8 @@ function dateLabel(value: string, locale: string) {
 }
 
 export function HumanResourcesPage({ notify }: { notify: Notice }) {
-  const { permissionSet } = useAuthorization();
+  const { permissionSet, selectedCompany } = useAuthorization();
+  const { dialog: actionDialog, ask: askAction } = useActionDialog();
   const { dir, formatNumber, intlLocale, locale, t } = useI18n();
   const hrCopy = hrCopyByLocale[locale] ?? arHumanResources;
   const canViewEmployees = allows(permissionSet, employeePermissions.view);
@@ -298,10 +301,17 @@ export function HumanResourcesPage({ notify }: { notify: Notice }) {
 
   async function transition(next: HrEmploymentStatus) {
     if (!selected || selected.id !== selectedId || !canManageEmployees) return;
-    const reason = window.prompt(t("hr.transitionReason"))?.trim();
-    if (!reason || reason.length < 3) return;
-    const effectiveDate = next === "TERMINATED" ? window.prompt(t("hr.terminationDatePrompt"), today())?.trim() : null;
-    if (next === "TERMINATED" && !effectiveDate) return;
+    const answer = await askAction({
+      title: t("peopleAdminAction.employeeStatus.title", { value1: localizedReferenceName(selected), value2: t(`hr.status.${next}`) }),
+      message: t("peopleAdminAction.employeeStatus.message"),
+      confirmLabel: t("peopleAdminAction.employeeStatus.confirm"),
+      danger: next === "TERMINATED",
+      reason: { label: t("actionDialog.reason") },
+      ...(next === "TERMINATED" ? { date: { label: t("peopleAdminAction.terminationDate"), initial: companyCalendarDate(selectedCompany?.timezone) } } : {}),
+    });
+    if (!answer) return;
+    const reason = answer.reason;
+    const effectiveDate = next === "TERMINATED" ? answer.date : null;
     setWorking(true);
     try {
       await api(`/hr/employees/${selected.id}/transition`, {
@@ -348,10 +358,17 @@ export function HumanResourcesPage({ notify }: { notify: Notice }) {
 
   async function endContract(contract: EmploymentContract) {
     if (!selected || selected.id !== selectedId || !canManageContracts) return;
-    const reason = window.prompt(t("hr.endContractReason"))?.trim();
-    if (!reason || reason.length < 3) return;
-    const endDate = window.prompt(t("hr.endContractDate"), today())?.trim();
-    if (!endDate) return;
+    const answer = await askAction({
+      title: t("peopleAdminAction.endEmploymentContract.title", { value1: localizedReferenceName(selected) }),
+      message: t("peopleAdminAction.endEmploymentContract.message"),
+      confirmLabel: t("peopleAdminAction.endEmploymentContract.confirm"),
+      danger: true,
+      reason: { label: t("actionDialog.reason") },
+      date: { label: t("peopleAdminAction.endDate"), initial: companyCalendarDate(selectedCompany?.timezone) },
+    });
+    if (!answer) return;
+    const reason = answer.reason;
+    const endDate = answer.date;
     setWorking(true);
     try {
       await api(`/hr/employees/${selected.id}/contracts/${contract.id}/end`, {
@@ -396,8 +413,15 @@ export function HumanResourcesPage({ notify }: { notify: Notice }) {
 
   async function deactivateStructure(kind: "departments" | "positions", reference: HrStructureReference) {
     if (!canManageStructure) return;
-    const reason = window.prompt(t("hr.deactivatePrompt"))?.trim();
-    if (!reason || reason.length < 3) return;
+    const answer = await askAction({
+      title: t("peopleAdminAction.deactivate.title", { value1: localizedReferenceName(reference) }),
+      message: t("peopleAdminAction.deactivate.message"),
+      confirmLabel: t("peopleAdminAction.deactivate.confirm"),
+      danger: true,
+      reason: { label: t("actionDialog.reason") },
+    });
+    if (!answer) return;
+    const reason = answer.reason;
     setWorking(true);
     try {
       await api(`/hr/${kind}/${reference.id}`, {
@@ -564,6 +588,7 @@ export function HumanResourcesPage({ notify }: { notify: Notice }) {
       <label className="form-span-2"><span>{t("hr.notes")}</span><textarea name="notes" maxLength={1000} /></label>
       <div className="modal-actions form-span-2"><Button variant="secondary" type="button" onClick={() => setContractOpen(false)}>{t("common.cancel")}</Button><Button type="submit" disabled={working}>{t("hr.newContract")}</Button></div>
     </form></Modal>}
+    {actionDialog}
   </section>;
 }
 

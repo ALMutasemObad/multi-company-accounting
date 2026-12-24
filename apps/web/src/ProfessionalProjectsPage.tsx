@@ -1,5 +1,7 @@
 import { type FormEvent, useCallback, useEffect, useState } from "react";
+import { useActionDialog } from "./ActionDialog";
 import { api, ApiError, idempotencyKey } from "./api";
+import { companyCalendarDate } from "./company-calendar-date";
 import { formatMoney, toMoney, toRate } from "./domain";
 import { localizedReferenceName, useI18n } from "./i18n";
 import { ReferenceCombobox } from "./ReferenceCombobox";
@@ -49,7 +51,8 @@ const currentWeekStart = () => {
 
 export function ProfessionalProjectsPage({ notify }: { notify: Notice }) {
   const { t } = useI18n();
-  const { permissionSet } = useAuthorization();
+  const { permissionSet, selectedCompany } = useAuthorization();
+  const { dialog: actionDialog, ask: askAction } = useActionDialog();
   const canSeeConflictChecks = permissionSet.has("professional_conflict_checks.view");
   const canRestrictAtOpen = permissionSet.has("professional_access.manage");
   const [createKind, setCreateKind] = useState("LEGAL_MATTER");
@@ -341,8 +344,15 @@ export function ProfessionalProjectsPage({ notify }: { notify: Notice }) {
 
   async function revokeProjectAccess(grant: ProfessionalProjectAccessGrant) {
     if (!access) return;
-    const reason = window.prompt(t("professional.accessRevokePrompt"));
-    if (!reason) return;
+    const answer = await askAction({
+      title: t("peopleAdminAction.revokeAccess.title"),
+      message: t("peopleAdminAction.revokeAccess.message"),
+      confirmLabel: t("peopleAdminAction.revokeAccess.confirm"),
+      danger: true,
+      reason: { label: t("actionDialog.reason") },
+    });
+    if (!answer) return;
+    const reason = answer.reason;
     setWorking(true);
     try {
       await api(`/professional-projects/${access.projectId}/access-grants/${grant.id}/revoke`, {
@@ -531,8 +541,14 @@ export function ProfessionalProjectsPage({ notify }: { notify: Notice }) {
 
   async function removeDependency(dependencyId: string, version: number) {
     if (!plan) return;
-    const reason = window.prompt(t("professional.planReasonPrompt"))?.trim();
-    if (!reason) return;
+    const answer = await askAction({
+      title: t("peopleAdminAction.planChange.title"),
+      message: t("peopleAdminAction.planChange.message"),
+      confirmLabel: t("peopleAdminAction.planChange.confirm"),
+      reason: { label: t("actionDialog.reason") },
+    });
+    if (!answer) return;
+    const reason = answer.reason;
     setWorking(true);
     try {
       await api(`/professional-project-task-dependencies/${dependencyId}/remove`, {
@@ -551,8 +567,14 @@ export function ProfessionalProjectsPage({ notify }: { notify: Notice }) {
 
   async function transitionStage(stage: ProfessionalProjectStage, status: ProfessionalProjectStageStatus) {
     if (!plan) return;
-    const reason = window.prompt(t("professional.planReasonPrompt"))?.trim();
-    if (!reason) return;
+    const answer = await askAction({
+      title: t("peopleAdminAction.planChange.title"),
+      message: t("peopleAdminAction.planChange.message"),
+      confirmLabel: t("peopleAdminAction.planChange.confirm"),
+      reason: { label: t("actionDialog.reason") },
+    });
+    if (!answer) return;
+    const reason = answer.reason;
     setWorking(true);
     try {
       await api(`/professional-project-stages/${stage.id}/transition`, {
@@ -571,8 +593,14 @@ export function ProfessionalProjectsPage({ notify }: { notify: Notice }) {
 
   async function transitionTask(task: ProfessionalProjectTask, status: ProfessionalProjectTaskStatus) {
     if (!plan) return;
-    const reason = window.prompt(t("professional.planReasonPrompt"))?.trim();
-    if (!reason) return;
+    const answer = await askAction({
+      title: t("peopleAdminAction.planChange.title"),
+      message: t("peopleAdminAction.planChange.message"),
+      confirmLabel: t("peopleAdminAction.planChange.confirm"),
+      reason: { label: t("actionDialog.reason") },
+    });
+    if (!answer) return;
+    const reason = answer.reason;
     setWorking(true);
     try {
       await api(`/professional-project-tasks/${task.id}/transition`, {
@@ -609,7 +637,12 @@ export function ProfessionalProjectsPage({ notify }: { notify: Notice }) {
   }
 
   async function submitTimesheet(timesheet: ProfessionalTimesheet) {
-    if (!window.confirm(t("professional.timesheetSubmitConfirm"))) return;
+    const answer = await askAction({
+      title: t("peopleAdminAction.submitTimesheet.title"),
+      message: t("professional.timesheetSubmitConfirm"),
+      confirmLabel: t("peopleAdminAction.submitTimesheet.confirm"),
+    });
+    if (!answer) return;
     setWorking(true);
     try {
       await api("/approval-requests", {
@@ -690,8 +723,15 @@ export function ProfessionalProjectsPage({ notify }: { notify: Notice }) {
 
   async function unassign(member: ProfessionalProjectMember) {
     if (!detail) return;
-    const reason = window.prompt(t("professional.unassignPrompt"))?.trim();
-    if (!reason || reason.length < 3) return;
+    const answer = await askAction({
+      title: t("peopleAdminAction.unassign.title", { value1: member.user.displayName }),
+      message: t("peopleAdminAction.unassign.message"),
+      confirmLabel: t("peopleAdminAction.unassign.confirm"),
+      danger: true,
+      reason: { label: t("actionDialog.reason") },
+    });
+    if (!answer) return;
+    const reason = answer.reason;
     setWorking(true);
     try {
       await api(`/professional-projects/${detail.project.id}/members/${member.user.id}/unassign`, {
@@ -710,8 +750,14 @@ export function ProfessionalProjectsPage({ notify }: { notify: Notice }) {
 
   async function transition(next: ProfessionalProjectStatus) {
     if (!detail) return;
-    const reason = window.prompt(t("professional.transitionPrompt"))?.trim();
-    if (!reason || reason.length < 3) return;
+    const answer = await askAction({
+      title: t("peopleAdminAction.projectStatus.title"),
+      message: t("peopleAdminAction.projectStatus.message"),
+      confirmLabel: t("peopleAdminAction.projectStatus.confirm"),
+      reason: { label: t("actionDialog.reason") },
+    });
+    if (!answer) return;
+    const reason = answer.reason;
     setWorking(true);
     try {
       await api(`/professional-projects/${detail.project.id}/transition`, {
@@ -758,8 +804,15 @@ export function ProfessionalProjectsPage({ notify }: { notify: Notice }) {
   }
 
   async function deleteTime(entry: ProfessionalTimeEntry) {
-    const reason = window.prompt(t("professional.deleteTimePrompt"))?.trim();
-    if (!reason || reason.length < 3) return;
+    const answer = await askAction({
+      title: t("peopleAdminAction.deleteTime.title"),
+      message: t("peopleAdminAction.deleteTime.message"),
+      confirmLabel: t("peopleAdminAction.deleteTime.confirm"),
+      danger: true,
+      reason: { label: t("actionDialog.reason") },
+    });
+    if (!answer) return;
+    const reason = answer.reason;
     setWorking(true);
     try {
       await api(`/professional-time-entries/${entry.id}`, {
@@ -806,10 +859,17 @@ export function ProfessionalProjectsPage({ notify }: { notify: Notice }) {
   }
 
   async function endContract(contract: ProfessionalServiceContract) {
-    const effectiveTo = window.prompt(t("professional.endDatePrompt"), today());
-    if (!effectiveTo) return;
-    const reason = window.prompt(t("professional.endReasonPrompt"))?.trim();
-    if (!reason || reason.length < 3) return;
+    const answer = await askAction({
+      title: t("peopleAdminAction.endTerm.title"),
+      message: t("peopleAdminAction.endTerm.message"),
+      confirmLabel: t("peopleAdminAction.endTerm.confirm"),
+      danger: true,
+      reason: { label: t("actionDialog.reason") },
+      date: { label: t("peopleAdminAction.endDate"), initial: companyCalendarDate(selectedCompany?.timezone) },
+    });
+    if (!answer) return;
+    const effectiveTo = answer.date;
+    const reason = answer.reason;
     setWorking(true);
     try {
       await api(`/professional-service-contracts/${contract.id}/end`, {
@@ -855,10 +915,17 @@ export function ProfessionalProjectsPage({ notify }: { notify: Notice }) {
   }
 
   async function endRate(rate: ProfessionalServiceRate) {
-    const effectiveTo = window.prompt(t("professional.endDatePrompt"), today());
-    if (!effectiveTo) return;
-    const reason = window.prompt(t("professional.endReasonPrompt"))?.trim();
-    if (!reason || reason.length < 3) return;
+    const answer = await askAction({
+      title: t("peopleAdminAction.endTerm.title"),
+      message: t("peopleAdminAction.endTerm.message"),
+      confirmLabel: t("peopleAdminAction.endTerm.confirm"),
+      danger: true,
+      reason: { label: t("actionDialog.reason") },
+      date: { label: t("peopleAdminAction.endDate"), initial: companyCalendarDate(selectedCompany?.timezone) },
+    });
+    if (!answer) return;
+    const effectiveTo = answer.date;
+    const reason = answer.reason;
     setWorking(true);
     try {
       await api(`/professional-service-rates/${rate.id}/end`, {
@@ -880,8 +947,13 @@ export function ProfessionalProjectsPage({ notify }: { notify: Notice }) {
     if (!detail) return;
     const contract = contracts.find((item) => item.id === selectedContractId);
     if (!contract) return;
-    if (!window.confirm(t("professional.billingConfirm"))) return;
     const data = new FormData(event.currentTarget);
+    const answer = await askAction({
+      title: t("peopleAdminAction.billing.title"),
+      message: t("professional.billingConfirm"),
+      confirmLabel: t("peopleAdminAction.billing.confirm"),
+    });
+    if (!answer) return;
     setWorking(true);
     try {
       await api("/professional-billing-runs", {
@@ -1182,6 +1254,7 @@ export function ProfessionalProjectsPage({ notify }: { notify: Notice }) {
         <div className="modal-actions full-span"><Button type="button" variant="secondary" onClick={() => setCreateOpen(false)}>{t("common.cancel")}</Button><Button type="submit" disabled={working}>{working ? t("common.saving") : t("professional.create")}</Button></div>
       </form>
     </Modal>}
+    {actionDialog}
   </section>;
 }
 
