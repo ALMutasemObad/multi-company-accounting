@@ -36,6 +36,7 @@ const workspaceScreens: Screen[] = [
   'attendance',
   'leaveRequests',
   'employeeAdvances',
+  'payroll',
   'sales',
   'receipts',
   'suppliers',
@@ -370,7 +371,7 @@ test('Arabic POS uses the real production shell and keeps sidebar preferences is
 });
 
 for (const locale of ['ar', 'en', 'ur', 'hi'] as const) {
-  test(`${locale}: all 36 screens satisfy the responsive interface contract`, async ({ page }) => {
+  test(`${locale}: all 37 screens satisfy the responsive interface contract`, async ({ page }) => {
     const runtimeErrors: string[] = [];
     const posRequests: Request[] = [];
     const posResponses: Response[] = [];
@@ -433,7 +434,7 @@ for (const locale of ['ar', 'en', 'ur', 'hi'] as const) {
             expect(response.status()).toBe(200);
           }
           // Probe the same read-only endpoints while POS is still open. Browser
-          // response bodies may be discarded as the 36-screen tour navigates.
+          // response bodies may be discarded as the 37-screen tour navigates.
           for (const path of [identityPath, salesPath]) {
             const response = await page.request.get(path, {
               headers: { 'X-POS-Expected-User-Id': '1', 'X-POS-Expected-Company-Id': '1' },

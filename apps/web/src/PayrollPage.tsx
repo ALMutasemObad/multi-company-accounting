@@ -164,7 +164,7 @@ function PayrollWorkspace({ companyName, userId, permissions, notify }: Props) {
   const readError = [capability, runs, agreements, employees, detail, approvals].some(read => read.error);
   const paging = <T,>(list: List<T> | undefined, change: (value: number) => void) => list && <Pagination page={list.meta.page} totalPages={list.meta.totalPages} total={list.meta.total} onChange={value => { if (!locked) change(value); }} />;
   if (!canView) return <p role="status">{t("payroll.noAccess")}</p>;
-  return <div className="page-content">
+  return <section className="workspace-page payroll-workspace">
     <PageHeader kicker={t("nav.group.people")} title={t("payroll.title")} description={t("payroll.description")}
       actions={<Button variant="secondary" className="payroll-refresh" disabled={locked} onClick={reload}>{t("payroll.refresh")}</Button>} />
     {capability.loading && <Spinner />}
@@ -253,7 +253,7 @@ function PayrollWorkspace({ companyName, userId, permissions, notify }: Props) {
       </section>}
     </>}
     {actionDialog}
-  </div>;
+  </section>;
 }
 
 function EndAgreementForm({ agreement, locked, onSave }: { agreement: Agreement; locked: boolean; onSave: (date: string) => void }) {
