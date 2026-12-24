@@ -178,6 +178,16 @@ export class CustomerService implements CustomerImportPort, CrmCustomerQueryPort
     return customers.map((customer) => ({ customerId: customer.id, code: customer.code, nameAr: customer.nameAr, nameEn: customer.nameEn }));
   }
 
+  async listByInternalIds(companyId: bigint, ids: bigint[]) {
+    if (ids.length === 0) return [];
+    const customers = await this.prisma.customer.findMany({
+      where: { companyId, id: { in: ids } },
+      select: { id: true, code: true, nameAr: true, nameEn: true },
+      orderBy: [{ code: "asc" }, { id: "asc" }],
+    });
+    return customers.map((customer) => ({ customerId: customer.id, code: customer.code, nameAr: customer.nameAr, nameEn: customer.nameEn }));
+  }
+
   async provisionCustomer(
     tx: Prisma.TransactionClient,
     context: ActorContext,
