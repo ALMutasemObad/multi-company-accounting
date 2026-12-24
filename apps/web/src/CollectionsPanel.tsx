@@ -1,4 +1,5 @@
 import { type FormEvent, useEffect, useState } from "react";
+import { useActionDialog } from "./ActionDialog";
 import { api, downloadFile, idempotencyKey } from "./api";
 import { allows } from "./authorization";
 import { Can, useAuthorization } from "./authorization-context";
@@ -204,6 +205,7 @@ function FollowUpForm({ row, onClose, onSaved }: { row: CollectionOverviewRow; o
 
 function FollowUpHistory({ row, notify, onClose, onChanged }: { row: CollectionOverviewRow; notify: Notice; onClose: () => void; onChanged: () => void }) {
   const { permissionSet } = useAuthorization();
+  const { dialog: actionDialog, ask: askAction } = useActionDialog();
   const [items, setItems] = useState<CollectionFollowUp[] | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState("");
@@ -219,8 +221,9 @@ function FollowUpHistory({ row, notify, onClose, onChanged }: { row: CollectionO
 
   async function voidFollowUp(item: CollectionFollowUp) {
     if (!allows(permissionSet, collectionPermissionPolicies.manage)) return;
-    const reason = window.prompt(t("collections.voidReason"));
-    if (!reason || reason.trim().length < 3) return;
+    const answer = await askAction({ title: t("financeAction.collectionVoid.title"), message: t("financeAction.collectionVoid.message"), confirmLabel: t("financeAction.collectionVoid.confirm"), danger: true, reason: { label: t("actionDialog.reason") } });
+    if (!answer) return;
+    const reason = answer.reason;
     setBusy(item.id);
     // Voiding twice is refused by the version check, so each press may use a fresh key.
     try {
@@ -247,5 +250,6 @@ function FollowUpHistory({ row, notify, onClose, onChanged }: { row: CollectionO
         </small>
         {item.status === "ACTIVE" && <Can policy={collectionPermissionPolicies.manage}><Button variant="ghost" icon="ban" disabled={busy === item.id} onClick={() => void voidFollowUp(item)}>{t("collections.void")}</Button></Can>}
       </li>)}</ul>}
+    {actionDialog}
   </Modal>;
 }

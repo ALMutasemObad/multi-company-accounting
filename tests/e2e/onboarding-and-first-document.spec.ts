@@ -115,16 +115,16 @@ test('self-registers, switches locale, configures currency, and creates the firs
   await currencyForm.getByLabel('Currency code').fill('XQZ');
   await currencyForm.getByLabel('Currency name').fill('E2E rial');
   await currencyForm.getByLabel('Decimal places').fill('3');
-  await currencyForm.getByRole('button', { name: 'Create currency', exact: true }).click();
+  await currencyForm.getByRole('button', { name: 'Create and enable currency', exact: true }).click();
   await expect(page.locator('.currency-option').filter({ hasText: 'XQZ' })).toBeVisible();
 
   const rateForm = page.locator('.exchange-rate-form');
   await rateForm.getByLabel('Currency').selectOption({ label: 'XQZ — E2E rial' });
   await rateForm.getByLabel('Exchange rate').fill('1.25');
   await rateForm.getByLabel('Source (optional)').fill('Playwright E2E');
-  await rateForm.getByRole('button', { name: 'Save rate' }).click();
+  await rateForm.getByRole('button', { name: 'Save exchange rate' }).click();
   const rateRow = page.locator('.currency-rates-table tbody tr').filter({ hasText: 'XQZ' });
-  await expect(rateRow).toContainText('1.25000000');
+  await expect(rateRow).toContainText('1.25');
   await expect(rateRow).toContainText('Playwright E2E');
 
   await openWorkspacePage(page, 'Fiscal periods', 'Fiscal years and periods');

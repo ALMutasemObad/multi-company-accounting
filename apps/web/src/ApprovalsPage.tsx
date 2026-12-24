@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { useActionDialog } from "./ActionDialog";
 import { api, idempotencyKey } from "./api";
 import { Can, useAuthorization } from "./authorization-context";
 import { canUseControlAction, controlActionPermissionPolicies } from "./control-action-permission-policies";
@@ -12,6 +13,7 @@ type ApprovalStatus = ApprovalRequest["status"] | "";
 
 export function ApprovalsPage({ notify }: { notify: Notice }) {
   const { permissionSet } = useAuthorization();
+  const { dialog: actionDialog, ask: askAction } = useActionDialog();
   const [requests, setRequests] = useState<ApprovalRequest[]>([]);
   const [meta, setMeta] = useState({ page: 1, pageSize: 20, total: 0, totalPages: 0 });
   const [page, setPage] = useState(1);
@@ -43,13 +45,22 @@ export function ApprovalsPage({ notify }: { notify: Notice }) {
     if (!canUseControlAction(permissionSet, "approvalsDecide")) return;
     let reason: string | undefined;
     if (decision === "approve") {
-      if (!window.confirm(t("approvals.approveConfirm"))) return;
+      const answer = await askAction({
+        title: t("peopleAdminAction.approve.title"),
+        message: t("approvals.approveConfirm"),
+        confirmLabel: t("peopleAdminAction.approve.confirm"),
+      });
+      if (!answer) return;
     } else {
-      reason = window.prompt(t("approvals.rejectPrompt"))?.trim();
-      if (!reason || reason.length < 10) {
-        notify(t("approvals.reasonRequired"), "error");
-        return;
-      }
+      const answer = await askAction({
+        title: t("peopleAdminAction.reject.title"),
+        message: t("peopleAdminAction.reject.message"),
+        confirmLabel: t("peopleAdminAction.reject.confirm"),
+        danger: true,
+        reason: { label: t("actionDialog.reason"), minLength: 10 },
+      });
+      if (!answer) return;
+      reason = answer.reason;
     }
     setWorking(request.id);
     try {
@@ -70,14 +81,8 @@ export function ApprovalsPage({ notify }: { notify: Notice }) {
 
   return <section className="workspace-page">
     <PageHeader kicker={t("approvals.kicker")} title={t("approvals.title")} description={t("approvals.description")} />
-    <div className="toolbar approvals-toolbar">
-      <label><span>{t("approvals.statusFilter")}</span><select value={status} onChange={(event) => { setStatus(event.target.value as ApprovalStatus); setPage(1); }}>
-        <option value="PENDING">{t("approvals.status.PENDING")}</option>
-        <option value="APPROVED">{t("approvals.status.APPROVED")}</option>
-        <option value="REJECTED">{t("approvals.status.REJECTED")}</option>
-        <option value="CANCELLED">{t("approvals.status.CANCELLED")}</option>
-        <option value="">{t("approvals.status.ALL")}</option>
-      </select></label>
+    <div className="section-tabs approvals-tabs" role="tablist" aria-label={t("approvals.statusFilter")}>
+      {(["PENDING", "APPROVED", "REJECTED", "CANCELLED", ""] as ApprovalStatus[]).map((value) => <button key={value || "ALL"} type="button" role="tab" aria-selected={status === value} className={status === value ? "active" : ""} onClick={() => { setStatus(value); setPage(1); }}>{t(`approvals.status.${value || "ALL"}`)}</button>)}
     </div>
     {error ? <div className="error-panel" role="alert"><p>{error}</p><Button variant="secondary" onClick={() => void load()}>{t("common.retry")}</Button></div>
       : loading ? <Spinner label={t("approvals.loading")} />
@@ -102,5 +107,6 @@ export function ApprovalsPage({ notify }: { notify: Notice }) {
         </div>
         <Pagination {...meta} page={page} onChange={setPage} />
       </>}
+    {actionDialog}
   </section>;
 }

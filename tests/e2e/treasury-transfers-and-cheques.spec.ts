@@ -98,6 +98,13 @@ test("creates an internal transfer between two cash boxes, posts it, then revers
     },
   });
 
+  // ADR-131: the question is asked in the in-app dialog; a native browser dialog is a regression.
+  const nativeDialogs: string[] = [];
+  page.on("dialog", async (dialog) => {
+    nativeDialogs.push(dialog.type());
+    await dialog.dismiss();
+  });
+
   await page.goto("/#treasury");
   await expect(page.getByRole("heading", { name: "Treasury management" })).toBeVisible();
   await page.getByRole("tab", { name: "Internal transfers" }).click();
@@ -127,14 +134,23 @@ test("creates an internal transfer between two cash boxes, posts it, then revers
   });
 
   await row.getByRole("button", { name: "Post", exact: true }).click();
+  const postQuestion = page.getByRole("dialog", { name: "Post document E2E-W4-CT-1" });
+  await expect(postQuestion).toBeVisible();
+  await postQuestion.getByRole("button", { name: "Post", exact: true }).click();
   await expect(row.locator(".status-chip")).toHaveText("Posted");
   expect(sent[1]?.body).toMatchObject({ version: 0 });
   expect(sent[1]?.headers["idempotency-key"]).toBeTruthy();
 
-  page.once("dialog", (prompt) => void prompt.accept("E2E-W4 reversal reason"));
   await row.getByRole("button", { name: "Reverse" }).click();
+  const reverseQuestion = page.getByRole("dialog", { name: "Reverse document E2E-W4-CT-1" });
+  await expect(reverseQuestion).toBeVisible();
+  const reversalDate = await reverseQuestion.getByLabel("Reversal date").inputValue();
+  expect(reversalDate).toMatch(/^\d{4}-\d{2}-\d{2}$/u);
+  await reverseQuestion.getByLabel("Reason").fill("E2E-W4 reversal reason");
+  await reverseQuestion.getByRole("button", { name: "Reverse document", exact: true }).click();
   await expect(row.locator(".status-chip")).toHaveText("Reversed");
-  expect(sent[2]?.body).toMatchObject({ version: 1, reason: "E2E-W4 reversal reason" });
+  expect(sent[2]?.body).toEqual({ version: 1, reason: "E2E-W4 reversal reason", reversalDate });
+  expect(nativeDialogs).toEqual([]);
   expect(sent[2]?.headers["idempotency-key"]).toBeTruthy();
 });
 
@@ -254,6 +270,13 @@ test("registers an incoming post-dated cheque, deposits and clears it, and retur
     },
   });
 
+  // ADR-131: the question is asked in the in-app dialog; a native browser dialog is a regression.
+  const nativeDialogs: string[] = [];
+  page.on("dialog", async (dialog) => {
+    nativeDialogs.push(dialog.type());
+    await dialog.dismiss();
+  });
+
   await page.goto("/#treasury");
   await expect(page.getByRole("heading", { name: "Treasury management" })).toBeVisible();
   await page.getByRole("tab", { name: "Cheques" }).click();
@@ -294,8 +317,12 @@ test("registers an incoming post-dated cheque, deposits and clears it, and retur
   expect(sent[2]?.headers["idempotency-key"]).toBeTruthy();
 
   const second = await registerCheque("62", "E2E-W4-CHQ-2");
-  page.once("dialog", (prompt) => void prompt.accept("E2E-W4 insufficient funds"));
   await second.getByRole("button", { name: "Return" }).click();
+  const returnQuestion = page.getByRole("dialog", { name: "Mark cheque E2E-W4-CHQ-2 as returned" });
+  await expect(returnQuestion).toBeVisible();
+  await returnQuestion.getByLabel("Reason").fill("E2E-W4 insufficient funds");
+  await returnQuestion.getByRole("button", { name: "Mark as returned", exact: true }).click();
   await expect(second.locator(".status-chip")).toHaveText("Returned");
   expect(sent.at(-1)?.body).toMatchObject({ version: 0, reason: "E2E-W4 insufficient funds" });
+  expect(nativeDialogs).toEqual([]);
 });

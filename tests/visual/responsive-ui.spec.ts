@@ -36,6 +36,7 @@ const workspaceScreens: Screen[] = [
   'attendance',
   'leaveRequests',
   'employeeAdvances',
+  'payroll',
   'sales',
   'receipts',
   'suppliers',
@@ -155,13 +156,14 @@ async function waitForStableInterface(page: Page, screen: Screen) {
   });
 }
 
-async function navigateToWorkspaceScreen(page: Page, index: number) {
-  const navigationButtons = page.locator('.sidebar nav button');
+async function navigateToWorkspaceScreen(page: Page, view: string) {
+  // ADR-130: the sidebar groups modules, so address a page by its view, not by position.
+  const navigationButton = page.locator(`.sidebar nav button[data-view="${view}"]`);
   if ((page.viewportSize()?.width ?? 0) <= 780) {
     await page.locator('.menu-button').click();
     await expect(page.locator('.sidebar')).toHaveClass(/\bopen\b/);
   }
-  await navigationButtons.nth(index).click();
+  await navigationButton.click();
 }
 
 async function interfaceFailures(page: Page) {
@@ -369,7 +371,7 @@ test('Arabic POS uses the real production shell and keeps sidebar preferences is
 });
 
 for (const locale of ['ar', 'en', 'ur', 'hi'] as const) {
-  test(`${locale}: all 36 screens satisfy the responsive interface contract`, async ({ page }) => {
+  test(`${locale}: all 37 screens satisfy the responsive interface contract`, async ({ page }) => {
     const runtimeErrors: string[] = [];
     const posRequests: Request[] = [];
     const posResponses: Response[] = [];
@@ -403,11 +405,11 @@ for (const locale of ['ar', 'en', 'ur', 'hi'] as const) {
 
 
     await page.goto(workspaceScreens[0]!.path);
-    await expect(page.locator('.sidebar nav button')).toHaveCount(workspaceScreens.length);
+    await expect(page.locator('.sidebar nav button[data-view]')).toHaveCount(workspaceScreens.length);
     for (const [index, screen] of workspaceScreens.entries()) {
       await test.step(screen.name, async () => {
         visitingPos = screen.name === 'pos';
-        if (index > 0) await navigateToWorkspaceScreen(page, index);
+        if (index > 0) await navigateToWorkspaceScreen(page, screen.name);
         await expect(page).toHaveURL(new RegExp(`#${screen.name}$`));
         await waitForStableInterface(page, screen);
         await auditCurrentInterface(page, locale, screen.name);
@@ -432,7 +434,7 @@ for (const locale of ['ar', 'en', 'ur', 'hi'] as const) {
             expect(response.status()).toBe(200);
           }
           // Probe the same read-only endpoints while POS is still open. Browser
-          // response bodies may be discarded as the 36-screen tour navigates.
+          // response bodies may be discarded as the 37-screen tour navigates.
           for (const path of [identityPath, salesPath]) {
             const response = await page.request.get(path, {
               headers: { 'X-POS-Expected-User-Id': '1', 'X-POS-Expected-Company-Id': '1' },
@@ -469,16 +471,27 @@ for (const locale of ['ar', 'en', 'ur', 'hi'] as const) {
     await page.goto('/?qa=inventory#inventory');
     await waitForStableInterface(page, { name: 'inventory', path: '', ready: '.workspace-page', kind: 'workspace' });
 
-    const tabs = page.locator('.section-tabs button');
-    await expect(tabs).toHaveCount(11);
-    await tabs.nth(1).click();
-    await expect(tabs.nth(1)).toHaveAttribute('aria-selected', 'true');
+    // Task 56: the daily tabs stay in the strip and the specialist ones sit under "More".
+    const visibleTabs = page.locator('.inventory-tabs [role="tab"]');
+    await expect(visibleTabs).toHaveCount(4);
+    const more = page.locator('.inventory-tabs-more');
+    await expect(more).toBeVisible();
+    await more.click();
+    await expect(page.locator('.inventory-tabs-overflow [role="tab"]')).toHaveCount(7);
+    await more.click();
+    await expect(page.locator('.inventory-tabs-overflow')).toHaveCount(0);
+    const openTab = async (id: string) => {
+      const tab = page.locator(`[role="tab"][data-tab="${id}"]`);
+      if (!(await tab.isVisible())) await more.click();
+      await tab.click();
+      await expect(page.locator(`[role="tab"][data-tab="${id}"]`)).toHaveAttribute('aria-selected', 'true');
+    };
+    await openTab('balances');
     await expect(page.locator('.workspace-page .loading')).toHaveCount(0);
     await auditCurrentInterface(page, locale, 'inventory-balances');
-    for (const [index, name] of [[2, 'movements'], [3, 'units'], [4, 'items']] as const) {
+    for (const name of ['movements', 'units', 'items'] as const) {
       await test.step(name, async () => {
-        await tabs.nth(index).click();
-        await expect(tabs.nth(index)).toHaveAttribute('aria-selected', 'true');
+        await openTab(name);
         await expect(page.locator('.workspace-page .loading')).toHaveCount(0);
         await auditCurrentInterface(page, locale, `inventory-${name}`);
 

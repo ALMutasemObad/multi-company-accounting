@@ -1,4 +1,6 @@
+import { formatCalendarDate } from "./date-display";
 import { type FormEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useActionDialog } from "./ActionDialog";
 import { api, ApiError, idempotencyKey } from "./api";
 import { allows } from "./authorization";
 import { useAuthorization } from "./authorization-context";
@@ -45,6 +47,7 @@ export function EmployeeExpensesPage({ notify }: { notify: Notice }) {
 
 export function ExpenseJourney({ notify }: { notify: Notice }) {
   const { t, intlLocale } = useI18n();
+  const { dialog: actionDialog, ask: askAction } = useActionDialog();
   const { permissionSet } = useAuthorization();
   const canSubmit = allows(permissionSet, { permission: "employee_expenses.submit" });
   const canReview = allows(permissionSet, { permission: "employee_expenses.review" });
@@ -169,8 +172,11 @@ export function ExpenseJourney({ notify }: { notify: Notice }) {
 
   async function submitClaim(claim: EmployeeExpenseClaim) {
     if (!alive.current || busy.current || !canSubmit || !claim.ownedByCurrentUser || claim.status !== "DRAFT") return;
-    if (!window.confirm(t("employeeExpenses.submitConfirm"))) return;
+    // Hold the lock while asking, so a second click cannot open a second question or send twice.
     busy.current = true;
+    const confirmed = await askAction({ title: t("employeeExpenses.submitDialog.title"), message: t("employeeExpenses.submitConfirm"), confirmLabel: t("employeeExpenses.submitDialog.confirm") });
+    if (!alive.current) return;
+    if (!confirmed) { busy.current = false; return; }
     setWorking(true);
     const body = JSON.stringify({ subjectType: "EMPLOYEE_EXPENSE_CLAIM", subjectId: claim.id, subjectVersion: claim.version });
     try {
@@ -279,7 +285,7 @@ export function ExpenseJourney({ notify }: { notify: Notice }) {
             {claim.lines.map((line) => <li key={line.id}>
               <div><strong>{line.merchant}</strong><span>{line.description}</span></div>
               <div><strong>{money(claim, line.amount)}</strong><span>{line.costCenter.code} · {localizedReferenceName(line.costCenter)}</span></div>
-              <div><span>{new Date(`${line.incurredOn}T00:00:00.000Z`).toLocaleDateString(intlLocale)}</span><span>{line.receiptReference ?? t("employeeExpenses.noReceipt")}</span></div>
+              <div><span>{formatCalendarDate(line.incurredOn)}</span><span>{line.receiptReference ?? t("employeeExpenses.noReceipt")}</span></div>
             </li>)}
           </ul>
           {claim.status === "READY_FOR_PAYMENT" && <div className="employee-expense-ready"><strong>{t("employeeExpenses.readyTitle")}</strong><span>{t("employeeExpenses.readyDescription")}</span></div>}
@@ -293,5 +299,6 @@ export function ExpenseJourney({ notify }: { notify: Notice }) {
         </article>)}
       </div>}
     {!loading && !error && <Pagination {...meta} page={page} onChange={setPage} />}
+    {actionDialog}
   </section>;
 }

@@ -18,11 +18,24 @@ import { Button,
 import { CompanyProfilePanel } from "./company-profile/CompanyProfilePanel";
 import { BranchesPanel } from "./BranchesPanel";
 import { useAuthorization } from "./authorization-context";
+import { TimeZoneSelect } from "./reference-selects";
 
 type Notice = (message: string, tone?: "success" | "error") => void;
 
 function today() {
   return new Date().toISOString().slice(0, 10);
+}
+
+/**
+ * Display-only trimming for stored exchange rates: "3.75000000" reads as
+ * "3.75" while significant digits stay ("0.26660000" -> "0.2666"). The
+ * value sent to the server keeps its full eight-decimal precision.
+ */
+export function formatExchangeRateForDisplay(rate: string) {
+  if (!/^-?\d+\.\d+$/u.test(rate)) return rate;
+  const [whole, fraction] = rate.split(".");
+  const trimmed = fraction!.replace(/0+$/u, "");
+  return `${whole}.${trimmed.padEnd(2, "0")}`;
 }
 
 export function companySettingsSectionAccess(permissionSet: ReadonlySet<string>) {
@@ -231,7 +244,13 @@ export function CompanySettingsPage({ notify }: { notify: Notice }) {
 
       <BranchesPanel notify={notify} />
 
-      {canViewCompanyConfiguration && company && <form className="settings-card" onSubmit={submitCompany}>
+      {canViewCompanyConfiguration && company && <form className="settings-card company-basics-card" onSubmit={submitCompany}>
+        <div className="card-heading">
+          <div>
+            <h2>{t("settings.companyBasicsTitle")}</h2>
+            <p>{t("settings.companyBasicsDescription")}</p>
+          </div>
+        </div>
         <div className="form-grid">
           <label>
             <span>{t("settings.companyName")}</span>
@@ -239,17 +258,19 @@ export function CompanySettingsPage({ notify }: { notify: Notice }) {
           </label>
           <label>
             <span>{t("settings.timezone")}</span>
-            <input dir="ltr" value={timezone} onChange={(event) => setTimezone(event.target.value)} disabled={!canManageCompanyConfiguration} placeholder="Asia/Riyadh" required />
+            <TimeZoneSelect value={timezone} onChange={setTimezone} ariaLabel={t("settings.timezone")} disabled={!canManageCompanyConfiguration} required />
           </label>
-          <label>
+          <div className="static-field">
             <span>{t("settings.baseCurrency")}</span>
-            <input value={`${company?.baseCurrency.code} — ${localizedReferenceName(company?.baseCurrency)}`} disabled />
-          </label>
+            <strong>{company.baseCurrency.code} — {localizedReferenceName(company.baseCurrency)}</strong>
+            <small>{t("settings.baseCurrencyFixedNote")}</small>
+          </div>
           <label className="check-field full setting-switch">
-            <input type="checkbox" checked={makerChecker} onChange={(event) => setMakerChecker(event.target.checked)} disabled={!canManageCompanyConfiguration} />
+            <input type="checkbox" checked={makerChecker} onChange={(event) => setMakerChecker(event.target.checked)} disabled={!canManageCompanyConfiguration} aria-describedby={!canManageCompanyConfiguration ? "maker-checker-read-only-note" : undefined} />
             <span>
               <strong>{t("settings.makerChecker")}</strong>
               <small>{t("settings.makerCheckerDescription")}</small>
+              {!canManageCompanyConfiguration && <small id="maker-checker-read-only-note">{t("settings.makerCheckerReadOnlyNote")}</small>}
             </span>
           </label>
         </div>
@@ -302,7 +323,7 @@ export function CompanySettingsPage({ notify }: { notify: Notice }) {
             </label>
             <div className="currency-create-actions">
               <Button type="button" variant="ghost" disabled={creatingCurrency} onClick={closeCurrencyForm}>{t("common.cancel")}</Button>
-              <Button type="submit" disabled={creatingCurrency || currencyCode.length !== 3}>{creatingCurrency ? t("settings.creatingCurrency") : t("settings.createCurrency")}</Button>
+              <Button type="submit" disabled={creatingCurrency || currencyCode.length !== 3}>{creatingCurrency ? t("settings.creatingCurrency") : t("settings.createCurrencySubmit")}</Button>
             </div>
           </form>
         )}
@@ -317,7 +338,7 @@ export function CompanySettingsPage({ notify }: { notify: Notice }) {
                   <small>{localizedReferenceName(currency)}{currency.isBase ? ` — ${t("settings.baseCurrencySuffix")}` : ""}</small>
                   {currency.isCustom && <small className="currency-custom-badge">{t("settings.customCurrencySuffix")}</small>}
                   {!currency.isBase && currency.latestExchangeRate && (
-                    <small>{t("settings.latestRate", { rate: currency.latestExchangeRate, date: currency.latestExchangeRateDate ?? "—" })}</small>
+                    <small>{t("settings.latestRate", { rate: formatExchangeRateForDisplay(currency.latestExchangeRate), date: currency.latestExchangeRateDate ?? "—" })}</small>
                   )}
                 </span>
               </label>
@@ -354,13 +375,15 @@ export function CompanySettingsPage({ notify }: { notify: Notice }) {
             </label>
             <label>
               <span>{t("settings.rate")}</span>
-              <input dir="ltr" type="number" min="0.00000001" step="0.00000001" value={rate} onChange={(event) => setRate(event.target.value)} placeholder="3.75000000" required />
+              <input dir="ltr" type="number" min="0.00000001" step="0.00000001" value={rate} onChange={(event) => setRate(event.target.value)} placeholder="3.75" required />
             </label>
             <label>
               <span>{t("settings.sourceOptional")}</span>
               <input value={rateSource} onChange={(event) => setRateSource(event.target.value)} maxLength={100} placeholder={t("settings.sourcePlaceholder")} />
             </label>
-            <Button type="submit" disabled={savingRate}>{savingRate ? t("common.saving") : t("settings.saveRate")}</Button>
+            <div className="form-actions">
+              <Button type="submit" disabled={savingRate}>{savingRate ? t("common.saving") : t("settings.saveRate")}</Button>
+            </div>
           </form>
         ) : null}
 
@@ -372,7 +395,7 @@ export function CompanySettingsPage({ notify }: { notify: Notice }) {
                 <tr key={item.id}>
                   <td><strong dir="ltr">{item.currency.code}</strong><small>{localizedReferenceName(item.currency)}</small></td>
                   <td>{item.rateDate}</td>
-                  <td dir="ltr">{item.rate}</td>
+                  <td dir="ltr" title={item.rate}>{formatExchangeRateForDisplay(item.rate)}</td>
                   <td>{item.source || "—"}</td>
                   <td>{item.updatedBy.displayName}<small>{formatDateTime(item.updatedAt)}</small></td>
                 </tr>

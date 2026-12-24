@@ -93,8 +93,16 @@ test("notifies the approver of a new request and the requester of the decision (
 
   const row = page.getByRole("row").filter({ hasText: "E2E-W4-CLAIM-1" });
   await expect(row).toContainText("E2E-W4 Requester");
-  page.once("dialog", (confirm) => void confirm.accept());
+  // ADR-131: approving is asked in the in-app dialog; a native dialog is a regression.
+  const nativeDialogs: string[] = [];
+  page.on("dialog", async (dialog) => {
+    nativeDialogs.push(dialog.type());
+    await dialog.dismiss();
+  });
   await row.getByRole("button", { name: "Approve", exact: true }).click();
+  const approveQuestion = page.getByRole("dialog", { name: "Approve this request" });
+  await approveQuestion.getByRole("button", { name: "Approve", exact: true }).click();
+  expect(nativeDialogs).toEqual([]);
   await expect(page.getByText("No requests in this status")).toBeVisible();
   const approveCall = sent.find((call) => call.path.endsWith("/approve"));
   expect(approveCall?.body).toMatchObject({ version: 0 });
