@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
+import { useActionDialog } from "./ActionDialog";
 import { api, idempotencyKey } from "./api";
 import type { View } from "./app-navigation";
 import { activeIntlLocale, useI18n, type TranslationKey } from "./i18n";
@@ -146,6 +147,7 @@ function BillingTab({ revision, onOpen }: { revision: number; onOpen: (target: C
 }
 
 function CompanyWorkspace({ company, days, onClose, onChanged }: { company: CompanyTarget; days: 7 | 30 | 90; onClose: () => void; onChanged: () => void }) {
+  const { dialog: actionDialog, ask: askAction } = useActionDialog();
   const { formatNumber, t } = useI18n();
   const [details, setDetails] = useState<PlatformCompanyDetails | null>(null);
   const [billing, setBilling] = useState<PlatformCompanyBilling | null>(null);
@@ -171,8 +173,15 @@ function CompanyWorkspace({ company, days, onClose, onChanged }: { company: Comp
   useOnChange(company.id, () => { setInvoicePage(1); setExpandedInvoice(null); });
   const changed = async () => { await load(); onChanged(); };
   const voidInvoice = async (invoice: PlatformBillingInvoice) => {
-    const reason = window.prompt(t("platform.invoice.voidPrompt"));
-    if (!reason || reason.trim().length < 3) return;
+    const answer = await askAction({
+      title: t("peopleAdminAction.voidInvoice.title", { value1: invoice.invoiceNumber }),
+      message: t("peopleAdminAction.voidInvoice.message"),
+      confirmLabel: t("peopleAdminAction.voidInvoice.confirm"),
+      danger: true,
+      reason: { label: t("actionDialog.reason") },
+    });
+    if (!answer) return;
+    const reason = answer.reason;
     setError("");
     try {
       await api(`/platform/invoices/${invoice.id}/void`, { method: "POST", idempotencyKey: idempotencyKey("platform-invoice-void", invoice.id), body: JSON.stringify({ version: invoice.version, reason: reason.trim() }) });
@@ -203,6 +212,7 @@ function CompanyWorkspace({ company, days, onClose, onChanged }: { company: Comp
     {accountEditor && billing && <AccountForm companyId={company.id} account={billing.account} defaultCurrency={details?.baseCurrencyCode ?? "SAR"} onClose={() => setAccountEditor(false)} onSaved={async () => { setAccountEditor(false); await changed(); }} />}
     {invoiceEditor && <InvoiceForm companyId={company.id} onClose={() => setInvoiceEditor(false)} onSaved={async () => { setInvoiceEditor(false); await changed(); }} />}
     {paymentInvoice && <PaymentForm invoice={paymentInvoice} onClose={() => setPaymentInvoice(null)} onSaved={async () => { setPaymentInvoice(null); await changed(); }} />}
+    {actionDialog}
   </>;
 }
 
