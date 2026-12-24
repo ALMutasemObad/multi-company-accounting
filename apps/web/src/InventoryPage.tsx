@@ -73,7 +73,7 @@ export function InventoryPage({ notify, section, onSectionChange }: {
     setMoreOpen(false);
     if (value !== "valuation-report" && value !== "external-stock" && value !== "inventory-count" && value !== "fixed-assets" && value !== "reorder-levels" && value !== "bin-locations" && value !== "abc-report") onSectionChange?.(value);
   };
-  const tabButton = (value: Tab) => <button key={value} type="button" role="tab" aria-selected={tab === value} className={tab === value ? "active" : ""} onClick={() => chooseTab(value)}>{tabLabel(value)}</button>;
+  const tabButton = (value: Tab) => <button key={value} type="button" role="tab" data-tab={value} aria-selected={tab === value} className={tab === value ? "active" : ""} onClick={() => chooseTab(value)}>{tabLabel(value)}</button>;
   return <section className="workspace-page">
     <PageHeader kicker={t("inventory.kicker")} title={t("inventory.title")} description={t("inventory.description")} />
     <div className="inventory-tabs-wrap">
