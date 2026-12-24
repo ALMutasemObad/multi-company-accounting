@@ -1,6 +1,6 @@
 import { Prisma, type PrismaClient } from "@prisma/client";
 import { appendAudit } from "../audit/prisma-audit-append-adapter.js";
-import { assertBranchAccess, BranchReferenceError, resolveOptionalBranch } from "../branches/branch-reference.js";
+import { assertBranchAccess, BranchReferenceError, resolveOptionalBranch, userBranchScope } from "../branches/branch-reference.js";
 import { reserveMasterDataCode } from "../platform/master-data-code-service.js";
 import { TransactionExecutor } from "../platform/transaction-executor.js";
 import type { ActorContext } from "../platform/actor-context.js";
@@ -8,6 +8,8 @@ import { paymentMethodDefinitions } from "./treasury-reference-data.js";
 import type { AccountingAccountQueryPort, PostingAccountReference } from "../accounts/account-query-port.js";
 import { PrismaAccountingAccountQueryAdapter } from "../accounts/prisma-account-query-adapter.js";
 import type { AccountReferenceLockPort } from "../accounts/account-reference-lock-port.js";
+import type { TreasuryLedgerAccountName, TreasuryLedgerBalanceQueryPort } from "./treasury-ledger-balance-port.js";
+import { PrismaTreasuryLedgerBalanceAdapter } from "./prisma-treasury-ledger-balance-adapter.js";
 
 export type TreasuryErrorReason =
   | "NOT_FOUND"
@@ -51,6 +53,20 @@ async function cashBankAccess(tx: Prisma.TransactionClient, context: ActorContex
     if (error instanceof BranchReferenceError) throw new TreasuryError(error.reason);
     throw error;
   }
+}
+
+/** ADR-133: the ledger facts shown beside a cash or bank account in the list and details. */
+export type CashBankSummary = {
+  ledgerAccount: TreasuryLedgerAccountName | null;
+  balance: { amount: Prisma.Decimal; currencyCode: string; asOf: string; scope: "COMPANY" | "BRANCHES" };
+  sharedLedgerAccount: boolean;
+};
+
+/** The calendar day in the company's own time zone, as YYYY-MM-DD. */
+function companyCalendarDay(now: Date, timeZone: string) {
+  const parts = new Intl.DateTimeFormat("en-US", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(now);
+  const field = (name: string) => parts.find((part) => part.type === name)?.value;
+  return `${field("year")}-${field("month")}-${field("day")}`;
 }
 
 export type CashBankInput = {
@@ -141,6 +157,8 @@ export class TreasuryService implements TreasuryInstrumentPort {
     private readonly prisma: PrismaClient,
     private readonly accountReferences: AccountReferenceLockPort,
     private readonly accounts: AccountingAccountQueryPort = new PrismaAccountingAccountQueryAdapter(),
+    private readonly ledgerBalances: TreasuryLedgerBalanceQueryPort = new PrismaTreasuryLedgerBalanceAdapter(),
+    private readonly now: () => Date = () => new Date(),
   ) {
     this.transactions = new TransactionExecutor(prisma);
   }
@@ -169,23 +187,72 @@ export class TreasuryService implements TreasuryInstrumentPort {
           }
         : {}),
     };
-    return this.prisma.$transaction(async (tx) => ({
-      data: await tx.cashBankAccount.findMany({
+    return this.prisma.$transaction(async (tx) => {
+      const rows = await tx.cashBankAccount.findMany({
         where,
         orderBy: { code: "asc" },
         skip: (input.page - 1) * input.pageSize,
         take: input.pageSize,
-      }),
-      total: await tx.cashBankAccount.count({ where }),
-    }));
+      });
+      const summaries = await this.cashBankSummaries(tx, context, rows);
+      return {
+        data: rows.map((row) => ({ ...row, summary: summaries.get(row.id.toString()) })),
+        total: await tx.cashBankAccount.count({ where }),
+      };
+    });
   }
 
   async getCashBankAccount(context: ActorContext, id: bigint) {
-    const value = await this.prisma.cashBankAccount.findFirst({
-      where: { id, companyId: context.companyId },
+    return this.prisma.$transaction(async (tx) => {
+      const value = await tx.cashBankAccount.findFirst({
+        where: { id, companyId: context.companyId },
+      });
+      if (!value) throw new TreasuryError("NOT_FOUND");
+      const summaries = await this.cashBankSummaries(tx, context, [value]);
+      return { ...value, summary: summaries.get(value.id.toString()) };
     });
-    if (!value) throw new TreasuryError("NOT_FOUND");
-    return value;
+  }
+
+  /**
+   * ADR-133: one grouped read for the page's ledger accounts. A user limited
+   * to some branches sees the lines of those branches only, and the balance
+   * says so (scope BRANCHES), because a silent partial figure misleads.
+   */
+  private async cashBankSummaries(
+    tx: Prisma.TransactionClient,
+    context: ActorContext,
+    rows: readonly { id: bigint; ledgerAccountId: bigint }[],
+  ) {
+    const summaries = new Map<string, CashBankSummary>();
+    if (rows.length === 0) return summaries;
+    const accountIds = [...new Map(rows.map((row) => [row.ledgerAccountId.toString(), row.ledgerAccountId])).values()];
+    const currency = await this.ledgerBalances.baseCurrency(tx, context.companyId);
+    const asOf = companyCalendarDay(this.now(), currency.timezone);
+    const branchScope = await userBranchScope(tx, context.companyId, context.userId);
+    // Sequential on purpose: one interactive transaction, one connection.
+    const names = await this.ledgerBalances.accountNames(tx, context.companyId, accountIds);
+    const balances = await this.ledgerBalances.balances(tx, context.companyId, accountIds, new Date(`${asOf}T00:00:00.000Z`), branchScope);
+    const sharing = await tx.cashBankAccount.groupBy({
+      by: ["ledgerAccountId"],
+      where: { companyId: context.companyId, ledgerAccountId: { in: accountIds } },
+      _count: { _all: true },
+      orderBy: { ledgerAccountId: "asc" },
+    });
+    const shared = new Set(sharing.filter((row) => row._count._all > 1).map((row) => row.ledgerAccountId.toString()));
+    for (const row of rows) {
+      const key = row.ledgerAccountId.toString();
+      summaries.set(row.id.toString(), {
+        ledgerAccount: names.get(key) ?? null,
+        balance: {
+          amount: balances.get(key) ?? new Prisma.Decimal(0),
+          currencyCode: currency.code,
+          asOf,
+          scope: branchScope === null ? "COMPANY" : "BRANCHES",
+        },
+        sharedLedgerAccount: shared.has(key),
+      });
+    }
+    return summaries;
   }
 
   async createCashBankAccount(context: ActorContext, input: CashBankInput) {
@@ -491,7 +558,9 @@ export class TreasuryService implements TreasuryInstrumentPort {
     version: number;
     branchId?: bigint | null;
     holdsCheques?: boolean;
+    summary?: CashBankSummary | undefined;
   }) {
+    const summary = value.summary;
     return {
       id: value.id.toString(),
       ledgerAccountId: value.ledgerAccountId.toString(),
@@ -506,6 +575,15 @@ export class TreasuryService implements TreasuryInstrumentPort {
       branchId: value.branchId?.toString() ?? null,
       holdsCheques: value.holdsCheques ?? false,
       version: value.version,
+      ...(summary
+        ? {
+            ledgerAccount: summary.ledgerAccount
+              ? { id: summary.ledgerAccount.id.toString(), code: summary.ledgerAccount.code, nameAr: summary.ledgerAccount.nameAr, nameEn: summary.ledgerAccount.nameEn }
+              : null,
+            balance: { amount: summary.balance.amount.toFixed(4), currencyCode: summary.balance.currencyCode, asOf: summary.balance.asOf, scope: summary.balance.scope },
+            sharedLedgerAccount: summary.sharedLedgerAccount,
+          }
+        : {}),
     };
   }
 

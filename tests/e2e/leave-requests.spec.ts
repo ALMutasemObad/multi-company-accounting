@@ -74,6 +74,13 @@ test("requests leave, sends and withdraws it, and records an early return (ADR-0
 
   const mine = page.getByRole("region", { name: "My leave", exact: true });
   await expect(mine).toContainText("4.5");
+  // Task 56: period in interface language, half day as its own badge,
+  // balance with its unit, and the destructive draft button in danger style.
+  await expect(mine).toContainText("Jan 5, 2020");
+  await expect(mine).toContainText("Jan 9, 2020");
+  await expect(mine.locator(".leave-half-badge").first()).toHaveText("from midday");
+  await expect(page.getByRole("region", { name: "My balances", exact: true })).toContainText("30 days");
+  await expect(mine.getByRole("button", { name: "Discard draft", exact: true })).toHaveClass(/danger/);
   await mine.getByRole("button", { name: "Send for approval", exact: true }).click();
   await mine.getByRole("button", { name: "Withdraw", exact: true }).click();
   // Withdrawing is final; a correction is a new request.
@@ -87,12 +94,13 @@ test("requests leave, sends and withdraws it, and records an early return (ADR-0
   status = "APPROVED";
   const all = page.getByRole("region", { name: "All company requests", exact: true });
   await page.getByRole("combobox", { name: "Status", exact: true }).selectOption("APPROVED");
+  await expect(all.getByRole("button", { name: "Cancel leave", exact: true })).toHaveClass(/danger/);
   await all.getByRole("button", { name: "Record early return", exact: true }).click();
   await dialog.getByLabel("Last day really taken", { exact: true }).fill("2020-01-07");
   await dialog.getByLabel("Reason", { exact: true }).fill("Called back");
   await dialog.getByRole("button", { name: "Record early return", exact: true }).click();
   await expect(dialog).toHaveCount(0);
   expect(posts.at(-1)).toMatchObject({ path: `/hr/leave/requests/${requestId}/return`, body: { version: 2, lastLeaveDate: "2020-01-07", lastHalf: false, reason: "Called back" } });
-  await expect(all).toContainText("Returned early; planned end 2020-01-09");
+  await expect(all).toContainText("Returned early; planned end Jan 9, 2020");
   await expect(all.getByRole("button")).toHaveCount(0);
 });

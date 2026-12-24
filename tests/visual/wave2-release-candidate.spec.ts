@@ -9,6 +9,9 @@ const destinations = [
   { label: arCrm["nav.crm"], hash: "crm", ready: ".crm-page" },
   { label: arEmployeeExpenses["nav.employeeExpenses"], hash: "employeeExpenses", ready: ".employee-expenses-workspace" },
 ] as const;
+// The home directory is one card per navigation group; the sidebar keeps
+// every destination, addressed by data-view rather than by position.
+const destinationViews = ["organizationOwner", "crm", "employeeExpenses"] as const;
 
 test("رحلة الموجة الثانية تبدأ من الرئيسية وتصل إلى الوحدات الثلاث", async ({ page }, testInfo) => {
   test.skip(!["mobile-390", "desktop-1440"].includes(testInfo.project.name), "The unified Arabic release journey is verified at 390 and 1440.");
@@ -20,10 +23,13 @@ test("رحلة الموجة الثانية تبدأ من الرئيسية وتص
   await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
   await expect(page.locator(".system-home-page")).toBeVisible();
 
-  for (const destination of destinations) {
-    const card = page.locator("button.system-card").filter({ hasText: destination.label });
-    await expect(card).toBeVisible();
-    await card.click();
+  await expect(page.locator("button.system-card")).toHaveCount(8);
+  for (const [index, destination] of destinations.entries()) {
+    const mobileMenuFirst = page.getByRole("button", { name: "فتح القائمة" });
+    if (await mobileMenuFirst.isVisible()) await mobileMenuFirst.click();
+    const link = page.locator(`.sidebar nav button[data-view="${destinationViews[index]}"]`);
+    await expect(link).toContainText(destination.label);
+    await link.click();
     await expect(page).toHaveURL(new RegExp(`#${destination.hash}$`));
     await expect(page.locator(destination.ready)).toBeVisible();
     await expect(page.locator(`${destination.ready} .loading`)).toHaveCount(0);
