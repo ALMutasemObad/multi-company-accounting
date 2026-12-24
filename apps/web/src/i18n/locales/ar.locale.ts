@@ -679,7 +679,7 @@ export const localeDictionary = {
   "employeeExpenses.summary.pending": "قيد المراجعة",
   "employeeExpenses.summary.ready": "جاهزة للصرف",
   "employeeExpenses.submit": "إرسال للمراجعة",
-  "employeeExpenses.submitConfirm": "هل تريد تثبيت هذه البنود وإرسالها إلى مراجع مستقل؟",
+  "employeeExpenses.submitConfirm": "بعد الإرسال تُثبَّت بنود المطالبة كما هي ولا تستطيع تعديلها، ويراجعها مستخدم آخر غير مقدّمها.",
   "employeeExpenses.readyTitle": "اعتمدت وجاهزة للصرف",
   "employeeExpenses.readyDescription": "لم تُدفع المطالبة ولم يُنشأ سند صرف أو قيد محاسبي. الصرف خطوة مالية منفصلة بعد اعتماد سياسة الربط المالي.",
   "employeeExpenses.noReceipt": "لا يوجد مرجع إيصال",
@@ -5480,6 +5480,12 @@ export const localeDictionary = {
   "tradeAction.costingDuplicate.title": "نسخ بطاقة التكلفة",
   "tradeAction.costingDuplicate.message": "ستُنشأ بطاقة جديدة بنفس الحساب. عدّل الاسم إن أردت، ثم احفظ النسخة.",
   "tradeAction.costingDuplicate.confirm": "نسخ البطاقة",
+  "recurringJournals.endDialog.title": "إنهاء القالب المتكرر",
+  "recurringJournals.endDialog.confirm": "إنهاء القالب",
+  "recurringSalesInvoices.endDialog.title": "إنهاء قالب الفاتورة المتكررة",
+  "recurringSalesInvoices.endDialog.confirm": "إنهاء القالب",
+  "employeeExpenses.submitDialog.title": "إرسال المطالبة للمراجعة",
+  "employeeExpenses.submitDialog.confirm": "إرسال للمراجعة",
 } as const;
 
 const locale = { metadata: localeMetadata, dictionary: localeDictionary } satisfies LocaleDefinition;

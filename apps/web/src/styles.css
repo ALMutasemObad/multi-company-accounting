@@ -304,8 +304,6 @@ h1, h2, h3, .brand strong { font-family: "Cairo", "Noto Sans Devanagari", Tahoma
 }
 .sidebar nav button:hover { background: rgba(255,255,255,.06); color: #fff; }
 .sidebar nav button.active { background: linear-gradient(90deg, rgba(216,173,72,.2), rgba(216,173,72,.08)); color: #f1d27f; box-shadow: inset -3px 0 var(--gold); }
-.sidebar nav button.platform-nav-item { border: 1px solid rgba(216,173,72,.18); background: rgba(216,173,72,.06); color: #ead799; }
-.sidebar nav button.platform-nav-item:hover { border-color: rgba(216,173,72,.35); background: rgba(216,173,72,.12); }
 .sidebar-footer { margin-top: auto; padding-top: 20px; border-top: 1px solid rgba(255,255,255,.1); }
 .company-badge { display: flex; align-items: center; gap: 10px; }
 .company-badge > div { display: flex; min-width: 0; flex-direction: column; }
