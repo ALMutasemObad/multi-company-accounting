@@ -6,7 +6,7 @@ import { formatCurrencyDecimal } from "./decimal-format";
 import { useI18n, type TranslationKey } from "./i18n";
 import { canPrintPayslips, PayslipPrint, type PayslipEmployee } from "./PayslipPrint";
 import { type SourceFinancialState, SourceFinancePanel, sourceFinanceErrorKey } from "./SourceFinancePanel";
-import { Button, PageHeader, Pagination, Spinner, TableRegion } from "./ui";
+import { Button, EmptyState, PageHeader, Pagination, Spinner, TableRegion } from "./ui";
 
 type Props = { companyId: string; companyName: string; userId: string; permissions: string[]; notify: (message: string, tone?: "success" | "error") => void };
 type Capabilities = { canReadPrivate: boolean; currencyCode: string; currencyDecimals: number };
@@ -166,7 +166,7 @@ function PayrollWorkspace({ companyName, userId, permissions, notify }: Props) {
   if (!canView) return <p role="status">{t("payroll.noAccess")}</p>;
   return <div className="page-content">
     <PageHeader kicker={t("nav.group.people")} title={t("payroll.title")} description={t("payroll.description")}
-      actions={<Button variant="secondary" disabled={locked} onClick={reload}>{t("payroll.refresh")}</Button>} />
+      actions={<Button variant="secondary" className="payroll-refresh" disabled={locked} onClick={reload}>{t("payroll.refresh")}</Button>} />
     {capability.loading && <Spinner />}
     {readError && <div className="error-panel" role="alert"><p>{t("payroll.error")}</p><Button disabled={locked} onClick={reload}>{t("payroll.retry")}</Button></div>}
     {writeError && <p role="alert">{writeError}</p>}
@@ -175,15 +175,15 @@ function PayrollWorkspace({ companyName, userId, permissions, notify }: Props) {
     {capability.data && <>
       <p>{t("payroll.privateNotice")}</p>
       {owner && <section className="card" aria-labelledby="payroll-agreements-title">
-        <header className="payroll-card-header"><h2 id="payroll-agreements-title">{t("payroll.agreements")}</h2>{canSaveAgreement && !agreementFormOpen && <Button icon="plus" disabled={locked} onClick={() => setAgreementFormOpen(true)}>{t("payroll.newAgreement")}</Button>}</header>
+        <header className="payroll-card-header"><h2 id="payroll-agreements-title">{t("payroll.agreements")}</h2>{canSaveAgreement && !agreementFormOpen && agreements.data?.data.length !== 0 && <Button icon="plus" disabled={locked} onClick={() => setAgreementFormOpen(true)}>{t("payroll.newAgreement")}</Button>}</header>
         {canSaveAgreement && <p>{t("payroll.agreementChangeHint" as TranslationKey)}</p>}
-        {agreements.loading ? <Spinner /> : agreements.data && <TableRegion label={t("payroll.agreements")}><table className="data-table">
+        {agreements.loading ? <Spinner /> : agreements.data && agreements.data.data.length > 0 && <TableRegion label={t("payroll.agreements")}><table className="data-table">
           <thead><tr>{["employee", "startsOn", "endsBefore", "basicSalary", "fixedAllowance", "fixedDeduction"].map(key => <th scope="col" key={key}>{t(`payroll.${key}` as PayrollKey)}</th>)}{canSaveAgreement && <th scope="col">{t("payroll.endAgreement" as TranslationKey)}</th>}</tr></thead>
           <tbody>{agreements.data.data.map(row => <tr key={row.id}><th scope="row">{row.employeeNumber} — {row.nameAr}</th><td>{formatCalendarDate(row.startsOn)}</td><td>{formatCalendarDate(row.endsBefore)}</td><td>{money(row.basicSalary)}</td><td>{money(row.fixedAllowance ?? "0")}</td><td>{money(row.fixedDeduction ?? "0")}</td>
             {canSaveAgreement && <td><EndAgreementForm key={`${row.id}:${row.version}`} agreement={row} locked={locked} onSave={date => endAgreement(row, date)} /></td>}
           </tr>)}</tbody>
         </table></TableRegion>}
-        {agreements.data?.data.length === 0 && <p>{t("payroll.empty")}</p>}
+        {agreements.data?.data.length === 0 && <div className="payroll-empty"><EmptyState title={t("payroll.agreementsEmptyTitle")} description={t(canSaveAgreement ? "payroll.agreementsEmptyNext" : "payroll.agreementsEmptyNoPermission")} action={canSaveAgreement && !agreementFormOpen ? <Button icon="plus" disabled={locked} onClick={() => setAgreementFormOpen(true)}>{t("payroll.newAgreement")}</Button> : undefined} /></div>}
         {paging(agreements.data, setAgreementPage)}
       </section>}
       {canSaveAgreement && agreementFormOpen && <section className="card" aria-labelledby="payroll-agreement-title">
@@ -211,11 +211,11 @@ function PayrollWorkspace({ companyName, userId, permissions, notify }: Props) {
         {canManage && <form onSubmit={createRun}><fieldset disabled={locked} className="form-grid"><legend>{t("payroll.create")}</legend>
           <label>{t("payroll.month")}<input type="month" required min="0001-01" max="9998-12" value={month} onChange={event => setMonth(event.target.value)} /></label><Button type="submit">{t("payroll.create")}</Button>
         </fieldset></form>}
-        {runs.loading ? <Spinner /> : runs.data && <TableRegion label={t("payroll.runs")}><table className="data-table">
+        {runs.loading ? <Spinner /> : runs.data && runs.data.data.length > 0 && <TableRegion label={t("payroll.runs")}><table className="data-table">
           <thead><tr><th scope="col">{t("payroll.period")}</th><th scope="col">{t("payroll.status")}</th><th scope="col">{t("payroll.count")}</th><th scope="col">{t("payroll.open")}</th></tr></thead>
           <tbody>{runs.data.data.map(row => <tr key={row.id}><th scope="row">{formatCalendarMonth(row.periodStart)}</th><td>{t(`payroll.status.${row.status}`)}</td><td>{row.employeeCount}</td><td><Button disabled={locked} variant="secondary" aria-pressed={selectedId === row.id} onClick={() => setSelectedId(row.id)}>{t("payroll.open")}</Button></td></tr>)}</tbody>
         </table></TableRegion>}
-        {runs.data?.data.length === 0 && <p>{t("payroll.empty")}</p>}
+        {runs.data?.data.length === 0 && <div className="payroll-empty"><EmptyState title={t("payroll.runsEmptyTitle")} description={t(canManage ? "payroll.runsEmptyNext" : "payroll.runsEmptyNoPermission")} /></div>}
         {paging(runs.data, value => { setPage(value); setSelectedId(""); })}
       </section>
       {detail.loading && <Spinner />}

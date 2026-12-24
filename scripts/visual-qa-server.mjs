@@ -71,6 +71,11 @@ const visualQaPermissions = [
   "payments.view",
   "pos.checkout",
   "pos.view",
+  "payroll.view",
+  "payroll.agreements.manage",
+  "payroll.runs.manage",
+  "purchase_orders.view",
+  "purchase_requests.view",
   "professional_projects.view",
   "crm.view",
   "crm.manage",
@@ -108,6 +113,7 @@ const currentAuthorization = {
     "APPROVALS",
     "PROFESSIONAL_PROJECTS",
     "HUMAN_RESOURCES",
+    "PAYROLL",
     "TAX",
   ],
   permissions: visualQaPermissions,
@@ -723,6 +729,10 @@ export function responseFor(url, method, headers = {}) {
   ] };
   if (pathname === "/attendance/day") return { ...list(attendanceDay), date: "2026-01-05", today: "2026-01-05", dayType: "WORKDAY", holidayName: null, closed: false };
   if (pathname === "/attendance/month") return { ...list(attendanceMonth), month: "2026-01", through: "2026-01-05", closable: false, closure: null };
+  if (pathname === "/payroll/capabilities") return { canReadPrivate: true, currencyCode: "SAR", currencyDecimals: 2 };
+  if (pathname === "/payroll/agreements" || pathname === "/payroll/runs") return list([]);
+  if (pathname === "/payroll/employees") return { data: [staffMember] };
+  if (pathname === "/purchase-requests" || pathname === "/purchase-orders" || pathname === "/approval-requests") return list([]);
   if (pathname === "/employee-advances") return list(employeeAdvances);
   if (pathname === "/employee-advances/balances") return { data: [{ employee: staffMember, currency: { code: "SAR", decimals: 2 }, openCount: 1, outstandingAmount: "600.0000", earliestDueOn: "2026-01-31" }] };
   if (pathname === "/hr/leave/my") return { employee: staffMember, leaveTypes: [annualLeave], balances: [{ id: "1", leaveType: annualLeave, leaveYear: 2026, entitlementDays: 30, currentBalanceDays: 21.5, pendingDays: 3 }], requests: leaveRequests };

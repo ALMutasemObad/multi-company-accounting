@@ -536,8 +536,11 @@ h1, h2, h3, .brand strong { font-family: "Cairo", "Noto Sans Devanagari", Tahoma
 .close-checklist article strong { font-size: .84rem; }
 .close-checklist article small, .close-checked-at { color: var(--muted); font-size: .74rem; }
 .close-checked-at { margin: -5px 2px 0; }
-.approvals-toolbar label { display: grid; gap: .35rem; min-width: min(100%, 15rem); }
-.approvals-toolbar label > span { color: var(--muted); font-size: .78rem; font-weight: 700; }
+.approvals-tabs { margin-bottom: 18px; }
+.section-tabs.approvals-tabs button { flex: 1 1 auto; padding: 8px 6px; font-size: .78rem; }
+/* Task 58: refresh stays its natural width on phones; empty cards stay compact inside payroll cards. */
+.page-heading .button.payroll-refresh { width: auto; align-self: flex-start; }
+.payroll-empty .empty-state { min-height: 0; padding: 28px 20px; }
 .approvals-table td { vertical-align: top; }
 .approvals-table td > small, .approval-reference { display: block; margin-top: .3rem; color: var(--muted); font-size: .72rem; }
 
