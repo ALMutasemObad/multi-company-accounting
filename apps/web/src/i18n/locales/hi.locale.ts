@@ -5415,6 +5415,21 @@ export const localeDictionary = {
   "payroll.rejectDialog.title": "वेतन रन सुधार के लिए लौटाएँ",
   "payroll.rejectDialog.message": "रन उसे तैयार करने वाले के पास सुधार और फिर से स्वीकृति के लिए लौटता है। लिखें कि क्या सुधारना है।",
   "payroll.rejectDialog.confirm": "रन लौटाएँ",
+  "tradeAction.deactivate.title": "“{value1}” अक्षम करें",
+  "tradeAction.deactivate.message": "यह नए रिकॉर्ड के लिए उपलब्ध नहीं रहेगा। मौजूदा रिकॉर्ड वैसे ही रहेंगे।",
+  "tradeAction.deactivate.confirm": "अक्षम करें",
+  "tradeAction.addressDelete.title": "पता “{value1}” हटाएँ",
+  "tradeAction.addressDelete.message": "यह पता स्थायी रूप से हट जाएगा। यह वापस नहीं हो सकता।",
+  "tradeAction.addressDelete.confirm": "पता हटाएँ",
+  "tradeAction.countUndo.title": "प्रविष्टि “{value1}” वापस लें",
+  "tradeAction.countUndo.message": "इस प्रविष्टि की मात्रा आइटम के कुल से हट जाएगी। प्रविष्टि आपके कारण के साथ गणना इतिहास में रहेगी।",
+  "tradeAction.countUndo.confirm": "प्रविष्टि वापस लें",
+  "tradeAction.costingSave.title": "लागत कार्ड सहेजें",
+  "tradeAction.costingSave.message": "ऐसा नाम चुनें जिससे आप इसे बाद में सहेजे कार्डों की सूची में पहचान सकें।",
+  "tradeAction.costingSave.confirm": "कार्ड सहेजें",
+  "tradeAction.costingDuplicate.title": "लागत कार्ड की प्रतिलिपि बनाएँ",
+  "tradeAction.costingDuplicate.message": "उसी गणना के साथ नया कार्ड बनेगा। चाहें तो नाम बदलकर प्रति सहेजें।",
+  "tradeAction.costingDuplicate.confirm": "प्रतिलिपि बनाएँ",
 } as const;
 
 const locale = { metadata: localeMetadata, dictionary: localeDictionary } satisfies LocaleDefinition;

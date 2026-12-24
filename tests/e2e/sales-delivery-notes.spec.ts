@@ -153,7 +153,12 @@ test("records partial delivery notes idempotently, surfaces the translated exces
     return route.fallback();
   });
 
-  page.on("dialog", (dialog) => void dialog.accept("E2E-DN recorded by mistake"));
+  // ADR-131: cancelling a note is asked in the in-app dialog; a native browser dialog is a regression.
+  const nativeDialogs: string[] = [];
+  page.on("dialog", async (dialog) => {
+    nativeDialogs.push(dialog.type());
+    await dialog.dismiss();
+  });
 
   await page.goto("/#sales");
   await expect(page.getByText(e2eCompany.name).first()).toBeVisible();
@@ -221,10 +226,19 @@ test("records partial delivery notes idempotently, surfaces the translated exces
   // Cancelling both notes sends each note's version with the reason and
   // returns the delivered quantity to zero.
   await dialog.getByRole("button", { name: "Cancel note", exact: true }).first().click();
+  const firstCancelQuestion = page.getByRole("dialog", { name: "Cancel document DN-000001" });
+  await expect(firstCancelQuestion).toBeVisible();
+  await firstCancelQuestion.getByLabel("Reason").fill("E2E-DN recorded by mistake");
+  await firstCancelQuestion.getByRole("button", { name: "Cancel document", exact: true }).click();
   await expect(dialog.getByText("DN-000001")).toBeVisible();
   await expect.poll(() => cancels.length).toBe(1);
   await dialog.getByRole("button", { name: "Cancel note", exact: true }).first().click();
+  const secondCancelQuestion = page.getByRole("dialog", { name: "Cancel document DN-000002" });
+  await expect(secondCancelQuestion).toBeVisible();
+  await secondCancelQuestion.getByLabel("Reason").fill("E2E-DN recorded by mistake");
+  await secondCancelQuestion.getByRole("button", { name: "Cancel document", exact: true }).click();
   await expect.poll(() => cancels.length).toBe(2);
+  expect(nativeDialogs).toEqual([]);
   expect(cancels).toEqual([
     { deliveryId: "71", body: { version: 1, reason: "E2E-DN recorded by mistake" } },
     { deliveryId: "72", body: { version: 1, reason: "E2E-DN recorded by mistake" } },

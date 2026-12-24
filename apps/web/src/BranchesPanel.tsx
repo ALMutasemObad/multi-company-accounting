@@ -1,4 +1,5 @@
 import { type FormEvent, useCallback, useEffect, useState } from "react";
+import { useActionDialog } from "./ActionDialog";
 import { api } from "./api";
 import { useAuthorization } from "./authorization-context";
 import { localizedReferenceName, translate as t } from "./i18n";
@@ -35,6 +36,7 @@ export function branchLabel(branch: BranchSummary) {
 
 export function BranchesPanel({ notify }: { notify: Notice }) {
   const { permissionSet } = useAuthorization();
+  const { dialog: actionDialog, ask: askAction } = useActionDialog();
   const { canView, canManage } = branchSectionAccess(permissionSet);
   const [items, setItems] = useState<Branch[]>([]);
   const [loading, setLoading] = useState(true);
@@ -60,8 +62,9 @@ export function BranchesPanel({ notify }: { notify: Notice }) {
 
   async function deactivate(item: Branch) {
     if (!canManage) return;
-    const reason = window.prompt(t("branches.deactivatePrompt", { name: localizedReferenceName(item) }));
-    if (!reason || reason.trim().length < 3) return;
+    const answer = await askAction({ title: t("tradeAction.deactivate.title", { value1: localizedReferenceName(item) }), message: t("tradeAction.deactivate.message"), confirmLabel: t("tradeAction.deactivate.confirm"), danger: true, reason: { label: t("actionDialog.reason") } });
+    if (!answer) return;
+    const reason = answer.reason;
     try {
       await api(`/branches/${item.id}/deactivate`, { method: "POST", body: JSON.stringify({ version: item.version, reason: reason.trim() }) });
       notify(t("branches.deactivated"));
@@ -98,6 +101,7 @@ export function BranchesPanel({ notify }: { notify: Notice }) {
     </div>}
     {canManage && <UserBranchAccessSection branches={items.filter((item) => item.isActive)} notify={notify} />}
     {form && canManage && <BranchForm branch={form === "new" ? null : form} onClose={() => setForm(null)} onSaved={async () => { const created = form === "new"; setForm(null); notify(t(created ? "branches.created" : "branches.updated")); load(); }} />}
+    {actionDialog}
   </section>;
 }
 

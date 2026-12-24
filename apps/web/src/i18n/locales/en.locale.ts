@@ -5415,6 +5415,21 @@ export const localeDictionary = {
   "payroll.rejectDialog.title": "Return the payroll run for correction",
   "payroll.rejectDialog.message": "The run goes back to draft so its preparer can correct it and send it for approval again. Write what needs correcting.",
   "payroll.rejectDialog.confirm": "Return the run",
+  "tradeAction.deactivate.title": "Disable “{value1}”",
+  "tradeAction.deactivate.message": "It will no longer be available for new records. Existing records stay as they are.",
+  "tradeAction.deactivate.confirm": "Disable",
+  "tradeAction.addressDelete.title": "Delete address “{value1}”",
+  "tradeAction.addressDelete.message": "This address will be deleted permanently. This cannot be undone.",
+  "tradeAction.addressDelete.confirm": "Delete address",
+  "tradeAction.countUndo.title": "Reverse entry “{value1}”",
+  "tradeAction.countUndo.message": "This entry's quantity will be removed from the item total. The entry stays in the count history with your reason.",
+  "tradeAction.countUndo.confirm": "Reverse entry",
+  "tradeAction.costingSave.title": "Save cost card",
+  "tradeAction.costingSave.message": "Choose a name you will recognise later in the saved cards list.",
+  "tradeAction.costingSave.confirm": "Save card",
+  "tradeAction.costingDuplicate.title": "Duplicate cost card",
+  "tradeAction.costingDuplicate.message": "A new card with the same calculation will be created. Change the name if you like, then save the copy.",
+  "tradeAction.costingDuplicate.confirm": "Duplicate card",
 } as const;
 
 const locale = { metadata: localeMetadata, dictionary: localeDictionary } satisfies LocaleDefinition;

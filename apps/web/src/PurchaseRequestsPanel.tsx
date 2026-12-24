@@ -1,5 +1,7 @@
 import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
+import { documentCommandDialog, useActionDialog } from "./ActionDialog";
 import { api, idempotencyKey } from "./api";
+import { companyCalendarDate } from "./company-calendar-date";
 import { useAuthorization } from "./authorization-context";
 import { formatMoney } from "./domain";
 import { localizedReferenceName, translate as t, type TranslationKey } from "./i18n";
@@ -41,7 +43,8 @@ type Props = { currencies: Currency[]; notify: (message: string, tone?: "error")
 
 // ADR-092: a purchase request carries no ledger or stock effect; once approved by a second person it becomes one draft purchase order.
 export function PurchaseRequestsPanel({ currencies, notify, onOrderCreated }: Props) {
-  const { permissionSet } = useAuthorization();
+  const { permissionSet, selectedCompany } = useAuthorization();
+  const { dialog: actionDialog, ask: askAction } = useActionDialog();
   const canManage = permissionSet.has("purchase_requests.manage");
   const canOrder = permissionSet.has("purchase_orders.manage");
   const [requests, setRequests] = useState<PurchaseRequest[] | null>(null);
@@ -80,8 +83,9 @@ export function PurchaseRequestsPanel({ currencies, notify, onOrderCreated }: Pr
   }
 
   async function cancel(request: PurchaseRequest) {
-    const reason = window.prompt(t("purchaseRequests.cancelReason"));
-    if (!reason || reason.trim().length < 3) return;
+    const answer = await askAction(documentCommandDialog(t, "cancel", request.code, companyCalendarDate(selectedCompany?.timezone)));
+    if (!answer) return;
+    const reason = answer.reason;
     setBusy(true);
     try {
       setSelected(await api<PurchaseRequest>(`/purchase-requests/${request.id}/cancel`, { method: "POST", body: JSON.stringify({ version: request.version, reason: reason.trim() }) }));
@@ -105,6 +109,7 @@ export function PurchaseRequestsPanel({ currencies, notify, onOrderCreated }: Pr
     {selected && !editing && <RequestDetails request={selected} currencies={currencies} canManage={canManage} canOrder={canOrder} busy={busy} onClose={() => setSelected(null)}
       onEdit={() => setEditing(selected)} onSubmit={() => void submitForApproval(selected)} onCancel={() => void cancel(selected)}
       onOrdered={(request) => { setSelected(request); refresh(); onOrderCreated(); notify(t("purchaseRequests.ordered")); }} notifyError={(message) => notify(message, "error")} />}
+    {actionDialog}
   </article>;
 }
 

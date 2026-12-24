@@ -5415,6 +5415,21 @@ export const localeDictionary = {
   "payroll.rejectDialog.title": "إرجاع المسير للتصحيح",
   "payroll.rejectDialog.message": "يعود المسير مسودة ليصححه منشئه ويرسله للاعتماد من جديد. اكتب له ما يحتاج إلى تصحيح.",
   "payroll.rejectDialog.confirm": "إرجاع المسير",
+  "tradeAction.deactivate.title": "تعطيل «{value1}»",
+  "tradeAction.deactivate.message": "لن يعود متاحًا للسجلات الجديدة، وتبقى السجلات الحالية كما هي.",
+  "tradeAction.deactivate.confirm": "تعطيل",
+  "tradeAction.addressDelete.title": "حذف العنوان «{value1}»",
+  "tradeAction.addressDelete.message": "سيُحذف هذا العنوان نهائيًا، ولا يمكن التراجع عن ذلك.",
+  "tradeAction.addressDelete.confirm": "حذف العنوان",
+  "tradeAction.countUndo.title": "التراجع عن إدخال «{value1}»",
+  "tradeAction.countUndo.message": "ستُلغى كمية هذا الإدخال من إجمالي الصنف، ويبقى الإدخال ظاهرًا في سجل العد مع السبب.",
+  "tradeAction.countUndo.confirm": "التراجع عن الإدخال",
+  "tradeAction.costingSave.title": "حفظ بطاقة التكلفة",
+  "tradeAction.costingSave.message": "اختر اسمًا تجد به هذه البطاقة لاحقًا في قائمة البطاقات المحفوظة.",
+  "tradeAction.costingSave.confirm": "حفظ البطاقة",
+  "tradeAction.costingDuplicate.title": "نسخ بطاقة التكلفة",
+  "tradeAction.costingDuplicate.message": "ستُنشأ بطاقة جديدة بنفس الحساب. عدّل الاسم إن أردت، ثم احفظ النسخة.",
+  "tradeAction.costingDuplicate.confirm": "نسخ البطاقة",
 } as const;
 
 const locale = { metadata: localeMetadata, dictionary: localeDictionary } satisfies LocaleDefinition;

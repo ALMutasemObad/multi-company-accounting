@@ -1,6 +1,7 @@
 import { type FormEvent, type KeyboardEvent, useCallback, useEffect, useRef, useState } from "react";
+import { useActionDialog } from "../ActionDialog";
 import { ApiError, api, downloadFile } from "../api";
-import { activeIntlLocale, localizedCopyFor, useI18n } from "../i18n";
+import { activeIntlLocale, localizedCopyFor, translate as t, useI18n } from "../i18n";
 import { inventoryCountCopy } from "../i18n/locales/inventory-count";
 import type { InventoryItem, ListResponse, ResolvedInventoryBarcode, UnitOfMeasure, Warehouse } from "../types";
 import { Button, EmptyState, Modal, Spinner } from "../ui";
@@ -288,6 +289,7 @@ export function InventoryCountPanel({ notify, canEnter, canManage, canConfigure 
 function SummaryCard({ label, value }: { label: string; value: number | string }) { return <div className="summary-card"><span>{label}</span><strong>{Number(value).toLocaleString(activeIntlLocale(), { maximumFractionDigits: 6 })}</strong></div>; }
 
 function CountHistory({ copy, session, onClose, onChanged, notify }: { copy: InventoryCountLocalizedCopy; session: CountSession; onClose: () => void; onChanged: () => Promise<void>; notify: Notice }) {
+  const { dialog: actionDialog, ask: askAction } = useActionDialog();
   const [entries, setEntries] = useState<CountEntry[]>([]);
   const [search, setSearch] = useState("");
   const [submittedSearch, setSubmittedSearch] = useState("");
@@ -316,8 +318,9 @@ function CountHistory({ copy, session, onClose, onChanged, notify }: { copy: Inv
     finally { setExporting(false); }
   }
   async function reverse(entry: CountEntry) {
-    const reason = window.prompt(copy.undoReasonPrompt);
-    if (!reason?.trim()) return;
+    const answer = await askAction({ title: t("tradeAction.countUndo.title", { value1: entry.title }), message: t("tradeAction.countUndo.message"), confirmLabel: t("tradeAction.countUndo.confirm"), danger: true, reason: { label: t("actionDialog.reason") } });
+    if (!answer) return;
+    const reason = answer.reason;
     setReversing(entry.id); setError("");
     try {
       await api(`/inventory-count-sessions/${session.id}/entries/${entry.id}/reverse`, { method: "POST", body: JSON.stringify({ reason: reason.trim() }) });
@@ -341,6 +344,7 @@ function CountHistory({ copy, session, onClose, onChanged, notify }: { copy: Inv
       {entry.reversedAt ? <small>{copy.reversed}: {entry.reversalReason}</small> : session.status === "DRAFT" && entry.canReverse && <Button variant="ghost" disabled={reversing !== null} onClick={() => void reverse(entry)}>{copy.undo}</Button>}
     </div>)}{entries.length === 0 && <EmptyState title={copy.noLines} description={copy.noLinesDescription} />}</div>}
     <div className="form-actions"><Button variant="ghost" disabled={page <= 1} onClick={() => setPage((value) => value - 1)}>{copy.previous}</Button><span>{copy.page.replace("{page}", String(page))}</span><Button variant="ghost" disabled={page * 50 >= total} onClick={() => setPage((value) => value + 1)}>{copy.next}</Button></div>
+    {actionDialog}
   </Modal>;
 }
 
