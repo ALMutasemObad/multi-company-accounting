@@ -304,8 +304,6 @@ h1, h2, h3, .brand strong { font-family: "Cairo", "Noto Sans Devanagari", Tahoma
 }
 .sidebar nav button:hover { background: rgba(255,255,255,.06); color: #fff; }
 .sidebar nav button.active { background: linear-gradient(90deg, rgba(216,173,72,.2), rgba(216,173,72,.08)); color: #f1d27f; box-shadow: inset -3px 0 var(--gold); }
-.sidebar nav button.platform-nav-item { border: 1px solid rgba(216,173,72,.18); background: rgba(216,173,72,.06); color: #ead799; }
-.sidebar nav button.platform-nav-item:hover { border-color: rgba(216,173,72,.35); background: rgba(216,173,72,.12); }
 .sidebar-footer { margin-top: auto; padding-top: 20px; border-top: 1px solid rgba(255,255,255,.1); }
 .company-badge { display: flex; align-items: center; gap: 10px; }
 .company-badge > div { display: flex; min-width: 0; flex-direction: column; }
@@ -1218,6 +1216,14 @@ h1, h2, h3, .brand strong { font-family: "Cairo", "Noto Sans Devanagari", Tahoma
 .setting-switch { padding: 18px; border: 1px solid var(--line); border-radius: 14px; background: #f8faf8; }
 .settings-card > .form-actions { display: flex; justify-content: flex-end; gap: 10px; padding: 0 28px 24px; }
 .currency-settings-card { margin-top: 20px; }
+.company-basics-card .card-heading { display: flex; align-items: center; justify-content: space-between; gap: 15px; padding: 20px 24px; border-bottom: 1px solid var(--line); }
+.company-basics-card .card-heading h2 { margin-bottom: 4px; font-size: 1.05rem; }
+.company-basics-card .card-heading p { margin: 0; color: var(--muted); font-size: .78rem; }
+.static-field { display: grid; align-content: start; gap: 6px; min-width: 0; }
+.static-field > span { color: var(--muted); font-size: .78rem; font-weight: 700; }
+.static-field strong { color: var(--ink); }
+.static-field small { color: var(--muted); font-size: .75rem; line-height: 1.6; }
+.exchange-rate-form .form-actions { grid-column: 1 / -1; }
 .currency-settings-card .card-heading { display: flex; align-items: center; justify-content: space-between; gap: 15px; padding: 20px 24px; border-bottom: 1px solid var(--line); }
 .currency-settings-card .card-heading h2 { margin-bottom: 4px; font-size: 1.05rem; }
 .currency-settings-card .card-heading p { margin: 0; color: var(--muted); font-size: .78rem; }

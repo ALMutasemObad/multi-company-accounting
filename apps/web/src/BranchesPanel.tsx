@@ -138,7 +138,7 @@ function BranchForm({ branch, onClose, onSaved }: { branch: Branch | null; onClo
         <label><span>{t("branches.nameEn")}</span><input dir="ltr" value={nameEn} onChange={(event) => setNameEn(event.target.value)} maxLength={160} /></label>
         <label className="full"><span>{t("branches.address")}</span><textarea value={address} onChange={(event) => setAddress(event.target.value)} maxLength={300} rows={3} /></label>
       </div>
-      <div className="form-actions"><Button type="button" variant="ghost" onClick={onClose}>{t("branches.cancel")}</Button><Button type="submit" disabled={saving}>{saving ? t("branches.saving") : t("branches.save")}</Button></div>
+      <div className="form-actions"><Button type="button" variant="ghost" onClick={onClose}>{t("branches.cancel")}</Button><Button type="submit" disabled={saving}>{saving ? t("branches.saving") : t("branches.saveBranch")}</Button></div>
     </form>
   </Modal>;
 }
@@ -229,7 +229,7 @@ function UserBranchAccessForm({ row, branches, onClose, onSaved }: {
           <span><strong>{localizedReferenceName(branch)}</strong><small dir="ltr">{branch.code}</small></span>
         </label>)}
       </div>
-      <div className="form-actions"><Button type="button" variant="ghost" onClick={onClose}>{t("branches.cancel")}</Button><Button type="submit" disabled={saving}>{saving ? t("branches.saving") : t("branches.save")}</Button></div>
+      <div className="form-actions"><Button type="button" variant="ghost" onClick={onClose}>{t("branches.cancel")}</Button><Button type="submit" disabled={saving}>{saving ? t("branches.saving") : t("branches.saveAccess")}</Button></div>
     </form>
   </Modal>;
 }
