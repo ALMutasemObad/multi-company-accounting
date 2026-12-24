@@ -101,7 +101,7 @@ function visit(file, node, ancestors = []) {
 
 // ADR-131: native browser dialogs are being replaced by useActionDialog. This ratchet only
 // goes down: lower it in the same change that converts more call sites.
-const NATIVE_DIALOG_CALL_LIMIT = 3;
+const NATIVE_DIALOG_CALL_LIMIT = 0;
 let nativeDialogCalls = 0;
 
 for (const file of await sourceFiles(sourceDir)) {
