@@ -1,5 +1,7 @@
 import { type FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { documentCommandDialog, useActionDialog } from "./ActionDialog";
 import { api, idempotencyKey } from "./api";
+import { companyCalendarDate } from "./company-calendar-date";
 import { allows, requestIfAllowed, requestValue } from "./authorization";
 import { Can, useAuthorization } from "./authorization-context";
 import { exchangeRateForDocumentDate } from "./currency-rates";
@@ -56,7 +58,8 @@ const message = (cause: unknown) => cause instanceof Error ? cause.message : t("
 
 // ADR-070: a transfer moves one currency between two of the company's cash or bank accounts.
 export function CashTransfersPanel({ notify }: { notify: Notice }) {
-  const { permissionSet } = useAuthorization();
+  const { permissionSet, selectedCompany } = useAuthorization();
+  const { dialog: actionDialog, ask: askAction } = useActionDialog();
   const policies = cashTransferPermissionPolicies;
   const [items, setItems] = useState<CashTransfer[]>([]);
   const [meta, setMeta] = useState({ page: 1, pageSize: 10, total: 0, totalPages: 0 });
@@ -100,12 +103,9 @@ export function CashTransfersPanel({ notify }: { notify: Notice }) {
   async function command(item: CashTransfer, action: "post" | "cancel" | "reverse") {
     const policy = action === "cancel" ? policies.manage : policies.post;
     if (!allows(permissionSet, policy)) return;
-    let body: Record<string, unknown> = { version: item.document.version };
-    if (action !== "post") {
-      const reason = window.prompt(t(action === "cancel" ? "cashTransfers.cancelReason" : "cashTransfers.reverseReason"));
-      if (!reason || reason.trim().length < 3) return;
-      body = { ...body, reason: reason.trim(), ...(action === "reverse" ? { reversalDate: todayIso() } : {}) };
-    }
+    const answer = await askAction(documentCommandDialog(t, action, item.document.documentNumber ?? item.document.description, companyCalendarDate(selectedCompany?.timezone)));
+    if (!answer) return;
+    const body: Record<string, unknown> = { version: item.document.version, ...(action !== "post" ? { reason: answer.reason } : {}), ...(action === "reverse" ? { reversalDate: answer.date } : {}) };
     setBusy(item.id);
     try {
       await api(`/cash-transfers/${item.id}/${action}`, {
@@ -149,6 +149,7 @@ export function CashTransfersPanel({ notify }: { notify: Notice }) {
       </table></div>}
     <Pagination {...meta} page={page} onChange={(next) => { setLoading(true); setPage(next); }} />
     {form && allows(permissionSet, policies.manage) && <CashTransferForm transfer={form === "new" ? null : form} accounts={accounts} currencies={currencies} periods={periods} onClose={() => setForm(null)} onSaved={async () => { const created = form === "new"; setForm(null); notify(t(created ? "cashTransfers.created" : "cashTransfers.saved")); load(); }} />}
+    {actionDialog}
   </div>;
 }
 

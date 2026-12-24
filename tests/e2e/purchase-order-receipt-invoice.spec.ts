@@ -156,7 +156,7 @@ test("approves a purchase order, receives part of it, refuses invoicing beyond t
 
   await page.goto("/#purchases");
   await expect(page.getByRole("heading", { name: "Purchase invoices" })).toBeVisible();
-  await page.locator(".purchase-orders-panel > summary").click();
+  await page.getByRole("tab", { name: "Purchase orders", exact: true }).click();
   await expect(page.getByText("No purchase orders yet.")).toBeVisible();
   await page.getByRole("button", { name: "New purchase order" }).click();
 

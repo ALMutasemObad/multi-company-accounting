@@ -136,8 +136,9 @@ for (const transition of ['company', 'permission', 'modules'] as const) {
     await expect(page.locator('.app-shell')).toBeVisible();
     await Promise.all(held.map(route => route.fulfill({ json: { ...snapshot, current: { ...snapshot.current, plan: { ...snapshot.current.plan, displayName: 'STALE COMPANY PLAN' } } } }).catch(() => undefined)));
     if (transition === 'permission') {
-      await expect(page.locator('.subscription-upgrade-banner')).toBeVisible();
-      await expect(page.locator('.subscription-upgrade-button')).toHaveCount(0); expect(freshReads).toBe(0);
+      // Losing the subscription permissions removes the card entirely.
+      await expect(page.locator('.subscription-upgrade-banner')).toHaveCount(0);
+      expect(freshReads).toBe(0);
     } else { await expect(page.locator('.subscription-upgrade-banner')).toBeVisible(); expect(freshReads).toBeGreaterThan(0); }
     await expect(page.locator('body')).not.toContainText('STALE COMPANY PLAN');
     expect(writes).toEqual(['PUT /api/v1/auth/context']); expect(errors).toEqual([]);

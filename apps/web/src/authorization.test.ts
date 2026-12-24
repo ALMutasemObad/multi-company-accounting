@@ -90,8 +90,8 @@ describe("permission-aware navigation", () => {
       "accountSecurity",
     ]);
     expect(visibleSystemGroups(tenantAccess).flatMap((group) => group.modules.map((item) => item.view))).toEqual([
-      "sales",
       "dashboard",
+      "sales",
       "accountSecurity",
     ]);
   });

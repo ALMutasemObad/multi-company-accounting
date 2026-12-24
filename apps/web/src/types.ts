@@ -450,6 +450,10 @@ export type CashBankAccount = {
   branchId?: string | null;
   /** ADR-071: the account holds post-dated cheques until they clear. */
   holdsCheques?: boolean;
+  /** ADR-133: list and details reads only. */
+  ledgerAccount?: { id: string; code: string; nameAr: string; nameEn: string | null } | null;
+  balance?: { amount: string; currencyCode: string; asOf: string; scope: "COMPANY" | "BRANCHES" };
+  sharedLedgerAccount?: boolean;
 };
 
 export type BankReconciliationRolloutStage = "OFF" | "SHADOW" | "REVIEW" | "CLOSE";

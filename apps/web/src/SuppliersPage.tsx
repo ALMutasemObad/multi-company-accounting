@@ -1,3 +1,4 @@
+import { useActionDialog } from "./ActionDialog";
 import {
   localizedReferenceName,
   translate as t } from "./i18n";
@@ -26,11 +27,13 @@ import {
   Spinner,
   PageHeader,
 } from "./ui";
+import { CountrySelect } from "./reference-selects";
 
 type Notice = (message: string, tone?: "success" | "error") => void;
 
 export function SuppliersPage({ notify }: { notify: Notice }) {
   const { permissionSet } = useAuthorization();
+  const { dialog: actionDialog, ask: askAction } = useActionDialog();
   const managePolicy = actionPermissionPolicies.suppliers.manage;
   const canManage = allows(permissionSet, managePolicy);
   const [items, setItems] = useState<Supplier[]>([]);
@@ -97,10 +100,10 @@ export function SuppliersPage({ notify }: { notify: Notice }) {
   }
 
   async function deactivate() {
-    if (!canManage || !selected || !window.confirm(t("pages.suppliers.003", { value1: localizedReferenceName(selected) })))
-      return;
-    const reason = window.prompt(t("pages.customers.004"));
-    if (!reason || reason.trim().length < 3) return;
+    if (!canManage || !selected) return;
+    const answer = await askAction({ title: t("tradeAction.deactivate.title", { value1: localizedReferenceName(selected) }), message: t("tradeAction.deactivate.message"), confirmLabel: t("tradeAction.deactivate.confirm"), danger: true, reason: { label: t("actionDialog.reason") } });
+    if (!answer) return;
+    const reason = answer.reason;
     try {
       await api(`/suppliers/${selected.id}/deactivate`, {
         method: "POST",
@@ -115,7 +118,9 @@ export function SuppliersPage({ notify }: { notify: Notice }) {
   }
 
   async function removeAddress(address: Address) {
-    if (!canManage || !selected || !window.confirm(t("pages.customers.007"))) return;
+    if (!canManage || !selected) return;
+    const answer = await askAction({ title: t("tradeAction.addressDelete.title", { value1: address.line1 }), message: t("tradeAction.addressDelete.message"), confirmLabel: t("tradeAction.addressDelete.confirm"), danger: true });
+    if (!answer) return;
     try {
       await api<void>(
         `/suppliers/${selected.id}/addresses/${address.id}`,
@@ -273,6 +278,7 @@ export function SuppliersPage({ notify }: { notify: Notice }) {
           }}
         />
       )}
+      {actionDialog}
     </section>
   );
 }
@@ -395,7 +401,7 @@ function SupplierForm({
             </label>
             <label>
               <span>{t("pages.customers.055")}</span>
-              <input name="countryCode" dir="ltr" maxLength={2} placeholder="SA" />
+              <CountrySelect name="countryCode" ariaLabel={t("pages.customers.055")} />
             </label>
           </fieldset>
         )}
@@ -532,7 +538,7 @@ function AddressForm({
         <label><span>{t("pages.customers.054")}</span><input name="city" defaultValue={address?.city ?? ""} maxLength={100} /></label>
         <label><span>{t("pages.customers.081")}</span><input name="region" defaultValue={address?.region ?? ""} maxLength={100} /></label>
         <label><span>{t("pages.customers.082")}</span><input name="postalCode" dir="ltr" defaultValue={address?.postalCode ?? ""} maxLength={20} /></label>
-        <label><span>{t("pages.customers.055")}</span><input name="countryCode" dir="ltr" defaultValue={address?.countryCode ?? ""} maxLength={2} /></label>
+        <label><span>{t("pages.customers.055")}</span><CountrySelect name="countryCode" defaultValue={address?.countryCode ?? ""} ariaLabel={t("pages.customers.055")} /></label>
         <label className="checkbox-field full"><input type="checkbox" name="isPrimary" defaultChecked={address?.isPrimary} /><span>{t("pages.customers.083")}</span></label>
         <div className="modal-actions full">
           <Button type="button" variant="secondary" onClick={onClose}>{t("pages.accounts.065")}</Button>

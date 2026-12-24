@@ -2,7 +2,7 @@ export const inventoryStockCardCopy = {
   ar: {
     action: "بطاقة الصنف",
     title: "بطاقة الصنف",
-    description: "تاريخ حركات الصنف بين تاريخين برصيد جارٍ، للقراءة فقط. الحركة المعكوسة وعكسها يظهران معًا.",
+    description: "يعرض تاريخ حركات الصنف بين تاريخين مع الرصيد بعد كل حركة. الحركة المعكوسة وعكسها يظهران معًا.",
     from: "من تاريخ",
     to: "إلى تاريخ",
     warehouse: "المستودع",
@@ -50,7 +50,7 @@ export const inventoryStockCardCopy = {
   en: {
     action: "Stock card",
     title: "Item stock card",
-    description: "The item's movement history between two dates with a running balance, read-only. A reversed movement and its reversal both appear.",
+    description: "Shows the item's movement history between two dates with the balance after each movement. A reversed movement and its reversal both appear.",
     from: "From date",
     to: "To date",
     warehouse: "Warehouse",
@@ -98,7 +98,7 @@ export const inventoryStockCardCopy = {
   ur: {
     action: "اسٹاک کارڈ",
     title: "شے کا اسٹاک کارڈ",
-    description: "دو تاریخوں کے درمیان شے کی حرکت کی تاریخ چلتے بیلنس کے ساتھ، صرف پڑھنے کے لیے۔ واپس کی گئی حرکت اور اس کی واپسی دونوں ظاہر ہوتی ہیں۔",
+    description: "دو تاریخوں کے درمیان شے کی حرکت کی تاریخ ہر حرکت کے بعد کے بیلنس کے ساتھ دکھاتا ہے۔ واپس کی گئی حرکت اور اس کی واپسی دونوں ظاہر ہوتی ہیں۔",
     from: "تاریخ سے",
     to: "تاریخ تک",
     warehouse: "گودام",
@@ -146,7 +146,7 @@ export const inventoryStockCardCopy = {
   hi: {
     action: "स्टॉक कार्ड",
     title: "वस्तु स्टॉक कार्ड",
-    description: "दो तिथियों के बीच वस्तु का गति इतिहास चल रहे शेष के साथ, केवल पढ़ने के लिए। उलटी गई गति और उसका उलटाव दोनों दिखते हैं।",
+    description: "दो तिथियों के बीच वस्तु का गति इतिहास हर गति के बाद के शेष के साथ दिखाता है। उलटी गई गति और उसका उलटाव दोनों दिखते हैं।",
     from: "तिथि से",
     to: "तिथि तक",
     warehouse: "गोदाम",

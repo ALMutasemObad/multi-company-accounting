@@ -1,4 +1,5 @@
 import { type FormEvent, useCallback, useRef, useState } from "react";
+import { useActionDialog } from "../ActionDialog";
 import { api, downloadFile, idempotencyKey } from "../api";
 import { localizedReferenceName, useI18n } from "../i18n";
 import { arHrLeave, enHrLeave, hiHrLeave, urHrLeave, type HrLeaveCopyKey } from "../i18n/locales/hr-leave";
@@ -38,7 +39,8 @@ export function HrLeavePanel({ notify, canManage, canViewEmployees }: {
   canManage: boolean;
   canViewEmployees: boolean;
 }) {
-  const { formatNumber, locale } = useI18n();
+  const { dialog: actionDialog, ask: askAction } = useActionDialog();
+  const { formatNumber, locale, t } = useI18n();
   const copy = copyByLocale[locale] ?? arHrLeave;
   const [types, setTypes] = useState<HrLeaveType[]>([]);
   const [settings, setSettings] = useState<HrLeaveSettings | null>(null);
@@ -144,9 +146,16 @@ export function HrLeavePanel({ notify, canManage, canViewEmployees }: {
     }, copy["hrLeave.typeSaved"], copy["hrLeave.typeError"]);
   }
 
-  function deactivateType(type: HrLeaveType) {
-    const reason = window.prompt(copy["hrLeave.deactivatePrompt"])?.trim();
-    if (!reason || reason.length < 3) return;
+  async function deactivateType(type: HrLeaveType) {
+    const answer = await askAction({
+      title: t("peopleAdminAction.deactivate.title", { value1: localizedReferenceName(type) }),
+      message: t("peopleAdminAction.deactivate.message"),
+      confirmLabel: t("peopleAdminAction.deactivate.confirm"),
+      danger: true,
+      reason: { label: t("actionDialog.reason") },
+    });
+    if (!answer) return;
+    const reason = answer.reason;
     void run(async () => {
       await api(`/hr/leave/types/${type.id}`, {
         method: "PATCH",
@@ -244,7 +253,7 @@ export function HrLeavePanel({ notify, canManage, canViewEmployees }: {
             <div>
               <span className={`status-chip ${type.isActive ? "active" : "inactive"}`}>{type.isActive ? copy["hrLeave.active"] : copy["hrLeave.inactive"]}</span>
               {canManage && <Button variant="ghost" disabled={working} onClick={() => setTypeModal(type)}>{copy["hrLeave.editType"]}</Button>}
-              {canManage && type.isActive && <Button variant="ghost" disabled={working} onClick={() => deactivateType(type)}>{copy["hrLeave.deactivate"]}</Button>}
+              {canManage && type.isActive && <Button variant="ghost" disabled={working} onClick={() => void deactivateType(type)}>{copy["hrLeave.deactivate"]}</Button>}
             </div>
           </li>)}
         </ul>}
@@ -359,5 +368,6 @@ export function HrLeavePanel({ notify, canManage, canViewEmployees }: {
         </div>
       </form>
     </Modal>}
+    {actionDialog}
   </div>;
 }

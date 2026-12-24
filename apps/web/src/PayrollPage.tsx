@@ -1,10 +1,12 @@
 import { type FormEvent, useLayoutEffect, useRef, useState } from "react";
 import { api, ApiError, idempotencyKey } from "./api";
+import { useActionDialog } from "./ActionDialog";
+import { formatCalendarDate, formatCalendarMonth, formatExclusivePeriod } from "./date-display";
 import { formatCurrencyDecimal } from "./decimal-format";
 import { useI18n, type TranslationKey } from "./i18n";
 import { canPrintPayslips, PayslipPrint, type PayslipEmployee } from "./PayslipPrint";
 import { type SourceFinancialState, SourceFinancePanel, sourceFinanceErrorKey } from "./SourceFinancePanel";
-import { Button, PageHeader, Pagination, Spinner, TableRegion } from "./ui";
+import { Button, EmptyState, PageHeader, Pagination, Spinner, TableRegion } from "./ui";
 
 type Props = { companyId: string; companyName: string; userId: string; permissions: string[]; notify: (message: string, tone?: "success" | "error") => void };
 type Capabilities = { canReadPrivate: boolean; currencyCode: string; currencyDecimals: number };
@@ -57,6 +59,8 @@ function PayrollWorkspace({ companyName, userId, permissions, notify }: Props) {
   const [refresh, setRefresh] = useState(0);
   const [page, setPage] = useState(1);
   const [agreementPage, setAgreementPage] = useState(1);
+  const [agreementFormOpen, setAgreementFormOpen] = useState(false);
+  const { dialog: actionDialog, ask: askAction } = useActionDialog();
   const [selectedId, setSelectedId] = useState("");
   const [month, setMonth] = useState("");
   const [search, setSearch] = useState("");
@@ -160,9 +164,9 @@ function PayrollWorkspace({ companyName, userId, permissions, notify }: Props) {
   const readError = [capability, runs, agreements, employees, detail, approvals].some(read => read.error);
   const paging = <T,>(list: List<T> | undefined, change: (value: number) => void) => list && <Pagination page={list.meta.page} totalPages={list.meta.totalPages} total={list.meta.total} onChange={value => { if (!locked) change(value); }} />;
   if (!canView) return <p role="status">{t("payroll.noAccess")}</p>;
-  return <div className="page-content">
-    <PageHeader kicker={t("payroll.title")} title={t("payroll.title")} description={t("payroll.description")}
-      actions={<Button variant="secondary" disabled={locked} onClick={reload}>{t("payroll.refresh")}</Button>} />
+  return <section className="workspace-page payroll-workspace">
+    <PageHeader kicker={t("nav.group.people")} title={t("payroll.title")} description={t("payroll.description")}
+      actions={<Button variant="secondary" className="payroll-refresh" disabled={locked} onClick={reload}>{t("payroll.refresh")}</Button>} />
     {capability.loading && <Spinner />}
     {readError && <div className="error-panel" role="alert"><p>{t("payroll.error")}</p><Button disabled={locked} onClick={reload}>{t("payroll.retry")}</Button></div>}
     {writeError && <p role="alert">{writeError}</p>}
@@ -170,8 +174,20 @@ function PayrollWorkspace({ companyName, userId, permissions, notify }: Props) {
     {busy && <Spinner />}
     {capability.data && <>
       <p>{t("payroll.privateNotice")}</p>
-      {canSaveAgreement && <section className="card" aria-labelledby="payroll-agreement-title">
-        <h2 id="payroll-agreement-title">{t("payroll.newAgreement")}</h2>
+      {owner && <section className="card" aria-labelledby="payroll-agreements-title">
+        <header className="payroll-card-header"><h2 id="payroll-agreements-title">{t("payroll.agreements")}</h2>{canSaveAgreement && !agreementFormOpen && agreements.data?.data.length !== 0 && <Button icon="plus" disabled={locked} onClick={() => setAgreementFormOpen(true)}>{t("payroll.newAgreement")}</Button>}</header>
+        {canSaveAgreement && <p>{t("payroll.agreementChangeHint" as TranslationKey)}</p>}
+        {agreements.loading ? <Spinner /> : agreements.data && agreements.data.data.length > 0 && <TableRegion label={t("payroll.agreements")}><table className="data-table">
+          <thead><tr>{["employee", "startsOn", "endsBefore", "basicSalary", "fixedAllowance", "fixedDeduction"].map(key => <th scope="col" key={key}>{t(`payroll.${key}` as PayrollKey)}</th>)}{canSaveAgreement && <th scope="col">{t("payroll.endAgreement" as TranslationKey)}</th>}</tr></thead>
+          <tbody>{agreements.data.data.map(row => <tr key={row.id}><th scope="row">{row.employeeNumber} — {row.nameAr}</th><td>{formatCalendarDate(row.startsOn)}</td><td>{formatCalendarDate(row.endsBefore)}</td><td>{money(row.basicSalary)}</td><td>{money(row.fixedAllowance ?? "0")}</td><td>{money(row.fixedDeduction ?? "0")}</td>
+            {canSaveAgreement && <td><EndAgreementForm key={`${row.id}:${row.version}`} agreement={row} locked={locked} onSave={date => endAgreement(row, date)} /></td>}
+          </tr>)}</tbody>
+        </table></TableRegion>}
+        {agreements.data?.data.length === 0 && <div className="payroll-empty"><EmptyState title={t("payroll.agreementsEmptyTitle")} description={t(canSaveAgreement ? "payroll.agreementsEmptyNext" : "payroll.agreementsEmptyNoPermission")} action={canSaveAgreement && !agreementFormOpen ? <Button icon="plus" disabled={locked} onClick={() => setAgreementFormOpen(true)}>{t("payroll.newAgreement")}</Button> : undefined} /></div>}
+        {paging(agreements.data, setAgreementPage)}
+      </section>}
+      {canSaveAgreement && agreementFormOpen && <section className="card" aria-labelledby="payroll-agreement-title">
+        <header className="payroll-card-header"><h2 id="payroll-agreement-title">{t("payroll.newAgreement")}</h2><Button variant="ghost" onClick={() => setAgreementFormOpen(false)}>{t("actionDialog.back")}</Button></header>
         <form onSubmit={createAgreement}><fieldset disabled={locked} className="form-grid">
           <legend>{t("payroll.agreements")}</legend>
           <label>{t("payroll.search")}<input value={search} maxLength={100} onChange={event => setSearch(event.target.value)} /></label>
@@ -190,34 +206,22 @@ function PayrollWorkspace({ companyName, userId, permissions, notify }: Props) {
           <Button type="submit">{t("payroll.save")}</Button>
         </fieldset></form>
       </section>}
-      {owner && <section className="card" aria-labelledby="payroll-agreements-title">
-        <h2 id="payroll-agreements-title">{t("payroll.agreements")}</h2>
-        {canSaveAgreement && <p>{t("payroll.agreementChangeHint" as TranslationKey)}</p>}
-        {agreements.loading ? <Spinner /> : agreements.data && <TableRegion label={t("payroll.agreements")}><table className="data-table">
-          <thead><tr>{["employee", "startsOn", "endsBefore", "basicSalary", "fixedAllowance", "fixedDeduction"].map(key => <th scope="col" key={key}>{t(`payroll.${key}` as PayrollKey)}</th>)}{canSaveAgreement && <th scope="col">{t("payroll.endAgreement" as TranslationKey)}</th>}</tr></thead>
-          <tbody>{agreements.data.data.map(row => <tr key={row.id}><th scope="row">{row.employeeNumber} — {row.nameAr}</th><td>{row.startsOn.slice(0, 10)}</td><td>{row.endsBefore?.slice(0, 10) ?? "—"}</td><td>{money(row.basicSalary)}</td><td>{money(row.fixedAllowance ?? "0")}</td><td>{money(row.fixedDeduction ?? "0")}</td>
-            {canSaveAgreement && <td><EndAgreementForm key={`${row.id}:${row.version}`} agreement={row} locked={locked} onSave={date => endAgreement(row, date)} /></td>}
-          </tr>)}</tbody>
-        </table></TableRegion>}
-        {agreements.data?.data.length === 0 && <p>{t("payroll.empty")}</p>}
-        {paging(agreements.data, setAgreementPage)}
-      </section>}
       <section className="card" aria-labelledby="payroll-runs-title">
         <h2 id="payroll-runs-title">{t("payroll.runs")}</h2>
         {canManage && <form onSubmit={createRun}><fieldset disabled={locked} className="form-grid"><legend>{t("payroll.create")}</legend>
           <label>{t("payroll.month")}<input type="month" required min="0001-01" max="9998-12" value={month} onChange={event => setMonth(event.target.value)} /></label><Button type="submit">{t("payroll.create")}</Button>
         </fieldset></form>}
-        {runs.loading ? <Spinner /> : runs.data && <TableRegion label={t("payroll.runs")}><table className="data-table">
+        {runs.loading ? <Spinner /> : runs.data && runs.data.data.length > 0 && <TableRegion label={t("payroll.runs")}><table className="data-table">
           <thead><tr><th scope="col">{t("payroll.period")}</th><th scope="col">{t("payroll.status")}</th><th scope="col">{t("payroll.count")}</th><th scope="col">{t("payroll.open")}</th></tr></thead>
-          <tbody>{runs.data.data.map(row => <tr key={row.id}><th scope="row">{row.periodStart.slice(0, 7)}</th><td>{t(`payroll.status.${row.status}`)}</td><td>{row.employeeCount}</td><td><Button disabled={locked} variant="secondary" aria-pressed={selectedId === row.id} onClick={() => setSelectedId(row.id)}>{t("payroll.open")}</Button></td></tr>)}</tbody>
+          <tbody>{runs.data.data.map(row => <tr key={row.id}><th scope="row">{formatCalendarMonth(row.periodStart)}</th><td>{t(`payroll.status.${row.status}`)}</td><td>{row.employeeCount}</td><td><Button disabled={locked} variant="secondary" aria-pressed={selectedId === row.id} onClick={() => setSelectedId(row.id)}>{t("payroll.open")}</Button></td></tr>)}</tbody>
         </table></TableRegion>}
-        {runs.data?.data.length === 0 && <p>{t("payroll.empty")}</p>}
+        {runs.data?.data.length === 0 && <div className="payroll-empty"><EmptyState title={t("payroll.runsEmptyTitle")} description={t(canManage ? "payroll.runsEmptyNext" : "payroll.runsEmptyNoPermission")} /></div>}
         {paging(runs.data, value => { setPage(value); setSelectedId(""); })}
       </section>
       {detail.loading && <Spinner />}
       {run && <section className="card" aria-labelledby="payroll-detail-title">
-        <h2 id="payroll-detail-title">{t("payroll.period")}: {run.periodStart.slice(0, 10)} — {run.periodEndExclusive.slice(0, 10)}</h2>
-        <p>{t("payroll.endExclusive")}</p><p>{t("payroll.status")}: {t(`payroll.status.${run.status}`)} · {t("payroll.count")}: {run.employeeCount}</p>
+        <h2 id="payroll-detail-title">{t("payroll.period")}: {formatExclusivePeriod(run.periodStart, run.periodEndExclusive)}</h2>
+        <p>{t("payroll.status")}: {t(`payroll.status.${run.status}`)} · {t("payroll.count")}: {run.employeeCount}</p>
         <div className="toolbar">
           {canManage && maker && (run.status === "DRAFT" || run.status === "CALCULATED") && <Button disabled={locked} onClick={() => send(`/payroll/runs/${run.id}/calculate`, { expectedVersion: run.version })}>{t("payroll.calculate")}</Button>}
           {canManage && maker && run.status === "CALCULATED" && <Button disabled={locked} onClick={() => send("/approval-requests", { subjectType: "PAYROLL_RUN", subjectId: run.id, subjectVersion: run.version })}>{t("payroll.submit")}</Button>}
@@ -244,11 +248,12 @@ function PayrollWorkspace({ companyName, userId, permissions, notify }: Props) {
         {canDecide && approval && <fieldset disabled={locked} className="form-grid"><legend>{t("payroll.approve")}</legend>
           <Button onClick={() => send(`/approval-requests/${approval.id}/approve`, { version: approval.version })}>{t("payroll.approve")}</Button>
           <p>{t("payroll.privateNotice")}</p>
-          <Button variant="secondary" onClick={() => send(`/approval-requests/${approval.id}/reject`, { version: approval.version, reason: "Payroll returned for correction." })}>{t("payroll.reject")}</Button>
+          <Button variant="secondary" onClick={() => void (async () => { const answer = await askAction({ title: t("payroll.rejectDialog.title"), message: t("payroll.rejectDialog.message"), confirmLabel: t("payroll.rejectDialog.confirm"), danger: true, reason: { label: t("actionDialog.reason"), minLength: 10 } }); if (answer) send(`/approval-requests/${approval.id}/reject`, { version: approval.version, reason: answer.reason }); })()}>{t("payroll.reject")}</Button>
         </fieldset>}
       </section>}
     </>}
-  </div>;
+    {actionDialog}
+  </section>;
 }
 
 function EndAgreementForm({ agreement, locked, onSave }: { agreement: Agreement; locked: boolean; onSave: (date: string) => void }) {

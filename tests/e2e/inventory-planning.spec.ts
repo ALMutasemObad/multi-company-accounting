@@ -212,6 +212,7 @@ test("sets a reorder level and sees the item in the below-minimum report", async
 
   await page.goto("/#inventory");
   await expect(page.getByRole("heading", { name: "Inventory management" })).toBeVisible();
+  await page.getByRole("button", { name: "More", exact: true }).click();
   await page.getByRole("tab", { name: "Reorder levels" }).click();
   await expect(page.getByRole("heading", { name: "Items at or below their minimum" })).toBeVisible();
   await expect(page.getByText("No items are at or below their minimum.")).toBeVisible();
@@ -261,6 +262,7 @@ test("sets bin locations and sees a new count session order its lines by locatio
 
   await page.goto("/#inventory");
   await expect(page.getByRole("heading", { name: "Inventory management" })).toBeVisible();
+  await page.getByRole("button", { name: "More", exact: true }).click();
   await page.getByRole("tab", { name: "Bin locations" }).click();
   await expect(page.getByRole("heading", { name: "Default location and shelf per item" })).toBeVisible();
   await expect(page.getByText("No default bin locations are set yet.")).toBeVisible();
@@ -286,6 +288,7 @@ test("sets bin locations and sees a new count session order its lines by locatio
     rows: [{ warehouseId: warehouse.id, inventoryItemId: assignment.itemId, location: assignment.location, shelf: assignment.shelf }],
   })));
 
+  await page.getByRole("button", { name: "More", exact: true }).click();
   await page.getByRole("tab", { name: "Library count" }).click();
   await expect(page.getByText("No session selected")).toBeVisible();
   await page.getByRole("button", { name: "New count session" }).click();

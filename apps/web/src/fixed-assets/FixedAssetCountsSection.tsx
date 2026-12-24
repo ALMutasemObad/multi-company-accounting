@@ -1,5 +1,8 @@
 import { type FormEvent, useEffect, useRef, useState } from "react";
+import { documentCommandDialog, useActionDialog } from "../ActionDialog";
 import { api, downloadFile } from "../api";
+import { useAuthorization } from "../authorization-context";
+import { companyCalendarDate } from "../company-calendar-date";
 import { branchLabel, useActiveBranches } from "../BranchesPanel";
 import { activeIntlLocale, localizedCopyFor, localizedReferenceName, useI18n } from "../i18n";
 import { fixedAssetCountsCopy } from "../i18n/locales/fixed-asset-counts";
@@ -194,6 +197,9 @@ function OpenCountForm({ copy, branches, categories, onClose, onOpened, notify }
 function CountDetail({ copy, countId, access, notify, onBack }: {
   copy: CountCopy; countId: string; access: ReturnType<typeof fixedAssetCountAccess>; notify: Notice; onBack: () => void;
 }) {
+  const { selectedCompany } = useAuthorization();
+  const { dialog: actionDialog, ask: askAction } = useActionDialog();
+  const { t } = useI18n();
   const [count, setCount] = useState<FixedAssetCountDetail | null>(null);
   const [error, setError] = useState("");
   const [reloadKey, setReloadKey] = useState(0);
@@ -236,8 +242,9 @@ function CountDetail({ copy, countId, access, notify, onBack }: {
   }
 
   async function cancelCount() {
-    const reason = window.prompt(fill(copy.cancelPrompt, { code: count!.code }));
-    if (!reason || reason.trim().length < 3) return;
+    const answer = await askAction(documentCommandDialog(t, "cancel", count!.code, companyCalendarDate(selectedCompany?.timezone)));
+    if (!answer) return;
+    const reason = answer.reason;
     try {
       await api(`/fixed-asset-counts/${countId}/cancel`, { method: "POST", body: JSON.stringify({ version: count!.version, reason: reason.trim() }) });
       notify(copy.cancelled);
@@ -291,6 +298,7 @@ function CountDetail({ copy, countId, access, notify, onBack }: {
     </div>}
     {dialog === "unregistered" && <UnregisteredForm copy={copy} countId={countId} onClose={() => setDialog(null)} onSaved={() => { setDialog(null); notify(copy.unregisteredSaved); reload(); }} />}
     {dialog === "complete" && <CompleteForm copy={copy} count={count} onClose={() => setDialog(null)} notify={notify} onCompleted={() => { setDialog(null); reload(); }} />}
+    {actionDialog}
   </>;
 }
 
