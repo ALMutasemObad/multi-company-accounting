@@ -86,7 +86,6 @@ export const localeDictionary = {
   "payroll.error": "अनुरोध पूरा नहीं हुआ। पुनः प्रयास करें।",
   "payroll.uncertain": "परिणाम अनिश्चित है। बदलाव से पहले वही कार्य पुनः भेजें।",
   "payroll.retry": "पुनः प्रयास",
-  "payroll.refresh": "ताज़ा करें",
   "payroll.invalid": "तिथियाँ, राशियाँ और मुद्रा दशमलव जाँचें।",
   "payroll.noAccess": "वेतन देखने की अनुमति नहीं है।",
   "payroll.status.DRAFT": "मसौदा",

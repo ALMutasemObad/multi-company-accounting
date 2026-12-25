@@ -222,3 +222,28 @@ test("movement creation, valuation initialization, and reversal stay independent
   expect(fixture.dialogs).toEqual([]);
   expect(fixture.writes).toEqual([]);
 });
+
+test("inventory tables show the Arabic name under the English one instead of repeating it", async ({ page }) => {
+  const fixture = await installPermissionFixture(page);
+  fixture.use([...viewPermissions]);
+
+  let workspace = await openSection(page, "warehouses", 11);
+  const warehouseRow = workspace.locator(".data-table tbody tr").filter({ hasText: "WH-000001" });
+  await expect(warehouseRow.locator("strong", { hasText: "Main warehouse" })).toHaveCount(1);
+  await expect(warehouseRow.locator("small")).toHaveText(["المستودع الرئيسي"]);
+  await expect(warehouseRow.locator("small")).toHaveAttribute("dir", "rtl");
+
+  workspace = await openSection(page, "units", 12);
+  const unitRow = workspace.locator(".data-table tbody tr").filter({ hasText: "EA" });
+  await expect(unitRow.locator("strong", { hasText: "Each" })).toHaveCount(1);
+  await expect(unitRow.locator("small")).toHaveText(["حبة"]);
+  await expect(unitRow.locator("small")).toHaveAttribute("dir", "rtl");
+
+  workspace = await openSection(page, "items", 13);
+  const itemRow = workspace.locator(".data-table tbody tr").filter({ hasText: "QA-ITEM-000001" });
+  await expect(itemRow.locator("strong", { hasText: "Sample item" })).toHaveCount(1);
+  await expect(itemRow.locator("small").first()).toHaveText("صنف تجريبي");
+  await expect(itemRow.locator("small").first()).toHaveAttribute("dir", "rtl");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1)).toBe(true);
+  expect(fixture.writes).toEqual([]);
+});

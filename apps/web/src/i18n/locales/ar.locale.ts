@@ -86,7 +86,6 @@ export const localeDictionary = {
   "payroll.error": "تعذّر إكمال الطلب. أعد المحاولة.",
   "payroll.uncertain": "لم يتأكد اكتمال العملية. أعد إرسال العملية نفسها قبل أي تعديل.",
   "payroll.retry": "إعادة المحاولة",
-  "payroll.refresh": "تحديث",
   "payroll.invalid": "تحقق من التواريخ والمبالغ ودقة العملة.",
   "payroll.noAccess": "لا تتوفر صلاحية عرض الرواتب.",
   "payroll.status.DRAFT": "مسودة",
