@@ -18,6 +18,23 @@ async function prepareArabic(page: Page) {
   await page.addInitScript(() => window.localStorage.setItem("mcap.locale", "ar"));
 }
 
+// Task 61: the visual-QA fixture now grants the create permissions, so a
+// view-only scenario removes them from its own authorization instead of
+// relying on their absence for everyone.
+async function withoutPermissions(page: Page, removed: string[]) {
+  await page.route("**/api/v1/auth/me", async (route) => {
+    const response = await route.fetch();
+    const authorization = await response.json();
+    await route.fulfill({
+      response,
+      json: {
+        ...authorization,
+        permissions: authorization.permissions.filter((permission: string) => !removed.includes(permission)),
+      },
+    });
+  });
+}
+
 async function openFixture(page: Page, qa: string) {
   await page.goto(`/?qa=${qa}#${qa}`);
   await expect(page.locator(".workspace-page")).toBeVisible();
@@ -67,6 +84,7 @@ test.fixme("P1 QA: customer details remain rendered when the synthetic customer 
 });
 
 test("view-only journal and fiscal users cannot initiate mutations", async ({ page }) => {
+  await withoutPermissions(page, ["manual_journals.create"]);
   await openFixture(page, "journals");
   await expect(page.getByRole("button", { name: "قيد يومية جديد", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "إنشاء قيد", exact: true })).toHaveCount(0);
@@ -78,18 +96,7 @@ test("view-only journal and fiscal users cannot initiate mutations", async ({ pa
 });
 
 test("P1: a new manual journal starts inside the selected open fiscal period", async ({ page }) => {
-  await page.route("**/api/v1/auth/me", async (route) => {
-    const response = await route.fetch();
-    const authorization = await response.json();
-    await route.fulfill({
-      response,
-      json: {
-        ...authorization,
-        permissions: [...authorization.permissions, "manual_journals.create"],
-      },
-    });
-  });
-
+  // Task 61: manual_journals.create comes from the visual-QA fixture itself.
   await openFixture(page, "journals");
   await page.getByRole("button", { name: "قيد يومية جديد", exact: true }).click();
 
@@ -105,9 +112,25 @@ test("P1: a new manual journal starts inside the selected open fiscal period", a
 });
 
 test("P2: view-only empty states do not instruct users to create unavailable records", async ({ page }) => {
+  await withoutPermissions(page, ["receipts.create", "payments.create"]);
   for (const qa of ["suppliers", "receipts", "payments"] as const) {
     await openFixture(page, qa);
     await expect(page.locator(".empty-state")).not.toContainText(/أضف|أنشئ/u);
+  }
+});
+
+test("task 61: default create permissions point each empty state at its header button", async ({ page }) => {
+  const cases = [
+    { qa: "receipts", headerAction: "سند قبض جديد" },
+    { qa: "payments", headerAction: "سند صرف جديد" },
+    { qa: "journals", headerAction: "قيد يومية جديد" },
+  ] as const;
+
+  for (const { qa, headerAction } of cases) {
+    await openFixture(page, qa);
+    await expect(page.getByRole("button", { name: headerAction, exact: true })).toHaveCount(1);
+    await expect(page.locator(".empty-state")).toContainText(`استخدم زر «${headerAction}» في أعلى الصفحة للبدء.`);
+    await expect(page.locator(".empty-state").getByRole("button")).toHaveCount(0);
   }
 });
 
