@@ -92,6 +92,8 @@ test("requests leave, sends and withdraws it, and records an early return (ADR-0
   ]);
 
   status = "APPROVED";
+  // Task 63: the company list lives behind its tab; my leave opens first.
+  await page.getByRole("tab", { name: "All company requests", exact: true }).click();
   const all = page.getByRole("region", { name: "All company requests", exact: true });
   await page.getByRole("combobox", { name: "Status", exact: true }).selectOption("APPROVED");
   await expect(all.getByRole("button", { name: "Cancel leave", exact: true })).toHaveClass(/danger/);
