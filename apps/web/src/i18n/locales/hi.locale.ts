@@ -2263,7 +2263,7 @@ export const localeDictionary = {
   "listToolbar.noResultsDescription": "आपके चयन से कोई रिकॉर्ड मेल नहीं खाता। सभी रिकॉर्ड देखने के लिए फ़िल्टर साफ़ करें।",
   "listToolbar.clearFilters": "फ़िल्टर साफ़ करें",
   "listToolbar.useHeaderAction": "शुरू करने के लिए पृष्ठ के ऊपर दिया गया «{action}» बटन उपयोग करें।",
-  "listToolbar.emptyDescription": "रिकॉर्ड बनने के बाद यहाँ दिखाई देंगे।",
+  "listToolbar.emptyDescription": "रिकॉर्ड यहाँ तब दिखाई देंगे जब उन्हें बनाने की अनुमति रखने वाला कोई व्यक्ति उन्हें बनाएगा।",
   "listToolbar.dateFrom": "तारीख से",
   "listToolbar.dateTo": "तारीख तक",
   "listToolbar.searchJournals": "जर्नल प्रविष्टियाँ खोजें",
