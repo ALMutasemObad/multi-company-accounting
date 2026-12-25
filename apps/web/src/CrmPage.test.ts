@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { localDateTimeInput } from "./CrmPage";
+import { crmOpportunitiesExportPath, localDateTimeInput } from "./CrmPage";
 
 describe("CRM activity edit form (ADR-088)", () => {
   it("shows a stored UTC time in the browser's own zone for the datetime-local input", () => {
@@ -14,5 +14,12 @@ describe("CRM activity edit form (ADR-088)", () => {
   it("leaves the input empty without a time or with an unreadable one", () => {
     expect(localDateTimeInput(null)).toBe("");
     expect(localDateTimeInput("not a date")).toBe("");
+  });
+});
+
+describe("CRM opportunities export", () => {
+  it("exports with the screen's submitted search", () => {
+    expect(crmOpportunitiesExportPath("تجديد", "csv")).toBe(`/crm/opportunities/export/csv?search=${encodeURIComponent("تجديد")}`);
+    expect(crmOpportunitiesExportPath("", "pdf")).toBe("/crm/opportunities/export/pdf");
   });
 });

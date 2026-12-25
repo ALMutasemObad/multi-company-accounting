@@ -44,6 +44,10 @@ describe.runIf(enabled)("CRM direct opportunities, edits, lead disqualification 
         return row ? { customerId: row.id } : null;
       },
       listActiveCustomers: async () => [],
+      listByInternalIds: async (company: bigint, ids: bigint[]) => {
+        const rows = await prisma!.customer.findMany({ where: { companyId: company, id: { in: ids } } });
+        return rows.map((row) => ({ customerId: row.id, code: row.code, nameAr: row.nameAr, nameEn: row.nameEn }));
+      },
     };
     // Assignable owners need a linked active user account; the test owners stand in for that rule, which the HR adapter's own tests cover.
     const real = new CrmWorkforceAdapter(prisma!);
@@ -147,5 +151,45 @@ describe.runIf(enabled)("CRM direct opportunities, edits, lead disqualification 
     expect(edited.activity.assignee).toMatchObject({ nameAr: "مالك ثان" });
     await crm.completeActivity(context(), activity.id, { version: 1, idempotencyKey: "it-rec-complete-key-2" });
     await expect(crm.updateActivity(context(), activity.id, { version: 2, subject: "IT-REC-بعد الإكمال", idempotencyKey: "it-rec-activity-edit-2" })).rejects.toMatchObject({ reason: "INVALID_STATE_TRANSITION" });
+  });
+
+  it("exports opportunities with the list filters and figures, without an audit event", async () => {
+    const owner = await prisma!.employee.findFirstOrThrow({ where: { publicId: ownerPublicId } });
+    const lead = await prisma!.crmLead.create({ data: {
+      companyId, code: "IT-REC-L9", kind: "ORGANIZATION", displayName: "IT-REC-محتمل التصدير", source: "MANUAL", status: "QUALIFIED",
+      ownerEmployeeId: owner.id, createdById: userId, updatedById: userId,
+    } });
+    await prisma!.crmOpportunity.create({ data: {
+      companyId, code: "IT-REC-OPP9", leadId: lead.id, title: "IT-REC-فرصة محتمل", stage: "NEGOTIATION",
+      ownerEmployeeId: owner.id, probabilityBps: 4550, expectedCloseDate: new Date("2047-12-31T00:00:00.000Z"),
+      createdById: userId, updatedById: userId,
+    } });
+    const currency = await prisma!.currency.findUniqueOrThrow({ where: { id: currencyId } });
+    const auditsBefore = await prisma!.auditLog.count({ where: { companyId } });
+
+    const csv = await crm.exportOpportunities(context(), { search: "IT-REC-تجديد", stage: "DISCOVERY" }, "csv");
+    expect(csv.filename).toBe("crm-opportunities.csv");
+    expect(csv.rowCount).toBe(1);
+    const text = csv.content.toString("utf8");
+    expect(text).toContain("IT-REC-CLIENT - شركة الريان");
+    expect(text).toContain("12500.5000");
+    expect(text).toContain(currency.code);
+    expect(text).toContain("60.00");
+    expect(text).toContain("مالك أول");
+
+    const leadCsv = await crm.exportOpportunities(context(), { search: "IT-REC-فرصة محتمل" }, "csv");
+    expect(leadCsv.rowCount).toBe(1);
+    const leadText = leadCsv.content.toString("utf8");
+    expect(leadText).toContain("IT-REC-L9 - IT-REC-محتمل التصدير");
+    expect(leadText).toContain("تفاوض");
+    expect(leadText).toContain("45.50");
+    expect(leadText).toContain("2047-12-31");
+
+    expect((await crm.exportOpportunities(context(), { search: "IT-REC", stage: "WON" }, "csv")).rowCount).toBe(0);
+    const xlsx = await crm.exportOpportunities(context(), { search: "IT-REC" }, "xlsx");
+    expect(xlsx.content.subarray(0, 2).toString()).toBe("PK");
+    const pdf = await crm.exportOpportunities(context(), { search: "IT-REC" }, "pdf");
+    expect(pdf.content.subarray(0, 4).toString()).toBe("%PDF");
+    expect(await prisma!.auditLog.count({ where: { companyId } })).toBe(auditsBefore);
   });
 });

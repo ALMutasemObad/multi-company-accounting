@@ -3,6 +3,7 @@ import type { ActorContext } from "../platform/actor-context.js";
 import type { AuditAppendPort } from "../platform/audit-append-port.js";
 import { IdempotentCommandExecutor } from "../platform/idempotent-command-executor.js";
 import { reserveMasterDataCode } from "../platform/master-data-code-service.js";
+import { tableToCsv, tableToPdf, tableToXlsx } from "../reports/financial-statement-exporter.js";
 import type { CrmCustomerProvisioningPort, CrmCustomerQueryPort } from "../sales/customer-ports.js";
 import type { CrmCurrencyQueryPort, CrmWorkforceQueryPort } from "./crm-reference-ports.js";
 
@@ -400,17 +401,24 @@ export class CrmService {
     });
   }
 
+  private opportunityWhere(context: ActorContext, input: {
+    search?: string | undefined;
+    stage?: "DISCOVERY" | "PROPOSAL" | "NEGOTIATION" | "WON" | "LOST" | undefined;
+  }): Prisma.CrmOpportunityWhereInput {
+    return {
+      companyId: context.companyId,
+      ...(input.stage ? { stage: input.stage } : {}),
+      ...(input.search ? { OR: [{ code: { contains: input.search } }, { title: { contains: input.search } }] } : {}),
+    };
+  }
+
   async listOpportunities(context: ActorContext, input: {
     page: number;
     pageSize: number;
     search?: string | undefined;
     stage?: "DISCOVERY" | "PROPOSAL" | "NEGOTIATION" | "WON" | "LOST" | undefined;
   }) {
-    const where: Prisma.CrmOpportunityWhereInput = {
-      companyId: context.companyId,
-      ...(input.stage ? { stage: input.stage } : {}),
-      ...(input.search ? { OR: [{ code: { contains: input.search } }, { title: { contains: input.search } }] } : {}),
-    };
+    const where = this.opportunityWhere(context, input);
     const [rows, total] = await this.prisma.$transaction([
       this.prisma.crmOpportunity.findMany({
         where,
@@ -423,6 +431,67 @@ export class CrmService {
     ]);
     const owners = await this.ownerMap(context.companyId, rows.map((row) => row.ownerEmployeeId));
     return { data: rows.map((row) => this.serializeOpportunity(row, owners)), meta: pageMeta(input.page, input.pageSize, total) };
+  }
+
+  /**
+   * CSV/XLSX/PDF of every opportunity matching the list filters, on the
+   * employee-advances export pattern: same figures as the screen, amounts at
+   * four decimals, and no new permission or audit event.
+   */
+  async exportOpportunities(
+    context: ActorContext,
+    input: {
+      search?: string | undefined;
+      stage?: "DISCOVERY" | "PROPOSAL" | "NEGOTIATION" | "WON" | "LOST" | undefined;
+    },
+    format: "csv" | "xlsx" | "pdf",
+  ) {
+    const [rows, company] = await Promise.all([
+      this.prisma.crmOpportunity.findMany({
+        where: this.opportunityWhere(context, input),
+        include: {
+          lead: { select: { code: true, displayName: true } },
+          project: { select: { code: true } },
+        },
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      }),
+      this.prisma.company.findUniqueOrThrow({ where: { id: context.companyId }, select: { name: true } }),
+    ]);
+    const [owners, customers, currencies] = await Promise.all([
+      this.ownerMap(context.companyId, rows.map((row) => row.ownerEmployeeId)),
+      this.customers.listByInternalIds(context.companyId, [...new Set(rows.flatMap((row) => row.customerId === null ? [] : [row.customerId]))]),
+      this.currencies.listByInternalIds(context.companyId, [...new Set(rows.flatMap((row) => row.currencyId === null ? [] : [row.currencyId]))]),
+    ]);
+    const customerById = new Map(customers.map((customer) => [customer.customerId, customer]));
+    const currencyById = new Map(currencies.map((currency) => [currency.currencyId, currency]));
+    const stage = { DISCOVERY: "استكشاف", PROPOSAL: "عرض", NEGOTIATION: "تفاوض", WON: "فوز", LOST: "خسارة" } as const;
+    // The first three rows are the banner the shared PDF exporter reserves.
+    const table = [
+      [{ value: company.name, style: 1 }],
+      [{ value: "فرص تطوير الأعمال", style: 1 }],
+      [{ value: `${rows.length} فرصة` }],
+      ["الرمز", "العنوان", "العميل أو العميل المحتمل", "المرحلة", "الاحتمال %", "المبلغ التقديري", "العملة", "المالك", "تاريخ الإغلاق المتوقع", "المشروع المفتوح"]
+        .map((value) => ({ value, style: 2 })),
+      ...rows.map((row) => {
+        const customer = row.customerId === null ? undefined : customerById.get(row.customerId);
+        return [
+          { value: row.code },
+          { value: row.title },
+          { value: customer ? `${customer.code} - ${customer.nameAr}` : row.lead ? `${row.lead.code} - ${row.lead.displayName}` : "" },
+          { value: stage[row.stage] },
+          { value: (row.probabilityBps / 100).toFixed(2), numeric: true, style: 4 },
+          { value: row.estimatedAmount?.toFixed(4) ?? "", numeric: row.estimatedAmount !== null, style: 4 },
+          { value: row.currencyId === null ? "" : currencyById.get(row.currencyId)?.code ?? "" },
+          { value: owners.get(row.ownerEmployeeId)?.nameAr ?? "" },
+          { value: date(row.expectedCloseDate) ?? "" },
+          { value: row.project?.code ?? "" },
+        ];
+      }),
+    ];
+    const content = format === "csv" ? tableToCsv(table)
+      : format === "xlsx" ? tableToXlsx(table, "فرص تطوير الأعمال")
+        : await tableToPdf(table, "فرص تطوير الأعمال", company.name);
+    return { content, filename: `crm-opportunities.${format}`, rowCount: rows.length };
   }
 
   moveOpportunityStage(context: ActorContext, publicId: string, input: {
