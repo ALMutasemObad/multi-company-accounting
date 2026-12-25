@@ -61,11 +61,11 @@ describe("list toolbar components (task 54)", () => {
       <ListEmptyState
         filtered={false}
         title="لا توجد سندات قبض بعد"
-        description="ستظهر السجلات هنا بعد إنشائها."
+        description="ستظهر السجلات هنا حين ينشئها من يملك صلاحية الإنشاء."
         onClearFilters={() => undefined}
       />,
     );
-    expect(html).toContain("ستظهر السجلات هنا بعد إنشائها.");
+    expect(html).toContain("ستظهر السجلات هنا حين ينشئها من يملك صلاحية الإنشاء.");
     expect(html).not.toContain("أعلى الصفحة");
     expect(html).not.toContain("<button");
   });
