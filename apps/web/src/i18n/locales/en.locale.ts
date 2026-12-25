@@ -2525,7 +2525,7 @@ export const localeDictionary = {
   "listToolbar.noResultsDescription": "No records match what you selected. Clear the filters to see all records.",
   "listToolbar.clearFilters": "Clear filters",
   "listToolbar.useHeaderAction": "Use the “{action}” button at the top of the page to get started.",
-  "listToolbar.emptyDescription": "Records will appear here once they are created.",
+  "listToolbar.emptyDescription": "Records will appear here once someone who has permission to create them does so.",
   "listToolbar.dateFrom": "From date",
   "listToolbar.dateTo": "To date",
   "listToolbar.searchJournals": "Search journal entries",

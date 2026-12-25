@@ -32,7 +32,7 @@ const cases: EmptyStateCase[] = [
     headerAction: "New receipt voucher",
     emptyAction: "Create voucher",
     emptyActionVisible: false,
-    neutralDescription: "Records will appear here once they are created.",
+    neutralDescription: "Records will appear here once someone who has permission to create them does so.",
     createDescription: "Create a voucher to record a customer collection or direct receipt to an account. Use the “New receipt voucher” button at the top of the page to get started.",
   },
   {
@@ -42,7 +42,7 @@ const cases: EmptyStateCase[] = [
     headerAction: "New payment voucher",
     emptyAction: "Create voucher",
     emptyActionVisible: false,
-    neutralDescription: "Records will appear here once they are created.",
+    neutralDescription: "Records will appear here once someone who has permission to create them does so.",
     createDescription: "Create a new voucher to record a payment to a supplier or a direct disbursement to an account. Use the “New payment voucher” button at the top of the page to get started.",
   },
 ];

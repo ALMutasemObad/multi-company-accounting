@@ -2262,7 +2262,7 @@ export const localeDictionary = {
   "listToolbar.noResultsDescription": "آپ کے انتخاب سے کوئی ریکارڈ میل نہیں کھاتا۔ تمام ریکارڈ دیکھنے کے لیے فلٹرز صاف کریں۔",
   "listToolbar.clearFilters": "فلٹرز صاف کریں",
   "listToolbar.useHeaderAction": "شروع کرنے کے لیے صفحے کے اوپر موجود «{action}» بٹن استعمال کریں۔",
-  "listToolbar.emptyDescription": "ریکارڈ بننے کے بعد یہاں ظاہر ہوں گے۔",
+  "listToolbar.emptyDescription": "ریکارڈ یہاں اس وقت ظاہر ہوں گے جب انہیں بنانے کی اجازت رکھنے والا کوئی شخص انہیں بنائے گا۔",
   "listToolbar.dateFrom": "تاریخ سے",
   "listToolbar.dateTo": "تاریخ تک",
   "listToolbar.searchJournals": "جرنل اندراجات تلاش کریں",

@@ -2525,7 +2525,7 @@ export const localeDictionary = {
   "listToolbar.noResultsDescription": "لا توجد سجلات مطابقة لما اخترته. امسح المرشحات لعرض كل السجلات.",
   "listToolbar.clearFilters": "مسح المرشحات",
   "listToolbar.useHeaderAction": "استخدم زر «{action}» في أعلى الصفحة للبدء.",
-  "listToolbar.emptyDescription": "ستظهر السجلات هنا بعد إنشائها.",
+  "listToolbar.emptyDescription": "ستظهر السجلات هنا حين ينشئها من يملك صلاحية الإنشاء.",
   "listToolbar.dateFrom": "من تاريخ",
   "listToolbar.dateTo": "إلى تاريخ",
   "listToolbar.searchJournals": "البحث في القيود",

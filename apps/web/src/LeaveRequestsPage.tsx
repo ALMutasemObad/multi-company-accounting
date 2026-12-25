@@ -1,4 +1,4 @@
-import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import { type FormEvent, type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { api, idempotencyKey } from "./api";
 import { allows, type PermissionPolicy } from "./authorization";
 import { useAuthorization } from "./authorization-context";
@@ -60,11 +60,24 @@ export function LeaveRequestsPage({ notify }: { notify: Notice }) {
   return selectedCompany ? <LeaveWorkspace key={identity} notify={notify} /> : null;
 }
 
+const TABS = ["mine", "all"] as const;
+type LeaveTab = (typeof TABS)[number];
+
 function LeaveWorkspace({ notify }: { notify: Notice }) {
   const { t, formatNumber } = useI18n();
   const { permissionSet } = useAuthorization();
   const canRequest = allows(permissionSet, policy("hr.leave.request"));
   const canView = allows(permissionSet, policy("hr.leave.view"));
+  const [tab, setTab] = useState<LeaveTab>("mine");
+
+  function move(event: KeyboardEvent<HTMLButtonElement>) {
+    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+    event.preventDefault();
+    const next = tab === "mine" ? "all" : "mine";
+    setTab(next);
+    document.getElementById(`leave-${next}-tab`)?.focus();
+  }
+
   const canManage = allows(permissionSet, policy("hr.leave.manage"));
   const canPickEmployee = canManage && canView && allows(permissionSet, policy("hr.employees.view"));
   const [mine, setMine] = useState<Mine | null>(null);
@@ -140,6 +153,13 @@ function LeaveWorkspace({ notify }: { notify: Notice }) {
   </table></TableRegion>;
 
   const ready = (!canRequest || mine) && (!canView || all);
+  // Tabs only separate two sections that both exist: without hr.leave.view
+  // there is no company list, and without hr.leave.request no own list, so a
+  // single section keeps its heading and shows no tab bar at all.
+  const showTabs = Boolean(mine && all);
+  const panel = (name: LeaveTab) => showTabs
+    ? { id: `leave-${name}-panel`, role: "tabpanel" as const, "aria-labelledby": `leave-${name}-tab`, hidden: tab !== name }
+    : {};
   return <section className="workspace-page leave-requests-workspace">
     <PageHeader kicker={t("nav.humanResources")} title={t("leaveRequests.title")} description={t("leaveRequests.pageDescription")}
       actions={<div className="page-actions">
@@ -149,8 +169,13 @@ function LeaveWorkspace({ notify }: { notify: Notice }) {
 
     {error ? <div className="error-panel" role="alert"><p>{error}</p><Button variant="secondary" onClick={() => setRevision((value) => value + 1)}>{t("leaveRequests.retry")}</Button></div>
       : !ready ? <Spinner label={t("leaveRequests.loading")} /> : <>
-        {mine && <div>
-          <h2>{t("leaveRequests.mine")}</h2>
+        {showTabs && <div className="section-tabs" role="tablist" aria-label={t("leaveRequests.title")}>
+          {TABS.map((item) => <button type="button" key={item} id={`leave-${item}-tab`} role="tab" aria-selected={tab === item} aria-controls={`leave-${item}-panel`}
+            tabIndex={tab === item ? 0 : -1} className={tab === item ? "active" : ""} onClick={() => setTab(item)} onKeyDown={move}>{t(`leaveRequests.${item}`)}</button>)}
+        </div>}
+        {/* Both panels stay mounted, so switching tabs keeps the company filter, page and row actions. */}
+        {mine && <div {...panel("mine")}>
+          {!showTabs && <h2>{t("leaveRequests.mine")}</h2>}
           {!mine.employee ? <p role="note">{t("leaveRequests.notLinked")}</p> : <>
             {mine.balances.length > 0 && <TableRegion label={t("leaveRequests.balances")}><table className="data-table leave-balances-table">
               <thead><tr>{(["type", "leaveYear", "entitlement", "remaining", "pending"] as const).map((column) => <th scope="col" key={column}>{t(`leaveRequests.${column}`)}</th>)}</tr></thead>
@@ -166,8 +191,8 @@ function LeaveWorkspace({ notify }: { notify: Notice }) {
               : table(t("leaveRequests.mine"), mine.requests, false)}
           </>}
         </div>}
-        {all && <div>
-          <h2>{t("leaveRequests.all")}</h2>
+        {all && <div {...panel("all")}>
+          {!showTabs && <h2>{t("leaveRequests.all")}</h2>}
           <div className="toolbar"><label><span>{t("leaveRequests.status")}</span><select value={status} onChange={(event) => { setStatus(event.target.value); setPage(1); }}>
             <option value="">{t("leaveRequests.status.ALL")}</option>
             {(["DRAFT", "PENDING_APPROVAL", "APPROVED", "REJECTED", "CANCELLED"] as const).map((value) => <option key={value} value={value}>{t(`leaveRequests.status.${value}`)}</option>)}
