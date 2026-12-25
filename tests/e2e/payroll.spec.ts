@@ -91,7 +91,7 @@ test("prepares private payroll and obtains a separate owner approval through the
       await expect(inboxRow.getByRole("button", { name: "Approve", exact: true })).toHaveCount(0);
       await expect(inboxRow.getByRole("link", { name: "Open run", exact: true })).toBeVisible();
       await inboxPage.close();
-      await ownerPage.getByRole("button", { name: "Refresh", exact: true }).click();
+      await ownerPage.reload();
       await ownerPage.getByRole("button", { name: "Open run", exact: true }).click();
       await expect(ownerPage.locator("body")).toContainText("7,323.55");
       await ownerPage.getByRole("button", { name: "Approve", exact: true }).click();

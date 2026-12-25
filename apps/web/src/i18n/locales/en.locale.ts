@@ -86,7 +86,6 @@ export const localeDictionary = {
   "payroll.error": "Could not complete the request. Please retry.",
   "payroll.uncertain": "The outcome is uncertain. Retry the same operation before making changes.",
   "payroll.retry": "Retry",
-  "payroll.refresh": "Refresh",
   "payroll.invalid": "Check dates, amounts and currency precision.",
   "payroll.noAccess": "Payroll access is not available.",
   "payroll.status.DRAFT": "Draft",

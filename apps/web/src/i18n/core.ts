@@ -98,3 +98,20 @@ export function localizedReferenceName(value: {
   if (localized) return localized;
   return activeLocale === "en" && value.nameEn?.trim() ? value.nameEn : value.nameAr;
 }
+
+// The other name of the Arabic/English pair, for a secondary line under the
+// displayed name. English shows nameEn (falling back to nameAr), so its
+// secondary is the Arabic name; Arabic, Urdu and Hindi show nameAr, so their
+// secondary is the English name. Null when empty or identical to the
+// displayed name, so the secondary line never repeats the primary one.
+export function secondaryReferenceName(value: {
+  nameAr: string;
+  nameEn?: string | null;
+  names?: Partial<Record<string, string | null | undefined>>;
+} | null | undefined): { name: string; dir: "rtl" | "ltr" } | null {
+  if (!value) return null;
+  const english = activeLocale === "en";
+  const name = (english ? value.nameAr : value.nameEn)?.trim();
+  if (!name || name === localizedReferenceName(value).trim()) return null;
+  return { name, dir: english ? "rtl" : "ltr" };
+}

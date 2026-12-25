@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 // Task 58 (items 11, 12, 16): payroll and approvals empty states, the approvals
 // status tabs, and visual-QA mock coverage for payroll and purchase
 // requests/orders. The mock returns empty lists for all of them.
-test("payroll empty cards name the next step and refresh is not full width", async ({ page }) => {
+test("payroll empty cards name the next step and there is no refresh button", async ({ page }) => {
   const writes: string[] = [];
   page.on("request", (request) => {
     if (request.method() !== "GET") writes.push(`${request.method()} ${request.url()}`);
@@ -20,13 +20,8 @@ test("payroll empty cards name the next step and refresh is not full width", asy
   await expect(page.getByText(/يراها مالك المؤسسة فقط/)).toBeVisible();
   await expect(page.getByText(/فلا صلاحية إضافية تمنحها/)).toBeVisible();
 
-  const refresh = page.getByRole("button", { name: "تحديث", exact: true });
-  await expect(refresh).toBeVisible();
-  const box = await refresh.boundingBox();
-  const viewport = page.viewportSize();
-  expect(box).not.toBeNull();
-  expect(viewport).not.toBeNull();
-  expect(box!.width).toBeLessThan(viewport!.width * 0.6);
+  // Every payroll action reloads its data on success, so no refresh button.
+  await expect(page.getByRole("button", { name: "تحديث", exact: true })).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1)).toBe(true);
   expect(writes).toEqual([]);
 });
