@@ -67,7 +67,9 @@ const visualQaPermissions = [
   "inventory_catalog.view",
   "inventory_movements.view",
   "inventory_barcodes.resolve",
+  "manual_journals.create",
   "manual_journals.view",
+  "payments.create",
   "payments.view",
   "pos.checkout",
   "pos.view",
@@ -83,6 +85,7 @@ const visualQaPermissions = [
   "crm.convert",
   "purchase_invoices.create",
   "purchase_invoices.view",
+  "receipts.create",
   "receipts.view",
   "reports.cash_flow.view",
   "roles.view",
@@ -808,7 +811,7 @@ export function responseFor(url, method, headers = {}) {
   ] };
   if (pathname === "/exchange-rates") return list([{ id: "rate-yer", currency: { id: "currency-yer", code: "YER", nameAr: "ريال يمني", nameEn: "Yemeni Rial" }, rateDate: "2026-08-21", rate: "0.00610000", source: "Visual QA", updatedAt: "2026-08-21T12:00:00.000Z", updatedBy: { id: "user-qa", displayName: "مدير النظام" } }]);
   if (pathname === "/bank-reconciliation/capabilities") return { enabled: true, stage: "CLOSE", canImport: true, canSuggest: true, canReview: true, canClose: true };
-  if (pathname === "/cash-bank-accounts") return list([{ id: "bank-qa", ledgerAccountId: "account-bank-qa", code: "CB-000001", nameAr: "الحساب البنكي التجريبي", nameEn: "Demo bank account", accountType: "BANK", bankName: "Test Bank", accountNumberMasked: "****2042", ibanMasked: null, isActive: true, version: 0 }]);
+  if (pathname === "/cash-bank-accounts") return list([{ id: "bank-qa", ledgerAccountId: "1201", code: "CB-000001", nameAr: "الحساب البنكي التجريبي", nameEn: "Demo bank account", accountType: "BANK", bankName: "Test Bank", accountNumberMasked: "****2042", ibanMasked: null, isActive: true, version: 0, ledgerAccount: { id: "1201", code: "1120", nameAr: "البنوك", nameEn: "Banks" }, balance: { amount: "125430.7500", currencyCode: "SAR", asOf: "2026-08-21", scope: "COMPANY" }, sharedLedgerAccount: false }]);
   if (pathname === "/bank-statement-imports") return list([]);
   if (pathname === "/bank-reconciliation/sessions") return list([]);
   if (pathname === "/audit-logs/options") return { actions: ["CREATE", "UPDATE"], entityTypes: ["COMPANY", "CURRENCY"], users: [{ id: "user-qa", name: "مدير النظام", email: "qa@example.test" }] };

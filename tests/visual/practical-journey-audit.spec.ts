@@ -74,7 +74,14 @@ test("P2: treasury shows a business-readable ledger account instead of an opaque
   await openArabicFixture(page, "/?qa=treasury#treasury", ".workspace-page");
   const row = page.locator(".data-table tbody tr").filter({ hasText: "CB-000001" });
   await expect(row).toHaveCount(1);
-  await expect(row.locator("td").nth(2)).not.toHaveText(/^account-[a-z0-9-]+$/i);
+  // Task 61 / ADR-133 column order: code, balance, type, ledger account. The
+  // fixture balance renders as an amount with its currency, and the ledger
+  // cell shows the readable account instead of the opaque id.
+  await expect(row.locator("td").nth(1)).toContainText("125,430.75");
+  await expect(row.locator("td").nth(1)).toContainText("SAR");
+  await expect(row.locator("td").nth(3)).toContainText("1120");
+  await expect(row.locator("td").nth(3)).toContainText("البنوك");
+  await expect(row.locator("td").nth(3)).not.toHaveText(/^account-[a-z0-9-]+$/i);
 });
 
 test("P2: sales, purchases, and reports expose complete tab semantics", async ({ page }) => {
