@@ -3119,6 +3119,8 @@ export const localeDictionary = {
   "settings.lastUpdated": "آخر تحديث",
   "settings.noRates": "لا توجد أسعار صرف مسجلة بعد.",
   "settings.pageOf": "صفحة {page} من {totalPages}",
+  "settings.unsavedBadge": "غير محفوظ",
+  "settings.unsavedSections": "أقسام فيها تعديلات غير محفوظة: {sections}",
   "inventory.kicker": "رحلة الصعود إلى ERP",
   "inventory.title": "إدارة المخزون",
   "inventory.description": "أدر المستودعات وكتالوج الأصناف، وسجّل حركات كمية محكمة مع أرصدة فورية ومنع المخزون السالب.",
