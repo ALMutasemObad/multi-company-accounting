@@ -39,7 +39,8 @@ describe("ADR-150 e-invoice block on the archived PDF", () => {
     const text = latinRuns(pdf).join("\n");
     expect(text).toContain("399999999900003");
     expect(text).toContain("3cf5ee18-ee25-44ea-a444-2c37ba7f28be");
-    const plain = await renderDocumentPdf({ ...snapshot, eInvoice: undefined } as PrintSnapshot);
+    const { eInvoice: _removed, ...withoutEInvoice } = snapshot;
+    const plain = await renderDocumentPdf(withoutEInvoice);
     expect(pdf.length).toBeGreaterThan(plain.length);
   });
 });

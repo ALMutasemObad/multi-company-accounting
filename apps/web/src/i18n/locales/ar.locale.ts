@@ -5678,7 +5678,30 @@ export const localeDictionary = {
   "errors.INVALID_NAME": "اسم عنصر غير صالح في ملف XML للفاتورة.",
   "errors.INVALID_TAX_CATEGORY": "فئة الضريبة لا تناسب نسبة السطر في الفاتورة الإلكترونية.",
   "errors.MISSING_BILLING_REFERENCE": "الإشعار يحتاج رقم الفاتورة الأصلية وسبب الإصدار.",
-  "errors.MISSING_BUYER": "الفاتورة الضريبية القياسية تحتاج بيانات المشتري وعنوانه."
+  "errors.MISSING_BUYER": "الفاتورة الضريبية القياسية تحتاج بيانات المشتري وعنوانه.",
+  "payroll.bank.title": "الحسابات البنكية لرواتب الموظفين",
+  "payroll.bank.description": "يُحفظ رقم الحساب الدولي مشفرًا، ولا يظهر منه بعد الحفظ إلا آخر أربعة أرقام. يُستخدم في ملف تحويل الرواتب إلى البنك.",
+  "payroll.bank.iban": "رقم الحساب الدولي (IBAN)",
+  "payroll.bank.bankCode": "رمز البنك",
+  "payroll.bank.beneficiary": "اسم المستفيد",
+  "payroll.bank.action": "الحساب",
+  "payroll.bank.none": "لا يوجد",
+  "payroll.bank.add": "إضافة حساب",
+  "payroll.bank.change": "تغيير",
+  "payroll.bank.remove": "حذف الحساب",
+  "payroll.bank.saved": "تم حفظ الحساب البنكي.",
+  "payroll.bank.removed": "تم حذف الحساب البنكي.",
+  "payroll.bankFile.title": "ملف تحويل الرواتب إلى البنك",
+  "payroll.bankFile.description": "صف لكل موظف صافي أجره أكبر من صفر، لرفعه في خدمة التحويل الجماعي لدى البنك. الملف لا يحوّل مالًا، وليس ملف حماية الأجور (مدد).",
+  "payroll.bankFile.summary": "في الملف {count} موظف، ومجموع صافي الأجور {total}.",
+  "payroll.bankFile.missing": "أضف الحساب البنكي لهؤلاء الموظفين قبل تنزيل الملف:",
+  "payroll.bankFile.excel": "تنزيل Excel",
+  "payroll.bankFile.csv": "تنزيل CSV",
+  "errors.INVALID_IBAN": "رقم الحساب الدولي غير صحيح. تأكد من الأرقام ومن أن الرقم السعودي 24 خانة يبدأ بـ SA.",
+  "errors.BANK_ACCOUNTS_MISSING": "بعض الموظفين في الدورة ليس لهم حساب بنكي.",
+  "errors.BANK_ACCOUNT_NOT_FOUND": "لا يوجد حساب بنكي لهذا الموظف.",
+  "errors.BANK_FILE_UNAVAILABLE": "ملف تحويل الرواتب غير مفعّل في هذا الخادم.",
+  "errors.RUN_NOT_FOUND": "لم تُعثر على دورة المسير."
 } as const;
 
 const locale = { metadata: localeMetadata, dictionary: localeDictionary } satisfies LocaleDefinition;

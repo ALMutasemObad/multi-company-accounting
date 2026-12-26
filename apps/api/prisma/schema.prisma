@@ -758,6 +758,7 @@ model Company {
   payrollScope                      PayrollCompanyScope?
   payrollAgreements                 PayrollPayAgreement[]
   payrollRuns                       PayrollRun[]
+  payrollBankAccounts               PayrollBankAccount[]
   id                                BigInt                             @id @default(autoincrement()) @db.UnsignedBigInt
   organizationId                    BigInt                             @map("organization_id") @db.UnsignedBigInt
   baseCurrencyId                    BigInt                             @map("base_currency_id") @db.UnsignedBigInt
@@ -3162,6 +3163,7 @@ model PayrollRunSnapshot {
 
 model Employee {
   payrollAgreements         PayrollPayAgreement[]
+  payrollBankAccount        PayrollBankAccount?
   id                        BigInt                 @id @default(autoincrement()) @db.UnsignedBigInt
   publicId                  String                 @unique @default(uuid()) @map("public_id") @db.Char(36)
   companyId                 BigInt                 @map("company_id") @db.UnsignedBigInt
@@ -7205,4 +7207,27 @@ model EInvoiceDocument {
   @@unique([salesInvoiceId, companyId])
   @@index([companyId, createdAt])
   @@map("e_invoice_documents")
+}
+
+// ADR-111: the bank account an employee's net pay goes to, sealed by the payroll vault.
+// Only the last four IBAN digits and the bank code stay readable.
+model PayrollBankAccount {
+  id               BigInt   @id @default(autoincrement()) @db.UnsignedBigInt
+  publicId         String   @unique @default(uuid()) @map("public_id") @db.Char(36)
+  companyId        BigInt   @map("company_id") @db.UnsignedBigInt
+  employeeId       BigInt   @map("employee_id") @db.UnsignedBigInt
+  encryptedDetails Json     @map("encrypted_details")
+  ibanLast4        String   @map("iban_last4") @db.Char(4)
+  bankCode         String   @map("bank_code") @db.VarChar(10)
+  version          Int      @default(0) @db.UnsignedInt
+  updatedById      BigInt   @map("updated_by_id") @db.UnsignedBigInt
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
+  company          Company  @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  employee         Employee @relation(fields: [employeeId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([employeeId, companyId])
+  @@unique([id, companyId])
+  @@index([companyId])
+  @@map("payroll_bank_accounts")
 }

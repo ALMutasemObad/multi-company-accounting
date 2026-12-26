@@ -5678,7 +5678,30 @@ export const localeDictionary = {
   "errors.INVALID_NAME": "चालान XML तत्व का नाम अमान्य है।",
   "errors.INVALID_TAX_CATEGORY": "कर श्रेणी ई-चालान में पंक्ति की दर से मेल नहीं खाती।",
   "errors.MISSING_BILLING_REFERENCE": "नोट के लिए मूल चालान संख्या और जारी करने का कारण चाहिए।",
-  "errors.MISSING_BUYER": "मानक कर चालान के लिए खरीदार का विवरण और पता चाहिए।"
+  "errors.MISSING_BUYER": "मानक कर चालान के लिए खरीदार का विवरण और पता चाहिए।",
+  "payroll.bank.title": "कर्मचारियों के वेतन बैंक खाते",
+  "payroll.bank.description": "IBAN एन्क्रिप्ट करके रखा जाता है और सहेजने के बाद केवल अंतिम चार अंक दिखते हैं। यह वेतन बैंक हस्तांतरण फ़ाइल में उपयोग होता है।",
+  "payroll.bank.iban": "IBAN",
+  "payroll.bank.bankCode": "बैंक कोड",
+  "payroll.bank.beneficiary": "लाभार्थी का नाम",
+  "payroll.bank.action": "खाता",
+  "payroll.bank.none": "कोई नहीं",
+  "payroll.bank.add": "खाता जोड़ें",
+  "payroll.bank.change": "बदलें",
+  "payroll.bank.remove": "खाता हटाएँ",
+  "payroll.bank.saved": "बैंक खाता सहेजा गया।",
+  "payroll.bank.removed": "बैंक खाता हटाया गया।",
+  "payroll.bankFile.title": "वेतन बैंक हस्तांतरण फ़ाइल",
+  "payroll.bankFile.description": "शून्य से अधिक शुद्ध वेतन वाले हर कर्मचारी की एक पंक्ति, बैंक की सामूहिक हस्तांतरण सेवा में अपलोड करने के लिए। फ़ाइल पैसा नहीं भेजती और वेतन संरक्षण (मुदद) फ़ाइल नहीं है।",
+  "payroll.bankFile.summary": "फ़ाइल में {count} कर्मचारी हैं, और शुद्ध वेतन का योग {total} है।",
+  "payroll.bankFile.missing": "फ़ाइल डाउनलोड करने से पहले इन कर्मचारियों का बैंक खाता जोड़ें:",
+  "payroll.bankFile.excel": "Excel डाउनलोड करें",
+  "payroll.bankFile.csv": "CSV डाउनलोड करें",
+  "errors.INVALID_IBAN": "IBAN सही नहीं है। अंक जाँचें; सऊदी IBAN में 24 अक्षर होते हैं और यह SA से शुरू होता है।",
+  "errors.BANK_ACCOUNTS_MISSING": "चक्र के कुछ कर्मचारियों का बैंक खाता नहीं है।",
+  "errors.BANK_ACCOUNT_NOT_FOUND": "इस कर्मचारी का बैंक खाता नहीं है।",
+  "errors.BANK_FILE_UNAVAILABLE": "इस सर्वर पर वेतन हस्तांतरण फ़ाइल सक्षम नहीं है।",
+  "errors.RUN_NOT_FOUND": "वेतन चक्र नहीं मिला।"
 } as const;
 
 const locale = { metadata: localeMetadata, dictionary: localeDictionary } satisfies LocaleDefinition;

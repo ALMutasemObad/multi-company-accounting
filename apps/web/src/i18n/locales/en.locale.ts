@@ -5678,7 +5678,30 @@ export const localeDictionary = {
   "errors.INVALID_NAME": "An invoice XML element name is invalid.",
   "errors.INVALID_TAX_CATEGORY": "The tax category does not fit the line's rate on the e-invoice.",
   "errors.MISSING_BILLING_REFERENCE": "A note needs the original invoice number and the reason it was issued.",
-  "errors.MISSING_BUYER": "A standard tax invoice needs the buyer's details and address."
+  "errors.MISSING_BUYER": "A standard tax invoice needs the buyer's details and address.",
+  "payroll.bank.title": "Employees' salary bank accounts",
+  "payroll.bank.description": "The IBAN is stored encrypted, and only its last four digits show after saving. It is used in the salary bank transfer file.",
+  "payroll.bank.iban": "IBAN",
+  "payroll.bank.bankCode": "Bank code",
+  "payroll.bank.beneficiary": "Beneficiary name",
+  "payroll.bank.action": "Account",
+  "payroll.bank.none": "None",
+  "payroll.bank.add": "Add account",
+  "payroll.bank.change": "Change",
+  "payroll.bank.remove": "Remove account",
+  "payroll.bank.saved": "The bank account was saved.",
+  "payroll.bank.removed": "The bank account was removed.",
+  "payroll.bankFile.title": "Salary bank transfer file",
+  "payroll.bankFile.description": "One row per employee with net pay above zero, to upload to your bank's bulk transfer service. The file moves no money and is not the wage protection (Mudad) file.",
+  "payroll.bankFile.summary": "The file has {count} employees, and net pay totals {total}.",
+  "payroll.bankFile.missing": "Add a bank account for these employees before downloading the file:",
+  "payroll.bankFile.excel": "Download Excel",
+  "payroll.bankFile.csv": "Download CSV",
+  "errors.INVALID_IBAN": "The IBAN is not valid. Check the digits; a Saudi IBAN has 24 characters and starts with SA.",
+  "errors.BANK_ACCOUNTS_MISSING": "Some employees in the run have no bank account.",
+  "errors.BANK_ACCOUNT_NOT_FOUND": "This employee has no bank account.",
+  "errors.BANK_FILE_UNAVAILABLE": "The salary transfer file is not enabled on this server.",
+  "errors.RUN_NOT_FOUND": "The payroll run was not found."
 } as const;
 
 const locale = { metadata: localeMetadata, dictionary: localeDictionary } satisfies LocaleDefinition;
