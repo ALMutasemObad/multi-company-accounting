@@ -1334,6 +1334,7 @@ export const localeDictionary = {
   "approvals.title": "अनुमोदन इनबॉक्स",
   "approvals.description": "हर अनुरोध की समीक्षा करें और जमा करने वाले से स्वतंत्र निर्णय लें। स्वीकृति पर दस्तावेज़ का प्रभाव उसी विभाग में लागू होगा जो उसके लिए ज़िम्मेदार है।",
   "approvals.statusFilter": "अनुरोध की स्थिति",
+  "approvals.statusWithCount": "{label}: {count} अनुरोध",
   "approvals.status.ALL": "सभी स्थितियाँ",
   "approvals.status.PENDING": "निर्णय लंबित",
   "approvals.status.APPROVED": "अनुमोदित",

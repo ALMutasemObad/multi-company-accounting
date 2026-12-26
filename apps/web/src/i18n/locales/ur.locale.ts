@@ -1334,6 +1334,7 @@ export const localeDictionary = {
   "approvals.title": "منظوری ان باکس",
   "approvals.description": "ہر درخواست کا جائزہ لیں اور درخواست گزار سے آزاد فیصلہ کریں۔ منظوری پر دستاویز کا اثر اسی شعبے میں نافذ ہوگا جو اس کا ذمہ دار ہے۔",
   "approvals.statusFilter": "درخواست کی حالت",
+  "approvals.statusWithCount": "{label}: {count} درخواستیں",
   "approvals.status.ALL": "تمام حالتیں",
   "approvals.status.PENDING": "فیصلہ زیر التوا",
   "approvals.status.APPROVED": "منظور شدہ",
