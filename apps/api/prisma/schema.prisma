@@ -711,6 +711,7 @@ model Organization {
   idempotency          OrganizationIdempotencyRecord[]
   auditLogs            OrganizationAuditLog[]
   registrationRequests RegistrationRequest[]           @relation("RegistrationOrganization")
+  intercompanyCounterparties IntercompanyCounterparty[]
 
   @@map("organizations")
 }
@@ -924,6 +925,8 @@ model Company {
   customerCollectionFollowUps CustomerCollectionFollowUp[]
   attendanceRecords                  AttendanceRecord[]
   attendanceMonthClosures            AttendanceMonthClosure[]
+  intercompanyCounterparties          IntercompanyCounterparty[] @relation("IntercompanyOwnCompany")
+  intercompanyCounterpartyOf          IntercompanyCounterparty[] @relation("IntercompanyCounterpartyCompany")
 
   @@unique([organizationId, code])
   @@index([organizationId])
@@ -2167,6 +2170,7 @@ model Customer {
   generalProjects      GeneralProject[]
   crmLeads             CrmLead[]
   crmOpportunities     CrmOpportunity[]
+  intercompanyCounterparty IntercompanyCounterparty?
   recurringSalesInvoiceTemplates RecurringSalesInvoiceTemplate[]
   salesOrders      SalesOrder[]
 
@@ -4769,6 +4773,7 @@ model Supplier {
   payableItems     PayableItem[]
   purchaseOrders   PurchaseOrder[]
   purchaseRequests PurchaseRequest[]
+  intercompanyCounterparty IntercompanyCounterparty?
 
   @@unique([companyId, code])
   @@unique([id, companyId])
@@ -7022,4 +7027,30 @@ model FixedAssetDisposal {
   @@index([proceedsAccountId, companyId])
   @@index([gainLossAccountId, companyId])
   @@map("fixed_asset_disposals")
+}
+
+// ADR-120: which customer and supplier of a company stand for another company of
+// the same group. Each company keeps its own side; balances are read from its ledger.
+model IntercompanyCounterparty {
+  id                    BigInt       @id @default(autoincrement()) @db.UnsignedBigInt
+  organizationId        BigInt       @map("organization_id") @db.UnsignedBigInt
+  companyId             BigInt       @map("company_id") @db.UnsignedBigInt
+  counterpartyCompanyId BigInt       @map("counterparty_company_id") @db.UnsignedBigInt
+  customerId            BigInt?      @map("customer_id") @db.UnsignedBigInt
+  supplierId            BigInt?      @map("supplier_id") @db.UnsignedBigInt
+  version               Int          @default(1) @db.UnsignedInt
+  createdAt             DateTime     @default(now()) @map("created_at")
+  updatedAt             DateTime     @updatedAt @map("updated_at")
+  organization          Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  company               Company      @relation("IntercompanyOwnCompany", fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  counterpartyCompany   Company      @relation("IntercompanyCounterpartyCompany", fields: [counterpartyCompanyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  customer              Customer?    @relation(fields: [customerId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  supplier              Supplier?    @relation(fields: [supplierId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([companyId, counterpartyCompanyId])
+  @@unique([customerId, companyId])
+  @@unique([supplierId, companyId])
+  @@index([organizationId])
+  @@index([counterpartyCompanyId])
+  @@map("intercompany_counterparties")
 }

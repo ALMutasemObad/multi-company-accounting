@@ -75,3 +75,16 @@ export interface OrganizationMetricAuthorizationQueryPort {
     effectiveAt: Date,
   ): Promise<OrganizationCompanyMetricAccess[]>;
 }
+
+/**
+ * ADR-120: the companies, among those given, where the user holds one company
+ * permission and its subscription module. Organization membership adds nothing.
+ */
+export interface OrganizationCompanyPermissionQueryPort {
+  permittedCompanies(
+    userId: bigint,
+    companyIds: readonly bigint[],
+    permission: string,
+    effectiveAt: Date,
+  ): Promise<bigint[]>;
+}
