@@ -12,6 +12,7 @@ import { createCashTransferRouter } from '../src/treasury/cash-transfer-router.j
 import { createBudgetRouter } from '../src/budgets/budget-router.js';
 import { createChequeRouter } from '../src/treasury/cheque-router.js';
 import { createCollectionFollowUpRouter } from '../src/sales/collection-follow-up-router.js';
+import { createCollectionReminderRouter } from '../src/sales/collection-reminder-router.js';
 import { createCostingRouter } from '../src/costing/costing-router.js';
 import { createPrintRouter } from '../src/printing/print-router.js';
 import { createRetailReceiptRouter } from '../src/printing/retail-receipt-router.js';
@@ -83,6 +84,7 @@ import { createPlatformSubscriptionRouter } from '../src/platform-subscriptions/
 import { createSubscriptionUsageRouter } from '../src/platform-subscriptions/subscription-usage-router.js';
 import { createOrganizationOwnerRouter } from '../src/organizations/organization-owner-router.js';
 import { createIntercompanyRouter } from '../src/organizations/intercompany-router.js';
+import { createEInvoicingRouter } from '../src/e-invoicing/e-invoicing-router.js';
 import { createConsolidationRouter } from '../src/organizations/consolidation-router.js';
 import { createConsolidationOwnershipRouter } from '../src/organizations/consolidation-ownership-router.js';
 import { createAttendanceRouter } from '../src/attendance/attendance-router.js';
@@ -111,6 +113,7 @@ const routers = [
   { prefix: '', router: createUserRouter(stub, stub, stub) },
   { prefix: '', router: createOrganizationOwnerRouter(stub, stub) },
   { prefix: '', router: createIntercompanyRouter(stub, stub) },
+  { prefix: '', router: createEInvoicingRouter(stub, stub) },
   { prefix: '', router: createConsolidationRouter(stub, stub) },
   { prefix: '', router: createConsolidationOwnershipRouter(stub, stub) },
   { prefix: '', router: createCompanyRouter(stub, stub) },
@@ -161,6 +164,7 @@ const routers = [
   { prefix: '', router: createBudgetRouter(stub, stub) },
   { prefix: '', router: createChequeRouter(stub, stub) },
   { prefix: '', router: createCollectionFollowUpRouter(stub, stub) },
+  { prefix: '', router: createCollectionReminderRouter(stub, stub) },
   { prefix: '', router: createCostingRouter(stub, stub) },
   { prefix: '', router: createTaxRouter(stub, stub) },
   { prefix: '', router: createSalesInvoiceRouter(stub, stub, stub) },

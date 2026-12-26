@@ -22,6 +22,7 @@ import { PrintService } from './printing/print-service.js';
 import { createRetailReceiptService } from './composition/create-retail-receipt-service.js';
 import { createAuditService } from './composition/create-audit-service.js';
 import { createFinancialDocumentServices } from './composition/create-financial-document-services.js';
+import { createEInvoiceIssuer, createEInvoicingService } from './composition/create-e-invoicing-service.js';
 import { SourceAccrualPostingService } from './core-accounting/source-accruals/source-accrual-posting.js';
 import { SourcePaymentDraftAdapter } from './payments/source-payment-draft-adapter.js';
 import { AccountingDefaultMappingService } from './core-accounting/default-mappings/accounting-default-mapping-service.js';
@@ -50,6 +51,10 @@ import { CashTransferService } from './treasury/cash-transfer-service.js';
 import { BudgetService } from './budgets/budget-service.js';
 import { ChequeService } from './treasury/cheque-service.js';
 import { CollectionFollowUpService } from './sales/collection-follow-up-service.js';
+import { CollectionReminderHandler } from './sales/collection-reminder-handler.js';
+import { LogOnlyCollectionReminderMailer, ResendCollectionReminderMailer } from './sales/collection-reminder-mailer.js';
+import { CollectionReminderScheduler } from './sales/collection-reminder-scheduler.js';
+import { COLLECTION_REMINDER_QUEUED, CollectionReminderService } from './sales/collection-reminder-service.js';
 import { CostingCardService } from './costing/costing-card-service.js';
 import { DataImportService } from './imports/data-import-service.js';
 import { InventoryService } from './inventory/inventory-service.js';
@@ -364,7 +369,23 @@ const {
   stock: inventoryMovements,
   treasury,
   accountReferences: accountReferenceLocks,
+  eInvoices: createEInvoiceIssuer(),
 });
+// ADR-140: collection follow-ups and automatic reminders share the overdue overview.
+const collections = new CollectionFollowUpService(database, (context, input) => salesInvoices.receivablesAging(context, input));
+const collectionReminders = new CollectionReminderService(
+  database,
+  collections,
+  (companyId, input) => salesInvoices.companyReceivablesAging(companyId, input),
+  outboxAppender,
+  config.COLLECTION_REMINDER_EMAIL_MODE === 'resend'
+    ? new ResendCollectionReminderMailer(config.RESEND_API_KEY!, config.COLLECTION_REMINDER_EMAIL_FROM!)
+    : new LogOnlyCollectionReminderMailer(),
+);
+outboxHandlers.set(COLLECTION_REMINDER_QUEUED, new CollectionReminderHandler(collectionReminders).handle);
+const collectionReminderScheduler = config.COLLECTION_REMINDERS_SCHEDULER_ENABLED
+  ? new CollectionReminderScheduler(collectionReminders, config.COLLECTION_REMINDER_SCHEDULER_INTERVAL_MS)
+  : undefined;
 const posSaleQueries = new PrismaPosSaleQueryAdapter(database);
 const posShiftTreasury = new PrismaPosShiftTreasuryAdapter();
 const posSettings = new PosSettingsService(database, posShiftTreasury);
@@ -530,6 +551,7 @@ async function startServer() {
     printing: new PrintService(database),
     retailReceipts: createRetailReceiptService(database),
     barcodeLabels: createBarcodeLabelService(database),
+    eInvoicing: createEInvoicingService(database),
     audit: createAuditService(database),
     security: createSecurityEventService(database),
     fiscal,
@@ -578,7 +600,8 @@ async function startServer() {
     cashTransfers: new CashTransferService(database),
     budgets: new BudgetService(database),
     cheques: new ChequeService(database),
-    collections: new CollectionFollowUpService(database, (context, input) => salesInvoices.receivablesAging(context, input)),
+    collections,
+    collectionReminders,
     costing: new CostingCardService(database),
     reports: new ReportService(database),
     cashFlow: new CashFlowService(database, new PrismaCashFlowLedgerQueryAdapter(), accountReferenceLocks, new TreasuryCashFlowAccountAdapter()),
@@ -630,6 +653,7 @@ async function startServer() {
     });
     outboxWorker?.start();
     hrLeaveStatusSync?.start();
+    collectionReminderScheduler?.start();
   });
   configureHttpServerTimeouts(server, {
     requestTimeoutMs: config.HTTP_REQUEST_TIMEOUT_MS,
@@ -643,7 +667,7 @@ async function startServer() {
     shuttingDown = true;
     logEvent('info', 'api_shutdown_started', { signal });
     try {
-      const workerStopped = Promise.all([outboxWorker?.stop(), hrLeaveStatusSync?.stop()]);
+      const workerStopped = Promise.all([outboxWorker?.stop(), hrLeaveStatusSync?.stop(), collectionReminderScheduler?.stop()]);
       await closeGracefully(server, async () => {
         await workerStopped;
         await database.$disconnect();

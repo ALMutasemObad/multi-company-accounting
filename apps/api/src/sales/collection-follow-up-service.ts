@@ -203,7 +203,16 @@ export class CollectionFollowUpService {
 
   /** Customers with a balance past its due date on `asOf`, with their latest follow-up and promise. */
   async overview(context: ActorContext, input: { asOf: string }) {
-    const report = await this.aging(context, { asOf: input.asOf });
+    return this.summarize(context.companyId, input.asOf, await this.aging(context, { asOf: input.asOf }));
+  }
+
+  /**
+   * The overview rows from an aging report. ADR-140 reminders call this with the
+   * whole-company aging, so the reminder and the screen agree on who is overdue.
+   */
+  async summarize(companyId: bigint, asOf: string, report: Awaited<ReturnType<ReceivablesAgingReader>>) {
+    const input = { asOf };
+    const context = { companyId };
     const overdue = report.data
       .map((row) => {
         const pastDue = new Prisma.Decimal(row.total).sub(row.current);
@@ -219,6 +228,21 @@ export class CollectionFollowUpService {
           select: { customerId: true, contactedOn: true, channel: true, outcome: true, nextFollowUpOn: true, promisedPaymentDate: true, promisedAmount: true },
         })
       : [];
+    const [reminders, optOuts, contacts] = customerIds.length
+      ? await Promise.all([
+          this.prisma.collectionReminder.findMany({
+            where: { companyId: context.companyId, customerId: { in: customerIds }, runDate: { lte: date(input.asOf) } },
+            orderBy: [{ runDate: "desc" }, { id: "desc" }],
+            select: { customerId: true, runDate: true, status: true, trigger: true },
+          }),
+          this.prisma.collectionReminderOptOut.findMany({ where: { companyId: context.companyId, customerId: { in: customerIds } }, select: { customerId: true } }),
+          this.prisma.customer.findMany({ where: { companyId: context.companyId, id: { in: customerIds } }, select: { id: true, email: true } }),
+        ])
+      : [[], [], []];
+    const lastReminder = new Map<string, (typeof reminders)[number]>();
+    for (const reminder of reminders) if (!lastReminder.has(reminder.customerId.toString())) lastReminder.set(reminder.customerId.toString(), reminder);
+    const optedOut = new Set(optOuts.map((row) => row.customerId.toString()));
+    const withEmail = new Set(contacts.filter((row) => (row.email ?? "").trim() !== "").map((row) => row.id.toString()));
     const byCustomer = new Map<string, typeof followUps>();
     for (const followUp of followUps) {
       const key = followUp.customerId.toString();
@@ -244,8 +268,14 @@ export class CollectionFollowUpService {
         nextFollowUpOn,
         followUpDue: nextFollowUpOn === null || nextFollowUpOn <= input.asOf,
         promise: promise && promiseDate
-          ? { date: promiseDate, amount: promise.promisedAmount!.toFixed(4), status: promiseDate >= input.asOf ? "PENDING" : "MISSED" }
+          ? { date: promiseDate, amount: promise.promisedAmount!.toFixed(4), status: promiseDate >= input.asOf ? "PENDING" as const : "MISSED" as const }
           : null,
+        lastReminder: (() => {
+          const reminder = lastReminder.get(row.customerId);
+          return reminder ? { runDate: isoDate(reminder.runDate), status: reminder.status, trigger: reminder.trigger } : null;
+        })(),
+        reminderOptedOut: optedOut.has(row.customerId),
+        hasEmail: withEmail.has(row.customerId),
       };
     });
     data.sort((left, right) =>
