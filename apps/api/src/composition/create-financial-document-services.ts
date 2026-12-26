@@ -1,4 +1,5 @@
 import type { PrismaClient } from "@prisma/client";
+import type { SalesEInvoicePort } from "../sales/sales-invoice-ports.js";
 import {
   RealizedFxAccountService,
   type RealizedFxAccountPort,
@@ -37,6 +38,8 @@ export type FinancialDocumentCompositionDependencies = {
   stock: InventoryInvoiceStockPort;
   treasury: TreasuryInstrumentPort;
   accountReferences: AccountReferenceLockPort;
+  /** ADR-150: issues ZATCA e-invoices while sales documents post. */
+  eInvoices?: SalesEInvoicePort;
 };
 
 export type SalesInvoiceCompositionDependencies = {
@@ -45,6 +48,7 @@ export type SalesInvoiceCompositionDependencies = {
   stock?: InventoryInvoiceStockPort;
   receivables?: ReceivableInvoicePort;
   accountReferences?: AccountReferenceLockPort;
+  eInvoices?: SalesEInvoicePort;
 };
 
 export type PurchaseInvoiceCompositionDependencies = {
@@ -79,6 +83,7 @@ export function createSalesInvoiceService(
     stock: dependencies.stock ?? new InventoryMovementService(prisma),
     receivables: dependencies.receivables ?? new ReceivableItemService(),
     accountReferences: dependencies.accountReferences ?? new PrismaAccountReferenceLockAdapter(),
+    ...(dependencies.eInvoices ? { eInvoices: dependencies.eInvoices } : {}),
   });
 }
 
@@ -136,6 +141,7 @@ export function createFinancialDocumentServices(
       stock: dependencies.stock,
       receivables,
       accountReferences: dependencies.accountReferences,
+      ...(dependencies.eInvoices ? { eInvoices: dependencies.eInvoices } : {}),
     }),
     purchaseInvoices: new PurchaseInvoiceService(prisma, {
       taxes: dependencies.taxes,
