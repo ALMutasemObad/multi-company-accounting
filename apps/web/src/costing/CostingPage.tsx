@@ -21,12 +21,13 @@ import {
   type CostingRequest,
 } from "./costing-form";
 import { ScenarioComparePanel } from "./ScenarioComparePanel";
+import { signedInCostingPreview, type CostingPreview } from "./costing-preview";
 import { costingCsv, costingTemplate, layerSubtotals, round2, validateForm, type FieldErrorCode } from "./costing-ux";
 
 // ADR-061: the costing calculator. A preview saves nothing; a saved cost card
 // keeps the request and its result is recomputed whenever it is opened.
-type Notice = (message: string, tone?: "success" | "error") => void;
-type Copy = (typeof costingCopy)[keyof typeof costingCopy];
+export type Notice = (message: string, tone?: "success" | "error") => void;
+export type Copy = (typeof costingCopy)[keyof typeof costingCopy];
 
 type CalculatedLine = {
   clientLineId: string;
@@ -118,7 +119,7 @@ export function CostingPage({ notify }: { notify: Notice }) {
   </section>;
 }
 
-function CostingCalculator({ copy, form, setForm, editing, setEditing, notify, canSave }: {
+export function CostingCalculator({ copy, form, setForm, editing, setEditing, notify, canSave, preview = signedInCostingPreview, notice }: {
   copy: Copy;
   form: CostingForm;
   setForm: (update: (current: CostingForm) => CostingForm) => void;
@@ -126,6 +127,8 @@ function CostingCalculator({ copy, form, setForm, editing, setEditing, notify, c
   setEditing: (card: CostingCard | null) => void;
   notify: Notice;
   canSave: boolean;
+  preview?: CostingPreview;
+  notice?: string;
 }) {
   const { dialog: actionDialog, ask: askAction } = useActionDialog();
   const [result, setResult] = useState<CostingResult | null>(null);
@@ -143,7 +146,7 @@ function CostingCalculator({ copy, form, setForm, editing, setEditing, notify, c
     if (!body) { setError(form.lines.length ? copy.invalidNumber : copy.needLine); return; }
     setBusy("calculate");
     try {
-      setResult(await api<CostingResult>("/costing/preview", { method: "POST", body: JSON.stringify(body) }));
+      setResult(await preview<CostingResult>(body));
       setError("");
     } catch (cause) {
       setResult(null);
@@ -182,7 +185,7 @@ function CostingCalculator({ copy, form, setForm, editing, setEditing, notify, c
   }
 
   return <div className="costing-calculator">
-    <p className="inline-notice neutral" role="note">{copy.notice}</p>
+    <p className="inline-notice neutral" role="note">{notice ?? copy.notice}</p>
     {editing && <p className="muted">{copy.editing.replace("{name}", editing.name)}</p>}
     <div className="form-grid">
       <label><span>{copy.objectKind}</span><select value={form.objectKind} onChange={(event) => setForm((current) => ({ ...current, objectKind: event.target.value as CostingForm["objectKind"] }))}>
@@ -249,7 +252,7 @@ function CostingCalculator({ copy, form, setForm, editing, setEditing, notify, c
     </div>
     {error && <div className="form-error" role="alert">{error}</div>}
     {result && <CostingResultView copy={copy} result={result} currency={form.currencyCode} />}
-    <ScenarioComparePanel copy={copy} form={form} />
+    <ScenarioComparePanel copy={copy} form={form} preview={preview} />
     {actionDialog}
   </div>;
 }

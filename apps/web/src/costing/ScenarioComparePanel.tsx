@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { ApiError, api } from "../api";
+import { ApiError } from "../api";
+import { signedInCostingPreview, type CostingPreview } from "./costing-preview";
 import { formatMoney } from "../domain";
 import type { costingCopy } from "../i18n/locales/costing";
 import { Button } from "../ui";
@@ -39,7 +40,7 @@ const percentText = (rate: string | null | undefined) => {
   return Number.isFinite(percent) ? `${percent >= 0 ? "+" : ""}${percent.toFixed(2)}%` : "—";
 };
 
-export function ScenarioComparePanel({ copy, form }: { copy: Copy; form: CostingForm }) {
+export function ScenarioComparePanel({ copy, form, preview = signedInCostingPreview }: { copy: Copy; form: CostingForm; preview?: CostingPreview }) {
   const [drafts, setDrafts] = useState<ScenarioDraft[]>(() => [
     { ...newScenario(copy.scenarioUp), percentChange: "10" },
     { ...newScenario(copy.scenarioDown), percentChange: "-10" },
@@ -59,7 +60,7 @@ export function ScenarioComparePanel({ copy, form }: { copy: Copy; form: Costing
     if (!body) { setError(copy.scenarioInvalid); return; }
     setBusy(true);
     try {
-      setResult(await api<PreviewResult>("/costing/preview", { method: "POST", body: JSON.stringify(body) }));
+      setResult(await preview<PreviewResult>(body));
       setError("");
     } catch (cause) {
       setResult(null);

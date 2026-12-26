@@ -1,3 +1,4 @@
+import { EInvoicingPanel } from "./EInvoicingPanel";
 import {
   FormEvent,
   useCallback,
@@ -304,6 +305,8 @@ export function CompanySettingsPage({ notify }: { notify: Notice }) {
       <CompanyProfilePanel notify={notify} onUnsavedChange={reportUnsaved} />
 
       <BranchesPanel notify={notify} onUnsavedChange={reportUnsaved} />
+
+      <EInvoicingPanel notify={notify} />
 
       {canViewCompanyConfiguration && company && <form className="settings-card company-basics-card" onSubmit={submitCompany}>
         <div className="card-heading">
