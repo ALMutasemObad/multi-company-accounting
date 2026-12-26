@@ -1,3 +1,4 @@
+import { EInvoicingPanel } from "./EInvoicingPanel";
 import {
   FormEvent,
   useEffect,
@@ -246,6 +247,8 @@ export function CompanySettingsPage({ notify }: { notify: Notice }) {
       <CompanyProfilePanel notify={notify} />
 
       <BranchesPanel notify={notify} />
+
+      <EInvoicingPanel notify={notify} />
 
       {canViewCompanyConfiguration && company && <form className="settings-card company-basics-card" onSubmit={submitCompany}>
         <div className="card-heading">
