@@ -2,7 +2,7 @@ openapi: 3.1.0
 jsonSchemaDialect: https://json-schema.org/draft/2020-12/schema
 info:
   title: Core Accounting MVP API
-  version: 1.100.0
+  version: 1.101.0
   description: 'مواصفات REST API للنواة المحاسبية القابلة للتوسع.
 
 
@@ -3040,6 +3040,99 @@ paths:
         '429': { $ref: '#/components/responses/RateLimited' }
         '500': { $ref: '#/components/responses/InternalError' }
       x-authorization: OWNER any role; ADMIN VIEWER only; last OWNER protected
+  /organizations/{organizationId}/intercompany:
+    get:
+      tags: [Organization Workspace]
+      summary: أرصدة التعاملات بين شركات المجموعة ومطابقتها من الجهتين
+      description: 'ADR-120. يقرأ رصيد عميل ومورد كل شركة الممثلين لشركة أخرى في المجموعة من دفتر تلك الشركة حتى التاريخ المحدد، بعملة أساسها. لا يظهر جانب شركة إلا لمن يملك reports.ledger.view فيها، ولا تظهر شركة بلا تعيين UserCompany نشط. لا تجمع المبالغ عبر الشركات أو العملات.'
+      operationId: getIntercompanyOverview
+      security: [{ SessionCookie: [] }]
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - name: organizationId
+        in: path
+        required: true
+        schema: { $ref: '#/components/schemas/Id' }
+      - name: asOf
+        in: query
+        required: true
+        schema: { type: string, format: date }
+      responses:
+        '200':
+          description: روابط الشركات وأرصدتها وحالة المطابقة لكل زوج
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/IntercompanyOverview' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+      x-authorization: active organization membership; reports.ledger.view per company side
+  /organizations/{organizationId}/intercompany/options:
+    get:
+      tags: [Organization Workspace]
+      summary: عملاء وموردو شركة يمكن ربطهم بشركة أخرى في المجموعة
+      operationId: getIntercompanyOptions
+      security: [{ SessionCookie: [] }]
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - name: organizationId
+        in: path
+        required: true
+        schema: { $ref: '#/components/schemas/Id' }
+      - name: companyId
+        in: query
+        required: true
+        schema: { $ref: '#/components/schemas/Id' }
+      responses:
+        '200':
+          description: العملاء والموردون النشطون المسموح بربطهم
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/IntercompanyOptions' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+      x-authorization: OWNER or ADMIN; customers.manage or suppliers.manage in the company
+  /organizations/{organizationId}/intercompany/counterparties:
+    put:
+      tags: [Organization Workspace]
+      summary: تحديد العميل والمورد اللذين يمثلان شركة أخرى في المجموعة
+      description: 'ADR-120. يضبط ربط شركة واحدة بشركة أخرى في المجموعة أو يغيره، أو يحذفه عند ترك العميل والمورد فارغين. يشترط customers.manage لتغيير العميل وsuppliers.manage لتغيير المورد في الشركة نفسها. لا أثر له على القيود أو المستندات.'
+      operationId: setIntercompanyCounterparty
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - name: organizationId
+        in: path
+        required: true
+        schema: { $ref: '#/components/schemas/Id' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/IntercompanyCounterpartyRequest' }
+      responses:
+        '200':
+          description: الربط بعد الحفظ، أو null بعد الحذف
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/IntercompanyCounterpartyResult' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+      x-authorization: OWNER or ADMIN; customers.manage and/or suppliers.manage for the changed party
   /companies/current:
     get:
       tags:
@@ -23900,6 +23993,136 @@ components:
               code: { type: string }
               nameAr: { type: string }
               nameEn: { type: string }
+    IntercompanyParty:
+      type: object
+      additionalProperties: false
+      required: [id, code, nameAr, nameEn]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        code: { type: string }
+        nameAr: { type: string }
+        nameEn: { type: [string, 'null'] }
+    IntercompanyOverview:
+      type: object
+      additionalProperties: false
+      required: [asOf, canManage, companies, links, pairs]
+      properties:
+        asOf: { type: string, format: date }
+        canManage: { type: boolean }
+        companies:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, code, name, baseCurrencyCode, canViewLedger]
+            properties:
+              id: { $ref: '#/components/schemas/Id' }
+              code: { type: string }
+              name: { type: string }
+              baseCurrencyCode: { type: string }
+              canViewLedger: { type: boolean }
+        links:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, companyId, counterpartyCompanyId, currencyCode, customer, supplier, receivable, payable, net, version, updatedAt]
+            properties:
+              id: { $ref: '#/components/schemas/Id' }
+              companyId: { $ref: '#/components/schemas/Id' }
+              counterpartyCompanyId: { $ref: '#/components/schemas/Id' }
+              currencyCode: { type: string }
+              customer:
+                oneOf:
+                - { $ref: '#/components/schemas/IntercompanyParty' }
+                - { type: 'null' }
+              supplier:
+                oneOf:
+                - { $ref: '#/components/schemas/IntercompanyParty' }
+                - { type: 'null' }
+              receivable: { $ref: '#/components/schemas/SignedMoney' }
+              payable: { $ref: '#/components/schemas/SignedMoney' }
+              net:
+                $ref: '#/components/schemas/SignedMoney'
+                description: المستحق من الشركة الأخرى ناقص المستحق لها، بعملة أساس الشركة.
+              version: { type: integer, minimum: 1 }
+              updatedAt: { type: string, format: date-time }
+        pairs:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [companyId, counterpartyCompanyId, companyNet, counterpartyNet, difference, status]
+            properties:
+              companyId: { $ref: '#/components/schemas/Id' }
+              counterpartyCompanyId: { $ref: '#/components/schemas/Id' }
+              companyNet:
+                oneOf:
+                - { $ref: '#/components/schemas/SignedMoney' }
+                - { type: 'null' }
+              counterpartyNet:
+                oneOf:
+                - { $ref: '#/components/schemas/SignedMoney' }
+                - { type: 'null' }
+              difference:
+                oneOf:
+                - { $ref: '#/components/schemas/SignedMoney' }
+                - { type: 'null' }
+                description: مجموع صافي الجهتين؛ صفر عند تطابق الدفترين. فارغ عند اختلاف العملة أو غياب جانب.
+              status: { type: string, enum: [MATCHED, MISMATCHED, CURRENCY_DIFFERS, ONE_SIDED, HIDDEN] }
+    IntercompanyOptions:
+      type: object
+      additionalProperties: false
+      required: [companyId, canLinkCustomers, canLinkSuppliers, customers, suppliers]
+      properties:
+        companyId: { $ref: '#/components/schemas/Id' }
+        canLinkCustomers: { type: boolean }
+        canLinkSuppliers: { type: boolean }
+        customers:
+          type: array
+          maxItems: 500
+          items: { $ref: '#/components/schemas/IntercompanyParty' }
+        suppliers:
+          type: array
+          maxItems: 500
+          items: { $ref: '#/components/schemas/IntercompanyParty' }
+    IntercompanyCounterpartyRequest:
+      type: object
+      additionalProperties: false
+      required: [companyId, counterpartyCompanyId, customerId, supplierId]
+      properties:
+        companyId: { $ref: '#/components/schemas/Id' }
+        counterpartyCompanyId: { $ref: '#/components/schemas/Id' }
+        customerId:
+          oneOf:
+          - { $ref: '#/components/schemas/Id' }
+          - { type: 'null' }
+        supplierId:
+          oneOf:
+          - { $ref: '#/components/schemas/Id' }
+          - { type: 'null' }
+        version:
+          type: integer
+          minimum: 1
+          description: نسخة الربط الحالي؛ تُترك عند إنشاء ربط جديد.
+    IntercompanyCounterpartyResult:
+      type: object
+      additionalProperties: false
+      required: [link]
+      properties:
+        link:
+          oneOf:
+          - type: object
+            additionalProperties: false
+            required: [id, companyId, counterpartyCompanyId, customerId, supplierId, version]
+            properties:
+              id: { $ref: '#/components/schemas/Id' }
+              companyId: { $ref: '#/components/schemas/Id' }
+              counterpartyCompanyId: { $ref: '#/components/schemas/Id' }
+              customerId: { type: [string, 'null'] }
+              supplierId: { type: [string, 'null'] }
+              version: { type: integer, minimum: 1 }
+          - { type: 'null' }
     OrganizationDashboard:
       type: object
       additionalProperties: false

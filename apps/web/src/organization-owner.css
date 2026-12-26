@@ -45,7 +45,8 @@
 .organization-member-add { display: grid; grid-template-columns: minmax(220px, 1fr) minmax(150px, .4fr) auto; align-items: end; gap: 11px; padding: 18px 20px 10px; }
 .organization-member-add input,
 .organization-member-add select { width: 100%; }
-.organization-member-notice { display: flex; align-items: center; gap: 8px; margin: 0 20px 16px; padding: 11px 13px; border-radius: 11px; background: #eef5f1; color: #48655b; font-size: var(--organization-copy); }
+.organization-member-notice,
+.organization-intercompany-notice { display: flex; align-items: center; gap: 8px; margin: 0 20px 16px; padding: 11px 13px; border-radius: 11px; background: #eef5f1; color: #48655b; font-size: var(--organization-copy); }
 .organization-members .data-table-wrap { --wrap-shadow: 0 0 0 transparent; border-width: 1px 0 0; border-radius: 0 0 17px 17px; }
 .organization-members .data-table th,
 .organization-members .data-table td,
@@ -54,7 +55,8 @@
 .organization-active-toggle { font-size: var(--organization-copy); }
 .organization-active-toggle { display: flex; align-items: center; gap: 7px; white-space: nowrap; }
 .organization-active-toggle input { width: 18px; height: 18px; }
-.organization-members-empty { margin: 0; padding: 22px; color: var(--muted); font-size: var(--organization-copy); }
+.organization-members-empty,
+.organization-intercompany-empty { margin: 0; padding: 22px; color: var(--muted); font-size: var(--organization-copy); }
 
 @media (max-width: 980px) {
   .organization-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -94,4 +96,16 @@
 @media (max-width: 640px) {
   .group-company-result-actions { display: grid; grid-template-columns: 1fr; }
   .group-company-result-actions .button { width: 100%; justify-content: center; }
+}
+
+/* ADR-120: intercompany balances */
+.organization-intercompany > header { align-items: end; }
+.organization-intercompany-date { display: grid; gap: 6px; color: var(--muted); font-size: var(--organization-copy); font-weight: 700; }
+.organization-intercompany-heading { margin: 0; padding: 14px 18px 6px; color: var(--green-900); font-size: var(--organization-copy); }
+.organization-intercompany-hint { margin: 0; padding: 0 18px 8px; color: var(--muted); font-size: var(--organization-copy); }
+.organization-intercompany .data-table-wrap { --wrap-shadow: 0 0 0 transparent; border-width: 1px 0; border-radius: 0; }
+.organization-intercompany-form { border-top: 1px solid var(--line); }
+.organization-intercompany-form { grid-template-columns: repeat(4, minmax(0, 1fr)) auto; padding-bottom: 18px; }
+@media (max-width: 900px) {
+  .organization-intercompany-form { grid-template-columns: 1fr; }
 }

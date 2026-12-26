@@ -136,6 +136,24 @@ const organizationDashboard = {
   ],
   boundaries: { companyAccessRequired: true, companyPermissionsRequired: true, consolidatedStatements: false, intercompanyEliminations: false, crossCurrencyAggregation: false },
 };
+const intercompanyParty = (id, code, nameAr) => ({ id, code, nameAr, nameEn: null });
+const intercompanyOverview = {
+  canManage: true,
+  companies: [
+    { id: "1", code: "AFQ-RUH", name: "أفق الرياض", baseCurrencyCode: "SAR", canViewLedger: true },
+    { id: "502", code: "AFQ-JED", name: "أفق جدة", baseCurrencyCode: "SAR", canViewLedger: true },
+    { id: "503", code: "AFQ-DXB", name: "Afaq Dubai", baseCurrencyCode: "AED", canViewLedger: true },
+  ],
+  links: [
+    { id: "701", companyId: "1", counterpartyCompanyId: "502", currencyCode: "SAR", customer: intercompanyParty("801", "CUS-0012", "أفق جدة"), supplier: intercompanyParty("802", "SUP-0007", "أفق جدة"), receivable: "48500.0000", payable: "12000.0000", net: "36500.0000", version: 1, updatedAt: "2026-09-01T09:00:00.000Z" },
+    { id: "702", companyId: "502", counterpartyCompanyId: "1", currencyCode: "SAR", customer: intercompanyParty("803", "CUS-0003", "أفق الرياض"), supplier: intercompanyParty("804", "SUP-0002", "أفق الرياض"), receivable: "12000.0000", payable: "48500.0000", net: "-36500.0000", version: 1, updatedAt: "2026-09-01T09:05:00.000Z" },
+    { id: "703", companyId: "503", counterpartyCompanyId: "1", currencyCode: "AED", customer: null, supplier: intercompanyParty("805", "SUP-0001", "Afaq Riyadh"), receivable: "0.0000", payable: "9800.0000", net: "-9800.0000", version: 2, updatedAt: "2026-09-02T09:00:00.000Z" },
+  ],
+  pairs: [
+    { companyId: "1", counterpartyCompanyId: "502", companyNet: "36500.0000", counterpartyNet: "-36500.0000", difference: "0.0000", status: "MATCHED" },
+    { companyId: "1", counterpartyCompanyId: "503", companyNet: null, counterpartyNet: "-9800.0000", difference: null, status: "ONE_SIDED" },
+  ],
+};
 const organizationMembers = [
   { user: { id: "1", displayName: "مالك المجموعة", email: "owner@afaq.example", isActive: true }, role: "OWNER", isActive: true, version: 2, activeCompanyAccess: 3, createdAt: "2026-01-01T08:00:00.000Z", updatedAt: "2026-08-10T08:00:00.000Z" },
   { user: { id: "601", displayName: "مدير العمليات", email: "operations@afaq.example", isActive: true }, role: "ADMIN", isActive: true, version: 0, activeCompanyAccess: 2, createdAt: "2026-04-01T08:00:00.000Z", updatedAt: "2026-04-01T08:00:00.000Z" },
@@ -657,6 +675,14 @@ export function responseFor(url, method, headers = {}) {
     period: { ...organizationDashboard.period, days: Number(url.searchParams.get("days") ?? 30) },
   };
   if (pathname === "/organizations/501/members") return { data: organizationMembers };
+  if (pathname === "/organizations/501/intercompany") return { ...intercompanyOverview, asOf: url.searchParams.get("asOf") ?? "2026-09-04" };
+  if (pathname === "/organizations/501/intercompany/options") return {
+    companyId: url.searchParams.get("companyId") ?? "1",
+    canLinkCustomers: true,
+    canLinkSuppliers: true,
+    customers: [intercompanyParty("801", "CUS-0012", "أفق جدة")],
+    suppliers: [intercompanyParty("802", "SUP-0007", "أفق جدة")],
+  };
   if (pathname === "/organizations/501/company-options") return {
     currencies: [{ code: "SAR", nameAr: "ريال سعودي" }, { code: "USD", nameAr: "دولار أمريكي" }],
     countries: [
