@@ -17,6 +17,8 @@ import { IdempotentCommandExecutor } from "../platform/idempotent-command-execut
 import type { ActorContext } from "../platform/actor-context.js";
 import { ExternalStockPositionService } from "./stock-position/external-stock-position-service.js";
 import { InventoryCountService } from "./inventory-count/inventory-count-service.js";
+import { enqueueAutoReorderChecks, type StockDecrease } from "./reorder-levels/auto-reorder-trigger.js";
+import { PrismaOutboxAppender, type OutboxAppender } from "../outbox/outbox.js";
 import {
   businessDate,
   expectedQuantityAtCount,
@@ -269,11 +271,17 @@ export type InventoryMovementListFilters = {
 
 export const MAX_INVENTORY_MOVEMENTS_EXPORT_ROWS = 20_000;
 
+/** ADR-123: retries of the automatic-reorder event; it is idempotent, so a retry is harmless. */
+const AUTO_REORDER_OUTBOX_MAX_ATTEMPTS = 8;
+
 export class InventoryMovementService implements InventoryInvoiceStockPort {
   private readonly commands: IdempotentCommandExecutor;
   private readonly posting = new PostingEngine();
   readonly externalStock: ExternalStockPositionService;
   readonly inventoryCount: InventoryCountService;
+
+  /** ADR-123: the outbox the automatic-reorder check writes to, in the movement's own transaction. */
+  private readonly outbox: OutboxAppender = new PrismaOutboxAppender(AUTO_REORDER_OUTBOX_MAX_ATTEMPTS);
 
   constructor(private readonly prisma: PrismaClient) {
     this.commands = new IdempotentCommandExecutor(prisma);
@@ -1709,6 +1717,7 @@ export class InventoryMovementService implements InventoryInvoiceStockPort {
       });
     }
 
+    const decreases: StockDecrease[] = [];
     for (const [key, effect] of [...effects.entries()].sort(([left], [right]) => left.localeCompare(right))) {
       const current = balances.get(key)!;
       if (effect.opening && current.movementCount !== 0) {
@@ -1736,7 +1745,11 @@ export class InventoryMovementService implements InventoryInvoiceStockPort {
         },
       });
       if (changed.count !== 1) throw new InventoryMovementError("INSUFFICIENT_STOCK");
+      if (effect.delta.isNegative()) {
+        decreases.push({ warehouseId: effect.warehouseId, inventoryItemId: effect.inventoryItemId, onHand: next });
+      }
     }
+    await enqueueAutoReorderChecks(tx, this.outbox, context.companyId, decreases);
 
     await appendAudit(tx, {
       data: {

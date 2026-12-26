@@ -14,11 +14,31 @@ type Statement = {
   dateTo: string;
   currencyCode: string;
   currencyOptions: string[];
-  companies: Array<{ id: string; code: string; name: string; baseCurrencyCode: string; included: boolean; exclusionReason: "PERMISSION" | "CURRENCY" | null }>;
+  companies: Array<{
+    id: string; code: string; name: string; baseCurrencyCode: string; included: boolean;
+    exclusionReason: "PERMISSION" | "CURRENCY" | "RATE_MISSING" | null; missingRateDate: string | null; ownershipPercent: string;
+  }>;
   pairs: Array<{ companyId: string; counterpartyCompanyId: string; eliminated: boolean }>;
   rows: Array<{ accountClass: AccountClass; code: string; nameAr: string; nameEn: string | null; amounts: Amount[]; elimination: string; consolidated: string }>;
   totals: Partial<Record<AccountClass, Total>>;
   netIncome: string;
+  translation: {
+    method: "CURRENT_RATE";
+    rateSourceCompanyId: string;
+    companies: Array<{
+      companyId: string; currencyCode: string; closingRate: { rate: string; rateDate: string };
+      averageRates: Array<{ dateFrom: string; dateTo: string; rate: string; ratesCount: number; fallbackRateDate: string | null }>;
+      difference: string | null;
+    }>;
+    difference: string | null;
+  };
+  nonControllingInterest: {
+    companies: Array<{ companyId: string; ownershipPercent: string; netAssets: string | null; profit: string; equity: string | null; profitShare: string }>;
+    equity: string | null;
+    profit: string;
+  };
+  attributableToOwners: { equity: string | null; profit: string };
+  totalEquity: string | null;
   intercompanyDifference: { balanceSheet: string | null; income: string };
   balanced: boolean;
 };
@@ -28,8 +48,10 @@ const yearStart = () => `${new Date().getUTCFullYear()}-01-01`;
 const positionClasses: AccountClass[] = ["ASSET", "LIABILITY", "EQUITY"];
 const incomeClasses: AccountClass[] = ["REVENUE", "EXPENSE"];
 
-/** ADR-121: the group's statements, company by company, with intercompany balances removed. */
-export function ConsolidatedStatementsPanel({ organizationId }: { organizationId: string }) {
+const percentLabel = (value: string) => `${Number(value).toLocaleString("en", { maximumFractionDigits: 4 })}%`;
+
+/** ADR-121 and ADR-124: the group's statements, translated, with intercompany balances removed and minority shares shown. */
+export function ConsolidatedStatementsPanel({ organizationId, refreshKey = 0 }: { organizationId: string; refreshKey?: number }) {
   const { intlLocale, locale, t } = useI18n();
   const [kind, setKind] = useState<Statement["statement"]>("FINANCIAL_POSITION");
   const [asOf, setAsOf] = useState(today);
@@ -41,7 +63,7 @@ export function ConsolidatedStatementsPanel({ organizationId }: { organizationId
     ? `/organizations/${organizationId}/consolidated-statements/financial-position?asOf=${asOf}`
     : `/organizations/${organizationId}/consolidated-statements/income-statement?dateFrom=${dateFrom}&dateTo=${dateTo}`;
   const url = `${path}${currencyCode ? `&currencyCode=${currencyCode}` : ""}`;
-  const key = `${url}|${reload}`;
+  const key = `${url}|${reload}|${refreshKey}`;
   const [result, setResult] = useState<{ key: string; statement?: Statement; error?: string } | null>(null);
   const [shown, setShown] = useState<Statement | null>(null);
 
@@ -67,6 +89,11 @@ export function ConsolidatedStatementsPanel({ organizationId }: { organizationId
   const names = new Map((statement?.companies ?? []).map((company) => [company.id, company.name]));
   const oneSided = (statement?.pairs ?? []).filter(({ eliminated }) => !eliminated);
   const money = (value: string) => formatCurrencyDecimal(value, statement?.currencyCode ?? "", intlLocale);
+  const exclusionText = (company: Statement["companies"][number]) => company.exclusionReason === "RATE_MISSING"
+    ? t("consolidation.exclusion.RATE_MISSING", { currency: company.baseCurrencyCode, date: company.missingRateDate ?? "" })
+    : t(`consolidation.exclusion.${company.exclusionReason ?? "PERMISSION"}`);
+  const position = statement?.statement === "FINANCIAL_POSITION";
+  const minority = statement?.nonControllingInterest;
   const classes = statement?.statement === "INCOME_STATEMENT" ? incomeClasses : positionClasses;
   const separator = locale === "ar" || locale === "ur" ? "، " : ", ";
   const accountName = (row: Statement["rows"][number]) => (locale === "ar" || !row.nameEn ? row.nameAr : row.nameEn);
@@ -95,7 +122,7 @@ export function ConsolidatedStatementsPanel({ organizationId }: { organizationId
     {error && <div className="form-error" role="alert">{error} <Button variant="ghost" onClick={() => setReload((value) => value + 1)}>{t("common.retry")}</Button></div>}
     {loading && !statement ? <Spinner label={t("consolidation.loading")} /> : statement && <>
       {excluded.length > 0 && <p className="organization-consolidation-note">{t("consolidation.excluded")} {excluded.map((company) =>
-        `${company.name} (${t(`consolidation.exclusion.${company.exclusionReason ?? "PERMISSION"}`)})`).join(separator)}</p>}
+        `${company.name} (${exclusionText(company)})`).join(separator)}</p>}
       {oneSided.length > 0 && <p className="organization-consolidation-note">{t("consolidation.oneSided")} {oneSided.map((pair) =>
         `${names.get(pair.companyId)} ⇄ ${names.get(pair.counterpartyCompanyId)}`).join(separator)}</p>}
       {!statement.balanced && statement.intercompanyDifference.balanceSheet && <p className="organization-consolidation-warning" role="status">
@@ -104,7 +131,7 @@ export function ConsolidatedStatementsPanel({ organizationId }: { organizationId
         {t("consolidation.incomeDifference", { amount: money(statement.intercompanyDifference.income) })}</p>}
       {statement.rows.length ? <div className="data-table-wrap" role="region" tabIndex={0} aria-label={t("consolidation.title")}><table className="data-table organization-consolidation-table"><thead><tr>
         <th>{t("consolidation.column.account")}</th>
-        {included.map((company) => <th key={company.id}>{company.name}</th>)}
+        {included.map((company) => <th key={company.id}>{company.name}{Number(company.ownershipPercent) < 100 && <span className="organization-consolidation-share"> {percentLabel(company.ownershipPercent)}</span>}</th>)}
         <th>{t("consolidation.column.elimination")}</th><th>{t("consolidation.column.consolidated")}</th>
       </tr></thead><tbody>
         {classes.map((accountClass) => {
@@ -125,8 +152,37 @@ export function ConsolidatedStatementsPanel({ organizationId }: { organizationId
           </Fragment>;
         })}
       </tbody></table></div> : <p className="organization-intercompany-empty">{t("consolidation.empty")}</p>}
-      <p className="organization-consolidation-net"><span>{t(statement.statement === "INCOME_STATEMENT" ? "consolidation.netIncome" : "consolidation.currentEarnings")}</span>
-        <strong dir="ltr">{money(statement.netIncome)}</strong></p>
+      <dl className="organization-consolidation-summary">
+        <div className="organization-consolidation-net"><dt>{t(statement.statement === "INCOME_STATEMENT" ? "consolidation.netIncome" : "consolidation.currentEarnings")}</dt>
+          <dd dir="ltr"><strong>{money(statement.netIncome)}</strong></dd></div>
+        {position && statement.translation.companies.length > 0 && statement.translation.difference != null && <div><dt>{t("consolidation.translationDifference")}</dt><dd dir="ltr">{money(statement.translation.difference)}</dd></div>}
+        {position && statement.totalEquity != null && <div><dt>{t("consolidation.totalEquity")}</dt><dd dir="ltr">{money(statement.totalEquity)}</dd></div>}
+        {minority && minority.companies.length > 0 && <>
+          {position && statement.attributableToOwners.equity != null && <div><dt>{t("consolidation.ownersEquity")}</dt><dd dir="ltr">{money(statement.attributableToOwners.equity)}</dd></div>}
+          {position && minority.equity != null && <div><dt>{t("consolidation.minorityEquity")}</dt><dd dir="ltr">{money(minority.equity)}</dd></div>}
+          <div><dt>{t("consolidation.ownersProfit")}</dt><dd dir="ltr">{money(statement.attributableToOwners.profit)}</dd></div>
+          <div><dt>{t("consolidation.minorityProfit")}</dt><dd dir="ltr">{money(minority.profit)}</dd></div>
+        </>}
+      </dl>
+      {minority && minority.companies.length > 0 && <p className="organization-consolidation-note">{t("consolidation.minorityNote")} {minority.companies.map((item) =>
+        `${names.get(item.companyId) ?? item.companyId} (${percentLabel(item.ownershipPercent)})`).join(separator)}</p>}
+      {statement.translation.companies.length > 0 && <>
+        <h3 className="organization-intercompany-heading">{t("consolidation.rates.title")}</h3>
+        <p className="organization-intercompany-hint">{t("consolidation.rates.hint", { company: names.get(statement.translation.rateSourceCompanyId) ?? "", currency: statement.currencyCode })}</p>
+        <div className="data-table-wrap" role="region" tabIndex={0} aria-label={t("consolidation.rates.title")}><table className="data-table"><thead><tr>
+          <th>{t("consolidation.rates.company")}</th><th>{t("consolidation.rates.closing")}</th><th>{t("consolidation.rates.average")}</th>
+          {position && <th>{t("consolidation.translationDifference")}</th>}
+        </tr></thead><tbody>{statement.translation.companies.map((item) => <tr key={item.companyId}>
+          <td>{names.get(item.companyId) ?? item.companyId} <span dir="ltr">({item.currencyCode} → {statement.currencyCode})</span></td>
+          <td><span dir="ltr">{item.closingRate.rate}</span> · {t("consolidation.rates.on", { date: item.closingRate.rateDate })}</td>
+          <td>{item.averageRates.map((average) => <div key={average.dateFrom}>
+            <span dir="ltr">{average.rate}</span> · {average.fallbackRateDate
+              ? t("consolidation.rates.fallback", { from: average.dateFrom, to: average.dateTo, date: average.fallbackRateDate })
+              : t("consolidation.rates.averageOf", { from: average.dateFrom, to: average.dateTo, count: String(average.ratesCount) })}
+          </div>)}</td>
+          {position && <td dir="ltr">{item.difference == null ? "—" : money(item.difference)}</td>}
+        </tr>)}</tbody></table></div>
+      </>}
     </>}
   </article>;
 }

@@ -1,7 +1,11 @@
 import { Prisma } from "@prisma/client";
 import { userBranchScope } from "../../branches/branch-reference.js";
 import type { ActorContext } from "../../platform/actor-context.js";
-import type { PurchaseReplenishmentPort, ReplenishmentItem } from "../../purchases/purchase-replenishment-port.js";
+import type {
+  PurchaseReplenishmentPort,
+  ReplenishmentItem,
+  ReplenishmentShortage,
+} from "../../purchases/purchase-replenishment-port.js";
 import { replenishmentQuantity } from "./reorder-level-calculator.js";
 
 /** ADR-106: what one warehouse still needs to buy, from its balances and reorder levels. */
@@ -14,6 +18,33 @@ export class InventoryPurchaseReplenishmentAdapter implements PurchaseReplenishm
   ) {
     const { companyId } = context;
     const scope = await userBranchScope(tx, companyId, context.userId);
+    return this.shortage(tx, companyId, warehouseId, incoming, scope);
+  }
+
+  companyShortItems(
+    tx: Prisma.TransactionClient,
+    companyId: bigint,
+    warehouseId: bigint,
+    incoming: ReadonlyMap<bigint, Prisma.Decimal>,
+  ) {
+    return this.shortage(tx, companyId, warehouseId, incoming, null);
+  }
+
+  async autoReorderRequester(tx: Prisma.TransactionClient, companyId: bigint) {
+    const settings = await tx.inventoryAutoReorderSettings.findFirst({
+      where: { companyId, enabled: true },
+      select: { updatedById: true },
+    });
+    return settings?.updatedById ?? null;
+  }
+
+  private async shortage(
+    tx: Prisma.TransactionClient,
+    companyId: bigint,
+    warehouseId: bigint,
+    incoming: ReadonlyMap<bigint, Prisma.Decimal>,
+    scope: bigint[] | null,
+  ): Promise<ReplenishmentShortage | null> {
     const warehouse = await tx.warehouse.findFirst({
       where: { id: warehouseId, companyId, isActive: true, ...(scope === null ? {} : { branchId: { in: scope } }) },
       select: { id: true },

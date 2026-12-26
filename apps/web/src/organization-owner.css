@@ -120,3 +120,16 @@
 .organization-consolidation-total td { background: #eff5f2; font-weight: 700; }
 .organization-consolidation-net { display: flex; justify-content: space-between; gap: 12px; margin: 0; padding: 14px 20px 18px; color: var(--green-900); font-size: var(--organization-copy); }
 .organization-consolidation-warning { margin: 0 20px 12px; padding: 11px 13px; border: 1px solid #dccb95; border-radius: 11px; background: #fffaf0; color: #765818; font-size: var(--organization-copy); line-height: 1.7; }
+
+/* ADR-124: translation, non-controlling interest and ownership */
+.organization-consolidation-summary { display: grid; gap: 0; margin: 0; padding: 6px 0 12px; }
+.organization-consolidation-summary > div { display: flex; justify-content: space-between; gap: 12px; padding: 6px 20px; font-size: var(--organization-copy); }
+.organization-consolidation-summary dt { color: var(--muted); }
+.organization-consolidation-summary dd { margin: 0; }
+.organization-consolidation-summary .organization-consolidation-net { padding: 14px 20px 8px; }
+.organization-consolidation-share { color: var(--muted); font-weight: 600; }
+.organization-ownership-form { border-top: 1px solid var(--line); grid-template-columns: repeat(2, minmax(0, 1fr)) auto; padding-bottom: 18px; }
+.organization-ownership-form .organization-intercompany-hint { grid-column: 1 / -1; padding: 0; }
+@media (max-width: 900px) {
+  .organization-ownership-form { grid-template-columns: 1fr; }
+}

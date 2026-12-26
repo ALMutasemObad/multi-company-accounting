@@ -375,6 +375,14 @@ enum BankReconciliationGroupMemberKind {
   BOOK_MOVEMENT
 }
 
+/// ADR-122: the stage a company turned bank reconciliation on at; no row means OFF.
+enum BankReconciliationStage {
+  OFF
+  SHADOW
+  REVIEW
+  CLOSE
+}
+
 enum ProfessionalProjectKind {
   LEGAL_MATTER
   CONSULTING_ENGAGEMENT
@@ -712,6 +720,7 @@ model Organization {
   auditLogs            OrganizationAuditLog[]
   registrationRequests RegistrationRequest[]           @relation("RegistrationOrganization")
   intercompanyCounterparties IntercompanyCounterparty[]
+  companyOwnerships    OrganizationCompanyOwnership[]
 
   @@map("organizations")
 }
@@ -755,10 +764,13 @@ model Company {
   eInvoiceChain                     EInvoiceChain?
   eInvoiceDocuments                 EInvoiceDocument[]
   inventoryCountSettings            InventoryCountSettings?
+  bankReconciliationSetting         BankReconciliationCompanySetting?
+  inventoryAutoReorderSettings      InventoryAutoReorderSettings?
   payrollScope                      PayrollCompanyScope?
   payrollAgreements                 PayrollPayAgreement[]
   payrollRuns                       PayrollRun[]
   payrollBankAccounts               PayrollBankAccount[]
+  payrollWpsSetting                 PayrollWpsSetting?
   id                                BigInt                             @id @default(autoincrement()) @db.UnsignedBigInt
   organizationId                    BigInt                             @map("organization_id") @db.UnsignedBigInt
   baseCurrencyId                    BigInt                             @map("base_currency_id") @db.UnsignedBigInt
@@ -936,6 +948,7 @@ model Company {
   attendanceMonthClosures            AttendanceMonthClosure[]
   intercompanyCounterparties          IntercompanyCounterparty[] @relation("IntercompanyOwnCompany")
   intercompanyCounterpartyOf          IntercompanyCounterparty[] @relation("IntercompanyCounterpartyCompany")
+  groupOwnership                      OrganizationCompanyOwnership?
 
   @@unique([organizationId, code])
   @@index([organizationId])
@@ -1043,6 +1056,8 @@ model CompanyAddress {
 
 model User {
   inventoryCountSettingsUpdated        InventoryCountSettings[]           @relation("InventoryCountSettingsUpdatedBy")
+  bankReconciliationSettingsUpdated    BankReconciliationCompanySetting[] @relation("BankReconciliationSettingUpdatedBy")
+  inventoryAutoReorderSettingsUpdated  InventoryAutoReorderSettings[]     @relation("InventoryAutoReorderSettingsUpdatedBy")
   payrollAgreementsCreated             PayrollPayAgreement[]              @relation("PayrollAgreementCreator")
   payrollRunsPrepared                  PayrollRun[]                       @relation("PayrollRunMaker")
   payrollRunsApproved                  PayrollRun[]                       @relation("PayrollRunApprover")
@@ -1083,6 +1098,7 @@ model User {
   documentsPosted                      AccountingDocument[]               @relation("DocumentPostedBy")
   printArchivesCreated                 DocumentPrintArchive[]             @relation("PrintArchiveCreatedBy")
   exchangeRatesUpdated                 CompanyExchangeRate[]              @relation("ExchangeRateUpdatedBy")
+  companyOwnershipsUpdated             OrganizationCompanyOwnership[]     @relation("CompanyOwnershipUpdatedBy")
   registrationRequests                 RegistrationRequest[]              @relation("RegistrationUser")
   passwordResetRequests                PasswordResetRequest[]
   dataImportBatches                    DataImportBatch[]                  @relation("DataImportCreatedBy")
@@ -4041,6 +4057,23 @@ model InventoryReorderLevel {
   @@map("inventory_reorder_levels")
 }
 
+/// ADR-123: a company opts in to automatic reorder. Off by default (no row means off).
+/// The person who last changed it is recorded as the requester of the draft
+/// purchase requests the system makes while it is on.
+model InventoryAutoReorderSettings {
+  companyId   BigInt   @id @map("company_id") @db.UnsignedBigInt
+  enabled     Boolean  @default(false)
+  version     Int      @default(0) @db.UnsignedInt
+  updatedById BigInt   @map("updated_by_id") @db.UnsignedBigInt
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+  company     Company  @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  updatedBy   User     @relation("InventoryAutoReorderSettingsUpdatedBy", fields: [updatedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([updatedById])
+  @@map("inventory_auto_reorder_settings")
+}
+
 // ADR-063: an item's default bin location and shelf in a warehouse. Master
 // data only: it fills new stock-count lines and sorts count sheets; it
 // creates no movement, balance change, or journal entry. At least one of
@@ -5825,6 +5858,13 @@ model PurchaseReceiptLine {
   @@map("purchase_receipt_lines")
 }
 
+/// ADR-123: who made the request. AUTO_REORDER is the system (automatic reorder).
+enum PurchaseRequestSource {
+  MANUAL
+  REORDER_REPORT
+  AUTO_REORDER
+}
+
 enum PurchaseRequestStatus {
   DRAFT
   AWAITING_APPROVAL
@@ -5840,6 +5880,7 @@ model PurchaseRequest {
   companyId                BigInt                @map("company_id") @db.UnsignedBigInt
   code                     String                @db.VarChar(40)
   status                   PurchaseRequestStatus @default(DRAFT)
+  source                   PurchaseRequestSource @default(MANUAL)
   requestDate              DateTime              @map("request_date") @db.Date
   neededBy                 DateTime?             @map("needed_by") @db.Date
   warehouseId              BigInt?               @map("warehouse_id") @db.UnsignedBigInt
@@ -5871,6 +5912,7 @@ model PurchaseRequest {
   @@unique([id, companyId])
   @@unique([purchaseOrderId, companyId])
   @@index([companyId, status, requestDate, id])
+  @@index([companyId, source, status, warehouseId])
   @@index([warehouseId, companyId])
   @@index([suggestedSupplierId, companyId])
   @@index([requestedById])
@@ -7324,4 +7366,54 @@ model PayrollBankAccount {
   @@unique([id, companyId])
   @@index([companyId])
   @@map("payroll_bank_accounts")
+}
+
+/// ADR-122: per-company bank reconciliation stage, set by the company's settings manager.
+/// The effective stage is the higher of this and the environment rollout stage.
+model BankReconciliationCompanySetting {
+  companyId   BigInt                  @id @map("company_id") @db.UnsignedBigInt
+  stage       BankReconciliationStage @default(OFF)
+  version     Int                     @default(0) @db.UnsignedInt
+  updatedById BigInt                  @map("updated_by_id") @db.UnsignedBigInt
+  createdAt   DateTime                @default(now()) @map("created_at")
+  updatedAt   DateTime                @updatedAt @map("updated_at")
+  company     Company                 @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  updatedBy   User                    @relation("BankReconciliationSettingUpdatedBy", fields: [updatedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([updatedById])
+  @@map("bank_reconciliation_company_settings")
+}
+
+/// ADR-124: the share of a group company the group holds; no row means 100%.
+model OrganizationCompanyOwnership {
+  id               BigInt       @id @default(autoincrement()) @db.UnsignedBigInt
+  organizationId   BigInt       @map("organization_id") @db.UnsignedBigInt
+  companyId        BigInt       @unique @map("company_id") @db.UnsignedBigInt
+  ownershipPercent Decimal      @map("ownership_percent") @db.Decimal(7, 4)
+  version          Int          @default(1) @db.UnsignedInt
+  updatedById      BigInt       @map("updated_by_id") @db.UnsignedBigInt
+  createdAt        DateTime     @default(now()) @map("created_at")
+  updatedAt        DateTime     @updatedAt @map("updated_at")
+  organization     Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  company          Company      @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  updatedBy        User         @relation("CompanyOwnershipUpdatedBy", fields: [updatedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([organizationId])
+  @@index([updatedById])
+  @@map("organization_company_ownerships")
+}
+
+// ADR-112: the establishment details the Wages Protection System file header needs.
+model PayrollWpsSetting {
+  companyId           BigInt   @id @map("company_id") @db.UnsignedBigInt
+  debitIban           String   @map("debit_iban") @db.VarChar(34)
+  establishmentBankId String   @map("establishment_bank_id") @db.VarChar(10)
+  molEstablishmentId  String   @map("mol_establishment_id") @db.VarChar(15)
+  version             Int      @default(0) @db.UnsignedInt
+  updatedById         BigInt   @map("updated_by_id") @db.UnsignedBigInt
+  createdAt           DateTime @default(now()) @map("created_at")
+  updatedAt           DateTime @updatedAt @map("updated_at")
+  company             Company  @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@map("payroll_wps_settings")
 }

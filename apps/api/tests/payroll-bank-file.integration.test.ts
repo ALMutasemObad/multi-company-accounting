@@ -8,6 +8,7 @@ import { PayrollEmployeeAdapter } from "../src/hr/payroll-employee-adapter.js";
 import { ibanBankCode, normalizeIban, PayrollBankService } from "../src/payroll/payroll-bank-service.js";
 import { PayrollError } from "../src/payroll/payroll-service.js";
 import { PayrollVault } from "../src/payroll/payroll-vault.js";
+import { buildWpsFile, nameScript, normalizeNationalId, sarieBankId, wpsAmount } from "../src/payroll/payroll-wps-file.js";
 import { PayrollOwnerAdapter } from "../src/users/payroll-owner-adapter.js";
 
 /** Builds a valid IBAN by computing its two check digits (ISO 13616 mod 97). */
@@ -28,6 +29,28 @@ describe("ADR-111 IBAN checks", () => {
     expect(normalizeIban(iban("SA", "8000000060801016751"))).toBeNull();
     expect(normalizeIban(iban("AE", "0331234567890123456"))).toBe(iban("AE", "0331234567890123456"));
     expect(normalizeIban("not an iban")).toBeNull();
+  });
+});
+
+describe("ADR-112 WPS wages file layout", () => {
+  it("writes the header, one TAB-separated record per employee and the closing dash", () => {
+    const debit = iban("SA", "05000000608010167519");
+    expect(sarieBankId(debit)).toBe("INMA");
+    expect(sarieBankId(iban("SA", "99000000608010167519"))).toBeUndefined();
+    expect(normalizeNationalId("1 234567890")).toBe("1234567890");
+    expect(normalizeNationalId("3234567890")).toBeNull();
+    expect(nameScript("سارة")).toBe("ARABIC");
+    expect(nameScript("Sara سارة")).toBe("MIXED");
+    expect(wpsAmount("1234.5")).toBe("1234,50");
+    const file = buildWpsFile({ debitIban: debit, establishmentBankId: "778899", molEstablishmentId: "1012345", valueDate: "2064-04-02", fileReference: "P206403ABC" }, [
+      { netAmount: "6500.00", iban: iban("SA", "80000000608010167519"), beneficiaryName: "سارة\tالمالكي", beneficiaryBankId: "RJHI", description: "رواتب",
+        basicSalary: "7000.00", housingAllowance: "0", otherEarnings: "0.00", deductions: "500.00", nationalId: "1234567890" },
+    ]);
+    const lines = file.split("\r\n");
+    expect(lines[0]!.split("\t")).toEqual(["INMA", "778899", debit, "SAR", "20640402", "6500,00", "", "P206403ABC", "", "1012345"]);
+    expect(lines[1]!.split("\t")).toEqual(["6500,00", iban("SA", "80000000608010167519"), "سارة المالكي", "RJHI", "رواتب", "",
+      "7000,00", "0,00", "0,00", "500,00", "1234567890", "", "", ""]);
+    expect(lines.slice(2)).toEqual(["-", ""]);
   });
 });
 
@@ -124,6 +147,48 @@ describe.runIf(enabled)("ADR-111 payroll bank file on MariaDB", () => {
     expect(await db!.auditLog.count({ where: { companyId, action: "PAYROLL_BANK_FILE_EXPORTED" } })).toBe(2);
   });
 
+  it("builds the WPS file once the establishment, IDs and name language are ready (ADR-112)", async () => {
+    await expect(service.exportFile(owner(), runId, "wps")).rejects.toEqual(new PayrollError("WPS_SETTINGS_MISSING"));
+    await expect(service.setWpsSettings(owner(), { debitIban: iban("SA", "99000000608010167519"), establishmentBankId: "778899",
+      molEstablishmentId: "10-12345", idempotencyKey: idem() })).rejects.toEqual(new PayrollError("WPS_BANK_UNKNOWN"));
+    const debit = iban("SA", "80000000608010167599");
+    const settings = await service.setWpsSettings(owner(), { debitIban: debit, establishmentBankId: "778899", molEstablishmentId: "10-12345", idempotencyKey: idem() });
+    expect(() => parseOpenApiResponseBody("setPayrollWpsSettings", 200, settings)).not.toThrow();
+    expect(settings.data).toMatchObject({ bankId: "RJHI", molEstablishmentId: "1012345", version: 0 });
+    let readiness = await service.readiness(owner(), runId);
+    expect(() => parseOpenApiResponseBody("getPayrollBankFileReadiness", 200, readiness)).not.toThrow();
+    expect(readiness.wps).toMatchObject({ settingsReady: true, currencyIsSar: true, ready: false });
+    expect(readiness.wps.issues.map(({ reason }) => reason).sort()).toEqual(["NAME_LANGUAGE", "NATIONAL_ID_MISSING", "NATIONAL_ID_MISSING"]);
+    await expect(service.exportFile(owner(), runId, "wps")).rejects.toEqual(new PayrollError("WPS_NOT_READY"));
+    await expect(service.setAccount(owner(), employees[1]!.publicId, { iban: ibans[1]!, nationalId: "3234567890", expectedVersion: 0, idempotencyKey: idem() }))
+      .rejects.toEqual(new PayrollError("INVALID_NATIONAL_ID"));
+    await service.setAccount(owner(), employees[0]!.publicId, { iban: ibans[0]!, beneficiaryName: "سارة المالكي", nationalId: "1234567890", expectedVersion: 0, idempotencyKey: idem() });
+    const kept = await service.setAccount(owner(), employees[1]!.publicId, { iban: ibans[1]!, nationalId: "2234567890", expectedVersion: 0, idempotencyKey: idem() });
+    expect(kept.nationalIdSet).toBe(true);
+    // Saving again without the number keeps it.
+    expect((await service.setAccount(owner(), employees[1]!.publicId, { iban: ibans[1]!, expectedVersion: 1, idempotencyKey: idem() })).nationalIdSet).toBe(true);
+    readiness = await service.readiness(owner(), runId);
+    expect(readiness.wps).toMatchObject({ ready: true, issues: [] });
+    await expect(service.exportFile(owner(), runId, "wps", { valueDate: "2000-01-01" })).rejects.toEqual(new PayrollError("WPS_VALUE_DATE_PAST"));
+    const wps = await service.exportFile(owner(), runId, "wps", { valueDate: "2999-01-31" });
+    expect(wps.filename).toBe("wps-wages-2064-03.txt");
+    const lines = String(wps.content).split("\r\n");
+    expect(lines).toHaveLength(5);
+    const header = lines[0]!.split("\t");
+    expect(header.slice(0, 6)).toEqual(["RJHI", "778899", debit, "SAR", "29990131", "12500,00"]);
+    expect(header[7]).toMatch(/^P206403[0-9A-F]{9}$/u);
+    expect(header[9]).toBe("1012345");
+    const sara = lines[1]!.split("\t");
+    expect(sara.slice(0, 5)).toEqual(["7000,00", ibans[0], "سارة المالكي", "", "رواتب"]);
+    expect(sara.slice(6, 11)).toEqual(["7000,00", "0,00", "0,00", "0,00", "1234567890"]);
+    expect(lines[2]!.split("\t")[3]).toBe("NCBK");
+    expect(lines[3]).toBe("-");
+    const stored = await db!.payrollBankAccount.findFirstOrThrow({ where: { companyId, employeeId: employees[1]!.id } });
+    expect(JSON.stringify(stored.encryptedDetails)).not.toContain("2234567890");
+    const audit = await db!.auditLog.findMany({ where: { companyId, action: { in: ["PAYROLL_BANK_ACCOUNT_SET", "PAYROLL_WPS_SETTINGS_SET", "PAYROLL_BANK_FILE_EXPORTED"] } } });
+    expect(JSON.stringify(audit.map(({ details }) => details))).not.toMatch(/1234567890|2234567890/u);
+  });
+
   it("refuses non-owners, unposted runs and stale removals", async () => {
     await expect(service.listAccounts({ companyId, userId: preparerId })).rejects.toEqual(new PayrollError("OWNER_REQUIRED"));
     await expect(service.exportFile({ companyId, userId: preparerId }, runId, "csv")).rejects.toEqual(new PayrollError("OWNER_REQUIRED"));
@@ -131,7 +196,7 @@ describe.runIf(enabled)("ADR-111 payroll bank file on MariaDB", () => {
     await expect(service.readiness(owner(), randomUUID())).rejects.toEqual(new PayrollError("RUN_NOT_FOUND"));
     await expect(service.removeAccount(owner(), employees[1]!.publicId, { expectedVersion: 5, idempotencyKey: idem() }))
       .rejects.toEqual(new PayrollError("VERSION_CONFLICT"));
-    await expect(service.removeAccount(owner(), employees[1]!.publicId, { expectedVersion: 0, idempotencyKey: idem() }))
+    await expect(service.removeAccount(owner(), employees[1]!.publicId, { expectedVersion: 2, idempotencyKey: idem() }))
       .resolves.toEqual({ employeeId: employees[1]!.publicId, removed: true });
     expect(await service.readiness(owner(), runId)).toMatchObject({ ready: false });
   });
