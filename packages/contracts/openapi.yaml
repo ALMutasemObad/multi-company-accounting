@@ -2,7 +2,7 @@ openapi: 3.1.0
 jsonSchemaDialect: https://json-schema.org/draft/2020-12/schema
 info:
   title: Core Accounting MVP API
-  version: 1.101.0
+  version: 1.102.0
   description: 'مواصفات REST API للنواة المحاسبية القابلة للتوسع.
 
 
@@ -7177,6 +7177,23 @@ paths:
         LEAVE_REQUEST: hr.leave.request
       security: [{ SessionCookie: [], CsrfToken: [] }]
       x-idempotency-scope: user + company + operation + key
+  /approval-requests/counts:
+    get:
+      tags: [Approvals]
+      summary: عدد طلبات الموافقة لكل حالة في الشركة الحالية
+      description: ADR-134. بنطاق القائمة وصلاحيتها ومرشحيها أنفسهم، والحالات الأربع دائمًا حاضرة ولو بصفر.
+      operationId: getApprovalRequestCounts
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - { name: subjectType, in: query, schema: { $ref: '#/components/schemas/ApprovalSubjectType' } }
+      - { name: subjectId, in: query, schema: { type: string, minLength: 1, maxLength: 80 } }
+      responses:
+        '200': { description: أعداد الحالات الأربع وإجماليها, content: { application/json: { schema: { $ref: '#/components/schemas/ApprovalRequestCountsResponse' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+      x-permission: approvals.view
+      security: [{ SessionCookie: [] }]
   /approval-requests/cancel:
     post:
       tags: [Approvals]
@@ -25245,6 +25262,21 @@ components:
             $ref: '#/components/schemas/ApprovalRequest'
         meta:
           $ref: '#/components/schemas/PaginationMeta'
+    ApprovalRequestCountsResponse:
+      type: object
+      additionalProperties: false
+      required: [counts, total]
+      properties:
+        counts:
+          type: object
+          additionalProperties: false
+          required: [PENDING, APPROVED, REJECTED, CANCELLED]
+          properties:
+            PENDING: { type: integer, minimum: 0 }
+            APPROVED: { type: integer, minimum: 0 }
+            REJECTED: { type: integer, minimum: 0 }
+            CANCELLED: { type: integer, minimum: 0 }
+        total: { type: integer, minimum: 0 }
     CreateApprovalRequest:
       type: object
       additionalProperties: false
