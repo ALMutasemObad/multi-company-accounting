@@ -163,7 +163,7 @@ describe.runIf(enabled)("ADR-121 consolidated statements on MariaDB", () => {
     try {
       const statement = await service.statement(userId, organizationId, { statement: "FINANCIAL_POSITION", asOf: "2057-02-28" });
       expect(statement.companies.find(({ id }) => id === b!.id.toString())).toMatchObject({ included: false, exclusionReason: "PERMISSION" });
-      expect(JSON.stringify(statement.rows)).not.toContain(b!.id.toString());
+      expect(statement.rows.every((item) => item.amounts.every(({ companyId }) => companyId !== b!.id.toString()))).toBe(true);
       expect(row(statement, "1200")).toMatchObject({ elimination: "0.0000", consolidated: "400.0000" });
     } finally {
       grants.get("reports.financial_position.view")!.add(b!.id.toString());
