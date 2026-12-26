@@ -2,7 +2,7 @@ openapi: 3.1.0
 jsonSchemaDialect: https://json-schema.org/draft/2020-12/schema
 info:
   title: Core Accounting MVP API
-  version: 1.104.0
+  version: 1.106.0
   description: 'مواصفات REST API للنواة المحاسبية القابلة للتوسع.
 
 
@@ -137,6 +137,8 @@ tags:
   description: سندات الصرف والتخصيصات والطباعة.
 - name: Sales Invoices
   description: فواتير المبيعات والإشعارات الدائنة.
+- name: E-Invoicing
+  description: الفوترة الإلكترونية لهيئة الزكاة والضريبة والجمارك (ADR-150).
 - name: Purchase Invoices
   description: فواتير المشتريات والإشعارات المدينة.
 - name: Taxes
@@ -8568,6 +8570,140 @@ paths:
         '409': { $ref: '#/components/responses/Conflict' }
         '422': { $ref: '#/components/responses/BusinessRuleViolation' }
       x-permission: collections.manage
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+  /collections/reminder-policy:
+    get:
+      tags: [Sales]
+      summary: إعداد تذكير التحصيل الآلي للشركة
+      description: ADR-140. يعيد القيم الافتراضية والإصدار صفر إن لم تُحفظ سياسة بعد، ووضع البريد الحالي (LOG يعني أن الرسائل تجريبية لا تخرج).
+      operationId: getCollectionReminderPolicy
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      responses:
+        '200': { description: نجاح, content: { application/json: { schema: { $ref: '#/components/schemas/CollectionReminderPolicy' } } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+      x-permission: collections.view
+      security: [{ SessionCookie: [] }]
+    put:
+      tags: [Sales]
+      summary: حفظ إعداد تذكير التحصيل الآلي
+      description: ADR-140. يشترط الإصدار الحالي (صفر لأول حفظ). المتغيرات المسموحة في القالب محددة، وأي متغير غيرها يُرفض.
+      operationId: saveCollectionReminderPolicy
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/SaveCollectionReminderPolicyRequest' } } }
+      responses:
+        '200': { description: تم الحفظ, content: { application/json: { schema: { $ref: '#/components/schemas/CollectionReminderPolicy' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+      x-permission: collections.reminders.manage
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+  /collections/reminders:
+    get:
+      tags: [Sales]
+      summary: سجل تذكيرات التحصيل المرسلة والمجدولة
+      operationId: listCollectionReminders
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PageSize'
+      - { name: customerId, in: query, schema: { $ref: '#/components/schemas/Id' } }
+      - { name: status, in: query, schema: { $ref: '#/components/schemas/CollectionReminderStatus' } }
+      responses:
+        '200': { description: نجاح, content: { application/json: { schema: { type: object, additionalProperties: false, required: [data, meta], properties: { data: { type: array, items: { $ref: '#/components/schemas/CollectionReminder' } }, meta: { $ref: '#/components/schemas/PaginationMeta' } } } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+      x-permission: collections.view
+      security: [{ SessionCookie: [] }]
+  /collections/reminder-opt-outs:
+    get:
+      tags: [Sales]
+      summary: العملاء المستثنون من تذكير التحصيل
+      operationId: listCollectionReminderOptOuts
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      responses:
+        '200': { description: نجاح, content: { application/json: { schema: { type: object, additionalProperties: false, required: [data], properties: { data: { type: array, items: { $ref: '#/components/schemas/CollectionReminderOptOut' } } } } } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+      x-permission: collections.view
+      security: [{ SessionCookie: [] }]
+  /customers/{customerId}/collection-reminder-opt-out:
+    post:
+      tags: [Sales]
+      summary: استثناء عميل من تذكير التحصيل مع السبب
+      description: ADR-140. العميل المستثنى لا يصله تذكير مجدول ولا يدوي.
+      operationId: optOutCustomerCollectionReminders
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - { name: customerId, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/CollectionReminderOptOutRequest' } } }
+      responses:
+        '201': { description: تم الاستثناء, content: { application/json: { schema: { $ref: '#/components/schemas/CollectionReminderOptOut' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+      x-permission: collections.reminders.manage
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+    delete:
+      tags: [Sales]
+      summary: إزالة استثناء عميل من تذكير التحصيل
+      operationId: removeCustomerCollectionReminderOptOut
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - { name: customerId, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+      responses:
+        '204': { description: أُزيل الاستثناء }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+      x-permission: collections.reminders.manage
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+  /customers/{customerId}/collection-reminders/preview:
+    get:
+      tags: [Sales]
+      summary: معاينة تذكير التحصيل لعميل كما سيُرسل اليوم
+      description: ADR-140. لا يرسل شيئًا ولا يكتب سجلًا.
+      operationId: previewCustomerCollectionReminder
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - { name: customerId, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+      responses:
+        '200': { description: نجاح, content: { application/json: { schema: { $ref: '#/components/schemas/CollectionReminderPreview' } } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+      x-permission: collections.view
+      security: [{ SessionCookie: [] }]
+  /customers/{customerId}/collection-reminders:
+    post:
+      tags: [Sales]
+      summary: إرسال تذكير تحصيل لعميل الآن
+      description: ADR-140. يُجدول للإرسال فورًا عبر Outbox، مرة واحدة على الأكثر لكل عميل في اليوم. في وضع البريد LOG يُبنى ولا يخرج.
+      operationId: sendCustomerCollectionReminder
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      - { name: customerId, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+      responses:
+        '201': { description: جُدول للإرسال, content: { application/json: { schema: { $ref: '#/components/schemas/CollectionReminder' } } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+      x-permission: collections.reminders.manage
       security: [{ SessionCookie: [], CsrfToken: [] }]
   /customers/{customerId}/deactivate:
     post:
@@ -21358,6 +21494,199 @@ paths:
         '500': { $ref: '#/components/responses/InternalError' }
       x-permission: purchase_orders.view
       security: [{ SessionCookie: [] }]
+  /e-invoicing/settings:
+    get:
+      tags: [E-Invoicing]
+      summary: إعدادات الفوترة الإلكترونية (زاتكا) للشركة الحالية وجاهزيتها
+      operationId: getEInvoicingSettings
+      responses:
+        '200':
+          description: الإعدادات إن حُفظت، وجاهزية التفعيل، وآخر عداد في السلسلة.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EInvoicingSettingsView' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+      x-permission: e_invoicing.view
+      security:
+      - SessionCookie: []
+    put:
+      tags: [E-Invoicing]
+      summary: حفظ هوية البائع وعنوانه الوطني وتفعيل الفوترة الإلكترونية أو إيقافها
+      description: >-
+        ADR-150. التفعيل يتطلب أن تكون العملة الأساسية للشركة الريال. الرقم الضريبي 15 رقمًا يبدأ
+        وينتهي بـ3، ورقم المبنى 4 أرقام، والرمز البريدي 5 أرقام. أول حفظ بلا نسخة أو بالنسخة 0.
+      operationId: saveEInvoicingSettings
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/EInvoicingSettingsInput' }
+      responses:
+        '200':
+          description: الإعدادات المحفوظة.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EInvoicingSettings' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+      x-permission: e_invoicing.manage
+      security:
+      - SessionCookie: []
+        CsrfToken: []
+  /e-invoicing/tax-categories:
+    get:
+      tags: [E-Invoicing]
+      summary: نسب الضريبة الصفرية وفئتها في الفاتورة الإلكترونية (صفرية أو معفاة أو خارج النطاق)
+      operationId: listEInvoiceTaxCategories
+      responses:
+        '200':
+          description: كل نسبة ضريبة بصفر في الشركة مع فئتها إن حُددت، وقائمة رموز الأسباب.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EInvoiceTaxCategoryList' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+      x-permission: e_invoicing.view
+      security:
+      - SessionCookie: []
+  /e-invoicing/tax-categories/{taxRateId}:
+    put:
+      tags: [E-Invoicing]
+      summary: تحديد فئة نسبة ضريبة صفرية وسببها
+      operationId: saveEInvoiceTaxCategory
+      parameters:
+      - { name: taxRateId, in: path, required: true, schema: { type: string, pattern: '^[1-9][0-9]*$' } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/EInvoiceTaxCategoryInput' }
+      responses:
+        '200':
+          description: الفئة المحفوظة.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EInvoiceTaxCategory' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+      x-permission: e_invoicing.manage
+      security:
+      - SessionCookie: []
+        CsrfToken: []
+  /e-invoicing/buyer-profiles/{customerId}:
+    get:
+      tags: [E-Invoicing]
+      summary: بيانات المشتري للفاتورة الضريبية القياسية
+      operationId: getEInvoiceBuyerProfile
+      parameters:
+      - { name: customerId, in: path, required: true, schema: { type: string, pattern: '^[1-9][0-9]*$' } }
+      responses:
+        '200':
+          description: العميل وملف المشتري إن وجد.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EInvoiceBuyerProfileView' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+      x-permission: e_invoicing.view
+      security:
+      - SessionCookie: []
+    put:
+      tags: [E-Invoicing]
+      summary: حفظ الرقم الضريبي للمشتري أو معرّفه وعنوانه الوطني
+      description: >-
+        ADR-150. في طريقة «حسب المشتري» تصدر فواتير هذا العميل قياسية (عدا نقاط البيع).
+        العنوان السعودي يحتاج رقم المبنى والرمز البريدي والحي.
+      operationId: saveEInvoiceBuyerProfile
+      parameters:
+      - { name: customerId, in: path, required: true, schema: { type: string, pattern: '^[1-9][0-9]*$' } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/EInvoiceBuyerProfileInput' }
+      responses:
+        '200':
+          description: الملف المحفوظ.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EInvoiceBuyerProfile' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+      x-permission: e_invoicing.manage
+      security:
+      - SessionCookie: []
+        CsrfToken: []
+  /e-invoicing/documents:
+    get:
+      tags: [E-Invoicing]
+      summary: سجل الفواتير الإلكترونية الصادرة، الأحدث أولًا
+      operationId: listEInvoiceDocuments
+      parameters:
+      - { name: page, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 100000, default: 1 } }
+      - { name: pageSize, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+      responses:
+        '200':
+          description: صفحة من السجل بلا ملف XML.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EInvoiceDocumentPage' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+      x-permission: e_invoicing.view
+      security:
+      - SessionCookie: []
+  /sales-invoices/{id}/e-invoice:
+    get:
+      tags: [E-Invoicing]
+      summary: الفاتورة الإلكترونية الصادرة لفاتورة مبيعات أو إشعار دائن
+      operationId: getSalesInvoiceEInvoice
+      parameters:
+      - { name: id, in: path, required: true, schema: { type: string, pattern: '^[1-9][0-9]*$' } }
+      responses:
+        '200':
+          description: العداد والبصمة ونص QR ونوع الفاتورة.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EInvoiceDocumentDetail' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+      x-permission: e_invoicing.view
+      security:
+      - SessionCookie: []
+  /sales-invoices/{id}/e-invoice.xml:
+    get:
+      tags: [E-Invoicing]
+      summary: تنزيل ملف XML (UBL 2.1) للفاتورة الإلكترونية
+      operationId: downloadSalesInvoiceEInvoiceXml
+      parameters:
+      - { name: id, in: path, required: true, schema: { type: string, pattern: '^[1-9][0-9]*$' } }
+      responses:
+        '200':
+          description: الملف كما حُسبت بصمته.
+          content:
+            application/xml: { schema: { type: string } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+      x-permission: e_invoicing.view
+      security:
+      - SessionCookie: []
 components:
   securitySchemes:
     SessionCookie:
@@ -21564,6 +21893,234 @@ components:
           schema:
             $ref: '#/components/schemas/Problem'
   schemas:
+    EInvoicingSettingsInput:
+      type: object
+      additionalProperties: false
+      required: [isEnabled, invoiceTypeMode, sellerName, vatNumber, otherIdScheme, otherIdValue, street, buildingNumber, district, city, postalCode]
+      properties:
+        version: { type: integer, minimum: 0 }
+        isEnabled: { type: boolean }
+        invoiceTypeMode: { type: string, enum: [SIMPLIFIED_ONLY, BY_BUYER] }
+        sellerName: { type: string, x-trim: true, minLength: 1, maxLength: 200 }
+        vatNumber: { type: string, pattern: '^3[0-9]{13}3$' }
+        otherIdScheme: { type: string, enum: [CRN, MOM, MLS, '700', SAG, OTH] }
+        otherIdValue: { type: string, pattern: '^[A-Za-z0-9]{1,50}$' }
+        street: { type: string, x-trim: true, minLength: 1, maxLength: 200 }
+        buildingNumber: { type: string, pattern: '^[0-9]{4}$' }
+        additionalNumber: { type: [string, 'null'], pattern: '^[0-9]{4}$' }
+        district: { type: string, x-trim: true, minLength: 1, maxLength: 120 }
+        city: { type: string, x-trim: true, minLength: 1, maxLength: 120 }
+        postalCode: { type: string, pattern: '^[0-9]{5}$' }
+    EInvoicingSettings:
+      type: object
+      additionalProperties: false
+      required: [isEnabled, invoiceTypeMode, sellerName, vatNumber, otherIdScheme, otherIdValue, street, buildingNumber, additionalNumber, district, city, postalCode, environment, enabledAt, version, updatedAt]
+      properties:
+        isEnabled: { type: boolean }
+        invoiceTypeMode: { type: string, enum: [SIMPLIFIED_ONLY, BY_BUYER] }
+        sellerName: { type: string }
+        vatNumber: { type: string }
+        otherIdScheme: { type: string }
+        otherIdValue: { type: string }
+        street: { type: string }
+        buildingNumber: { type: string }
+        additionalNumber: { type: [string, 'null'] }
+        district: { type: string }
+        city: { type: string }
+        postalCode: { type: string }
+        environment: { type: string, enum: [NONE, DEVELOPER_PORTAL, SIMULATION] }
+        enabledAt: { type: [string, 'null'], format: date-time }
+        version: { type: integer, minimum: 0 }
+        updatedAt: { type: string, format: date-time }
+    EInvoicingSettingsView:
+      type: object
+      additionalProperties: false
+      required: [settings, readiness, chain]
+      properties:
+        settings:
+          oneOf:
+          - { $ref: '#/components/schemas/EInvoicingSettings' }
+          - { type: 'null' }
+        readiness:
+          type: object
+          additionalProperties: false
+          required: [baseCurrencyCode, currencySupported, zeroRateTaxRatesWithoutCategory]
+          properties:
+            baseCurrencyCode: { type: [string, 'null'] }
+            currencySupported: { type: boolean }
+            zeroRateTaxRatesWithoutCategory:
+              type: array
+              items:
+                type: object
+                additionalProperties: false
+                required: [id, code, nameAr]
+                properties:
+                  id: { type: string }
+                  code: { type: string }
+                  nameAr: { type: string }
+        chain:
+          type: object
+          additionalProperties: false
+          required: [lastCounter]
+          properties:
+            lastCounter: { type: integer, minimum: 0 }
+    EInvoiceTaxCategoryInput:
+      type: object
+      additionalProperties: false
+      required: [category, exemptionReasonCode, exemptionReason]
+      properties:
+        version: { type: integer, minimum: 0 }
+        category: { type: string, enum: [Z, E, O] }
+        exemptionReasonCode: { type: string, pattern: '^VATEX-SA-[A-Z0-9-]{2,10}$' }
+        exemptionReason: { type: string, x-trim: true, minLength: 1, maxLength: 300 }
+    EInvoiceTaxCategory:
+      type: object
+      additionalProperties: false
+      required: [category, exemptionReasonCode, exemptionReason, version]
+      properties:
+        category: { type: string, enum: [Z, E, O] }
+        exemptionReasonCode: { type: string }
+        exemptionReason: { type: string }
+        version: { type: integer, minimum: 0 }
+    EInvoiceTaxCategoryList:
+      type: object
+      additionalProperties: false
+      required: [reasons, items]
+      properties:
+        reasons:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [code, category]
+            properties:
+              code: { type: string }
+              category: { type: string, enum: [Z, E, O] }
+        items:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [taxRate, category]
+            properties:
+              taxRate:
+                type: object
+                additionalProperties: false
+                required: [id, code, nameAr, rate, isActive]
+                properties:
+                  id: { type: string }
+                  code: { type: string }
+                  nameAr: { type: string }
+                  rate: { type: string }
+                  isActive: { type: boolean }
+              category:
+                oneOf:
+                - { $ref: '#/components/schemas/EInvoiceTaxCategory' }
+                - { type: 'null' }
+    EInvoiceBuyerProfileInput:
+      type: object
+      additionalProperties: false
+      required: [street, city, countryCode]
+      properties:
+        version: { type: integer, minimum: 0 }
+        vatNumber: { type: [string, 'null'], pattern: '^3[0-9]{13}3$' }
+        otherIdScheme: { type: [string, 'null'], enum: [TIN, CRN, MOM, MLS, '700', SAG, NAT, GCC, IQA, PAS, OTH, null] }
+        otherIdValue: { type: [string, 'null'], pattern: '^[A-Za-z0-9]{1,50}$' }
+        street: { type: string, x-trim: true, minLength: 1, maxLength: 200 }
+        buildingNumber: { type: [string, 'null'], pattern: '^[0-9]{4}$' }
+        additionalNumber: { type: [string, 'null'], maxLength: 10 }
+        district: { type: [string, 'null'], maxLength: 120 }
+        city: { type: string, x-trim: true, minLength: 1, maxLength: 120 }
+        postalCode: { type: [string, 'null'], maxLength: 10 }
+        countryCode: { type: string, pattern: '^[A-Z]{2}$' }
+    EInvoiceBuyerProfile:
+      type: object
+      additionalProperties: false
+      required: [customerId, vatNumber, otherIdScheme, otherIdValue, street, buildingNumber, additionalNumber, district, city, postalCode, countryCode, version]
+      properties:
+        customerId: { type: string }
+        vatNumber: { type: [string, 'null'] }
+        otherIdScheme: { type: [string, 'null'] }
+        otherIdValue: { type: [string, 'null'] }
+        street: { type: string }
+        buildingNumber: { type: [string, 'null'] }
+        additionalNumber: { type: [string, 'null'] }
+        district: { type: [string, 'null'] }
+        city: { type: string }
+        postalCode: { type: [string, 'null'] }
+        countryCode: { type: string }
+        version: { type: integer, minimum: 0 }
+    EInvoiceBuyerProfileView:
+      type: object
+      additionalProperties: false
+      required: [customer, profile]
+      properties:
+        customer:
+          type: object
+          additionalProperties: false
+          required: [id, code, nameAr]
+          properties:
+            id: { type: string }
+            code: { type: string }
+            nameAr: { type: string }
+        profile:
+          oneOf:
+          - { $ref: '#/components/schemas/EInvoiceBuyerProfile' }
+          - { type: 'null' }
+    EInvoiceDocument:
+      type: object
+      additionalProperties: false
+      required: [id, salesInvoiceId, documentNumber, counter, uuid, invoiceKind, typeCode, issueTimestamp, previousHash, invoiceHash, currencyCode, payableAmount, taxAmount, submissionStatus, createdAt]
+      properties:
+        id: { type: string }
+        salesInvoiceId: { type: string }
+        documentNumber: { type: string }
+        counter: { type: integer, minimum: 1 }
+        uuid: { type: string }
+        invoiceKind: { type: string, enum: [STANDARD, SIMPLIFIED] }
+        typeCode: { type: string, enum: ['388', '381', '383'] }
+        issueTimestamp: { type: string }
+        previousHash: { type: string }
+        invoiceHash: { type: string }
+        currencyCode: { type: string }
+        payableAmount: { type: string }
+        taxAmount: { type: string }
+        submissionStatus: { type: string, enum: [NOT_SUBMITTED, REPORTED, CLEARED, REJECTED] }
+        createdAt: { type: string, format: date-time }
+    EInvoiceDocumentDetail:
+      type: object
+      additionalProperties: false
+      required: [id, salesInvoiceId, documentNumber, counter, uuid, invoiceKind, typeCode, issueTimestamp, previousHash, invoiceHash, currencyCode, payableAmount, taxAmount, submissionStatus, createdAt, qr, sellerName, sellerVatNumber]
+      properties:
+        id: { type: string }
+        salesInvoiceId: { type: string }
+        documentNumber: { type: string }
+        counter: { type: integer, minimum: 1 }
+        uuid: { type: string }
+        invoiceKind: { type: string, enum: [STANDARD, SIMPLIFIED] }
+        typeCode: { type: string, enum: ['388', '381', '383'] }
+        issueTimestamp: { type: string }
+        previousHash: { type: string }
+        invoiceHash: { type: string }
+        currencyCode: { type: string }
+        payableAmount: { type: string }
+        taxAmount: { type: string }
+        submissionStatus: { type: string, enum: [NOT_SUBMITTED, REPORTED, CLEARED, REJECTED] }
+        createdAt: { type: string, format: date-time }
+        qr: { type: string }
+        sellerName: { type: [string, 'null'] }
+        sellerVatNumber: { type: [string, 'null'] }
+    EInvoiceDocumentPage:
+      type: object
+      additionalProperties: false
+      required: [items, page, pageSize, total]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/EInvoiceDocument' }
+        page: { type: integer, minimum: 1 }
+        pageSize: { type: integer, minimum: 1 }
+        total: { type: integer, minimum: 0 }
     BudgetBigIntId:
       type: string
       pattern: ^[1-9][0-9]*$
@@ -34198,7 +34755,7 @@ components:
           items:
             type: object
             additionalProperties: false
-            required: [customerId, customerCode, customerName, totalOutstanding, pastDue, overdueInvoices, oldestDaysOverdue, lastFollowUp, nextFollowUpOn, followUpDue, promise]
+            required: [customerId, customerCode, customerName, totalOutstanding, pastDue, overdueInvoices, oldestDaysOverdue, lastFollowUp, nextFollowUpOn, followUpDue, promise, lastReminder, reminderOptedOut, hasEmail]
             properties:
               customerId: { $ref: '#/components/schemas/Id' }
               customerCode: { type: string }
@@ -34229,6 +34786,155 @@ components:
                     amount: { type: string }
                     status: { type: string, enum: [PENDING, MISSED] }
                 - { type: 'null' }
+              lastReminder:
+                anyOf:
+                - type: object
+                  additionalProperties: false
+                  required: [runDate, status, trigger]
+                  properties:
+                    runDate: { type: string, format: date }
+                    status: { $ref: '#/components/schemas/CollectionReminderStatus' }
+                    trigger: { $ref: '#/components/schemas/CollectionReminderTrigger' }
+                - { type: 'null' }
+              reminderOptedOut: { type: boolean }
+              hasEmail: { type: boolean }
+    CollectionReminderStatus: { type: string, enum: [QUEUED, SENT, SIMULATED, SKIPPED, FAILED] }
+    CollectionReminderTrigger: { type: string, enum: [SCHEDULED, MANUAL] }
+    CollectionReminderPolicy:
+      type: object
+      additionalProperties: false
+      required: [enabled, firstReminderDays, repeatEveryDays, minPastDueAmount, pauseWhilePromised, sendHour, subjectTemplate, bodyTemplate, replyToEmail, lastRunOn, version, updatedAt, updatedBy, timezone, deliveryMode, placeholders]
+      properties:
+        enabled: { type: boolean }
+        firstReminderDays: { type: integer, minimum: 1, maximum: 365 }
+        repeatEveryDays: { type: integer, minimum: 1, maximum: 90 }
+        minPastDueAmount: { type: [string, 'null'] }
+        pauseWhilePromised: { type: boolean }
+        sendHour: { type: integer, minimum: 0, maximum: 23 }
+        subjectTemplate: { type: string }
+        bodyTemplate: { type: string }
+        replyToEmail: { type: [string, 'null'] }
+        lastRunOn: { type: [string, 'null'], format: date }
+        version: { type: integer, minimum: 0 }
+        updatedAt: { type: [string, 'null'], format: date-time }
+        updatedBy:
+          anyOf:
+          - type: object
+            additionalProperties: false
+            required: [id, displayName]
+            properties:
+              id: { $ref: '#/components/schemas/Id' }
+              displayName: { type: string }
+          - { type: 'null' }
+        timezone: { type: string }
+        deliveryMode: { type: string, enum: [EMAIL, LOG] }
+        placeholders: { type: array, items: { type: string } }
+    SaveCollectionReminderPolicyRequest:
+      type: object
+      additionalProperties: false
+      required: [version, enabled, firstReminderDays, repeatEveryDays, pauseWhilePromised, sendHour, subjectTemplate, bodyTemplate]
+      properties:
+        version: { type: integer, minimum: 0 }
+        enabled: { type: boolean }
+        firstReminderDays: { type: integer, minimum: 1, maximum: 365 }
+        repeatEveryDays: { type: integer, minimum: 1, maximum: 90 }
+        minPastDueAmount:
+          anyOf:
+          - { type: string, pattern: '^\d{1,15}(\.\d{1,4})?$' }
+          - { type: 'null' }
+        pauseWhilePromised: { type: boolean }
+        sendHour: { type: integer, minimum: 0, maximum: 23 }
+        subjectTemplate: { type: string, x-trim: true, minLength: 3, maxLength: 200 }
+        bodyTemplate: { type: string, x-trim: true, minLength: 10, maxLength: 4000 }
+        replyToEmail:
+          anyOf:
+          - { type: string, format: email, maxLength: 320 }
+          - { type: 'null' }
+    CollectionReminderOptOutRequest:
+      type: object
+      additionalProperties: false
+      required: [reason]
+      properties:
+        reason: { type: string, x-trim: true, minLength: 3, maxLength: 500 }
+    CollectionReminderOptOut:
+      type: object
+      additionalProperties: false
+      required: [customerId, customerCode, customerName, reason, createdAt, createdBy]
+      properties:
+        customerId: { $ref: '#/components/schemas/Id' }
+        customerCode: { type: string }
+        customerName: { type: string }
+        reason: { type: string }
+        createdAt: { type: string, format: date-time }
+        createdBy:
+          type: object
+          additionalProperties: false
+          required: [id, displayName]
+          properties:
+            id: { $ref: '#/components/schemas/Id' }
+            displayName: { type: string }
+    CollectionReminder:
+      type: object
+      additionalProperties: false
+      required: [id, customerId, customerCode, customerName, runDate, trigger, requestedBy, recipientEmail, pastDue, totalOutstanding, overdueInvoices, oldestDaysOverdue, currencyCode, status, failureCode, processedAt, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        customerId: { $ref: '#/components/schemas/Id' }
+        customerCode: { type: string }
+        customerName: { type: string }
+        runDate: { type: string, format: date }
+        trigger: { $ref: '#/components/schemas/CollectionReminderTrigger' }
+        requestedBy:
+          anyOf:
+          - type: object
+            additionalProperties: false
+            required: [id, displayName]
+            properties:
+              id: { $ref: '#/components/schemas/Id' }
+              displayName: { type: string }
+          - { type: 'null' }
+        recipientEmail: { type: string }
+        pastDue: { type: string }
+        totalOutstanding: { type: string }
+        overdueInvoices: { type: integer, minimum: 0 }
+        oldestDaysOverdue: { type: integer, minimum: 0 }
+        currencyCode: { type: string }
+        status: { $ref: '#/components/schemas/CollectionReminderStatus' }
+        failureCode: { type: [string, 'null'] }
+        processedAt: { type: [string, 'null'], format: date-time }
+        createdAt: { type: string, format: date-time }
+    CollectionReminderPreview:
+      type: object
+      additionalProperties: false
+      required: [asOf, recipientEmail, replyToEmail, subject, text, lines, pastDue, totalOutstanding, currency, optedOut, deliveryMode, problem]
+      properties:
+        asOf: { type: string, format: date }
+        recipientEmail: { type: [string, 'null'] }
+        replyToEmail: { type: [string, 'null'] }
+        subject: { type: string }
+        text: { type: string }
+        lines:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [documentNumber, documentDate, dueDate, daysOverdue, total, outstanding]
+            properties:
+              documentNumber: { type: string }
+              documentDate: { type: string, format: date }
+              dueDate: { type: string, format: date }
+              daysOverdue: { type: integer, minimum: 0 }
+              total: { type: string }
+              outstanding: { type: string }
+        pastDue: { type: string }
+        totalOutstanding: { type: string }
+        currency: { type: string }
+        optedOut: { type: boolean }
+        deliveryMode: { type: string, enum: [EMAIL, LOG] }
+        problem:
+          anyOf:
+          - { type: string, enum: [CUSTOMER_OPTED_OUT, CUSTOMER_HAS_NO_EMAIL, CUSTOMER_NOT_OVERDUE] }
+          - { type: 'null' }
     Cheque:
       type: object
       required:
