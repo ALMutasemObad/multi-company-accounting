@@ -44,7 +44,8 @@ describe.runIf(enabled)("approval request counts (ADR-134) with MariaDB", () => 
         status,
         requestedById: adminId,
         makerCheckerRequired: true,
-        activeSubjectKey: null,
+        // The check constraint requires the key while PENDING, null after.
+        activeSubjectKey: status === "PENDING" ? `${subjectType}:${subjectId}` : null,
       },
     });
   }
@@ -80,6 +81,7 @@ describe.runIf(enabled)("approval request counts (ADR-134) with MariaDB", () => 
     await prisma!.session.deleteMany({ where: { user: { emailNormalized: viewerEmail } } });
     const existingViewer = await prisma!.user.findUnique({ where: { emailNormalized: viewerEmail } });
     if (existingViewer) {
+      await prisma!.employee.deleteMany({ where: { userId: existingViewer.id } });
       await prisma!.userCompanyRole.deleteMany({ where: { userId: existingViewer.id } });
       await prisma!.userCompany.deleteMany({ where: { userId: existingViewer.id } });
       await prisma!.user.delete({ where: { id: existingViewer.id } });
@@ -102,6 +104,7 @@ describe.runIf(enabled)("approval request counts (ADR-134) with MariaDB", () => 
     if (!prisma) return;
     await prisma.approvalRequest.deleteMany({ where: { subjectId: { startsWith: PREFIX } } });
     await prisma.session.deleteMany({ where: { userId: viewerId } });
+    await prisma.employee.deleteMany({ where: { userId: viewerId } });
     await prisma.userCompanyRole.deleteMany({ where: { userId: viewerId } });
     await prisma.userCompany.deleteMany({ where: { userId: viewerId } });
     await prisma.user.delete({ where: { id: viewerId } });
