@@ -2,7 +2,7 @@ openapi: 3.1.0
 jsonSchemaDialect: https://json-schema.org/draft/2020-12/schema
 info:
   title: Core Accounting MVP API
-  version: 1.102.0
+  version: 1.103.0
   description: 'مواصفات REST API للنواة المحاسبية القابلة للتوسع.
 
 
@@ -3133,6 +3133,82 @@ paths:
         '429': { $ref: '#/components/responses/RateLimited' }
         '500': { $ref: '#/components/responses/InternalError' }
       x-authorization: OWNER or ADMIN; customers.manage and/or suppliers.manage for the changed party
+  /organizations/{organizationId}/consolidated-statements/financial-position:
+    get:
+      tags: [Organization Workspace]
+      summary: قائمة المركز المالي الموحدة لشركات المجموعة المتاحة
+      description: 'ADR-121. يجمع أرصدة الشركات ذات عملة العرض نفسها حسب رمز الحساب، ويستبعد أرصدة العملاء والموردين الممثلين لشركات المجموعة المربوطة من الجهتين (ADR-120) وإيرادات ومصروفات قيودهم. تُستبعد الشركة التي لا يملك المستخدم فيها reports.financial_position.view أو تختلف عملتها. لا تحويل عملات ولا نسب ملكية.'
+      operationId: getConsolidatedFinancialPosition
+      security: [{ SessionCookie: [] }]
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - name: organizationId
+        in: path
+        required: true
+        schema: { $ref: '#/components/schemas/Id' }
+      - name: asOf
+        in: query
+        required: true
+        schema: { type: string, format: date }
+      - name: currencyCode
+        in: query
+        required: false
+        description: عملة العرض؛ تُضم الشركات التي عملتها الأساسية هذه العملة فقط. الافتراضي عملة أكثر الشركات المتاحة.
+        schema: { type: string, pattern: '^[A-Z]{3}$' }
+      responses:
+        '200':
+          description: القائمة الموحدة مع عمود الاستبعاد والشركات المستبعدة وسببها
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ConsolidatedStatement' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+      x-authorization: active organization membership; reports.financial_position.view per included company
+  /organizations/{organizationId}/consolidated-statements/income-statement:
+    get:
+      tags: [Organization Workspace]
+      summary: قائمة الدخل الموحدة لشركات المجموعة المتاحة
+      description: 'ADR-121. يجمع إيرادات ومصروفات الشركات ذات عملة العرض نفسها في الفترة، ويستبعد بنود الإيرادات والمصروفات في القيود التي تحمل عميلًا أو موردًا يمثل شركة مربوطة من الجهتين.'
+      operationId: getConsolidatedIncomeStatement
+      security: [{ SessionCookie: [] }]
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - name: organizationId
+        in: path
+        required: true
+        schema: { $ref: '#/components/schemas/Id' }
+      - name: dateFrom
+        in: query
+        required: true
+        schema: { type: string, format: date }
+      - name: dateTo
+        in: query
+        required: true
+        schema: { type: string, format: date }
+      - name: currencyCode
+        in: query
+        required: false
+        description: عملة العرض؛ تُضم الشركات التي عملتها الأساسية هذه العملة فقط. الافتراضي عملة أكثر الشركات المتاحة.
+        schema: { type: string, pattern: '^[A-Z]{3}$' }
+      responses:
+        '200':
+          description: القائمة الموحدة مع عمود الاستبعاد والشركات المستبعدة وسببها
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ConsolidatedStatement' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+      x-authorization: active organization membership; reports.income_statement.view per included company
   /companies/current:
     get:
       tags:
@@ -24140,6 +24216,91 @@ components:
               supplierId: { type: [string, 'null'] }
               version: { type: integer, minimum: 1 }
           - { type: 'null' }
+    ConsolidatedAmount:
+      type: object
+      additionalProperties: false
+      required: [companyId, amount]
+      properties:
+        companyId: { $ref: '#/components/schemas/Id' }
+        amount: { $ref: '#/components/schemas/SignedMoney' }
+    ConsolidatedTotal:
+      type: object
+      additionalProperties: false
+      required: [companies, elimination, consolidated]
+      properties:
+        companies: { type: array, items: { $ref: '#/components/schemas/ConsolidatedAmount' } }
+        elimination: { $ref: '#/components/schemas/SignedMoney' }
+        consolidated: { $ref: '#/components/schemas/SignedMoney' }
+    ConsolidatedStatement:
+      type: object
+      additionalProperties: false
+      required: [statement, asOf, dateFrom, dateTo, currencyCode, currencyOptions, companies, pairs, rows, totals, netIncome, intercompanyDifference, balanced]
+      properties:
+        statement: { type: string, enum: [FINANCIAL_POSITION, INCOME_STATEMENT] }
+        asOf: { type: [string, 'null'], format: date }
+        dateFrom: { type: [string, 'null'], format: date }
+        dateTo: { type: string, format: date }
+        currencyCode: { type: string }
+        currencyOptions: { type: array, items: { type: string } }
+        companies:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, code, name, baseCurrencyCode, included, exclusionReason]
+            properties:
+              id: { $ref: '#/components/schemas/Id' }
+              code: { type: string }
+              name: { type: string }
+              baseCurrencyCode: { type: string }
+              included: { type: boolean }
+              exclusionReason: { type: [string, 'null'], enum: [PERMISSION, CURRENCY, null] }
+        pairs:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [companyId, counterpartyCompanyId, eliminated]
+            properties:
+              companyId: { $ref: '#/components/schemas/Id' }
+              counterpartyCompanyId: { $ref: '#/components/schemas/Id' }
+              eliminated: { type: boolean, description: صحيح عند ربط الشركتين من الجهتين؛ الربط من جهة واحدة لا يُستبعد. }
+        rows:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [accountClass, code, nameAr, nameEn, amounts, elimination, consolidated]
+            properties:
+              accountClass: { type: string, enum: [ASSET, LIABILITY, EQUITY, REVENUE, EXPENSE] }
+              code: { type: string }
+              nameAr: { type: string }
+              nameEn: { type: [string, 'null'] }
+              amounts: { type: array, items: { $ref: '#/components/schemas/ConsolidatedAmount' } }
+              elimination: { $ref: '#/components/schemas/SignedMoney' }
+              consolidated: { $ref: '#/components/schemas/SignedMoney' }
+        totals:
+          type: object
+          additionalProperties: false
+          properties:
+            ASSET: { $ref: '#/components/schemas/ConsolidatedTotal' }
+            LIABILITY: { $ref: '#/components/schemas/ConsolidatedTotal' }
+            EQUITY: { $ref: '#/components/schemas/ConsolidatedTotal' }
+            REVENUE: { $ref: '#/components/schemas/ConsolidatedTotal' }
+            EXPENSE: { $ref: '#/components/schemas/ConsolidatedTotal' }
+        netIncome: { $ref: '#/components/schemas/SignedMoney' }
+        intercompanyDifference:
+          type: object
+          additionalProperties: false
+          required: [balanceSheet, income]
+          properties:
+            balanceSheet:
+              oneOf:
+              - { $ref: '#/components/schemas/SignedMoney' }
+              - { type: 'null' }
+              description: ما يبقى في المركز المالي بعد الاستبعاد لأن الدفترين سجلا التسويات بين الشركتين بمبالغ مختلفة.
+            income: { $ref: '#/components/schemas/SignedMoney', description: 'أثر الاستبعاد على الربح؛ غير الصفر يعني أن الإيراد والمصروف بين الشركتين سُجلا بمبالغ مختلفة.' }
+        balanced: { type: boolean }
     OrganizationDashboard:
       type: object
       additionalProperties: false
