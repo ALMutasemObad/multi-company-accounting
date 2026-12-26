@@ -6,7 +6,7 @@ import { printTableRowHeight, takePrintTableFragment, type PrintTableCell } from
 import { drawPrintDocumentHeading } from "./pdf-document-heading.js";
 import { createInvoiceDescriptionCell, prepareInvoiceDescription, type InvoiceDescription, type InvoiceDescriptionCell, type InvoiceDescriptionFont } from "./print-invoice-description.js";
 import { journalFirstFragmentHeight, planPrintJournalIdentity, type PrintJournalIdentityBlock } from "./print-journal-identity.js";
-import { toSVG } from "@bwip-js/node";
+import { renderEInvoiceQrSvg } from "./bwip-js-barcode-label-renderer.js";
 import { barcodeViewBox, drawBarcodePaths } from "./compact-barcode-label-pdf.js";
 
 const require = createRequire(import.meta.url);
@@ -206,7 +206,7 @@ export function renderDocumentPdf(snapshot: PrintSnapshot): Promise<Buffer> {
       ensure(size + 40);
       pdf.font("ArabicBold").fontSize(14).fillColor("#18352d"); right("الفاتورة الإلكترونية");
       const blockY = pdf.y + 4;
-      const svg = toSVG({ bcid: "qrcode", text: snapshot.eInvoice.qr, backgroundcolor: "FFFFFF", barcolor: "000000" });
+      const svg = renderEInvoiceQrSvg(snapshot.eInvoice.qr);
       const { pixelsWide, pixelsHigh } = barcodeViewBox(svg);
       pdf.save();
       pdf.translate(42, blockY).scale(size / Math.max(pixelsWide, pixelsHigh));
