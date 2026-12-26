@@ -42,6 +42,8 @@ const permissionEntitlementPrefixes = [
   ['cash_transfers.', 'TREASURY'],
   ['cheques.', 'TREASURY'],
   ['collections.', 'SALES'],
+  // ADR-150: e-invoices are issued from sales documents.
+  ['e_invoicing.', 'SALES'],
   ['warehouses.', 'INVENTORY'],
   ['inventory_catalog.', 'INVENTORY'],
   ['inventory_barcodes.', 'INVENTORY'],

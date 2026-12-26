@@ -105,18 +105,14 @@ export function SystemHomePage({
           ? <button type="button" className="retail-button retail-guide-show" onClick={() => setGuideDone(false)}>{t("home.setup.show")}</button>
           : <RetailOnboardingGuide key={scope} access={access} onNavigate={onNavigate} onOpenSetupTarget={onOpenSetupTarget} onFinish={() => setGuideDone(true)} />)}
 
-        {platformOperator && <aside className="home-platform-entry" aria-label={t("home.platform.aria")}>
-          <span className="home-platform-entry-icon"><Icon name="platform" size={28} /></span>
-          <div>
-            <span className="section-kicker">{t("home.platform.kicker")}</span>
-            <h2>{t("home.platform.title")}</h2>
-            <p>{t("home.platform.description")}</p>
-          </div>
-          <Button variant="secondary" icon="platform" onClick={() => onNavigate("platform")}>{t("home.platform.open")}</Button>
-        </aside>}
-
-        <header className="retail-directory-header"><h2>{t("home.directory")}</h2><p>{t("home.directoryDescription")}</p></header>
         {groups.length === 0 && <p className="retail-empty" role="status">{t("home.noModules")}</p>}
+        {/* Walkthrough item 2: the group directory repeats the sidebar, so it
+            stays folded under one heading while the quick starts lead the page.
+            With no quick start for this user it opens, so the home page never
+            leaves them without a way in. Platform operators reach their
+            workspace from the sidebar entry (#222), not from company home. */}
+        {groups.length > 0 && <details className="home-directory" open={quickStarts.length === 0}>
+        <summary className="retail-directory-header"><h2>{t("home.directory")}</h2><p>{t("home.directoryDescription")}</p></summary>
         <div className="system-card-grid">
           {groups.map((group) => {
             const first = group.modules[0]!;
@@ -140,6 +136,7 @@ export function SystemHomePage({
             );
           })}
         </div>
+        </details>}
       </>}
     </section>
   );
