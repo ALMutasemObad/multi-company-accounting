@@ -17,6 +17,7 @@ import { Button,
 } from "./ui";
 import { CompanyProfilePanel } from "./company-profile/CompanyProfilePanel";
 import { BranchesPanel } from "./BranchesPanel";
+import { BankReconciliationSettingsPanel } from "./BankReconciliationSettingsPanel";
 import { useAuthorization } from "./authorization-context";
 import { TimeZoneSelect } from "./reference-selects";
 
@@ -47,6 +48,8 @@ export function companySettingsSectionAccess(permissionSet: ReadonlySet<string>)
     canViewCurrencies,
     canCreateCurrencies: canViewCurrencies && permissionSet.has("currencies.create"),
     canManageCurrencies: canViewCurrencies && permissionSet.has("currencies.manage"),
+    // ADR-122: the bank reconciliation stage is read and changed with settings.manage alone.
+    canManageBankReconciliation: permissionSet.has("settings.manage"),
   };
 }
 
@@ -55,7 +58,7 @@ export function CompanySettingsPage({ notify }: { notify: Notice }) {
   const { permissionSet } = useAuthorization();
   const {
     canViewCompanyConfiguration, canManageCompanyConfiguration, canViewCurrencies,
-    canCreateCurrencies, canManageCurrencies,
+    canCreateCurrencies, canManageCurrencies, canManageBankReconciliation,
   } = companySettingsSectionAccess(permissionSet);
   const [company, setCompany] = useState<CompanyDetails | null>(null);
   const [name, setName] = useState("");
@@ -278,6 +281,8 @@ export function CompanySettingsPage({ notify }: { notify: Notice }) {
           <Button type="submit" disabled={saving}>{saving ? t("common.saving") : t("settings.save")}</Button>
         </div>}
       </form>}
+
+      {canManageBankReconciliation && <BankReconciliationSettingsPanel notify={notify} />}
 
       {canViewCurrencies && <section className="settings-card currency-settings-card">
         <div className="card-heading">
