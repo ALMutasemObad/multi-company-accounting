@@ -87,14 +87,14 @@ export const reminderPlaceholderNames = ["customerName", "companyName", "pastDue
 
 export function policyDraft(policy: ReminderPolicy): ReminderPolicyDraft {
   return {
-    enabled: policy.enabled,
-    firstReminderDays: String(policy.firstReminderDays),
-    repeatEveryDays: String(policy.repeatEveryDays),
-    minPastDueAmount: policy.minPastDueAmount ? policy.minPastDueAmount.replace(/\.?0+$/u, "") : "",
-    pauseWhilePromised: policy.pauseWhilePromised,
-    sendHour: String(policy.sendHour),
-    subjectTemplate: policy.subjectTemplate,
-    bodyTemplate: policy.bodyTemplate,
+    enabled: policy.enabled === true,
+    firstReminderDays: String(policy.firstReminderDays ?? 7),
+    repeatEveryDays: String(policy.repeatEveryDays ?? 7),
+    minPastDueAmount: policy.minPastDueAmount && policy.minPastDueAmount.includes(".") ? policy.minPastDueAmount.replace(/\.?0+$/u, "") : policy.minPastDueAmount ?? "",
+    pauseWhilePromised: policy.pauseWhilePromised !== false,
+    sendHour: String(policy.sendHour ?? 9),
+    subjectTemplate: policy.subjectTemplate ?? "",
+    bodyTemplate: policy.bodyTemplate ?? "",
     replyToEmail: policy.replyToEmail ?? "",
   };
 }
@@ -197,8 +197,8 @@ export function CollectionRemindersPanel({ notify, revision, onChanged }: { noti
         if (!active) return;
         setPolicy(loadedPolicy);
         setDraft(policyDraft(loadedPolicy));
-        setOptOuts(loadedOptOuts.data);
-        setLog(loadedLog.data);
+        setOptOuts(loadedOptOuts.data ?? []);
+        setLog(loadedLog.data ?? []);
         setError("");
       })
       .catch((cause: unknown) => { if (active) setError(message(cause)); });
@@ -258,7 +258,7 @@ export function CollectionRemindersPanel({ notify, revision, onChanged }: { noti
           <label className="full"><span>{t("collectionReminders.subject")}</span><input value={draft.subjectTemplate} maxLength={200} onChange={(event) => set("subjectTemplate", event.target.value)} /></label>
           <label className="full"><span>{t("collectionReminders.body")}</span><textarea value={draft.bodyTemplate} maxLength={4000} rows={9} onChange={(event) => set("bodyTemplate", event.target.value)} /></label>
         </div>
-        <p className="muted">{t("collectionReminders.placeholdersHint")} <span dir="ltr">{policy.placeholders.map((name) => `{{${name}}}`).join(" ")}</span></p>
+        <p className="muted">{t("collectionReminders.placeholdersHint")} <span dir="ltr">{(policy.placeholders ?? reminderPlaceholderNames).map((name) => `{{${name}}}`).join(" ")}</span></p>
       </fieldset>
       <div className="form-actions">
         {policy.lastRunOn && <small className="muted">{t("collectionReminders.lastRun")} <span dir="ltr">{policy.lastRunOn}</span></small>}
