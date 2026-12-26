@@ -3119,6 +3119,8 @@ export const localeDictionary = {
   "settings.lastUpdated": "آخری بار اپ ڈیٹ کیا گیا",
   "settings.noRates": "ابھی تک کوئی تبادلہ شرح ریکارڈ نہیں ہوئی۔",
   "settings.pageOf": "صفحہ {page} از {totalPages}",
+  "settings.unsavedBadge": "غیر محفوظ",
+  "settings.unsavedSections": "غیر محفوظ تبدیلیوں والے حصے: {sections}",
   "inventory.kicker": "ERP تک سفر",
   "inventory.title": "انوینٹری مینجمنٹ",
   "inventory.description": "کمپنی کے گوداموں، پیمائش کی اکائیوں، اور آئٹم کیٹلاگ کو بعد کے مراحل میں نقل و حرکت اور لاگت کے لیے ایک کنٹرولڈ بنیاد کے طور پر منظم کریں۔",

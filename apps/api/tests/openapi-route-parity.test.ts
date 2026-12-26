@@ -14,6 +14,7 @@ import { createChequeRouter } from '../src/treasury/cheque-router.js';
 import { createCollectionFollowUpRouter } from '../src/sales/collection-follow-up-router.js';
 import { createCollectionReminderRouter } from '../src/sales/collection-reminder-router.js';
 import { createCostingRouter } from '../src/costing/costing-router.js';
+import { createPublicCostingRouter } from '../src/costing/public-costing-router.js';
 import { createPrintRouter } from '../src/printing/print-router.js';
 import { createRetailReceiptRouter } from '../src/printing/retail-receipt-router.js';
 import { createBarcodeLabelRouter } from '../src/printing/barcode-label-router.js';
@@ -166,6 +167,7 @@ const routers = [
   { prefix: '', router: createCollectionFollowUpRouter(stub, stub) },
   { prefix: '', router: createCollectionReminderRouter(stub, stub) },
   { prefix: '', router: createCostingRouter(stub, stub) },
+  { prefix: '', router: createPublicCostingRouter() },
   { prefix: '', router: createTaxRouter(stub, stub) },
   { prefix: '', router: createSalesInvoiceRouter(stub, stub, stub) },
   { prefix: '', router: createRecurringSalesInvoiceRouter(stub, stub) },
