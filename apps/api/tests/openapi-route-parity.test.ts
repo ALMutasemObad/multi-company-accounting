@@ -12,6 +12,7 @@ import { createCashTransferRouter } from '../src/treasury/cash-transfer-router.j
 import { createBudgetRouter } from '../src/budgets/budget-router.js';
 import { createChequeRouter } from '../src/treasury/cheque-router.js';
 import { createCollectionFollowUpRouter } from '../src/sales/collection-follow-up-router.js';
+import { createCollectionReminderRouter } from '../src/sales/collection-reminder-router.js';
 import { createCostingRouter } from '../src/costing/costing-router.js';
 import { createPrintRouter } from '../src/printing/print-router.js';
 import { createRetailReceiptRouter } from '../src/printing/retail-receipt-router.js';
@@ -159,6 +160,7 @@ const routers = [
   { prefix: '', router: createBudgetRouter(stub, stub) },
   { prefix: '', router: createChequeRouter(stub, stub) },
   { prefix: '', router: createCollectionFollowUpRouter(stub, stub) },
+  { prefix: '', router: createCollectionReminderRouter(stub, stub) },
   { prefix: '', router: createCostingRouter(stub, stub) },
   { prefix: '', router: createTaxRouter(stub, stub) },
   { prefix: '', router: createSalesInvoiceRouter(stub, stub, stub) },

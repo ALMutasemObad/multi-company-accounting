@@ -1832,6 +1832,9 @@ h1, h2, h3, .brand strong { font-family: "Cairo", "Noto Sans Devanagari", Tahoma
 .collections-history li { border: 1px solid var(--border, #e2e8f0); border-radius: 10px; padding: 10px 12px; display: grid; gap: 4px; }
 .collections-history li p { margin: 0; white-space: pre-wrap; }
 .collections-history li.voided { opacity: 0.6; }
+.collection-reminders { margin-top: 16px; display: grid; gap: 12px; }
+.collection-reminders h4 { margin: 8px 0 0; }
+.reminder-preview-body { white-space: pre-wrap; font-family: inherit; background: var(--surface-2, #f8fafc); border: 1px solid var(--border, #e2e8f0); border-radius: 10px; padding: 12px; max-height: 360px; overflow: auto; }
 .collections-history li.voided p { text-decoration: line-through; }
 
 /* ADR-132: payroll lists lead, and their add form opens from the list header. */
