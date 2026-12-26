@@ -5788,7 +5788,25 @@ export const localeDictionary = {
   "errors.TIMEOUT": "The FATOORA platform did not answer in time.",
   "errors.UNAUTHORIZED": "The FATOORA platform rejected the credentials or certificate.",
   "errors.UNAVAILABLE": "The FATOORA platform is not available now; try again later.",
-  "errors.UNSUPPORTED_ENVIRONMENT": "That ZATCA environment is not supported; only the developer portal and simulation are."
+  "errors.UNSUPPORTED_ENVIRONMENT": "That ZATCA environment is not supported; only the developer portal and simulation are.",
+  "settings.bankReconciliation.title": "Bank reconciliation",
+  "settings.bankReconciliation.description": "Choose the stage bank reconciliation works at in this company. Every company starts with it off.",
+  "settings.bankReconciliation.legend": "Bank reconciliation stage",
+  "settings.bankReconciliation.stage.OFF": "Off",
+  "settings.bankReconciliation.stage.SHADOW": "Import and suggestions",
+  "settings.bankReconciliation.stage.REVIEW": "Review",
+  "settings.bankReconciliation.stage.CLOSE": "Close",
+  "settings.bankReconciliation.stageHelp.OFF": "The bank reconciliation tab is hidden and no reconciliation action is accepted.",
+  "settings.bankReconciliation.stageHelp.SHADOW": "Import bank statements and see suggested matches only, without confirming any match.",
+  "settings.bankReconciliation.stageHelp.REVIEW": "All of the above, plus confirming matches, manual matching, releasing and classifying lines.",
+  "settings.bankReconciliation.stageHelp.CLOSE": "All of the above, plus closing reconciliation sessions once every line is resolved.",
+  "settings.bankReconciliation.effective": "Stage in effect now: {stage}",
+  "settings.bankReconciliation.environmentNote": "The server setup opens this company at the “{stage}” stage, so the company works at the higher of the two.",
+  "settings.bankReconciliation.save": "Save reconciliation stage",
+  "settings.bankReconciliation.saved": "Bank reconciliation stage saved.",
+  "settings.bankReconciliation.loadError": "Could not load the bank reconciliation setting.",
+  "settings.bankReconciliation.saveError": "Could not save the bank reconciliation setting.",
+  "audit.action.BANK_RECONCILIATION_SETTING_UPDATED": "Bank reconciliation stage changed"
 } as const;
 
 const locale = { metadata: localeMetadata, dictionary: localeDictionary } satisfies LocaleDefinition;

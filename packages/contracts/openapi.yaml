@@ -2,7 +2,7 @@ openapi: 3.1.0
 jsonSchemaDialect: https://json-schema.org/draft/2020-12/schema
 info:
   title: Core Accounting MVP API
-  version: 1.106.0
+  version: 1.107.0
   description: 'مواصفات REST API للنواة المحاسبية القابلة للتوسع.
 
 
@@ -14939,6 +14939,40 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
       x-permission: bank_reconciliation.view
       security: [{ SessionCookie: [] }]
+  /bank-reconciliation/settings:
+    get:
+      tags: [Bank Reconciliation]
+      summary: 'ADR-122: مرحلة المطابقة البنكية التي اختارتها الشركة، مع مرحلة البيئة والمرحلة الفعلية'
+      operationId: getBankReconciliationSettings
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      responses:
+        '200': { description: نجاح, content: { application/json: { schema: { $ref: '#/components/schemas/BankReconciliationSettings' } } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/InternalError' }
+      x-permission: settings.manage
+      security: [{ SessionCookie: [] }]
+    put:
+      tags: [Bank Reconciliation]
+      summary: 'ADR-122: تشغيل المطابقة البنكية للشركة بمرحلة، أو إيقافها'
+      operationId: updateBankReconciliationSettings
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BankReconciliationSettingsUpdateRequest' }
+      responses:
+        '200': { description: تم حفظ المرحلة, content: { application/json: { schema: { $ref: '#/components/schemas/BankReconciliationSettings' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/InternalError' }
+      x-permission: settings.manage
+      security: [{ SessionCookie: [], CsrfToken: [] }]
   /bank-reconciliation/sessions/{sessionId}:
     get:
       tags: [Bank Reconciliation]
@@ -30524,6 +30558,24 @@ components:
         canSuggest: { type: boolean }
         canReview: { type: boolean }
         canClose: { type: boolean }
+    BankReconciliationSettings:
+      type: object
+      additionalProperties: false
+      description: 'ADR-122: المرحلة الفعلية هي الأعلى بين مرحلة الشركة ومرحلة البيئة.'
+      required: [stage, version, updatedAt, environmentStage, effectiveStage]
+      properties:
+        stage: { $ref: '#/components/schemas/BankReconciliationRolloutStage' }
+        version: { type: integer, minimum: 0 }
+        updatedAt: { type: [string, 'null'], format: date-time }
+        environmentStage: { $ref: '#/components/schemas/BankReconciliationRolloutStage' }
+        effectiveStage: { $ref: '#/components/schemas/BankReconciliationRolloutStage' }
+    BankReconciliationSettingsUpdateRequest:
+      type: object
+      additionalProperties: false
+      required: [stage, expectedVersion]
+      properties:
+        stage: { $ref: '#/components/schemas/BankReconciliationRolloutStage' }
+        expectedVersion: { type: integer, minimum: 0 }
     BankReconciliationSessionCreateRequest:
       type: object
       additionalProperties: false

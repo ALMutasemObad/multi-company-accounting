@@ -375,6 +375,14 @@ enum BankReconciliationGroupMemberKind {
   BOOK_MOVEMENT
 }
 
+/// ADR-122: the stage a company turned bank reconciliation on at; no row means OFF.
+enum BankReconciliationStage {
+  OFF
+  SHADOW
+  REVIEW
+  CLOSE
+}
+
 enum ProfessionalProjectKind {
   LEGAL_MATTER
   CONSULTING_ENGAGEMENT
@@ -755,6 +763,7 @@ model Company {
   eInvoiceChain                     EInvoiceChain?
   eInvoiceDocuments                 EInvoiceDocument[]
   inventoryCountSettings            InventoryCountSettings?
+  bankReconciliationSetting         BankReconciliationCompanySetting?
   payrollScope                      PayrollCompanyScope?
   payrollAgreements                 PayrollPayAgreement[]
   payrollRuns                       PayrollRun[]
@@ -1043,6 +1052,7 @@ model CompanyAddress {
 
 model User {
   inventoryCountSettingsUpdated        InventoryCountSettings[]           @relation("InventoryCountSettingsUpdatedBy")
+  bankReconciliationSettingsUpdated    BankReconciliationCompanySetting[] @relation("BankReconciliationSettingUpdatedBy")
   payrollAgreementsCreated             PayrollPayAgreement[]              @relation("PayrollAgreementCreator")
   payrollRunsPrepared                  PayrollRun[]                       @relation("PayrollRunMaker")
   payrollRunsApproved                  PayrollRun[]                       @relation("PayrollRunApprover")
@@ -7324,4 +7334,20 @@ model PayrollBankAccount {
   @@unique([id, companyId])
   @@index([companyId])
   @@map("payroll_bank_accounts")
+}
+
+/// ADR-122: per-company bank reconciliation stage, set by the company's settings manager.
+/// The effective stage is the higher of this and the environment rollout stage.
+model BankReconciliationCompanySetting {
+  companyId   BigInt                  @id @map("company_id") @db.UnsignedBigInt
+  stage       BankReconciliationStage @default(OFF)
+  version     Int                     @default(0) @db.UnsignedInt
+  updatedById BigInt                  @map("updated_by_id") @db.UnsignedBigInt
+  createdAt   DateTime                @default(now()) @map("created_at")
+  updatedAt   DateTime                @updatedAt @map("updated_at")
+  company     Company                 @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  updatedBy   User                    @relation("BankReconciliationSettingUpdatedBy", fields: [updatedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([updatedById])
+  @@map("bank_reconciliation_company_settings")
 }

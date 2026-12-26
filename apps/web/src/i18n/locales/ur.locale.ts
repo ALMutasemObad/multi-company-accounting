@@ -5788,7 +5788,25 @@ export const localeDictionary = {
   "errors.TIMEOUT": "FATOORA پلیٹ فارم نے وقت پر جواب نہیں دیا۔",
   "errors.UNAUTHORIZED": "FATOORA پلیٹ فارم نے اسناد یا سرٹیفکیٹ مسترد کر دیا۔",
   "errors.UNAVAILABLE": "FATOORA پلیٹ فارم ابھی دستیاب نہیں؛ بعد میں دوبارہ کوشش کریں۔",
-  "errors.UNSUPPORTED_ENVIRONMENT": "یہ ZATCA ماحول معاون نہیں؛ صرف ڈویلپر پورٹل اور سمولیشن دستیاب ہیں۔"
+  "errors.UNSUPPORTED_ENVIRONMENT": "یہ ZATCA ماحول معاون نہیں؛ صرف ڈویلپر پورٹل اور سمولیشن دستیاب ہیں۔",
+  "settings.bankReconciliation.title": "بینک مفاہمت",
+  "settings.bankReconciliation.description": "منتخب کریں کہ اس کمپنی میں بینک مفاہمت کس مرحلے پر کام کرے۔ ہر کمپنی میں یہ شروع میں بند ہوتی ہے۔",
+  "settings.bankReconciliation.legend": "بینک مفاہمت کا مرحلہ",
+  "settings.bankReconciliation.stage.OFF": "بند",
+  "settings.bankReconciliation.stage.SHADOW": "درآمد اور تجاویز",
+  "settings.bankReconciliation.stage.REVIEW": "جائزہ",
+  "settings.bankReconciliation.stage.CLOSE": "اختتام",
+  "settings.bankReconciliation.stageHelp.OFF": "بینک مفاہمت کا ٹیب نظر نہیں آتا اور مفاہمت کا کوئی عمل قبول نہیں ہوتا۔",
+  "settings.bankReconciliation.stageHelp.SHADOW": "صرف بینک اسٹیٹمنٹ درآمد کریں اور تجویز کردہ مماثلتیں دیکھیں، کسی مماثلت کی تصدیق کے بغیر۔",
+  "settings.bankReconciliation.stageHelp.REVIEW": "اوپر والا سب، اور مماثلتوں کی تصدیق، دستی مماثلت، علیحدگی اور سطروں کی درجہ بندی۔",
+  "settings.bankReconciliation.stageHelp.CLOSE": "اوپر والا سب، اور ہر سطر حل ہونے کے بعد مفاہمت کے سیشن بند کرنا۔",
+  "settings.bankReconciliation.effective": "اب نافذ مرحلہ: {stage}",
+  "settings.bankReconciliation.environmentNote": "سرور کی ترتیب اس کمپنی کو «{stage}» مرحلے پر کھولتی ہے، اس لیے کمپنی دونوں میں سے اونچے مرحلے پر کام کرتی ہے۔",
+  "settings.bankReconciliation.save": "مفاہمت کا مرحلہ محفوظ کریں",
+  "settings.bankReconciliation.saved": "بینک مفاہمت کا مرحلہ محفوظ ہو گیا۔",
+  "settings.bankReconciliation.loadError": "بینک مفاہمت کی ترتیب لوڈ نہیں ہو سکی۔",
+  "settings.bankReconciliation.saveError": "بینک مفاہمت کی ترتیب محفوظ نہیں ہو سکی۔",
+  "audit.action.BANK_RECONCILIATION_SETTING_UPDATED": "بینک مفاہمت کا مرحلہ تبدیل کیا گیا"
 } as const;
 
 const locale = { metadata: localeMetadata, dictionary: localeDictionary } satisfies LocaleDefinition;

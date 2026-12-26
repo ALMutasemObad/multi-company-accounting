@@ -5788,7 +5788,25 @@ export const localeDictionary = {
   "errors.TIMEOUT": "FATOORA प्लेटफ़ॉर्म ने समय पर उत्तर नहीं दिया।",
   "errors.UNAUTHORIZED": "FATOORA प्लेटफ़ॉर्म ने क्रेडेंशियल या प्रमाणपत्र अस्वीकार किया।",
   "errors.UNAVAILABLE": "FATOORA प्लेटफ़ॉर्म अभी उपलब्ध नहीं है; बाद में पुनः प्रयास करें।",
-  "errors.UNSUPPORTED_ENVIRONMENT": "वह ZATCA परिवेश समर्थित नहीं है; केवल डेवलपर पोर्टल और सिमुलेशन उपलब्ध हैं।"
+  "errors.UNSUPPORTED_ENVIRONMENT": "वह ZATCA परिवेश समर्थित नहीं है; केवल डेवलपर पोर्टल और सिमुलेशन उपलब्ध हैं।",
+  "settings.bankReconciliation.title": "बैंक मिलान",
+  "settings.bankReconciliation.description": "चुनें कि इस कंपनी में बैंक मिलान किस चरण पर काम करे। हर कंपनी में यह शुरू में बंद रहता है।",
+  "settings.bankReconciliation.legend": "बैंक मिलान का चरण",
+  "settings.bankReconciliation.stage.OFF": "बंद",
+  "settings.bankReconciliation.stage.SHADOW": "आयात और सुझाव",
+  "settings.bankReconciliation.stage.REVIEW": "समीक्षा",
+  "settings.bankReconciliation.stage.CLOSE": "समापन",
+  "settings.bankReconciliation.stageHelp.OFF": "बैंक मिलान टैब छिपा रहता है और मिलान की कोई कार्रवाई स्वीकार नहीं होती।",
+  "settings.bankReconciliation.stageHelp.SHADOW": "केवल बैंक विवरण आयात करें और सुझाए गए मिलान देखें, किसी मिलान की पुष्टि के बिना।",
+  "settings.bankReconciliation.stageHelp.REVIEW": "ऊपर का सब कुछ, साथ में मिलानों की पुष्टि, मैनुअल मिलान, अलग करना और पंक्तियों का वर्गीकरण।",
+  "settings.bankReconciliation.stageHelp.CLOSE": "ऊपर का सब कुछ, साथ में हर पंक्ति हल होने के बाद मिलान सत्र बंद करना।",
+  "settings.bankReconciliation.effective": "अभी लागू चरण: {stage}",
+  "settings.bankReconciliation.environmentNote": "सर्वर सेटअप इस कंपनी को “{stage}” चरण पर खोलता है, इसलिए कंपनी दोनों में से ऊँचे चरण पर काम करती है।",
+  "settings.bankReconciliation.save": "मिलान चरण सहेजें",
+  "settings.bankReconciliation.saved": "बैंक मिलान चरण सहेजा गया।",
+  "settings.bankReconciliation.loadError": "बैंक मिलान सेटिंग लोड नहीं हो सकी।",
+  "settings.bankReconciliation.saveError": "बैंक मिलान सेटिंग सहेजी नहीं जा सकी।",
+  "audit.action.BANK_RECONCILIATION_SETTING_UPDATED": "बैंक मिलान चरण बदला गया"
 } as const;
 
 const locale = { metadata: localeMetadata, dictionary: localeDictionary } satisfies LocaleDefinition;

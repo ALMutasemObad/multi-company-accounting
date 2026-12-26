@@ -5788,7 +5788,25 @@ export const localeDictionary = {
   "errors.TIMEOUT": "لم ترد منصة فاتورة في الوقت المحدد.",
   "errors.UNAUTHORIZED": "رفضت منصة فاتورة بيانات الدخول أو الشهادة.",
   "errors.UNAVAILABLE": "منصة فاتورة غير متاحة الآن؛ أعد المحاولة لاحقًا.",
-  "errors.UNSUPPORTED_ENVIRONMENT": "بيئة الهيئة المطلوبة غير مدعومة؛ المتاح بيئة المطور والمحاكاة فقط."
+  "errors.UNSUPPORTED_ENVIRONMENT": "بيئة الهيئة المطلوبة غير مدعومة؛ المتاح بيئة المطور والمحاكاة فقط.",
+  "settings.bankReconciliation.title": "التسوية البنكية",
+  "settings.bankReconciliation.description": "اختر المرحلة التي تعمل بها التسوية البنكية في هذه الشركة. تبدأ كل شركة والتسوية متوقفة.",
+  "settings.bankReconciliation.legend": "مرحلة التسوية البنكية",
+  "settings.bankReconciliation.stage.OFF": "متوقفة",
+  "settings.bankReconciliation.stage.SHADOW": "الاستيراد والاقتراحات",
+  "settings.bankReconciliation.stage.REVIEW": "المراجعة",
+  "settings.bankReconciliation.stage.CLOSE": "الإقفال",
+  "settings.bankReconciliation.stageHelp.OFF": "لا يظهر تبويب التسوية البنكية ولا تُقبل أي عملية تسوية.",
+  "settings.bankReconciliation.stageHelp.SHADOW": "استيراد كشوف البنك ورؤية المطابقات المقترحة فقط، دون اعتماد أي مطابقة.",
+  "settings.bankReconciliation.stageHelp.REVIEW": "ما سبق، ويضاف اعتماد المطابقات والربط اليدوي والفك وتصنيف السطور.",
+  "settings.bankReconciliation.stageHelp.CLOSE": "ما سبق، ويضاف إقفال جلسات التسوية بعد حل كل السطور.",
+  "settings.bankReconciliation.effective": "المرحلة الفعلية الآن: {stage}",
+  "settings.bankReconciliation.environmentNote": "إعداد الخادم يفتح هذه الشركة على مرحلة «{stage}»، فتعمل الشركة بالمرحلة الأعلى بين الاثنتين.",
+  "settings.bankReconciliation.save": "حفظ مرحلة التسوية",
+  "settings.bankReconciliation.saved": "حُفظت مرحلة التسوية البنكية.",
+  "settings.bankReconciliation.loadError": "تعذر تحميل إعداد التسوية البنكية.",
+  "settings.bankReconciliation.saveError": "تعذر حفظ إعداد التسوية البنكية.",
+  "audit.action.BANK_RECONCILIATION_SETTING_UPDATED": "تعديل مرحلة التسوية البنكية"
 } as const;
 
 const locale = { metadata: localeMetadata, dictionary: localeDictionary } satisfies LocaleDefinition;
