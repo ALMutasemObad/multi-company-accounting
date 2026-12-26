@@ -1,0 +1,9 @@
+/* ADR-170: the public costing calculator page. */
+.public-costing { min-height: 100vh; background: var(--surface, #f8faf5); }
+.public-costing-nav, .public-costing-main { width: min(1180px, calc(100% - 32px)); margin-inline: auto; }
+.public-costing-nav { min-height: 72px; display: flex; align-items: center; justify-content: space-between; gap: 16px; border-bottom: 1px solid var(--border, #dbe6dc); }
+.public-costing-brand, .public-costing-actions { display: flex; align-items: center; gap: 12px; color: inherit; text-decoration: none; }
+.public-costing-login { border: 1px solid currentColor; border-radius: 8px; padding: 8px 16px; font-weight: 700; color: inherit; text-decoration: none; white-space: nowrap; }
+.public-costing-main { padding-block: 24px 48px; }
+.public-costing-main h1 { margin: 0 0 8px; }
+.public-costing-hint { margin-block-start: 24px; }
