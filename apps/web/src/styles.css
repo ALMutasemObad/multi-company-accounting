@@ -1840,6 +1840,12 @@ h1, h2, h3, .brand strong { font-family: "Cairo", "Noto Sans Devanagari", Tahoma
 /* ADR-132: payroll lists lead, and their add form opens from the list header. */
 .payroll-card-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
 .payroll-card-header h2 { margin: 0; }
+.payroll-bank-form fieldset { display: grid; grid-template-columns: minmax(220px, 1fr) minmax(180px, 1fr); gap: 10px; align-items: end; margin: 0; padding: 0; border: 0; }
+.payroll-bank-form .toolbar { grid-column: 1 / -1; }
+.payroll-bank-form input { width: 100%; }
+.payroll-bank-file { display: grid; gap: 8px; margin-block-start: 16px; padding-block-start: 14px; border-top: 1px solid var(--line); }
+.payroll-bank-file h3, .payroll-bank-file p { margin: 0; }
+@media (max-width: 700px) { .payroll-bank-form fieldset { grid-template-columns: 1fr; } }
 
 /* ADR-131: a confirmation always sits above the dialog it was opened from. */
 .modal-backdrop:has(> .modal.action-dialog) { z-index: 110; }
