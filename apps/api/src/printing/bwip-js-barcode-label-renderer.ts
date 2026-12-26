@@ -105,3 +105,8 @@ export class BwipJsBarcodeLabelRenderer implements BarcodeLabelRendererPort {
     }
   }
 }
+
+/** ADR-150: the ZATCA e-invoice QR as an SVG vector, for the archived invoice PDF. */
+export function renderEInvoiceQrSvg(payload: string): string {
+  return toSVG({ bcid: "qrcode", text: payload, backgroundcolor: "FFFFFF", barcolor: "000000" });
+}
