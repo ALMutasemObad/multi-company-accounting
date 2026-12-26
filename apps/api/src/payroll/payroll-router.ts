@@ -89,16 +89,28 @@ export function createPayrollRouter(auth: AuthService, payroll: PayrollService, 
     response.json(await bankService().removeAccount(context, id.parse(request.params.employeeId),
       { ...bodies.removePayrollBankAccount.parse(request.body), idempotencyKey: key(request) }));
   });
+  // ADR-112: the establishment details of the Wages Protection System file.
+  router.get("/payroll/wps-settings", async (request, response) => {
+    const context = await authorize(request, "payroll.runs.manage");
+    response.set("Cache-Control", "no-store").json(await bankService().getWpsSettings(context));
+  });
+  router.put("/payroll/wps-settings", async (request, response) => {
+    const context = await authorize(request, "payroll.runs.manage", true);
+    response.set("Cache-Control", "no-store").json(await bankService().setWpsSettings(context,
+      { ...bodies.setPayrollWpsSettings.parse(request.body), idempotencyKey: key(request) }));
+  });
   router.get("/payroll/runs/:runId/bank-file", async (request, response) => {
     const context = await authorize(request, "payroll.runs.manage");
     response.set("Cache-Control", "no-store").json(await bankService().readiness(context, id.parse(request.params.runId)));
   });
   router.get("/payroll/runs/:runId/bank-file/export/:format", async (request, response) => {
     const context = await authorize(request, "payroll.runs.manage");
-    const format = z.enum(["csv", "xlsx"]).parse(request.params.format);
-    const exported = await bankService().exportFile(context, id.parse(request.params.runId), format);
+    const format = z.enum(["csv", "xlsx", "wps"]).parse(request.params.format);
+    const { valueDate } = z.object({ valueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/u).optional() }).parse(request.query);
+    const exported = await bankService().exportFile(context, id.parse(request.params.runId), format, { valueDate });
     response.setHeader("Cache-Control", "no-store");
-    response.setHeader("Content-Type", format === "csv" ? "text/csv; charset=utf-8" : "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+    response.setHeader("Content-Type", format === "csv" ? "text/csv; charset=utf-8" : format === "wps" ? "text/plain; charset=utf-8"
+      : "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
     response.setHeader("Content-Disposition", `attachment; filename="${exported.filename}"`);
     response.send(exported.content);
   });

@@ -759,6 +759,7 @@ model Company {
   payrollAgreements                 PayrollPayAgreement[]
   payrollRuns                       PayrollRun[]
   payrollBankAccounts               PayrollBankAccount[]
+  payrollWpsSetting                 PayrollWpsSetting?
   id                                BigInt                             @id @default(autoincrement()) @db.UnsignedBigInt
   organizationId                    BigInt                             @map("organization_id") @db.UnsignedBigInt
   baseCurrencyId                    BigInt                             @map("base_currency_id") @db.UnsignedBigInt
@@ -7324,4 +7325,19 @@ model PayrollBankAccount {
   @@unique([id, companyId])
   @@index([companyId])
   @@map("payroll_bank_accounts")
+}
+
+// ADR-112: the establishment details the Wages Protection System file header needs.
+model PayrollWpsSetting {
+  companyId           BigInt   @id @map("company_id") @db.UnsignedBigInt
+  debitIban           String   @map("debit_iban") @db.VarChar(34)
+  establishmentBankId String   @map("establishment_bank_id") @db.VarChar(10)
+  molEstablishmentId  String   @map("mol_establishment_id") @db.VarChar(15)
+  version             Int      @default(0) @db.UnsignedInt
+  updatedById         BigInt   @map("updated_by_id") @db.UnsignedBigInt
+  createdAt           DateTime @default(now()) @map("created_at")
+  updatedAt           DateTime @updatedAt @map("updated_at")
+  company             Company  @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@map("payroll_wps_settings")
 }

@@ -795,6 +795,7 @@ export function responseFor(url, method, headers = {}) {
   ] };
   if (pathname === "/attendance/day") return { ...list(attendanceDay), date: "2026-01-05", today: "2026-01-05", dayType: "WORKDAY", holidayName: null, closed: false };
   if (pathname === "/attendance/month") return { ...list(attendanceMonth), month: "2026-01", through: "2026-01-05", closable: false, closure: null };
+  if (pathname === "/payroll/wps-settings") return { data: null };
   if (pathname === "/payroll/capabilities") return { canReadPrivate: true, currencyCode: "SAR", currencyDecimals: 2 };
   if (pathname === "/payroll/agreements" || pathname === "/payroll/runs") return list([]);
   if (pathname === "/payroll/employees") return { data: [staffMember] };

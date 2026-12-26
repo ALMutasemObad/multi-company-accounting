@@ -2,7 +2,7 @@ openapi: 3.1.0
 jsonSchemaDialect: https://json-schema.org/draft/2020-12/schema
 info:
   title: Core Accounting MVP API
-  version: 1.105.0
+  version: 1.106.0
   description: 'مواصفات REST API للنواة المحاسبية القابلة للتوسع.
 
 
@@ -563,6 +563,47 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
         '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+  /payroll/wps-settings:
+    get:
+      tags: [Payroll]
+      operationId: getPayrollWpsSettings
+      summary: The establishment details of the Wages Protection System file (owner only)
+      description: 'ADR-112. data فارغة قبل أول حفظ.'
+      x-permission: payroll.runs.manage
+      security: [{ SessionCookie: [] }]
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      responses:
+        '200':
+          description: Successful response
+          content: { application/json: { schema: { $ref: '#/components/schemas/PayrollWpsSettingsResult' } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+    put:
+      tags: [Payroll]
+      operationId: setPayrollWpsSettings
+      summary: Save the establishment details of the Wages Protection System file
+      description: 'ADR-112. حساب الشركة المدين IBAN سعودي لبنك معروف، ورقم المنشأة لدى البنك، ورقم المنشأة في وزارة الموارد البشرية. expectedVersion يُترك عند أول حفظ.'
+      x-permission: payroll.runs.manage
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/SetPayrollWpsSettings' } } }
+      responses:
+        '200':
+          description: Successful response
+          content: { application/json: { schema: { $ref: '#/components/schemas/PayrollWpsSettingsResult' } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
   /payroll/runs/{runId}/bank-file:
     get:
       tags: [Payroll]
@@ -587,18 +628,20 @@ paths:
       tags: [Payroll]
       operationId: exportPayrollBankFile
       summary: Download the bank transfer file of a posted run
-      description: 'ADR-111. صف لكل موظف صافي أجره أكبر من صفر: رقم الموظف واسم المستفيد وIBAN ورمز البنك والمبلغ والعملة والمرجع. يرفض إذا نقص حساب أي موظف. لا يحوّل مالًا ولا ينتج ملف حماية الأجور (مدد).'
+      description: 'ADR-111 وADR-112. csv وxlsx: صف لكل موظف صافي أجره أكبر من صفر: رقم الموظف واسم المستفيد وIBAN ورمز البنك والمبلغ والعملة والمرجع. wps: ملف أجور نظام حماية الأجور (نص مفصول بـ TAB) بترويسة المنشأة وسجل لكل موظف، ويحتاج إعدادات المنشأة ورقم هوية كل موظف. يرفض إذا نقص حساب أي موظف. لا يحوّل مالًا.'
       x-permission: payroll.runs.manage
       security: [{ SessionCookie: [] }]
       parameters:
       - $ref: '#/components/parameters/RequestId'
       - { name: runId, in: path, required: true, schema: { type: string, format: uuid } }
-      - { name: format, in: path, required: true, schema: { type: string, enum: [csv, xlsx] } }
+      - { name: format, in: path, required: true, schema: { type: string, enum: [csv, xlsx, wps] } }
+      - { name: valueDate, in: query, required: false, description: 'تاريخ القيمة لملف wps، اليوم أو بعده؛ اليوم إن تُرك.', schema: { type: string, format: date } }
       responses:
         '200':
           description: The file
           content:
             text/csv: { schema: { type: string } }
+            text/plain: { schema: { type: string } }
             application/vnd.openxmlformats-officedocument.spreadsheetml.sheet: { schema: { type: string, format: binary } }
         '400': { $ref: '#/components/responses/ValidationError' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
@@ -22333,12 +22376,13 @@ components:
     PayrollBankAccountSummary:
       type: object
       additionalProperties: false
-      required: [id, ibanLast4, bankCode, beneficiaryName, version, updatedAt]
+      required: [id, ibanLast4, bankCode, beneficiaryName, nationalIdSet, version, updatedAt]
       properties:
         id: { type: string, format: uuid }
         ibanLast4: { type: string, pattern: '^[A-Z0-9]{4}$' }
         bankCode: { type: string }
         beneficiaryName: { type: string }
+        nationalIdSet: { type: boolean, description: 'ADR-112. هل حُفظ رقم الهوية أو الإقامة؛ لا يُعاد الرقم.' }
         version: { type: integer, minimum: 0 }
         updatedAt: { type: string, format: date-time }
     PayrollBankAccountList:
@@ -22367,6 +22411,7 @@ components:
       properties:
         iban: { type: string, minLength: 15, maxLength: 42, writeOnly: true }
         beneficiaryName: { type: [string, 'null'], maxLength: 140 }
+        nationalId: { type: [string, 'null'], minLength: 10, maxLength: 12, writeOnly: true, description: 'ADR-112. رقم الهوية الوطنية أو الإقامة لملف حماية الأجور؛ يُحفظ مشفرًا. تركه يبقي المحفوظ، وnull يحذفه.' }
         expectedVersion: { type: integer, minimum: 0 }
     RemovePayrollBankAccount:
       type: object
@@ -22377,18 +22422,19 @@ components:
     PayrollBankAccountResult:
       type: object
       additionalProperties: false
-      required: [id, employeeId, ibanLast4, bankCode, beneficiaryName, version]
+      required: [id, employeeId, ibanLast4, bankCode, beneficiaryName, nationalIdSet, version]
       properties:
         id: { type: string, format: uuid }
         employeeId: { type: string, format: uuid }
         ibanLast4: { type: string }
         bankCode: { type: string }
         beneficiaryName: { type: string }
+        nationalIdSet: { type: boolean }
         version: { type: integer, minimum: 0 }
     PayrollBankFileReadiness:
       type: object
       additionalProperties: false
-      required: [runId, period, currencyCode, employeeCount, total, ready, missing]
+      required: [runId, period, currencyCode, employeeCount, total, ready, missing, wps]
       properties:
         runId: { type: string, format: uuid }
         period: { type: string, pattern: '^[0-9]{4}-[0-9]{2}$' }
@@ -22406,6 +22452,55 @@ components:
               employeeId: { type: string, format: uuid }
               employeeNumber: { type: string }
               nameAr: { type: string }
+        wps:
+          type: object
+          additionalProperties: false
+          description: 'ADR-112. هل يمكن إنتاج ملف حماية الأجور، وما ينقصه.'
+          required: [settingsReady, currencyIsSar, ready, issues]
+          properties:
+            settingsReady: { type: boolean }
+            currencyIsSar: { type: boolean }
+            ready: { type: boolean }
+            issues:
+              type: array
+              items:
+                type: object
+                additionalProperties: false
+                required: [employeeId, employeeNumber, nameAr, reason]
+                properties:
+                  employeeId: { type: string, format: uuid }
+                  employeeNumber: { type: string }
+                  nameAr: { type: string }
+                  reason: { type: string, enum: [NATIONAL_ID_MISSING, IBAN_NOT_SAUDI, BANK_UNKNOWN, NAME_LANGUAGE] }
+    SetPayrollWpsSettings:
+      type: object
+      additionalProperties: false
+      required: [debitIban, establishmentBankId, molEstablishmentId]
+      properties:
+        debitIban: { type: string, minLength: 24, maxLength: 34 }
+        establishmentBankId: { type: string, minLength: 1, maxLength: 10, description: رقم المنشأة المسجل لدى البنك. }
+        molEstablishmentId: { type: string, minLength: 2, maxLength: 20, description: رقم المنشأة في وزارة الموارد البشرية (رمز مكتب العمل والرقم التسلسلي). }
+        expectedVersion: { type: integer, minimum: 0 }
+    PayrollWpsSettings:
+      type: object
+      additionalProperties: false
+      required: [debitIban, bankId, establishmentBankId, molEstablishmentId, version, updatedAt]
+      properties:
+        debitIban: { type: string }
+        bankId: { type: [string, 'null'], description: معرف البنك في سريع، مأخوذ من الحساب المدين. }
+        establishmentBankId: { type: string }
+        molEstablishmentId: { type: string }
+        version: { type: integer, minimum: 0 }
+        updatedAt: { type: string, format: date-time }
+    PayrollWpsSettingsResult:
+      type: object
+      additionalProperties: false
+      required: [data]
+      properties:
+        data:
+          oneOf:
+          - { $ref: '#/components/schemas/PayrollWpsSettings' }
+          - { type: 'null' }
     EndPayrollAgreement: {"type":"object","additionalProperties":false,"required":["expectedVersion","endsBefore"],"properties":{"expectedVersion":{"type":"integer","minimum":0},"endsBefore":{"type":"string","format":"date"}}}
     PayrollRun: {"type":"object","additionalProperties":false,"required":["id","periodStart","periodEndExclusive","status","version","employeeCount","makerUserId","approvedByUserId"],"properties":{"id":{"type":"string","format":"uuid"},"periodStart":{"type":"string","format":"date"},"periodEndExclusive":{"type":"string","format":"date"},"status":{"type":"string","enum":["DRAFT","CALCULATED","AWAITING_APPROVAL","APPROVED","POSTED"]},"version":{"type":"integer","minimum":0},"employeeCount":{"type":"integer","minimum":0},"makerUserId":{"type":"string"},"approvedByUserId":{"type":["string","null"]}}}
     PayrollRunList: {"type":"object","additionalProperties":false,"required":["data","meta"],"properties":{"data":{"type":"array","items":{"$ref":"#/components/schemas/PayrollRun"}},"meta":{"$ref":"#/components/schemas/PaginationMeta"}}}
