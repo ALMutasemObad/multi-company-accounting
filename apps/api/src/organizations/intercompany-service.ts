@@ -255,8 +255,9 @@ export class IntercompanyService {
 
   /** Group companies the user is actively assigned to; membership alone shows none. */
   private async accessibleCompanies(userId: bigint, organizationId: bigint): Promise<OrganizationCompanyDirectoryItem[]> {
+    const groupCompanyIds = await this.dependencies.tenant.organizationCompanyIds(organizationId);
     const assignments = await this.prisma.userCompany.findMany({
-      where: { userId, isActive: true, user: { isActive: true } },
+      where: { userId, companyId: { in: groupCompanyIds }, isActive: true, user: { isActive: true } },
       select: { companyId: true },
       orderBy: { companyId: "asc" },
     });
