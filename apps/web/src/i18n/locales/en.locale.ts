@@ -5585,7 +5585,20 @@ export const localeDictionary = {
   "consolidation.netIncome": "Consolidated net profit",
   "consolidation.currentEarnings": "Unclosed retained earnings (consolidated)",
   "errors.CONSOLIDATION_CURRENCY_NOT_AVAILABLE": "None of your companies uses this currency.",
-  "errors.CONSOLIDATION_INVALID_RANGE": "The start date is after the end date."
+  "errors.CONSOLIDATION_INVALID_RANGE": "The start date is after the end date.",
+  "autoReorder.title": "Automatic reorder",
+  "autoReorder.description": "When it is on, the system watches every stock decrease. When an item reaches its minimum in a warehouse, it adds the item to one draft purchase request for that warehouse, with the reorder quantity or the shortfall up to the minimum. Items already requested or ordered are left out. The system never creates purchase orders or commits money; the draft waits for your review and approval.",
+  "autoReorder.on": "On",
+  "autoReorder.off": "Off",
+  "autoReorder.turnOn": "Turn on automatic reorder",
+  "autoReorder.turnOff": "Turn off automatic reorder",
+  "autoReorder.turnedOn": "Automatic reorder is on. The system is checking the warehouses now and will prepare draft purchase requests in a moment.",
+  "autoReorder.turnedOff": "Automatic reorder is off. Existing drafts stay as they are.",
+  "autoReorder.lastChange": "Last changed by {name}, {date}. Automatic requests are recorded under this person.",
+  "autoReorder.needsPermissions": "Changing this needs both the item management and purchase request management permissions.",
+  "autoReorder.loadError": "Could not load the automatic reorder setting.",
+  "purchaseRequests.source.AUTO_REORDER": "Automatic",
+  "purchaseRequests.autoReorderHint": "Created by the system for items that reached their minimum. Review the quantities and prices, then send it for approval."
 } as const;
 
 const locale = { metadata: localeMetadata, dictionary: localeDictionary } satisfies LocaleDefinition;

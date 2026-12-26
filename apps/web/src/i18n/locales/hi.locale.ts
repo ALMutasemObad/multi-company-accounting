@@ -5585,7 +5585,20 @@ export const localeDictionary = {
   "consolidation.netIncome": "समेकित शुद्ध लाभ",
   "consolidation.currentEarnings": "असमापित संचित लाभ (समेकित)",
   "errors.CONSOLIDATION_CURRENCY_NOT_AVAILABLE": "आपकी किसी कंपनी की यह मुद्रा नहीं है।",
-  "errors.CONSOLIDATION_INVALID_RANGE": "आरंभ तारीख अंतिम तारीख के बाद है।"
+  "errors.CONSOLIDATION_INVALID_RANGE": "आरंभ तारीख अंतिम तारीख के बाद है।",
+  "autoReorder.title": "स्वचालित पुनः ऑर्डर",
+  "autoReorder.description": "चालू होने पर सिस्टम स्टॉक की हर कमी पर नज़र रखता है। जब कोई आइटम किसी गोदाम में अपनी न्यूनतम सीमा तक पहुँचता है, तो सिस्टम उसे उस गोदाम के एक मसौदा ख़रीद अनुरोध में पुनः ऑर्डर मात्रा या न्यूनतम तक की कमी के साथ स्वयं जोड़ देता है। पहले से अनुरोधित या ऑर्डर किए गए आइटम नहीं जोड़े जाते। सिस्टम कभी ख़रीद आदेश नहीं बनाता और न कोई वित्तीय प्रतिबद्धता करता है; मसौदा आपकी समीक्षा और अनुमोदन की प्रतीक्षा करता है।",
+  "autoReorder.on": "चालू",
+  "autoReorder.off": "बंद",
+  "autoReorder.turnOn": "स्वचालित पुनः ऑर्डर चालू करें",
+  "autoReorder.turnOff": "स्वचालित पुनः ऑर्डर बंद करें",
+  "autoReorder.turnedOn": "स्वचालित पुनः ऑर्डर चालू हो गया। सिस्टम अभी गोदामों की जाँच कर रहा है और कुछ ही क्षणों में मसौदा ख़रीद अनुरोध तैयार करेगा।",
+  "autoReorder.turnedOff": "स्वचालित पुनः ऑर्डर बंद हो गया। मौजूदा मसौदे जैसे हैं वैसे ही रहेंगे।",
+  "autoReorder.lastChange": "अंतिम बदलाव: {name}, {date}। स्वचालित अनुरोध इसी व्यक्ति के नाम दर्ज होते हैं।",
+  "autoReorder.needsPermissions": "इसे बदलने के लिए आइटम प्रबंधन और ख़रीद अनुरोध प्रबंधन दोनों अनुमतियाँ चाहिए।",
+  "autoReorder.loadError": "स्वचालित पुनः ऑर्डर सेटिंग लोड नहीं हो सकी।",
+  "purchaseRequests.source.AUTO_REORDER": "स्वचालित",
+  "purchaseRequests.autoReorderHint": "न्यूनतम सीमा तक पहुँचे आइटमों के लिए सिस्टम ने स्वयं बनाया। मात्राएँ और क़ीमतें जाँचें, फिर अनुमोदन के लिए भेजें।"
 } as const;
 
 const locale = { metadata: localeMetadata, dictionary: localeDictionary } satisfies LocaleDefinition;

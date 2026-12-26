@@ -2,7 +2,7 @@ openapi: 3.1.0
 jsonSchemaDialect: https://json-schema.org/draft/2020-12/schema
 info:
   title: Core Accounting MVP API
-  version: 1.102.0
+  version: 1.103.0
   description: 'مواصفات REST API للنواة المحاسبية القابلة للتوسع.
 
 
@@ -12996,6 +12996,50 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+        '500': { $ref: '#/components/responses/InternalError' }
+      x-permission: inventory_catalog.manage
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+  /inventory-auto-reorder-settings:
+    get:
+      tags: [Inventory]
+      summary: إعداد إعادة الطلب التلقائية للشركة
+      description: ADR-123. مطفأ افتراضيًا. حين يعمل ينشئ النظام بنفسه مسودة طلب شراء واحدة لكل مستودع بالأصناف التي بلغت حدها الأدنى (ADR-062) بعد كل نقص في المخزون، ولا ينشئ أوامر شراء ولا أي التزام مالي.
+      operationId: getInventoryAutoReorderSettings
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      responses:
+        '200':
+          description: الإعداد الحالي
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/InventoryAutoReorderSettings' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/InternalError' }
+      x-permission: inventory_catalog.view
+      security: [{ SessionCookie: [] }]
+    put:
+      tags: [Inventory]
+      summary: تشغيل إعادة الطلب التلقائية أو إيقافها
+      description: ADR-123. يحتاج أيضًا صلاحية purchase_requests.manage لأن الإعداد يجعل النظام ينشئ طلبات شراء، ويُسجَّل من غيّره طالبًا لتلك الطلبات. التشغيل يجدول فحصًا لكل مستودع نشط له حدود إعادة طلب. يكتب سجل تدقيق.
+      operationId: updateInventoryAutoReorderSettings
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/InventoryAutoReorderSettingsUpdateRequest' }
+      responses:
+        '200':
+          description: تم حفظ الإعداد
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/InventoryAutoReorderSettings' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
         '500': { $ref: '#/components/responses/InternalError' }
       x-permission: inventory_catalog.manage
       security: [{ SessionCookie: [], CsrfToken: [] }]
@@ -29235,6 +29279,27 @@ components:
         pending: { type: boolean }
         approvedThroughEngine: { type: boolean }
         approvedVarianceValueBase: { type: [string, 'null'], pattern: '^\d+\.\d{4}$' }
+    InventoryAutoReorderSettings:
+      type: object
+      additionalProperties: false
+      required: [enabled, version, updatedAt, updatedBy]
+      properties:
+        enabled: { type: boolean }
+        version: { type: integer, minimum: 0, description: صفر يعني أن الإعداد لم يُحفظ قط (مطفأ). }
+        updatedAt: { type: [string, 'null'], format: date-time }
+        updatedBy:
+          type: [object, 'null']
+          additionalProperties: false
+          required: [id, displayName]
+          description: من غيّر الإعداد آخر مرة، ويُسجَّل طالبًا للطلبات التلقائية.
+          properties: { id: { type: string }, displayName: { type: string } }
+    InventoryAutoReorderSettingsUpdateRequest:
+      type: object
+      additionalProperties: false
+      required: [enabled, version]
+      properties:
+        enabled: { type: boolean }
+        version: { type: integer, minimum: 0 }
     InventoryCountSettings:
       type: object
       additionalProperties: false
@@ -30797,6 +30862,10 @@ components:
     PurchaseRequestStatus:
       type: string
       enum: [DRAFT, AWAITING_APPROVAL, APPROVED, ORDERED, CANCELLED]
+    PurchaseRequestSource:
+      type: string
+      enum: [MANUAL, REORDER_REPORT, AUTO_REORDER]
+      description: من أنشأ الطلب. AUTO_REORDER هو النظام نفسه (ADR-123)، وREORDER_REPORT ضغطة من تقرير ما دون الحد (ADR-106).
     PurchaseRequestLineRequest:
       type: object
       additionalProperties: false
@@ -30859,12 +30928,13 @@ components:
     PurchaseRequest:
       type: object
       additionalProperties: false
-      required: [id, publicId, code, status, requestDate, neededBy, warehouse, suggestedSupplier, purpose, estimatedTotal, requestedBy, submittedAt, approvedBy, approvedAt, lastRejectionReason, purchaseOrder, orderedAt, cancelledAt, cancelReason, version, lines]
+      required: [id, publicId, code, status, source, requestDate, neededBy, warehouse, suggestedSupplier, purpose, estimatedTotal, requestedBy, submittedAt, approvedBy, approvedAt, lastRejectionReason, purchaseOrder, orderedAt, cancelledAt, cancelReason, version, lines]
       properties:
         id: { type: string }
         publicId: { type: string, format: uuid, description: Use as subjectId when sending the request for approval. }
         code: { type: string }
         status: { $ref: '#/components/schemas/PurchaseRequestStatus' }
+        source: { $ref: '#/components/schemas/PurchaseRequestSource' }
         requestDate: { type: string, format: date }
         neededBy: { type: [string, 'null'], format: date }
         warehouse: { type: [object, 'null'], additionalProperties: false, required: [id, code, nameAr], properties: { id: { type: string }, code: { type: string }, nameAr: { type: string } } }

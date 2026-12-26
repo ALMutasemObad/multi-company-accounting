@@ -5585,7 +5585,20 @@ export const localeDictionary = {
   "consolidation.netIncome": "صافي الربح الموحد",
   "consolidation.currentEarnings": "الأرباح المتراكمة غير المقفلة (موحدة)",
   "errors.CONSOLIDATION_CURRENCY_NOT_AVAILABLE": "لا توجد شركة متاحة لك بهذه العملة.",
-  "errors.CONSOLIDATION_INVALID_RANGE": "تاريخ البداية بعد تاريخ النهاية."
+  "errors.CONSOLIDATION_INVALID_RANGE": "تاريخ البداية بعد تاريخ النهاية.",
+  "autoReorder.title": "إعادة الطلب التلقائية",
+  "autoReorder.description": "عند تشغيلها يتابع النظام كل نقص في المخزون، فإذا بلغ صنف حده الأدنى في مستودع أضافه بنفسه إلى مسودة طلب شراء واحدة لذلك المستودع بكمية إعادة الطلب أو بالنقص عن الحد. لا يُضاف صنف مطلوب أو مأمور به من قبل، ولا ينشئ النظام أوامر شراء ولا أي التزام مالي؛ المسودة تنتظر مراجعتكم واعتمادها.",
+  "autoReorder.on": "تعمل",
+  "autoReorder.off": "متوقفة",
+  "autoReorder.turnOn": "تشغيل إعادة الطلب التلقائية",
+  "autoReorder.turnOff": "إيقاف إعادة الطلب التلقائية",
+  "autoReorder.turnedOn": "شُغّلت إعادة الطلب التلقائية. سيراجع النظام المستودعات الآن ويجهز مسودات طلبات الشراء خلال لحظات.",
+  "autoReorder.turnedOff": "أُوقفت إعادة الطلب التلقائية. المسودات الموجودة تبقى كما هي.",
+  "autoReorder.lastChange": "آخر تغيير: {name}، {date}. تُسجَّل الطلبات التلقائية باسمه.",
+  "autoReorder.needsPermissions": "تغيير الإعداد يحتاج صلاحيتي إدارة الأصناف وإدارة طلبات الشراء.",
+  "autoReorder.loadError": "تعذر تحميل إعداد إعادة الطلب التلقائية.",
+  "purchaseRequests.source.AUTO_REORDER": "تلقائي",
+  "purchaseRequests.autoReorderHint": "أنشأه النظام تلقائيًا لأصناف بلغت حدها الأدنى. راجع الكميات والأسعار ثم أرسله للاعتماد."
 } as const;
 
 const locale = { metadata: localeMetadata, dictionary: localeDictionary } satisfies LocaleDefinition;

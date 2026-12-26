@@ -5585,7 +5585,20 @@ export const localeDictionary = {
   "consolidation.netIncome": "مربوط خالص منافع",
   "consolidation.currentEarnings": "غیر بند شدہ جمع شدہ منافع (مربوط)",
   "errors.CONSOLIDATION_CURRENCY_NOT_AVAILABLE": "آپ کی کسی کمپنی کی یہ کرنسی نہیں۔",
-  "errors.CONSOLIDATION_INVALID_RANGE": "شروع کی تاریخ آخری تاریخ کے بعد ہے۔"
+  "errors.CONSOLIDATION_INVALID_RANGE": "شروع کی تاریخ آخری تاریخ کے بعد ہے۔",
+  "autoReorder.title": "خودکار دوبارہ آرڈر",
+  "autoReorder.description": "فعال ہونے پر نظام اسٹاک کی ہر کمی پر نظر رکھتا ہے۔ جب کوئی آئٹم کسی گودام میں اپنی کم از کم حد تک پہنچ جائے تو نظام اسے اس گودام کی ایک مسودہ خریداری درخواست میں دوبارہ آرڈر کی مقدار یا حد تک کمی کے ساتھ خود شامل کر دیتا ہے۔ پہلے سے درخواست شدہ یا آرڈر شدہ آئٹم شامل نہیں ہوتے۔ نظام کبھی خریداری آرڈر نہیں بناتا اور نہ کوئی مالی وابستگی کرتا ہے؛ مسودہ آپ کے جائزے اور منظوری کا منتظر رہتا ہے۔",
+  "autoReorder.on": "فعال",
+  "autoReorder.off": "بند",
+  "autoReorder.turnOn": "خودکار دوبارہ آرڈر فعال کریں",
+  "autoReorder.turnOff": "خودکار دوبارہ آرڈر بند کریں",
+  "autoReorder.turnedOn": "خودکار دوبارہ آرڈر فعال ہو گیا۔ نظام ابھی گوداموں کا جائزہ لے کر چند لمحوں میں مسودہ خریداری درخواستیں تیار کرے گا۔",
+  "autoReorder.turnedOff": "خودکار دوبارہ آرڈر بند ہو گیا۔ موجودہ مسودے جوں کے توں رہیں گے۔",
+  "autoReorder.lastChange": "آخری تبدیلی: {name}، {date}۔ خودکار درخواستیں اسی کے نام درج ہوتی ہیں۔",
+  "autoReorder.needsPermissions": "اس ترتیب کو بدلنے کے لیے آئٹم انتظام اور خریداری درخواست انتظام دونوں اجازتیں درکار ہیں۔",
+  "autoReorder.loadError": "خودکار دوبارہ آرڈر کی ترتیب لوڈ نہیں ہو سکی۔",
+  "purchaseRequests.source.AUTO_REORDER": "خودکار",
+  "purchaseRequests.autoReorderHint": "نظام نے کم از کم حد تک پہنچنے والے آئٹمز کے لیے خود بنایا۔ مقداریں اور قیمتیں دیکھیں، پھر منظوری کے لیے بھیجیں۔"
 } as const;
 
 const locale = { metadata: localeMetadata, dictionary: localeDictionary } satisfies LocaleDefinition;

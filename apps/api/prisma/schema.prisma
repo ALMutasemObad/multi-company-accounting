@@ -750,6 +750,7 @@ model Currency {
 
 model Company {
   inventoryCountSettings            InventoryCountSettings?
+  inventoryAutoReorderSettings      InventoryAutoReorderSettings?
   payrollScope                      PayrollCompanyScope?
   payrollAgreements                 PayrollPayAgreement[]
   payrollRuns                       PayrollRun[]
@@ -1034,6 +1035,7 @@ model CompanyAddress {
 
 model User {
   inventoryCountSettingsUpdated        InventoryCountSettings[]           @relation("InventoryCountSettingsUpdatedBy")
+  inventoryAutoReorderSettingsUpdated  InventoryAutoReorderSettings[]     @relation("InventoryAutoReorderSettingsUpdatedBy")
   payrollAgreementsCreated             PayrollPayAgreement[]              @relation("PayrollAgreementCreator")
   payrollRunsPrepared                  PayrollRun[]                       @relation("PayrollRunMaker")
   payrollRunsApproved                  PayrollRun[]                       @relation("PayrollRunApprover")
@@ -4025,6 +4027,23 @@ model InventoryReorderLevel {
   @@map("inventory_reorder_levels")
 }
 
+/// ADR-123: a company opts in to automatic reorder. Off by default (no row means off).
+/// The person who last changed it is recorded as the requester of the draft
+/// purchase requests the system makes while it is on.
+model InventoryAutoReorderSettings {
+  companyId   BigInt   @id @map("company_id") @db.UnsignedBigInt
+  enabled     Boolean  @default(false)
+  version     Int      @default(0) @db.UnsignedInt
+  updatedById BigInt   @map("updated_by_id") @db.UnsignedBigInt
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+  company     Company  @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  updatedBy   User     @relation("InventoryAutoReorderSettingsUpdatedBy", fields: [updatedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([updatedById])
+  @@map("inventory_auto_reorder_settings")
+}
+
 // ADR-063: an item's default bin location and shelf in a warehouse. Master
 // data only: it fills new stock-count lines and sorts count sheets; it
 // creates no movement, balance change, or journal entry. At least one of
@@ -5807,6 +5826,13 @@ model PurchaseReceiptLine {
   @@map("purchase_receipt_lines")
 }
 
+/// ADR-123: who made the request. AUTO_REORDER is the system (automatic reorder).
+enum PurchaseRequestSource {
+  MANUAL
+  REORDER_REPORT
+  AUTO_REORDER
+}
+
 enum PurchaseRequestStatus {
   DRAFT
   AWAITING_APPROVAL
@@ -5822,6 +5848,7 @@ model PurchaseRequest {
   companyId                BigInt                @map("company_id") @db.UnsignedBigInt
   code                     String                @db.VarChar(40)
   status                   PurchaseRequestStatus @default(DRAFT)
+  source                   PurchaseRequestSource @default(MANUAL)
   requestDate              DateTime              @map("request_date") @db.Date
   neededBy                 DateTime?             @map("needed_by") @db.Date
   warehouseId              BigInt?               @map("warehouse_id") @db.UnsignedBigInt
@@ -5853,6 +5880,7 @@ model PurchaseRequest {
   @@unique([id, companyId])
   @@unique([purchaseOrderId, companyId])
   @@index([companyId, status, requestDate, id])
+  @@index([companyId, source, status, warehouseId])
   @@index([warehouseId, companyId])
   @@index([suggestedSupplierId, companyId])
   @@index([requestedById])

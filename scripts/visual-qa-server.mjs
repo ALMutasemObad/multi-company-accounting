@@ -798,6 +798,7 @@ export function responseFor(url, method, headers = {}) {
   if (pathname === "/payroll/capabilities") return { canReadPrivate: true, currencyCode: "SAR", currencyDecimals: 2 };
   if (pathname === "/payroll/agreements" || pathname === "/payroll/runs") return list([]);
   if (pathname === "/payroll/employees") return { data: [staffMember] };
+  if (pathname === "/inventory-auto-reorder-settings") return { enabled: false, version: 0, updatedAt: null, updatedBy: null };
   if (pathname === "/purchase-requests" || pathname === "/purchase-orders" || pathname === "/approval-requests") return list([]);
   if (pathname === "/employee-advances") return list(employeeAdvances);
   if (pathname === "/employee-advances/balances") return { data: [{ employee: staffMember, currency: { code: "SAR", decimals: 2 }, openCount: 1, outstandingAmount: "600.0000", earliestDueOn: "2026-01-31" }] };

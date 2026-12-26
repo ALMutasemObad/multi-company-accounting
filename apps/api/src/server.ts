@@ -33,7 +33,7 @@ import { createCompanyProvisioningService } from './composition/create-company-p
 import { createRegistrationOwnerPorts } from './composition/create-registration-owner-ports.js';
 import { RegistrationService } from './registration/registration-service.js';
 import { DevelopmentRegistrationMailer, ResendRegistrationMailer } from './registration/registration-mailer.js';
-import { PASSWORD_RESET_REQUESTED, PrismaOutboxAppender, REGISTRATION_VERIFICATION_REQUESTED, type OutboxHandler } from './outbox/outbox.js';
+import { INVENTORY_REORDER_POINT_REACHED, PASSWORD_RESET_REQUESTED, PrismaOutboxAppender, REGISTRATION_VERIFICATION_REQUESTED, type OutboxHandler } from './outbox/outbox.js';
 import { OutboxWorker } from './outbox/outbox-worker.js';
 import { RegistrationVerificationHandler } from './registration/registration-verification-handler.js';
 import { PasswordResetService } from './auth/password-reset-service.js';
@@ -62,6 +62,8 @@ import { PrismaInventoryAgingReportPort } from './inventory/inventory-aging-repo
 import { InventoryBinLocationService } from './inventory/bin-locations/bin-location-service.js';
 import { InventoryReorderLevelService } from './inventory/reorder-levels/reorder-level-service.js';
 import { InventoryPurchaseReplenishmentAdapter } from './inventory/reorder-levels/purchase-replenishment-adapter.js';
+import { AutoReorderSettingsService } from './inventory/reorder-levels/auto-reorder-settings-service.js';
+import { AutoReorderHandler } from './purchases/auto-reorder-handler.js';
 import { InventoryAbcReportService } from './inventory/abc-report/abc-report-service.js';
 import { InventoryStockCardService } from './inventory/stock-card/stock-card-service.js';
 import { BankStatementParser } from './treasury/reconciliation/bank-statement-parser.js';
@@ -365,6 +367,8 @@ const posSettings = new PosSettingsService(database, posShiftTreasury);
 const pos = new PosService(database, salesInvoices, receipts, posSaleQueries, { credits: salesInvoices, refunds: receipts, detail: posSaleQueries }, posSettings);
 const purchaseOrders = new PurchaseOrderService(database, purchaseInvoices);
 const purchaseRequests = new PurchaseRequestService(database, purchaseOrders, new InventoryPurchaseReplenishmentAdapter());
+// ADR-123: the worker reads its handler map on each claim, so registering here is in time.
+outboxHandlers.set(INVENTORY_REORDER_POINT_REACHED, new AutoReorderHandler(purchaseRequests).handle);
 const salesOrders = new SalesOrderService(database, salesInvoices);
 const branches = new BranchService(database);
 const branchAccess = new BranchAccessService(database);
@@ -557,6 +561,7 @@ async function startServer() {
     inventoryAgingReport,
     inventoryBinLocations: new InventoryBinLocationService(database),
     inventoryReorderLevels: new InventoryReorderLevelService(database),
+    inventoryAutoReorderSettings: new AutoReorderSettingsService(database, outboxAppender),
     inventoryAbcReport: new InventoryAbcReportService(database, userBranchScope),
     inventoryStockCard: new InventoryStockCardService(database),
     receipts,

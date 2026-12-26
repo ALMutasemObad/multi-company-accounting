@@ -156,7 +156,7 @@ describe.runIf(enabled)("draft purchase requests from the below-minimum report (
       .send({ ...input(), warehouseId: warehouseId.toString(), ...body });
 
     const created = await send("it-rpl-first").expect(201);
-    expect(created.body).toMatchObject({ coveredItemCount: 0, remainingItemCount: 0, request: { status: "DRAFT", estimatedTotal: "0.0000", warehouse: { code: "IT-RPL-W1" } } });
+    expect(created.body).toMatchObject({ coveredItemCount: 0, remainingItemCount: 0, request: { status: "DRAFT", source: "REORDER_REPORT", estimatedTotal: "0.0000", warehouse: { code: "IT-RPL-W1" } } });
     // 7.5 short of a unit sold whole becomes 8; the configured reorder quantity wins for the other item.
     expect(created.body.request.lines.map((line: { inventoryItemId: string; description: string; quantity: string }) => [line.inventoryItemId, line.description, line.quantity])).toEqual([
       [lowItemId.toString(), "صنف ناقص", "8.000000"],
