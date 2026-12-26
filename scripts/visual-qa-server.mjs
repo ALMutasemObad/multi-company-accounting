@@ -873,6 +873,7 @@ export function responseFor(url, method, headers = {}) {
     { id: "currency-usd", code: "USD", nameAr: "دولار أمريكي", nameEn: "US Dollar", decimals: 2, isBase: false, isCustom: false, isEnabled: false, latestExchangeRate: null, latestExchangeRateDate: null },
   ] };
   if (pathname === "/exchange-rates") return list([{ id: "rate-yer", currency: { id: "currency-yer", code: "YER", nameAr: "ريال يمني", nameEn: "Yemeni Rial" }, rateDate: "2026-08-21", rate: "0.00610000", source: "Visual QA", updatedAt: "2026-08-21T12:00:00.000Z", updatedBy: { id: "user-qa", displayName: "مدير النظام" } }]);
+  if (pathname === "/bank-reconciliation/settings") return { stage: "OFF", version: 0, updatedAt: null, environmentStage: "CLOSE", effectiveStage: "CLOSE" };
   if (pathname === "/bank-reconciliation/capabilities") return { enabled: true, stage: "CLOSE", canImport: true, canSuggest: true, canReview: true, canClose: true };
   if (pathname === "/cash-bank-accounts") return list([{ id: "bank-qa", ledgerAccountId: "1201", code: "CB-000001", nameAr: "الحساب البنكي التجريبي", nameEn: "Demo bank account", accountType: "BANK", bankName: "Test Bank", accountNumberMasked: "****2042", ibanMasked: null, isActive: true, version: 0, ledgerAccount: { id: "1201", code: "1120", nameAr: "البنوك", nameEn: "Banks" }, balance: { amount: "125430.7500", currencyCode: "SAR", asOf: "2026-08-21", scope: "COMPANY" }, sharedLedgerAccount: false }]);
   if (pathname === "/bank-statement-imports") return list([]);

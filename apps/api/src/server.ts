@@ -99,6 +99,7 @@ import { BranchService } from "./branches/branch-service.js";
 import { BranchAccessService } from "./branches/branch-access-service.js";
 import { ApprovalService } from './approvals/approval-service.js';
 import { PayrollService } from './payroll/payroll-service.js';
+import { PayrollBankService } from './payroll/payroll-bank-service.js';
 import { PayrollVault } from './payroll/payroll-vault.js';
 import { PayrollApprovalAdapter } from './payroll/payroll-approval-adapter.js';
 import { PayrollCompanyAdapter } from './companies/payroll-company-adapter.js';
@@ -427,6 +428,7 @@ const employeeAdvances = new EmployeeAdvanceService(
 );
 const payrollVault = PayrollVault.fromEnvironment(process.env);
 const payroll = payrollVault ? new PayrollService(database, new PayrollCompanyAdapter(), new PayrollOwnerAdapter(), new PayrollEmployeeAdapter(), payrollVault, { ...sourceFinancialPorts, advances: new PayrollAdvanceAdapter(employeeAdvances) }) : undefined;
+const payrollBank = payrollVault ? new PayrollBankService(database, new PayrollCompanyAdapter(), new PayrollOwnerAdapter(), new PayrollEmployeeAdapter(), payrollVault) : undefined;
 const accountingDefaultMappings = new AccountingDefaultMappingService(database);
 const fixedAssetDisposals = new FixedAssetDisposalService(database, accountReferenceLocks, accountQueries);
 const hrLeaveRequests = new HrLeaveRequestService(database);
@@ -540,6 +542,7 @@ async function startServer() {
     hrLeaveRequests, hrLeaveYears, hrHolidays,
     serviceCatalog,
     ...(payroll ? { payroll } : {}),
+    ...(payrollBank ? { payrollBank } : {}),
     employeeExpenses,
     employeeAdvances,
     attendance,
