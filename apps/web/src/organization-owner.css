@@ -109,3 +109,14 @@
 @media (max-width: 900px) {
   .organization-intercompany-form { grid-template-columns: 1fr; }
 }
+
+/* ADR-121: consolidated statements */
+.organization-consolidation > header { align-items: end; flex-wrap: wrap; gap: 12px; }
+.organization-consolidation-filters { display: flex; align-items: end; flex-wrap: wrap; gap: 10px; }
+.organization-consolidation-filters label { display: grid; gap: 6px; color: var(--muted); font-size: var(--organization-copy); font-weight: 700; }
+.organization-consolidation-note { margin: 0 20px 12px; color: var(--muted); font-size: var(--organization-copy); line-height: 1.7; }
+.organization-consolidation .data-table-wrap { --wrap-shadow: 0 0 0 transparent; border-width: 1px 0; border-radius: 0; }
+.organization-consolidation-total th,
+.organization-consolidation-total td { background: #eff5f2; font-weight: 700; }
+.organization-consolidation-net { display: flex; justify-content: space-between; gap: 12px; margin: 0; padding: 14px 20px 18px; color: var(--green-900); font-size: var(--organization-copy); }
+.organization-consolidation-warning { margin: 0 20px 12px; padding: 11px 13px; border: 1px solid #dccb95; border-radius: 11px; background: #fffaf0; color: #765818; font-size: var(--organization-copy); line-height: 1.7; }

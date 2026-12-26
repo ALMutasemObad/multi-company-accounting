@@ -180,6 +180,7 @@ import { CrmWorkforceAdapter } from './hr/crm-workforce-adapter.js';
 import { CrmCurrencyAdapter } from './companies/crm-currency-adapter.js';
 import { createOrganizationMembershipService } from './composition/create-organization-membership-service.js';
 import { createIntercompanyService } from './composition/create-intercompany-service.js';
+import { createConsolidationService } from './composition/create-consolidation-service.js';
 import { createGroupCompanyOnboardingService } from './composition/create-group-company-onboarding-service.js';
 import { AttendanceService } from './attendance/attendance-service.js';
 import { AttendanceWorkforceAdapter } from './hr/attendance-workforce-adapter.js';
@@ -507,6 +508,7 @@ async function startServer() {
     organizationMemberships: createOrganizationMembershipService(database),
     groupCompanyOnboarding: createGroupCompanyOnboardingService(database),
     intercompany: createIntercompanyService(database),
+    consolidation: createConsolidationService(database),
     workforceAccess,
     platformOperations,
     platformBilling,

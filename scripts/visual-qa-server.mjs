@@ -154,6 +154,41 @@ const intercompanyOverview = {
     { companyId: "1", counterpartyCompanyId: "503", companyNet: null, counterpartyNet: "-9800.0000", difference: null, status: "ONE_SIDED" },
   ],
 };
+const consolidatedAmounts = (ruh, jed) => [{ companyId: "1", amount: ruh }, { companyId: "502", amount: jed }];
+const consolidatedCompanies = [
+  { id: "1", code: "AFQ-RUH", name: "أفق الرياض", baseCurrencyCode: "SAR", included: true, exclusionReason: null },
+  { id: "502", code: "AFQ-JED", name: "أفق جدة", baseCurrencyCode: "SAR", included: true, exclusionReason: null },
+  { id: "503", code: "AFQ-DXB", name: "Afaq Dubai", baseCurrencyCode: "AED", included: false, exclusionReason: "CURRENCY" },
+];
+const consolidatedRow = (accountClass, code, nameAr, nameEn, ruh, jed, elimination, consolidated) => ({ accountClass, code, nameAr, nameEn, amounts: consolidatedAmounts(ruh, jed), elimination, consolidated });
+const consolidatedTotal = (ruh, jed, elimination, consolidated) => ({ companies: consolidatedAmounts(ruh, jed), elimination, consolidated });
+const consolidatedPosition = {
+  statement: "FINANCIAL_POSITION", dateFrom: null, currencyCode: "SAR", currencyOptions: ["AED", "SAR"], companies: consolidatedCompanies,
+  pairs: [{ companyId: "1", counterpartyCompanyId: "502", eliminated: true }, { companyId: "1", counterpartyCompanyId: "503", eliminated: false }],
+  rows: [
+    consolidatedRow("ASSET", "1100", "النقد", "Cash", "182000.0000", "64000.0000", "0.0000", "246000.0000"),
+    consolidatedRow("ASSET", "1200", "الذمم المدينة", "Receivables", "96500.0000", "31000.0000", "-48500.0000", "79000.0000"),
+    consolidatedRow("LIABILITY", "2100", "الذمم الدائنة", "Payables", "22000.0000", "61500.0000", "-48500.0000", "35000.0000"),
+    consolidatedRow("EQUITY", "3100", "رأس المال", "Capital", "200000.0000", "20000.0000", "0.0000", "220000.0000"),
+  ],
+  totals: {
+    ASSET: consolidatedTotal("278500.0000", "95000.0000", "-48500.0000", "325000.0000"),
+    LIABILITY: consolidatedTotal("22000.0000", "61500.0000", "-48500.0000", "35000.0000"),
+    EQUITY: consolidatedTotal("200000.0000", "20000.0000", "0.0000", "220000.0000"),
+    REVENUE: consolidatedTotal("120500.0000", "42000.0000", "-36500.0000", "126000.0000"),
+    EXPENSE: consolidatedTotal("64000.0000", "28500.0000", "-36500.0000", "56000.0000"),
+  },
+  netIncome: "70000.0000", intercompanyDifference: { balanceSheet: "0.0000", income: "0.0000" }, balanced: true,
+};
+const consolidatedIncome = {
+  ...consolidatedPosition, statement: "INCOME_STATEMENT",
+  rows: [
+    consolidatedRow("REVENUE", "4100", "إيرادات الخدمات", "Service revenue", "120500.0000", "42000.0000", "-36500.0000", "126000.0000"),
+    consolidatedRow("EXPENSE", "5100", "تكلفة الخدمات", "Cost of services", "64000.0000", "28500.0000", "-36500.0000", "56000.0000"),
+  ],
+  totals: { REVENUE: consolidatedPosition.totals.REVENUE, EXPENSE: consolidatedPosition.totals.EXPENSE },
+  intercompanyDifference: { balanceSheet: null, income: "0.0000" },
+};
 const organizationMembers = [
   { user: { id: "1", displayName: "مالك المجموعة", email: "owner@afaq.example", isActive: true }, role: "OWNER", isActive: true, version: 2, activeCompanyAccess: 3, createdAt: "2026-01-01T08:00:00.000Z", updatedAt: "2026-08-10T08:00:00.000Z" },
   { user: { id: "601", displayName: "مدير العمليات", email: "operations@afaq.example", isActive: true }, role: "ADMIN", isActive: true, version: 0, activeCompanyAccess: 2, createdAt: "2026-04-01T08:00:00.000Z", updatedAt: "2026-04-01T08:00:00.000Z" },
@@ -675,6 +710,8 @@ export function responseFor(url, method, headers = {}) {
     period: { ...organizationDashboard.period, days: Number(url.searchParams.get("days") ?? 30) },
   };
   if (pathname === "/organizations/501/members") return { data: organizationMembers };
+  if (pathname === "/organizations/501/consolidated-statements/financial-position") return { ...consolidatedPosition, asOf: url.searchParams.get("asOf") ?? "2026-09-04", dateTo: url.searchParams.get("asOf") ?? "2026-09-04" };
+  if (pathname === "/organizations/501/consolidated-statements/income-statement") return { ...consolidatedIncome, asOf: null, dateFrom: url.searchParams.get("dateFrom") ?? "2026-01-01", dateTo: url.searchParams.get("dateTo") ?? "2026-09-04" };
   if (pathname === "/organizations/501/intercompany") return { ...intercompanyOverview, asOf: url.searchParams.get("asOf") ?? "2026-09-04" };
   if (pathname === "/organizations/501/intercompany/options") return {
     companyId: url.searchParams.get("companyId") ?? "1",
