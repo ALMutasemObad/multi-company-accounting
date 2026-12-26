@@ -2,7 +2,7 @@ openapi: 3.1.0
 jsonSchemaDialect: https://json-schema.org/draft/2020-12/schema
 info:
   title: Core Accounting MVP API
-  version: 1.106.0
+  version: 1.107.0
   description: 'مواصفات REST API للنواة المحاسبية القابلة للتوسع.
 
 
@@ -20979,6 +20979,22 @@ paths:
         '400': { $ref: '#/components/responses/ValidationError' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /public/costing/preview:
+    post:
+      tags: [Costing]
+      operationId: previewPublicCosting
+      summary: حاسبة التكاليف العامة دون تسجيل دخول
+      description: ADR-170. الحساب نفسه في previewCosting لكن دون جلسة؛ يحسب من المدخلات المرسلة فقط ولا يقرأ بيانات أي شركة ولا يحفظ شيئًا ولا يقرأ ملف تعريف الارتباط. محدود المعدل لكل عنوان شبكة.
+      security: []
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/CostingPreviewRequest' } } } }
+      responses:
+        '200': { description: نتيجة حساب غير محفوظة, content: { application/json: { schema: { $ref: '#/components/schemas/CostingPreviewResponse' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
         '422': { $ref: '#/components/responses/BusinessRuleViolation' }
         '429': { $ref: '#/components/responses/RateLimited' }
         '500': { $ref: '#/components/responses/InternalError' }
