@@ -10,7 +10,12 @@ import {
   type BankStatementFileInput,
   BankReconciliationService,
 } from "./reconciliation-service.js";
-import { BankReconciliationRolloutPolicy, type BankReconciliationRolloutStage } from "./reconciliation-rollout.js";
+import {
+  BankReconciliationRolloutPolicy,
+  higherBankReconciliationStage,
+  type BankReconciliationRolloutStage,
+} from "./reconciliation-rollout.js";
+import type { BankReconciliationSettingsService } from "./reconciliation-settings-service.js";
 
 const bigintId = z.string().regex(/^[1-9][0-9]*$/u).transform(BigInt);
 const uuid = z.string().uuid();
@@ -45,6 +50,7 @@ export function createBankReconciliationRouter(
   auth: AuthService,
   service: BankReconciliationService,
   rollout: BankReconciliationRolloutPolicy = new BankReconciliationRolloutPolicy(true, "*", "CLOSE"),
+  settings?: BankReconciliationSettingsService,
 ) {
   const router = Router();
   const authorize = (request: Request, permission: string, csrf: boolean) =>
@@ -62,7 +68,7 @@ export function createBankReconciliationRouter(
     stage: Exclude<BankReconciliationRolloutStage, "OFF">,
   ) => {
     const context = await authorize(request, permission, csrf);
-    rollout.require(context.companyId, stage);
+    await rollout.require(context.companyId, stage);
     return context;
   };
   const hasPermission = async (request: Request, permission: string) => {
@@ -77,7 +83,7 @@ export function createBankReconciliationRouter(
 
   router.get("/bank-reconciliation/capabilities", async (request, response) => {
     const context = await authorize(request, "bank_reconciliation.view", false);
-    const capability = rollout.capability(context.companyId);
+    const capability = await rollout.capability(context.companyId);
     const [canImport, canSuggest, canReview, canClose] = capability.enabled
       ? await Promise.all([
           hasPermission(request, "bank_reconciliation.import"),
@@ -94,6 +100,35 @@ export function createBankReconciliationRouter(
       canReview: ["REVIEW", "CLOSE"].includes(capability.stage) && canReview,
       canClose: capability.stage === "CLOSE" && canClose,
     });
+  });
+
+  // ADR-122: the company's own stage. Its settings manager turns reconciliation on or off;
+  // the effective stage is the higher of this and the environment rollout stage.
+  const requireSettings = () => {
+    if (!settings) throw new BankReconciliationError("FEATURE_NOT_AVAILABLE");
+    return settings;
+  };
+  const settingsView = (
+    companyId: bigint,
+    setting: Awaited<ReturnType<BankReconciliationSettingsService["get"]>>,
+  ) => {
+    const environmentStage = rollout.environmentStage(companyId);
+    return {
+      ...setting,
+      environmentStage,
+      effectiveStage: higherBankReconciliationStage(environmentStage, setting.stage),
+    };
+  };
+
+  router.get("/bank-reconciliation/settings", async (request, response) => {
+    const context = await authorize(request, "settings.manage", false);
+    response.json(settingsView(context.companyId, await requireSettings().get(context)));
+  });
+
+  router.put("/bank-reconciliation/settings", async (request, response) => {
+    const context = await authorize(request, "settings.manage", true);
+    const input = bodies.updateBankReconciliationSettings.parse(request.body);
+    response.json(settingsView(context.companyId, await requireSettings().update(context, input)));
   });
 
   router.get("/bank-statement-imports", async (request, response) => {
