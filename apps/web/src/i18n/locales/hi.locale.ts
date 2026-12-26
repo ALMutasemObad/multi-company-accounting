@@ -5701,7 +5701,16 @@ export const localeDictionary = {
   "errors.BANK_ACCOUNTS_MISSING": "चक्र के कुछ कर्मचारियों का बैंक खाता नहीं है।",
   "errors.BANK_ACCOUNT_NOT_FOUND": "इस कर्मचारी का बैंक खाता नहीं है।",
   "errors.BANK_FILE_UNAVAILABLE": "इस सर्वर पर वेतन हस्तांतरण फ़ाइल सक्षम नहीं है।",
-  "errors.RUN_NOT_FOUND": "वेतन चक्र नहीं मिला।"
+  "errors.RUN_NOT_FOUND": "वेतन चक्र नहीं मिला।",
+  "errors.INTEGRATION_DISABLED": "इस सर्वर पर FATOORA प्लेटफ़ॉर्म से जुड़ाव चालू नहीं है।",
+  "errors.INVALID_INVOICE_TYPES": "इकाई के चालान प्रकार 0 और 1 के चार अंक होने चाहिए।",
+  "errors.INVALID_SERIAL_NUMBER": "इकाई की क्रम संख्या 1-…|2-…|3-… जैसी होनी चाहिए।",
+  "errors.MALFORMED_RESPONSE": "FATOORA प्लेटफ़ॉर्म का उत्तर पढ़ा नहीं जा सका।",
+  "errors.REJECTED": "FATOORA प्लेटफ़ॉर्म ने अनुरोध अस्वीकार किया।",
+  "errors.TIMEOUT": "FATOORA प्लेटफ़ॉर्म ने समय पर उत्तर नहीं दिया।",
+  "errors.UNAUTHORIZED": "FATOORA प्लेटफ़ॉर्म ने क्रेडेंशियल या प्रमाणपत्र अस्वीकार किया।",
+  "errors.UNAVAILABLE": "FATOORA प्लेटफ़ॉर्म अभी उपलब्ध नहीं है; बाद में पुनः प्रयास करें।",
+  "errors.UNSUPPORTED_ENVIRONMENT": "वह ZATCA परिवेश समर्थित नहीं है; केवल डेवलपर पोर्टल और सिमुलेशन उपलब्ध हैं।"
 } as const;
 
 const locale = { metadata: localeMetadata, dictionary: localeDictionary } satisfies LocaleDefinition;
