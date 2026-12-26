@@ -5607,7 +5607,8 @@ export const localeDictionary = {
   "errors.INVALID_IBAN": "رقم الحساب الدولي غير صحيح. تأكد من الأرقام ومن أن الرقم السعودي 24 خانة يبدأ بـ SA.",
   "errors.BANK_ACCOUNTS_MISSING": "بعض الموظفين في الدورة ليس لهم حساب بنكي.",
   "errors.BANK_ACCOUNT_NOT_FOUND": "لا يوجد حساب بنكي لهذا الموظف.",
-  "errors.BANK_FILE_UNAVAILABLE": "ملف تحويل الرواتب غير مفعّل في هذا الخادم."
+  "errors.BANK_FILE_UNAVAILABLE": "ملف تحويل الرواتب غير مفعّل في هذا الخادم.",
+  "errors.RUN_NOT_FOUND": "لم تُعثر على دورة المسير."
 } as const;
 
 const locale = { metadata: localeMetadata, dictionary: localeDictionary } satisfies LocaleDefinition;

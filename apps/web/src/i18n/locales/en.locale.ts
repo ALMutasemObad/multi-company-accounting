@@ -5607,7 +5607,8 @@ export const localeDictionary = {
   "errors.INVALID_IBAN": "The IBAN is not valid. Check the digits; a Saudi IBAN has 24 characters and starts with SA.",
   "errors.BANK_ACCOUNTS_MISSING": "Some employees in the run have no bank account.",
   "errors.BANK_ACCOUNT_NOT_FOUND": "This employee has no bank account.",
-  "errors.BANK_FILE_UNAVAILABLE": "The salary transfer file is not enabled on this server."
+  "errors.BANK_FILE_UNAVAILABLE": "The salary transfer file is not enabled on this server.",
+  "errors.RUN_NOT_FOUND": "The payroll run was not found."
 } as const;
 
 const locale = { metadata: localeMetadata, dictionary: localeDictionary } satisfies LocaleDefinition;

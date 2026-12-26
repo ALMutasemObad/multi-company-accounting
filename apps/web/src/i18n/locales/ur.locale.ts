@@ -5607,7 +5607,8 @@ export const localeDictionary = {
   "errors.INVALID_IBAN": "IBAN درست نہیں۔ ہندسے چیک کریں؛ سعودی IBAN میں 24 حروف ہوتے ہیں اور یہ SA سے شروع ہوتا ہے۔",
   "errors.BANK_ACCOUNTS_MISSING": "دورے کے کچھ ملازمین کا بینک اکاؤنٹ نہیں۔",
   "errors.BANK_ACCOUNT_NOT_FOUND": "اس ملازم کا بینک اکاؤنٹ نہیں۔",
-  "errors.BANK_FILE_UNAVAILABLE": "اس سرور پر تنخواہ منتقلی فائل فعال نہیں۔"
+  "errors.BANK_FILE_UNAVAILABLE": "اس سرور پر تنخواہ منتقلی فائل فعال نہیں۔",
+  "errors.RUN_NOT_FOUND": "تنخواہ کا دورہ نہیں ملا۔"
 } as const;
 
 const locale = { metadata: localeMetadata, dictionary: localeDictionary } satisfies LocaleDefinition;
