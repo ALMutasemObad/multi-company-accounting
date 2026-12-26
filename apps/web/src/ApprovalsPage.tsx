@@ -10,6 +10,7 @@ import { Button, EmptyState, PageHeader, Pagination, Spinner } from "./ui";
 
 type Notice = (message: string, tone?: "success" | "error") => void;
 type ApprovalStatus = ApprovalRequest["status"] | "";
+type ApprovalCounts = { counts: Record<ApprovalRequest["status"], number>; total: number };
 
 export function ApprovalsPage({ notify }: { notify: Notice }) {
   const { permissionSet } = useAuthorization();
@@ -21,8 +22,20 @@ export function ApprovalsPage({ notify }: { notify: Notice }) {
   const [loading, setLoading] = useState(true);
   const [working, setWorking] = useState("");
   const [error, setError] = useState("");
+  const [counts, setCounts] = useState<ApprovalCounts | null>(null);
+
+  // ADR-134: badges are decoration on the tabs; a failed counts fetch leaves
+  // the tabs working without badges instead of covering the list with an error.
+  const loadCounts = useCallback(async () => {
+    try {
+      setCounts(await api<ApprovalCounts>("/approval-requests/counts"));
+    } catch {
+      setCounts(null);
+    }
+  }, []);
 
   const load = useCallback(async () => {
+    void loadCounts();
     setLoading(true);
     setError("");
     try {
@@ -36,7 +49,7 @@ export function ApprovalsPage({ notify }: { notify: Notice }) {
     } finally {
       setLoading(false);
     }
-  }, [page, status]);
+  }, [page, status, loadCounts]);
 
   useEffect(() => { void load(); }, [load]);
 
@@ -82,7 +95,11 @@ export function ApprovalsPage({ notify }: { notify: Notice }) {
   return <section className="workspace-page">
     <PageHeader kicker={t("approvals.kicker")} title={t("approvals.title")} description={t("approvals.description")} />
     <div className="section-tabs approvals-tabs" role="tablist" aria-label={t("approvals.statusFilter")}>
-      {(["PENDING", "APPROVED", "REJECTED", "CANCELLED", ""] as ApprovalStatus[]).map((value) => <button key={value || "ALL"} type="button" role="tab" aria-selected={status === value} className={status === value ? "active" : ""} onClick={() => { setStatus(value); setPage(1); }}>{t(`approvals.status.${value || "ALL"}`)}</button>)}
+      {(["PENDING", "APPROVED", "REJECTED", "CANCELLED", ""] as ApprovalStatus[]).map((value) => {
+        const label = t(`approvals.status.${value || "ALL"}`);
+        const count = counts ? (value ? counts.counts[value] : counts.total) : null;
+        return <button key={value || "ALL"} type="button" role="tab" aria-selected={status === value} aria-label={count === null ? undefined : t("approvals.statusWithCount", { label, count })} className={status === value ? "active" : ""} onClick={() => { setStatus(value); setPage(1); }}>{label}{count === null ? null : <span className="approvals-tab-count" aria-hidden="true">{count}</span>}</button>;
+      })}
     </div>
     {error ? <div className="error-panel" role="alert"><p>{error}</p><Button variant="secondary" onClick={() => void load()}>{t("common.retry")}</Button></div>
       : loading ? <Spinner label={t("approvals.loading")} />

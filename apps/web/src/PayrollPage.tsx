@@ -165,8 +165,7 @@ function PayrollWorkspace({ companyName, userId, permissions, notify }: Props) {
   const paging = <T,>(list: List<T> | undefined, change: (value: number) => void) => list && <Pagination page={list.meta.page} totalPages={list.meta.totalPages} total={list.meta.total} onChange={value => { if (!locked) change(value); }} />;
   if (!canView) return <p role="status">{t("payroll.noAccess")}</p>;
   return <section className="workspace-page payroll-workspace">
-    <PageHeader kicker={t("nav.group.people")} title={t("payroll.title")} description={t("payroll.description")}
-      actions={<Button variant="secondary" className="payroll-refresh" disabled={locked} onClick={reload}>{t("payroll.refresh")}</Button>} />
+    <PageHeader kicker={t("nav.group.people")} title={t("payroll.title")} description={t("payroll.description")} />
     {capability.loading && <Spinner />}
     {readError && <div className="error-panel" role="alert"><p>{t("payroll.error")}</p><Button disabled={locked} onClick={reload}>{t("payroll.retry")}</Button></div>}
     {writeError && <p role="alert">{writeError}</p>}

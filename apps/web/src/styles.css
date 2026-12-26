@@ -554,9 +554,10 @@ h1, h2, h3, .brand strong { font-family: "Cairo", "Noto Sans Devanagari", Tahoma
 .close-checklist article small, .close-checked-at { color: var(--muted); font-size: .74rem; }
 .close-checked-at { margin: -5px 2px 0; }
 .approvals-tabs { margin-bottom: 18px; }
-.section-tabs.approvals-tabs button { flex: 1 1 auto; padding: 8px 6px; font-size: .78rem; }
+.section-tabs.approvals-tabs button { flex: 1 1 auto; min-width: 0; padding: 8px 3px; font-size: .74rem; }
+.approvals-tab-count { display: inline-flex; align-items: center; justify-content: center; min-width: 16px; height: 16px; margin-inline-start: 3px; padding: 0 3px; border-radius: 8px; background: #e4efe9; color: var(--green-800); font-size: .65rem; font-weight: 800; }
+.section-tabs button.active .approvals-tab-count { background: var(--green-800); color: #fff; }
 /* Task 58: refresh stays its natural width on phones; empty cards stay compact inside payroll cards. */
-.page-heading .button.payroll-refresh { width: auto; align-self: flex-start; }
 .payroll-empty .empty-state { min-height: 0; padding: 28px 20px; }
 .approvals-table td { vertical-align: top; }
 .approvals-table td > small, .approval-reference { display: block; margin-top: .3rem; color: var(--muted); font-size: .72rem; }

@@ -15,6 +15,8 @@ const querySchema = z.object({
   subjectId: z.string().min(1).max(80).optional(),
 });
 
+const countsQuerySchema = querySchema.pick({ subjectType: true, subjectId: true });
+
 const submitPermissions: Record<SupportedApprovalSubjectType, string> = {
   FINANCIAL_CLOSE_RUN: "fiscal_periods.close",
   PROFESSIONAL_TIMESHEET: "professional_timesheets.submit",
@@ -42,6 +44,11 @@ export function createApprovalRouter(auth: AuthService, approvals: ApprovalServi
   router.get("/approval-requests", async (request, response) => {
     const context = await authorize(request, "approvals.view", false);
     response.json(await approvals.list(context, querySchema.parse(request.query)));
+  });
+  // ADR-134: registered before the id route so "counts" is never read as an id.
+  router.get("/approval-requests/counts", async (request, response) => {
+    const context = await authorize(request, "approvals.view", false);
+    response.json(await approvals.counts(context, countsQuerySchema.parse(request.query)));
   });
   router.get("/approval-requests/:approvalRequestId", async (request, response) => {
     const context = await authorize(request, "approvals.view", false);

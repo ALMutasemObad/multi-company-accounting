@@ -1,5 +1,5 @@
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
-import { activeIntlLocale, createTranslator, dictionaryFor, loadLocale, localeDetails, localizedCopyFor, localizedReferenceName, resolveLocale, resolveLocalizedCopyLocale, supportedLocales } from "./index";
+import { activeIntlLocale, createTranslator, dictionaryFor, loadLocale, localeDetails, localizedCopyFor, localizedReferenceName, resolveLocale, secondaryReferenceName, resolveLocalizedCopyLocale, supportedLocales } from "./index";
 import { setActiveLocale } from "./core";
 
 beforeAll(async () => Promise.all(supportedLocales.map(loadLocale)));
@@ -68,5 +68,24 @@ describe("translation dictionaries", () => {
     expect(localizedReferenceName({ nameAr: "عملة مخصصة" })).toBe("عملة مخصصة");
     setActiveLocale("ar");
     expect(localizedReferenceName({ nameAr: "ريال يمني", nameEn: "Yemeni rial" })).toBe("ريال يمني");
+  });
+
+  it("picks the other language as the secondary reference name, hiding empties and repeats", () => {
+    const value = { nameAr: "المستودع الرئيسي", nameEn: "Main warehouse" };
+    setActiveLocale("en");
+    expect(secondaryReferenceName(value)).toEqual({ name: "المستودع الرئيسي", dir: "rtl" });
+    // No English name: the Arabic name is already the displayed one.
+    expect(secondaryReferenceName({ nameAr: "المستودع الرئيسي", nameEn: null })).toBeNull();
+    expect(secondaryReferenceName({ nameAr: "المستودع الرئيسي", nameEn: "  " })).toBeNull();
+    expect(secondaryReferenceName({ nameAr: "Main warehouse", nameEn: "Main warehouse" })).toBeNull();
+    for (const locale of ["ar", "ur", "hi"]) {
+      setActiveLocale(locale);
+      expect(secondaryReferenceName(value)).toEqual({ name: "Main warehouse", dir: "ltr" });
+      expect(secondaryReferenceName({ nameAr: "المستودع الرئيسي", nameEn: null })).toBeNull();
+      expect(secondaryReferenceName({ nameAr: "المستودع الرئيسي", nameEn: " " })).toBeNull();
+      expect(secondaryReferenceName({ nameAr: "المستودع الرئيسي", nameEn: "المستودع الرئيسي" })).toBeNull();
+    }
+    expect(secondaryReferenceName(null)).toBeNull();
+    expect(secondaryReferenceName(undefined)).toBeNull();
   });
 });
