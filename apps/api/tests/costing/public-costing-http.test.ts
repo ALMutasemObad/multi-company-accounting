@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { createApp } from "../../src/app.js";
 import { AuthService } from "../../src/auth/auth-service.js";
 import type { AuthStore } from "../../src/auth/auth-store.js";
+import { CompanyCapabilityService } from "../../src/platform-subscriptions/company-capability-service.js";
 import { CostingCardService, previewCosting, type CostingPreviewRequest } from "../../src/costing/costing-card-service.js";
 import { PUBLIC_COSTING_RATE_LIMIT_MAX } from "../../src/costing/public-costing-router.js";
 import { openApiResponseBodySchemas } from "../../src/generated/openapi-request-guards.js";
@@ -31,6 +32,7 @@ function fixture() {
   const hasPermission = vi.fn(async () => true);
   const auth = new AuthService({ findSession, hasPermission } as unknown as AuthStore, { verify: async () => false }, {
     preAuthTtlMinutes: 10, sessionTtlHours: 12,
+    companyCapabilities: new CompanyCapabilityService({ findCompanyEntitlements: async () => { throw new Error("entitlements read"); } }),
   });
   const prisma = new Proxy({}, { get: (_target, property) => { throw new Error(`database touched: ${String(property)}`); } });
   const costing = new CostingCardService(prisma as never);
