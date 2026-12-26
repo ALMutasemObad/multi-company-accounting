@@ -5586,7 +5586,30 @@ export const localeDictionary = {
   "consolidation.netIncome": "مربوط خالص منافع",
   "consolidation.currentEarnings": "غیر بند شدہ جمع شدہ منافع (مربوط)",
   "errors.CONSOLIDATION_CURRENCY_NOT_AVAILABLE": "آپ کی کسی کمپنی کی یہ کرنسی نہیں۔",
-  "errors.CONSOLIDATION_INVALID_RANGE": "شروع کی تاریخ آخری تاریخ کے بعد ہے۔"
+  "errors.CONSOLIDATION_INVALID_RANGE": "شروع کی تاریخ آخری تاریخ کے بعد ہے۔",
+  "payroll.bank.title": "ملازمین کے تنخواہ بینک اکاؤنٹس",
+  "payroll.bank.description": "IBAN خفیہ طور پر محفوظ ہوتا ہے اور محفوظ کرنے کے بعد صرف آخری چار ہندسے دکھتے ہیں۔ یہ تنخواہ کی بینک منتقلی فائل میں استعمال ہوتا ہے۔",
+  "payroll.bank.iban": "IBAN",
+  "payroll.bank.bankCode": "بینک کوڈ",
+  "payroll.bank.beneficiary": "مستفید کا نام",
+  "payroll.bank.action": "اکاؤنٹ",
+  "payroll.bank.none": "کوئی نہیں",
+  "payroll.bank.add": "اکاؤنٹ شامل کریں",
+  "payroll.bank.change": "تبدیل کریں",
+  "payroll.bank.remove": "اکاؤنٹ ہٹائیں",
+  "payroll.bank.saved": "بینک اکاؤنٹ محفوظ ہو گیا۔",
+  "payroll.bank.removed": "بینک اکاؤنٹ ہٹا دیا گیا۔",
+  "payroll.bankFile.title": "تنخواہ کی بینک منتقلی فائل",
+  "payroll.bankFile.description": "ہر اس ملازم کی ایک قطار جس کی خالص تنخواہ صفر سے زیادہ ہو، بینک کی اجتماعی منتقلی سروس میں اپ لوڈ کرنے کے لیے۔ فائل رقم منتقل نہیں کرتی اور اجرت تحفظ (مدد) فائل نہیں ہے۔",
+  "payroll.bankFile.summary": "فائل میں {count} ملازمین ہیں، اور خالص تنخواہ کا مجموعہ {total} ہے۔",
+  "payroll.bankFile.missing": "فائل ڈاؤن لوڈ کرنے سے پہلے ان ملازمین کا بینک اکاؤنٹ شامل کریں:",
+  "payroll.bankFile.excel": "Excel ڈاؤن لوڈ کریں",
+  "payroll.bankFile.csv": "CSV ڈاؤن لوڈ کریں",
+  "errors.INVALID_IBAN": "IBAN درست نہیں۔ ہندسے چیک کریں؛ سعودی IBAN میں 24 حروف ہوتے ہیں اور یہ SA سے شروع ہوتا ہے۔",
+  "errors.BANK_ACCOUNTS_MISSING": "دورے کے کچھ ملازمین کا بینک اکاؤنٹ نہیں۔",
+  "errors.BANK_ACCOUNT_NOT_FOUND": "اس ملازم کا بینک اکاؤنٹ نہیں۔",
+  "errors.BANK_FILE_UNAVAILABLE": "اس سرور پر تنخواہ منتقلی فائل فعال نہیں۔",
+  "errors.RUN_NOT_FOUND": "تنخواہ کا دورہ نہیں ملا۔"
 } as const;
 
 const locale = { metadata: localeMetadata, dictionary: localeDictionary } satisfies LocaleDefinition;
