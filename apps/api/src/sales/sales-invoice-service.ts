@@ -32,6 +32,8 @@ import type {
   ProfessionalBillingSalesPort,
 } from "./professional-billing-sales-port.js";
 import {
+  noSalesEInvoices,
+  SalesEInvoiceRefusal,
   SalesInvoiceError,
   type PosReturnCreditDraft,
   type PosReturnCreditInput,
@@ -43,6 +45,7 @@ import {
   type SalesInvoiceImportPort,
   type SalesInvoiceInput,
   type SalesInvoiceLineInput,
+  type SalesEInvoicePort,
 } from "./sales-invoice-ports.js";
 
 export { SalesInvoiceError } from "./sales-invoice-ports.js";
@@ -77,6 +80,8 @@ export type SalesInvoiceDependencies = {
   stock: InventoryInvoiceStockPort;
   receivables: ReceivableInvoicePort;
   accountReferences: AccountReferenceLockPort;
+  /** ADR-150: optional; companies without e-invoicing issue nothing. */
+  eInvoices?: SalesEInvoicePort;
 };
 
 const asDate = (value: string) => new Date(`${value}T00:00:00.000Z`);
@@ -159,6 +164,7 @@ export class SalesInvoiceService implements ProfessionalBillingSalesPort, SalesI
   private readonly inventory: InventoryInvoiceCatalogPort;
   private readonly stock: InventoryInvoiceStockPort;
   private readonly accountReferences: AccountReferenceLockPort;
+  private readonly eInvoices: SalesEInvoicePort;
   private readonly commands: IdempotentCommandExecutor;
 
   constructor(
@@ -171,6 +177,7 @@ export class SalesInvoiceService implements ProfessionalBillingSalesPort, SalesI
     this.stock = dependencies.stock;
     this.receivables = dependencies.receivables;
     this.accountReferences = dependencies.accountReferences;
+    this.eInvoices = dependencies.eInvoices ?? noSalesEInvoices;
     this.commands = new IdempotentCommandExecutor(prisma);
   }
 
@@ -380,6 +387,7 @@ export class SalesInvoiceService implements ProfessionalBillingSalesPort, SalesI
     id: bigint,
     version: number,
     invoice: SalesInvoiceCommandRecord,
+    channel: "POS" | "BACK_OFFICE" = "BACK_OFFICE",
   ) {
       const input = this.inputFrom(invoice);
       const prepared = await this.prepare(tx, context.companyId, input, invoice.id, false);
@@ -540,8 +548,58 @@ export class SalesInvoiceService implements ProfessionalBillingSalesPort, SalesI
           lines: postingLines,
         }],
       });
+      await this.issueEInvoice(tx, context, invoice, result.document, channel);
       await archiveDocument(tx, context, invoice.accountingDocumentId);
       return { document: result.document, ids: result.entries.map((entry) => entry.id.toString()) };
+  }
+
+  /** ADR-150: the e-invoice is issued in the posting transaction, before the print archive. */
+  private async issueEInvoice(
+    tx: Prisma.TransactionClient,
+    context: ActorContext,
+    invoice: SalesInvoiceCommandRecord,
+    document: AccountingDocument,
+    channel: "POS" | "BACK_OFFICE",
+  ) {
+    const documentType = document.documentType === "SALES_CREDIT_NOTE" ? "SALES_CREDIT_NOTE" : "SALES_INVOICE";
+    const source = invoice.sourceInvoiceId
+      ? await tx.salesInvoice.findFirst({
+        where: { id: invoice.sourceInvoiceId, companyId: context.companyId },
+        select: { id: true, accountingDocument: { select: { documentNumber: true } } },
+      })
+      : null;
+    try {
+      await this.eInvoices.issueInTransaction(tx, {
+        companyId: context.companyId,
+        actorUserId: context.userId,
+        salesInvoiceId: invoice.id,
+        accountingDocumentId: invoice.accountingDocumentId,
+        documentType,
+        documentNumber: document.documentNumber,
+        documentDate: day(document.documentDate),
+        description: document.description,
+        notes: invoice.notes,
+        channel,
+        customerId: invoice.customerId,
+        customerName: invoice.customerNameSnapshot,
+        currencyId: invoice.currencyId,
+        exchangeRate: invoice.exchangeRate.toFixed(8),
+        total: invoice.total.toFixed(4),
+        taxTotal: invoice.taxTotal.toFixed(4),
+        source: source ? { salesInvoiceId: source.id, documentNumber: source.accountingDocument.documentNumber } : null,
+        lines: invoice.lines.map((line) => ({
+          description: line.description,
+          quantity: line.quantity.toFixed(6),
+          unitPrice: line.unitPrice.toFixed(4),
+          discountAmount: line.discountAmount.toFixed(4),
+          taxRateId: line.taxRateId,
+          taxRatePercent: line.taxRateSnapshot.toFixed(4),
+        })),
+      });
+    } catch (error) {
+      if (error instanceof SalesEInvoiceRefusal) throw new SalesInvoiceError(error.reason);
+      throw error;
+    }
   }
 
   async checkoutInTransaction(
@@ -553,7 +611,7 @@ export class SalesInvoiceService implements ProfessionalBillingSalesPort, SalesI
       throw new SalesInvoiceError("INVALID_STATE");
     }
     const invoice = await this.createDraftInTransaction(tx, context, input, "POS");
-    const posted = await this.postInTransaction(tx, context, invoice.id, 0, invoice);
+    const posted = await this.postInTransaction(tx, context, invoice.id, 0, invoice, "POS");
     await this.audit(tx, context, "POST_SALES_INVOICE", invoice.id, { source: "POS" });
     const receivableItem = await tx.receivableItem.findUnique({
       where: { salesInvoiceId: invoice.id },
@@ -636,7 +694,7 @@ export class SalesInvoiceService implements ProfessionalBillingSalesPort, SalesI
   ): Promise<PosReturnCreditResult> {
     const credit = await tx.salesInvoice.findFirst({ where: { id: creditNoteId, companyId: context.companyId }, include: this.include() });
     if (!credit) throw new SalesInvoiceError("NOT_FOUND");
-    const posted = await this.postInTransaction(tx, context, credit.id, credit.accountingDocument.version, credit);
+    const posted = await this.postInTransaction(tx, context, credit.id, credit.accountingDocument.version, credit, "POS");
     await this.audit(tx, context, "POST_SALES_INVOICE", credit.id, { source: "POS", documentType: "SALES_CREDIT_NOTE" });
     return {
       documentNumber: posted.document.documentNumber,
@@ -829,6 +887,12 @@ export class SalesInvoiceService implements ProfessionalBillingSalesPort, SalesI
             branchId,
           ),
         beforeLedger: async (postingTx, original) => {
+          try {
+            await this.eInvoices.assertReversibleInTransaction(postingTx, context.companyId, invoice.id);
+          } catch (error) {
+            if (error instanceof SalesEInvoiceRefusal) throw new SalesInvoiceError(error.reason);
+            throw error;
+          }
           if (original.documentType === "SALES_INVOICE") {
             await this.receivables.reverseInvoice(postingTx, {
               companyId: context.companyId,

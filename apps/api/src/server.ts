@@ -22,6 +22,7 @@ import { PrintService } from './printing/print-service.js';
 import { createRetailReceiptService } from './composition/create-retail-receipt-service.js';
 import { createAuditService } from './composition/create-audit-service.js';
 import { createFinancialDocumentServices } from './composition/create-financial-document-services.js';
+import { createEInvoiceIssuer, createEInvoicingService } from './composition/create-e-invoicing-service.js';
 import { SourceAccrualPostingService } from './core-accounting/source-accruals/source-accrual-posting.js';
 import { SourcePaymentDraftAdapter } from './payments/source-payment-draft-adapter.js';
 import { AccountingDefaultMappingService } from './core-accounting/default-mappings/accounting-default-mapping-service.js';
@@ -363,6 +364,7 @@ const {
   stock: inventoryMovements,
   treasury,
   accountReferences: accountReferenceLocks,
+  eInvoices: createEInvoiceIssuer(),
 });
 // ADR-140: collection follow-ups and automatic reminders share the overdue overview.
 const collections = new CollectionFollowUpService(database, (context, input) => salesInvoices.receivablesAging(context, input));
@@ -541,6 +543,7 @@ async function startServer() {
     printing: new PrintService(database),
     retailReceipts: createRetailReceiptService(database),
     barcodeLabels: createBarcodeLabelService(database),
+    eInvoicing: createEInvoicingService(database),
     audit: createAuditService(database),
     security: createSecurityEventService(database),
     fiscal,
