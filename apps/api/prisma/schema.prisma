@@ -7149,6 +7149,8 @@ model CollectionReminder {
   @@index([companyId, status])
   @@index([customerId, companyId, runDate])
   @@map("collection_reminders")
+}
+
 // ADR-111: the bank account an employee's net pay goes to, sealed by the payroll vault.
 // Only the last four IBAN digits and the bank code stay readable.
 model PayrollBankAccount {
