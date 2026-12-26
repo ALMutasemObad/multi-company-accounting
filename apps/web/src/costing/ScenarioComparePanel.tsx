@@ -71,18 +71,18 @@ export function ScenarioComparePanel({ copy, form, preview = signedInCostingPrev
   return <div className="costing-scenarios">
     <h3>{copy.scenarioTitle}</h3>
     <p className="muted">{copy.scenarioHint}</p>
-    <div className="data-table-wrap" role="region" tabIndex={0} aria-label={copy.scenarioTitle}><table className="data-table">
+    <div className="data-table-wrap" role="region" tabIndex={0} aria-label={copy.scenarioTitle}><table className="data-table costing-stack">
       <thead><tr><th>{copy.scenarioName}</th><th>{copy.scenarioTarget}</th><th>{copy.scenarioPercent}</th><th>{copy.scenarioOutputQuantity}</th><th>{copy.scenarioPricingPercent}</th><th></th></tr></thead>
       <tbody>{drafts.map((draft) => <tr key={draft.key}>
-        <td><input aria-label={copy.scenarioName} value={draft.label} maxLength={200} onChange={(event) => setDraft(draft.key, { label: event.target.value })} /></td>
-        <td><select aria-label={copy.scenarioTarget} value={draft.lineIndex} onChange={(event) => setDraft(draft.key, { lineIndex: Number(event.target.value) })}>
+        <td data-label={copy.scenarioName}><input aria-label={copy.scenarioName} value={draft.label} maxLength={200} onChange={(event) => setDraft(draft.key, { label: event.target.value })} /></td>
+        <td data-label={copy.scenarioTarget}><select aria-label={copy.scenarioTarget} value={draft.lineIndex} onChange={(event) => setDraft(draft.key, { lineIndex: Number(event.target.value) })}>
           <option value={-1}>{copy.scenarioAllLines}</option>
           {form.lines.map((line, index) => <option key={line.key} value={index}>{line.label.trim() || copy[line.kind]}</option>)}
         </select></td>
-        <td><input aria-label={copy.scenarioPercent} dir="ltr" inputMode="decimal" value={draft.percentChange} onChange={(event) => setDraft(draft.key, { percentChange: event.target.value })} /></td>
-        <td><input aria-label={copy.scenarioOutputQuantity} dir="ltr" inputMode="decimal" value={draft.outputQuantity} onChange={(event) => setDraft(draft.key, { outputQuantity: event.target.value })} /></td>
-        <td><input aria-label={copy.scenarioPricingPercent} dir="ltr" inputMode="decimal" value={draft.pricingPercent} onChange={(event) => setDraft(draft.key, { pricingPercent: event.target.value })} /></td>
-        <td><Button variant="ghost" icon="ban" aria-label={copy.scenarioRemove} title={copy.scenarioRemove} onClick={() => setDrafts((current) => current.filter((item) => item.key !== draft.key))} /></td>
+        <td data-label={copy.scenarioPercent}><input aria-label={copy.scenarioPercent} dir="ltr" inputMode="decimal" value={draft.percentChange} onChange={(event) => setDraft(draft.key, { percentChange: event.target.value })} /></td>
+        <td data-label={copy.scenarioOutputQuantity}><input aria-label={copy.scenarioOutputQuantity} dir="ltr" inputMode="decimal" value={draft.outputQuantity} onChange={(event) => setDraft(draft.key, { outputQuantity: event.target.value })} /></td>
+        <td data-label={copy.scenarioPricingPercent}><input aria-label={copy.scenarioPricingPercent} dir="ltr" inputMode="decimal" value={draft.pricingPercent} onChange={(event) => setDraft(draft.key, { pricingPercent: event.target.value })} /></td>
+        <td className="costing-row-action"><Button variant="ghost" icon="ban" aria-label={copy.scenarioRemove} title={copy.scenarioRemove} onClick={() => setDrafts((current) => current.filter((item) => item.key !== draft.key))} /></td>
       </tr>)}</tbody>
     </table></div>
     <div className="toolbar">
@@ -90,24 +90,24 @@ export function ScenarioComparePanel({ copy, form, preview = signedInCostingPrev
       <Button icon="check" disabled={busy || !drafts.length} onClick={() => void compare()}>{busy ? copy.calculating : copy.scenarioCompare}</Button>
     </div>
     {error && <div className="form-error" role="alert">{error}</div>}
-    {result && <div className="data-table-wrap" role="region" tabIndex={0} aria-label={copy.scenarioResults}><table className="data-table">
+    {result && <div className="data-table-wrap" role="region" tabIndex={0} aria-label={copy.scenarioResults}><table className="data-table costing-stack">
       <thead><tr><th>{copy.scenarioName}</th><th>{copy.fullCost}</th><th>{copy.scenarioFullDiff}</th><th>{copy.suggestedPrice}</th><th>{copy.scenarioPriceDiff}</th><th>{copy.breakEven}</th></tr></thead>
       <tbody>
         <tr>
-          <td><strong>{copy.scenarioBase}</strong></td>
-          <td dir="ltr">{money(result.layers.fullPerOutput)}</td>
-          <td dir="ltr">—</td>
-          <td dir="ltr">{money(result.pricing?.priceExTaxPerOutput)}</td>
-          <td dir="ltr">—</td>
-          <td dir="ltr">{result.breakEven?.breakEvenUnits ?? "—"}</td>
+          <td data-label={copy.scenarioName}><strong>{copy.scenarioBase}</strong></td>
+          <td data-label={copy.fullCost} dir="ltr">{money(result.layers.fullPerOutput)}</td>
+          <td data-label={copy.scenarioFullDiff} dir="ltr">—</td>
+          <td data-label={copy.suggestedPrice} dir="ltr">{money(result.pricing?.priceExTaxPerOutput)}</td>
+          <td data-label={copy.scenarioPriceDiff} dir="ltr">—</td>
+          <td data-label={copy.breakEven} dir="ltr">{result.breakEven?.breakEvenUnits ?? "—"}</td>
         </tr>
         {result.sensitivity.map((scenario) => <tr key={scenario.id}>
-          <td>{scenario.label}</td>
-          <td dir="ltr">{money(scenario.fullPerOutput)}</td>
-          <td dir="ltr">{signed(scenario.fullPerOutputDifference, currency)} ({percentText(scenario.fullPerOutputDifferenceRate)})</td>
-          <td dir="ltr">{money(scenario.priceExTaxPerOutput)}</td>
-          <td dir="ltr">{signed(scenario.priceDifference, currency)}</td>
-          <td dir="ltr">{scenario.breakEvenUnits ?? "—"}</td>
+          <td data-label={copy.scenarioName}>{scenario.label}</td>
+          <td data-label={copy.fullCost} dir="ltr">{money(scenario.fullPerOutput)}</td>
+          <td data-label={copy.scenarioFullDiff} dir="ltr">{signed(scenario.fullPerOutputDifference, currency)} ({percentText(scenario.fullPerOutputDifferenceRate)})</td>
+          <td data-label={copy.suggestedPrice} dir="ltr">{money(scenario.priceExTaxPerOutput)}</td>
+          <td data-label={copy.scenarioPriceDiff} dir="ltr">{signed(scenario.priceDifference, currency)}</td>
+          <td data-label={copy.breakEven} dir="ltr">{scenario.breakEvenUnits ?? "—"}</td>
         </tr>)}
       </tbody>
     </table></div>}

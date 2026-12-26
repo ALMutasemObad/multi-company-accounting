@@ -1824,6 +1824,25 @@ h1, h2, h3, .brand strong { font-family: "Cairo", "Noto Sans Devanagari", Tahoma
 .costing-page .metric-grid { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
 .costing-lines input, .costing-lines select { width: 100%; min-width: 90px; }
 .costing-page .inline-notice.neutral { color: var(--ink, inherit); }
+/* Phones: each costing table row becomes a card with its fields stacked and
+   named by data-label, so nothing needs sideways scrolling. */
+@media (max-width: 760px) {
+  .costing-page .form-grid { grid-template-columns: 1fr 1fr; }
+  .costing-page .metric-grid { grid-template-columns: 1fr 1fr; }
+  .costing-page .data-table-wrap:has(> .costing-stack) { overflow: visible; border: 0; box-shadow: none; background: transparent; }
+  .costing-page table.costing-stack, .costing-page table.costing-stack tbody { display: block; width: 100%; min-width: 0; }
+  .costing-page table.costing-stack thead { display: none; }
+  .costing-page table.costing-stack tr { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; padding: 12px; margin-block-end: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+  .costing-page table.costing-stack td { display: flex; flex-direction: column; gap: 4px; padding: 0; border: 0; min-width: 0; text-align: start; }
+  .costing-page table.costing-stack td[data-label]::before { content: attr(data-label); font-size: .76rem; font-weight: 700; color: var(--muted); }
+  .costing-page table.costing-stack td:first-child { grid-column: 1 / -1; }
+  .costing-page table.costing-stack td.costing-na { display: none; }
+  .costing-page table.costing-stack td.costing-row-action { grid-column: 1 / -1; align-items: flex-end; }
+  .costing-page table.costing-stack input, .costing-page table.costing-stack select { width: 100%; min-width: 0; }
+}
+@media (max-width: 420px) {
+  .costing-page .form-grid, .costing-page .metric-grid { grid-template-columns: 1fr; }
+}
 
 /* ADR-078: collection follow-ups */
 .collections-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin: 12px 0; }
