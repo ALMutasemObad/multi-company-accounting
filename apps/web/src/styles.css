@@ -1270,6 +1270,10 @@ h1, h2, h3, .brand strong { font-family: "Cairo", "Noto Sans Devanagari", Tahoma
 .currency-rates-table small { display: block; margin-top: 3px; color: var(--muted); }
 .currency-rate-pagination { display: flex; align-items: center; justify-content: center; gap: 14px; padding: 0 24px 24px; color: var(--muted); font-size: .8rem; }
 .currency-empty { margin: 22px 24px; padding: 18px; border-radius: 12px; background: var(--surface-soft); color: var(--muted); text-align: center; }
+.settings-section-title { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+.settings-section-title h2, .settings-section-title h3 { margin-bottom: 0; }
+.settings-unsaved-badge { display: inline-flex; align-items: center; padding: 3px 9px; border-radius: 999px; background: var(--gold-soft); color: #8a681f; font-size: .72rem; font-weight: 700; white-space: nowrap; }
+.settings-unsaved-summary { margin: 0 0 20px; padding: 12px 16px; border: 1px solid #e3cf9a; border-radius: 12px; background: var(--gold-soft); color: #6d5518; font-size: .85rem; font-weight: 700; }
 @media (max-width: 720px) { .permission-groups { grid-template-columns: 1fr; } }
 @media (max-width: 1000px) { .currency-create-form { grid-template-columns: repeat(2, minmax(0, 1fr)); } .currency-create-actions { align-self: end; } .currency-selection-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .exchange-rate-form { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 600px) { .currency-settings-card .card-heading { align-items: stretch; flex-direction: column; } .currency-create-form, .currency-selection-grid, .exchange-rate-form { grid-template-columns: 1fr; } .currency-create-actions { justify-content: stretch; } .currency-create-actions .button { flex: 1; } .currency-rates-table { margin-inline: 14px; } }
@@ -1820,6 +1824,25 @@ h1, h2, h3, .brand strong { font-family: "Cairo", "Noto Sans Devanagari", Tahoma
 .costing-page .metric-grid { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
 .costing-lines input, .costing-lines select { width: 100%; min-width: 90px; }
 .costing-page .inline-notice.neutral { color: var(--ink, inherit); }
+/* Phones: each costing table row becomes a card with its fields stacked and
+   named by data-label, so nothing needs sideways scrolling. */
+@media (max-width: 760px) {
+  .costing-page .form-grid { grid-template-columns: 1fr 1fr; }
+  .costing-page .metric-grid { grid-template-columns: 1fr 1fr; }
+  .costing-page .data-table-wrap:has(> .costing-stack) { overflow: visible; border: 0; box-shadow: none; background: transparent; }
+  .costing-page table.costing-stack, .costing-page table.costing-stack tbody { display: block; width: 100%; min-width: 0; }
+  .costing-page table.costing-stack thead { display: none; }
+  .costing-page table.costing-stack tr { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; padding: 12px; margin-block-end: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+  .costing-page table.costing-stack td { display: flex; flex-direction: column; gap: 4px; padding: 0; border: 0; min-width: 0; text-align: start; }
+  .costing-page table.costing-stack td[data-label]::before { content: attr(data-label); font-size: .76rem; font-weight: 700; color: var(--muted); }
+  .costing-page table.costing-stack td:first-child { grid-column: 1 / -1; }
+  .costing-page table.costing-stack td.costing-na { display: none; }
+  .costing-page table.costing-stack td.costing-row-action { grid-column: 1 / -1; align-items: flex-end; }
+  .costing-page table.costing-stack input, .costing-page table.costing-stack select { width: 100%; min-width: 0; }
+}
+@media (max-width: 420px) {
+  .costing-page .form-grid, .costing-page .metric-grid { grid-template-columns: 1fr; }
+}
 
 /* ADR-078: collection follow-ups */
 .collections-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin: 12px 0; }
@@ -1832,11 +1855,20 @@ h1, h2, h3, .brand strong { font-family: "Cairo", "Noto Sans Devanagari", Tahoma
 .collections-history li { border: 1px solid var(--border, #e2e8f0); border-radius: 10px; padding: 10px 12px; display: grid; gap: 4px; }
 .collections-history li p { margin: 0; white-space: pre-wrap; }
 .collections-history li.voided { opacity: 0.6; }
+.collection-reminders { margin-top: 16px; display: grid; gap: 12px; }
+.collection-reminders h4 { margin: 8px 0 0; }
+.reminder-preview-body { white-space: pre-wrap; font-family: inherit; background: var(--surface-2, #f8fafc); border: 1px solid var(--border, #e2e8f0); border-radius: 10px; padding: 12px; max-height: 360px; overflow: auto; }
 .collections-history li.voided p { text-decoration: line-through; }
 
 /* ADR-132: payroll lists lead, and their add form opens from the list header. */
 .payroll-card-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
 .payroll-card-header h2 { margin: 0; }
+.payroll-bank-form fieldset { display: grid; grid-template-columns: minmax(220px, 1fr) minmax(180px, 1fr); gap: 10px; align-items: end; margin: 0; padding: 0; border: 0; }
+.payroll-bank-form .toolbar { grid-column: 1 / -1; }
+.payroll-bank-form input { width: 100%; }
+.payroll-bank-file { display: grid; gap: 8px; margin-block-start: 16px; padding-block-start: 14px; border-top: 1px solid var(--line); }
+.payroll-bank-file h3, .payroll-bank-file p { margin: 0; }
+@media (max-width: 700px) { .payroll-bank-form fieldset { grid-template-columns: 1fr; } }
 
 /* ADR-131: a confirmation always sits above the dialog it was opened from. */
 .modal-backdrop:has(> .modal.action-dialog) { z-index: 110; }

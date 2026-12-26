@@ -6,6 +6,8 @@ import { printTableRowHeight, takePrintTableFragment, type PrintTableCell } from
 import { drawPrintDocumentHeading } from "./pdf-document-heading.js";
 import { createInvoiceDescriptionCell, prepareInvoiceDescription, type InvoiceDescription, type InvoiceDescriptionCell, type InvoiceDescriptionFont } from "./print-invoice-description.js";
 import { journalFirstFragmentHeight, planPrintJournalIdentity, type PrintJournalIdentityBlock } from "./print-journal-identity.js";
+import { renderEInvoiceQrSvg } from "./bwip-js-barcode-label-renderer.js";
+import { barcodeViewBox, drawBarcodePaths } from "./compact-barcode-label-pdf.js";
 
 const require = createRequire(import.meta.url);
 const arabicFont = require.resolve("@fontsource/noto-sans-arabic/files/noto-sans-arabic-arabic-400-normal.woff");
@@ -17,6 +19,13 @@ const titles = { RECEIPT: "سند قبض", PAYMENT: "سند صرف", MANUAL_JOUR
 const arabicSafe = (value: string) => value
   .replace(/[0-9]+/g, (digits) => [...digits].reverse().map((digit) => "٠١٢٣٤٥٦٧٨٩"[Number(digit)]!).join(""))
   .replace(/[—:-]/g, "،");
+
+/** ADR-150: the titles ZATCA requires on a tax invoice, simplified tax invoice and notes. */
+export function printDocumentTitle(snapshot: Pick<PrintSnapshot, "document" | "eInvoice">) {
+  if (!snapshot.eInvoice) return titles[snapshot.document.type];
+  if (snapshot.document.type === "SALES_CREDIT_NOTE") return snapshot.eInvoice.kind === "STANDARD" ? "إشعار دائن لفاتورة ضريبية" : "إشعار دائن لفاتورة ضريبية مبسطة";
+  return snapshot.eInvoice.kind === "STANDARD" ? "فاتورة ضريبية" : "فاتورة ضريبية مبسطة";
+}
 
 export function renderDocumentPdf(snapshot: PrintSnapshot): Promise<Buffer> {
   return new Promise((resolve, reject) => {
@@ -130,7 +139,7 @@ export function renderDocumentPdf(snapshot: PrintSnapshot): Promise<Buffer> {
     pdf.rect(0, 0, 595, 105).fill("#173f34");
     pdf.font("ArabicBold").fontSize(18).fillColor("#ffffff").text(snapshot.company.name, 42, 30, { width: 511, align: "right", features: ["rtla"] });
     pdf.font("Arabic").fontSize(9).fillColor("#d6e7df").text(`${productName}، نسخة تاريخية مؤرشفة`, 42, 65, { width: 511, align: "right", features: ["rtla"] });
-    const headingBottom = drawPrintDocumentHeading(pdf, arabicSafe(titles[snapshot.document.type]), snapshot.document.number);
+    const headingBottom = drawPrintDocumentHeading(pdf, arabicSafe(printDocumentTitle(snapshot)), snapshot.document.number);
     const detailsY = Math.max(190, headingBottom + 14), detailsHeight = 105;
     pdf.roundedRect(42, detailsY, 511, detailsHeight, 10).fillAndStroke("#f7faf8", "#dce6e1");
     labelValue("تاريخ المستند", snapshot.document.date, detailsY + 18); labelValue("الوصف", snapshot.document.description, detailsY + 62);
@@ -190,6 +199,32 @@ export function renderDocumentPdf(snapshot: PrintSnapshot): Promise<Buffer> {
       };
       drawTableRows(rows, widths, 4, (column) => column >= 4, 7, 3, 28, drawHeader, undefined, invoiceDescriptions);
       pdf.moveDown(.8);
+    }
+    if (snapshot.eInvoice) {
+      // ADR-150: seller VAT number, e-invoice identity and the ZATCA QR code.
+      const size = 112;
+      ensure(size + 40);
+      pdf.font("ArabicBold").fontSize(14).fillColor("#18352d"); right("الفاتورة الإلكترونية");
+      const blockY = pdf.y + 4;
+      const svg = renderEInvoiceQrSvg(snapshot.eInvoice.qr);
+      const { pixelsWide, pixelsHigh } = barcodeViewBox(svg);
+      pdf.save();
+      pdf.translate(42, blockY).scale(size / Math.max(pixelsWide, pixelsHigh));
+      drawBarcodePaths(pdf, svg);
+      pdf.restore();
+      const rows: Array<[string, string]> = [
+        ["الرقم الضريبي للبائع", snapshot.eInvoice.sellerVatNumber],
+        ["وقت الإصدار", snapshot.eInvoice.issueTimestamp.replace("T", " ")],
+        ["عداد الفاتورة", String(snapshot.eInvoice.counter)],
+        ["المعرّف الفريد", snapshot.eInvoice.uuid],
+      ];
+      let rowY = blockY;
+      for (const [label, value] of rows) {
+        pdf.font("Arabic").fontSize(9).fillColor("#66756f").text(label, 390, rowY, { width: 163, align: "right", features: ["rtla"], lineBreak: false });
+        pdf.font("Helvetica").fontSize(9).fillColor("#263f37").text(value, 170, rowY, { width: 210, align: "right", lineBreak: false });
+        rowY += 22;
+      }
+      pdf.y = Math.max(rowY, blockY + size) + 14;
     }
     if (!snapshot.entries.length) {
       ensure(122); pdf.font("ArabicBold").fontSize(14).fillColor("#18352d"); right("تفاصيل القيود"); pdf.moveDown(.5);
