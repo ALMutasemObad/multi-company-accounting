@@ -82,6 +82,10 @@ const percentText = (rate: string | null | undefined) => {
   return Number.isFinite(percent) ? `${percent.toFixed(2)}%` : "—";
 };
 
+// On a narrow screen each table row becomes a card, and data-label names each
+// field (styles.css, .costing-stack); a cell with nothing to enter is hidden there.
+const stackCell = (label: string | null) => (label ? { "data-label": label } : { className: "costing-na" });
+
 const fieldErrorText = (copy: Copy, code: FieldErrorCode | undefined) =>
   code === "SCRAP_100" ? copy.fieldScrap100 : code === "MARGIN_100" ? copy.fieldMargin100
   : code === "NEGATIVE" ? copy.fieldNegative : code === "OUTPUT_POSITIVE" ? copy.fieldOutputPositive : "";
@@ -197,24 +201,24 @@ export function CostingCalculator({ copy, form, setForm, editing, setEditing, no
     </div>
 
     <h3>{copy.linesTitle}</h3>
-    <div className="data-table-wrap" role="region" tabIndex={0} aria-label={copy.linesTitle}><table className="data-table costing-lines">
+    <div className="data-table-wrap" role="region" tabIndex={0} aria-label={copy.linesTitle}><table className="data-table costing-lines costing-stack">
       <thead><tr><th>{copy.lineLabel}</th><th>{copy.lineKind}</th><th>{copy.lineLayer}</th><th>{copy.quantity}</th><th>{copy.unitCost}</th><th>{copy.scrapPercent}</th><th>{copy.amount}</th><th>{copy.percent}</th><th></th></tr></thead>
       <tbody>{form.lines.map((line) => {
         const fields = lineFields(line.kind);
         return <tr key={line.key}>
-          <td><input aria-label={copy.lineLabel} value={line.label} maxLength={200} placeholder={copy[line.kind]} onChange={(event) => setLine(line.key, { label: event.target.value })} />{fieldErrors[line.key] && <small className="form-error" role="alert">{fieldErrorText(copy, fieldErrors[line.key])}</small>}</td>
-          <td><select aria-label={copy.lineKind} value={line.kind} onChange={(event) => { const kind = event.target.value as CostingFormLine["kind"]; setLine(line.key, { kind, layer: kind.startsWith("PERCENT_") && line.layer === "DIRECT" ? "FULL" : kind === "POOL_ALLOCATION" && line.layer === "DIRECT" ? "PRODUCTION" : line.layer }); }}>
+          <td data-label={copy.lineLabel}><input aria-label={copy.lineLabel} value={line.label} maxLength={200} placeholder={copy[line.kind]} onChange={(event) => setLine(line.key, { label: event.target.value })} />{fieldErrors[line.key] && <small className="form-error" role="alert">{fieldErrorText(copy, fieldErrors[line.key])}</small>}</td>
+          <td data-label={copy.lineKind}><select aria-label={copy.lineKind} value={line.kind} onChange={(event) => { const kind = event.target.value as CostingFormLine["kind"]; setLine(line.key, { kind, layer: kind.startsWith("PERCENT_") && line.layer === "DIRECT" ? "FULL" : kind === "POOL_ALLOCATION" && line.layer === "DIRECT" ? "PRODUCTION" : line.layer }); }}>
             {costingKinds.map((kind) => <option key={kind} value={kind}>{copy[kind]}</option>)}
           </select></td>
-          <td><select aria-label={copy.lineLayer} value={line.layer} onChange={(event) => setLine(line.key, { layer: event.target.value as CostingFormLine["layer"] })}>
+          <td data-label={copy.lineLayer}><select aria-label={copy.lineLayer} value={line.layer} onChange={(event) => setLine(line.key, { layer: event.target.value as CostingFormLine["layer"] })}>
             {costingLayers.map((layer) => <option key={layer} value={layer}>{copy[layer]}</option>)}
           </select></td>
-          <td>{fields.pool ? <input aria-label={copy.driverQuantityPerOutput} placeholder={copy.driverQuantityPerOutput} dir="ltr" inputMode="decimal" value={line.driverQuantityPerOutput} onChange={(event) => setLine(line.key, { driverQuantityPerOutput: event.target.value })} /> : fields.quantity ? <input aria-label={copy.quantity} dir="ltr" inputMode="decimal" value={line.quantity} onChange={(event) => setLine(line.key, { quantity: event.target.value })} /> : fields.stepCapacity ? <input aria-label={copy.stepCapacity} placeholder={copy.stepCapacity} dir="ltr" inputMode="decimal" value={line.stepCapacity} onChange={(event) => setLine(line.key, { stepCapacity: event.target.value })} /> : fields.variableRate ? <input aria-label={copy.variableRate} placeholder={copy.variableRate} dir="ltr" inputMode="decimal" value={line.variableRate} onChange={(event) => setLine(line.key, { variableRate: event.target.value })} /> : "—"}</td>
-          <td>{fields.pool ? <input aria-label={copy.totalDriverQuantity} placeholder={copy.totalDriverQuantity} dir="ltr" inputMode="decimal" value={line.totalDriverQuantity} onChange={(event) => setLine(line.key, { totalDriverQuantity: event.target.value })} /> : fields.unitCost ? <input aria-label={copy.unitCost} dir="ltr" inputMode="decimal" value={line.unitCost} onChange={(event) => setLine(line.key, { unitCost: event.target.value })} /> : fields.baseLayer ? <select aria-label={copy.baseLayer} value={line.baseLayer} onChange={(event) => setLine(line.key, { baseLayer: event.target.value as CostingFormLine["layer"] })}>{costingLayers.map((layer) => <option key={layer} value={layer}>{copy.baseLayer}: {copy[layer]}</option>)}</select> : "—"}</td>
-          <td>{fields.scrap ? <input aria-label={copy.scrapPercent} dir="ltr" inputMode="decimal" value={line.scrapPercent} onChange={(event) => setLine(line.key, { scrapPercent: event.target.value })} /> : "—"}</td>
-          <td>{fields.pool ? <input aria-label={copy.poolAmount} placeholder={copy.poolAmount} dir="ltr" inputMode="decimal" value={line.poolAmount} onChange={(event) => setLine(line.key, { poolAmount: event.target.value })} /> : fields.amount ? <input aria-label={line.kind === "SEMI_VARIABLE" ? copy.periodFixed : copy.amount} placeholder={line.kind === "SEMI_VARIABLE" ? copy.periodFixed : undefined} dir="ltr" inputMode="decimal" value={line.amount} onChange={(event) => setLine(line.key, { amount: event.target.value })} /> : "—"}</td>
-          <td>{fields.pool ? <select aria-label={copy.denominatorKind} value={line.denominatorKind} onChange={(event) => setLine(line.key, { denominatorKind: event.target.value as CostingFormLine["denominatorKind"] })}>{(["PLANNED", "NORMAL", "ACTUAL"] as const).map((kind) => <option key={kind} value={kind}>{copy.denominatorKind}: {copy[kind]}</option>)}</select> : fields.percent ? <input aria-label={copy.percent} dir="ltr" inputMode="decimal" value={line.percent} onChange={(event) => setLine(line.key, { percent: event.target.value })} /> : "—"}</td>
-          <td><Button variant="ghost" icon="ban" aria-label={copy.removeLine} title={copy.removeLine} onClick={() => setForm((current) => ({ ...current, lines: current.lines.filter((item) => item.key !== line.key) }))} /></td>
+          <td {...stackCell(fields.pool ? copy.driverQuantityPerOutput : fields.quantity ? copy.quantity : fields.stepCapacity ? copy.stepCapacity : fields.variableRate ? copy.variableRate : null)}>{fields.pool ? <input aria-label={copy.driverQuantityPerOutput} placeholder={copy.driverQuantityPerOutput} dir="ltr" inputMode="decimal" value={line.driverQuantityPerOutput} onChange={(event) => setLine(line.key, { driverQuantityPerOutput: event.target.value })} /> : fields.quantity ? <input aria-label={copy.quantity} dir="ltr" inputMode="decimal" value={line.quantity} onChange={(event) => setLine(line.key, { quantity: event.target.value })} /> : fields.stepCapacity ? <input aria-label={copy.stepCapacity} placeholder={copy.stepCapacity} dir="ltr" inputMode="decimal" value={line.stepCapacity} onChange={(event) => setLine(line.key, { stepCapacity: event.target.value })} /> : fields.variableRate ? <input aria-label={copy.variableRate} placeholder={copy.variableRate} dir="ltr" inputMode="decimal" value={line.variableRate} onChange={(event) => setLine(line.key, { variableRate: event.target.value })} /> : "—"}</td>
+          <td {...stackCell(fields.pool ? copy.totalDriverQuantity : fields.unitCost ? copy.unitCost : fields.baseLayer ? copy.baseLayer : null)}>{fields.pool ? <input aria-label={copy.totalDriverQuantity} placeholder={copy.totalDriverQuantity} dir="ltr" inputMode="decimal" value={line.totalDriverQuantity} onChange={(event) => setLine(line.key, { totalDriverQuantity: event.target.value })} /> : fields.unitCost ? <input aria-label={copy.unitCost} dir="ltr" inputMode="decimal" value={line.unitCost} onChange={(event) => setLine(line.key, { unitCost: event.target.value })} /> : fields.baseLayer ? <select aria-label={copy.baseLayer} value={line.baseLayer} onChange={(event) => setLine(line.key, { baseLayer: event.target.value as CostingFormLine["layer"] })}>{costingLayers.map((layer) => <option key={layer} value={layer}>{copy.baseLayer}: {copy[layer]}</option>)}</select> : "—"}</td>
+          <td {...stackCell(fields.scrap ? copy.scrapPercent : null)}>{fields.scrap ? <input aria-label={copy.scrapPercent} dir="ltr" inputMode="decimal" value={line.scrapPercent} onChange={(event) => setLine(line.key, { scrapPercent: event.target.value })} /> : "—"}</td>
+          <td {...stackCell(fields.pool ? copy.poolAmount : fields.amount ? (line.kind === "SEMI_VARIABLE" ? copy.periodFixed : copy.amount) : null)}>{fields.pool ? <input aria-label={copy.poolAmount} placeholder={copy.poolAmount} dir="ltr" inputMode="decimal" value={line.poolAmount} onChange={(event) => setLine(line.key, { poolAmount: event.target.value })} /> : fields.amount ? <input aria-label={line.kind === "SEMI_VARIABLE" ? copy.periodFixed : copy.amount} placeholder={line.kind === "SEMI_VARIABLE" ? copy.periodFixed : undefined} dir="ltr" inputMode="decimal" value={line.amount} onChange={(event) => setLine(line.key, { amount: event.target.value })} /> : "—"}</td>
+          <td {...stackCell(fields.pool ? copy.denominatorKind : fields.percent ? copy.percent : null)}>{fields.pool ? <select aria-label={copy.denominatorKind} value={line.denominatorKind} onChange={(event) => setLine(line.key, { denominatorKind: event.target.value as CostingFormLine["denominatorKind"] })}>{(["PLANNED", "NORMAL", "ACTUAL"] as const).map((kind) => <option key={kind} value={kind}>{copy.denominatorKind}: {copy[kind]}</option>)}</select> : fields.percent ? <input aria-label={copy.percent} dir="ltr" inputMode="decimal" value={line.percent} onChange={(event) => setLine(line.key, { percent: event.target.value })} /> : "—"}</td>
+          <td className="costing-row-action"><Button variant="ghost" icon="ban" aria-label={copy.removeLine} title={copy.removeLine} onClick={() => setForm((current) => ({ ...current, lines: current.lines.filter((item) => item.key !== line.key) }))} /></td>
         </tr>;
       })}</tbody>
     </table></div>
@@ -283,14 +287,14 @@ function CostingResultView({ copy, result, currency }: { copy: Copy; result: Cos
       <div className="metric-card"><span>{copy.breakEven}</span><strong>{breakEven}</strong></div>
     </div>
     <h3>{copy.lineResults}</h3>
-    <div className="data-table-wrap" role="region" tabIndex={0} aria-label={copy.lineResults}><table className="data-table">
+    <div className="data-table-wrap" role="region" tabIndex={0} aria-label={copy.lineResults}><table className="data-table costing-stack">
       <thead><tr><th>{copy.lineLabel}</th><th>{copy.lineKind}</th><th>{copy.lineLayer}</th><th>{copy.perUnit}</th><th>{copy.batchTotal}</th></tr></thead>
       <tbody>{result.lines.map((line) => <tr key={line.clientLineId}>
-        <td>{line.label}{line.poolRate && <small> {copy.poolRate}: <span dir="ltr">{money(line.poolRate)}</span>{line.unallocatedPoolAmount && <> · {copy.unallocatedPool}: <span dir="ltr">{money(line.unallocatedPoolAmount)}</span></>}</small>}</td>
-        <td>{(copy as Record<string, string>)[line.kind] ?? line.kind}</td>
-        <td>{(copy as Record<string, string>)[line.layer] ?? line.layer}</td>
-        <td dir="ltr">{money(line.amountPerOutput)}</td>
-        <td dir="ltr">{money(line.totalAmount)}</td>
+        <td data-label={copy.lineLabel}>{line.label}{line.poolRate && <small> {copy.poolRate}: <span dir="ltr">{money(line.poolRate)}</span>{line.unallocatedPoolAmount && <> · {copy.unallocatedPool}: <span dir="ltr">{money(line.unallocatedPoolAmount)}</span></>}</small>}</td>
+        <td data-label={copy.lineKind}>{(copy as Record<string, string>)[line.kind] ?? line.kind}</td>
+        <td data-label={copy.lineLayer}>{(copy as Record<string, string>)[line.layer] ?? line.layer}</td>
+        <td data-label={copy.perUnit} dir="ltr">{money(line.amountPerOutput)}</td>
+        <td data-label={copy.batchTotal} dir="ltr">{money(line.totalAmount)}</td>
       </tr>)}</tbody>
     </table></div>
     {result.warnings.length > 0 && <div className="inline-notice warning" role="status"><strong>{copy.warnings}</strong><ul>{result.warnings.map((warning) => <li key={`${warning.code}-${warning.path}`}>{(copy as Record<string, string>)[warning.code] ?? warning.code}</li>)}</ul></div>}

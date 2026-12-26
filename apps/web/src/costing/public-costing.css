@@ -7,3 +7,9 @@
 .public-costing-main { padding-block: 24px 48px; }
 .public-costing-main h1 { margin: 0 0 8px; }
 .public-costing-hint { margin-block-start: 24px; }
+@media (max-width: 520px) {
+  .public-costing-nav { flex-wrap: wrap; padding-block: 10px; min-height: 0; }
+  .public-costing-actions { gap: 8px; }
+  .public-costing-login { padding: 6px 12px; }
+  .public-costing-main h1 { font-size: 1.4rem; }
+}
