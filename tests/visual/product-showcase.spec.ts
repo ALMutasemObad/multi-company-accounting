@@ -39,7 +39,9 @@ for (const locale of ["ar", "en"] as const) {
 
     await openWorkspace(page, "home");
     await expect(page.locator(".home-quick-card")).toHaveCount(4);
-    await expect(page.locator(".home-platform-entry")).toBeVisible();
+    // Walkthrough item 2: the platform entry lives in the sidebar, not on company home.
+    await expect(page.locator(".home-platform-entry")).toHaveCount(0);
+    await expect(page.locator('.sidebar nav button[data-view="platform"]')).toHaveCount(1);
     await expectContained(page);
     if (captureScreenshots) await page.screenshot({ path: resolve(screenshotDirectory, `home-${locale}-${width}.png`), fullPage: true, animations: "disabled" });
 
