@@ -82,6 +82,7 @@ import { createPlatformSubscriptionRouter } from '../src/platform-subscriptions/
 import { createSubscriptionUsageRouter } from '../src/platform-subscriptions/subscription-usage-router.js';
 import { createOrganizationOwnerRouter } from '../src/organizations/organization-owner-router.js';
 import { createIntercompanyRouter } from '../src/organizations/intercompany-router.js';
+import { createEInvoicingRouter } from '../src/e-invoicing/e-invoicing-router.js';
 import { createConsolidationRouter } from '../src/organizations/consolidation-router.js';
 import { createAttendanceRouter } from '../src/attendance/attendance-router.js';
 import { createEmployeeAdvanceRouter } from '../src/employee-advances/employee-advance-router.js';
@@ -109,6 +110,7 @@ const routers = [
   { prefix: '', router: createUserRouter(stub, stub, stub) },
   { prefix: '', router: createOrganizationOwnerRouter(stub, stub) },
   { prefix: '', router: createIntercompanyRouter(stub, stub) },
+  { prefix: '', router: createEInvoicingRouter(stub, stub) },
   { prefix: '', router: createConsolidationRouter(stub, stub) },
   { prefix: '', router: createCompanyRouter(stub, stub) },
   { prefix: '', router: createPrintRouter(stub, stub) },
