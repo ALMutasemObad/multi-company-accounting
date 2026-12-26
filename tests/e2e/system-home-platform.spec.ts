@@ -95,12 +95,16 @@ test("opens the card-based system directory and the authorized platform dashboar
 
   await expect(page.getByRole("heading", { name: "Every company workflow in one place" })).toBeVisible();
   // Task 53: one card per navigation group, which opens the group's first page.
+  // The directory is folded under its heading while quick starts lead the page.
+  await expect(page.getByRole("button", { name: /from Sales and customers$/u })).toBeHidden();
+  await page.locator(".home-directory > summary").click();
   await expect(page.getByRole("button", { name: /from Sales and customers$/u })).toBeVisible();
   await expect(page.getByRole("button", { name: /from People and payroll$/u })).toBeVisible();
   await expect(page.getByRole("button", { name: /from Projects and services$/u })).toBeVisible();
   await expect(page.getByRole("heading", { name: "What do you want to complete now?" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Start Sales invoices" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Measure adoption and billing across companies" })).toBeVisible();
+  // Platform operators reach their workspace from the sidebar, not from company home.
+  await expect(page.locator(".home-platform-entry")).toHaveCount(0);
   await page.setViewportSize({ width: 390, height: 844 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
   await page.setViewportSize({ width: 1440, height: 900 });

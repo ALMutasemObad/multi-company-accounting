@@ -67,6 +67,7 @@ import { InventoryStockCardService } from './inventory/stock-card/stock-card-ser
 import { BankStatementParser } from './treasury/reconciliation/bank-statement-parser.js';
 import { PrismaReconciliationLedgerQueryAdapter } from './treasury/reconciliation/adapters/prisma-reconciliation-ledger-query-adapter.js';
 import { BankReconciliationService } from './treasury/reconciliation/reconciliation-service.js';
+import { BankReconciliationSettingsService } from './treasury/reconciliation/reconciliation-settings-service.js';
 import { FinancialCloseService } from './fiscal/financial-close-service.js';
 import { TreasuryFinancialCloseReadinessAdapter } from './treasury/financial-close-readiness-adapter.js';
 import { InventoryFinancialCloseReadinessAdapter } from './inventory/financial-close-readiness-adapter.js';
@@ -98,6 +99,7 @@ import { BranchService } from "./branches/branch-service.js";
 import { BranchAccessService } from "./branches/branch-access-service.js";
 import { ApprovalService } from './approvals/approval-service.js';
 import { PayrollService } from './payroll/payroll-service.js';
+import { PayrollBankService } from './payroll/payroll-bank-service.js';
 import { PayrollVault } from './payroll/payroll-vault.js';
 import { PayrollApprovalAdapter } from './payroll/payroll-approval-adapter.js';
 import { PayrollCompanyAdapter } from './companies/payroll-company-adapter.js';
@@ -245,13 +247,14 @@ const accountUsageGuard = new AccountUsageGuard([
 const accountUsageComposition = accountUsageGuard.completeness();
 const taxes = new TaxService(database, accountReferenceLocks, accountQueries);
 const treasury = new TreasuryService(database, accountReferenceLocks, accountQueries);
-const bankReconciliation = config.BANK_RECONCILIATION_ENABLED
-  ? new BankReconciliationService(
-      database,
-      new BankStatementParser(),
-      new PrismaReconciliationLedgerQueryAdapter(),
-    )
-  : undefined;
+// ADR-122: always constructed, so a company can turn reconciliation on in its own settings.
+// The rollout policy still answers FEATURE_NOT_AVAILABLE while the effective stage is OFF.
+const bankReconciliation = new BankReconciliationService(
+  database,
+  new BankStatementParser(),
+  new PrismaReconciliationLedgerQueryAdapter(),
+);
+const bankReconciliationSettings = new BankReconciliationSettingsService(database);
 // ADR-073: outside production a fixed development key keeps local setup simple;
 // production enables two-step sign-in only once MFA_TOTP_ENCRYPTION_KEY is set.
 const mfaKeyMaterial = config.MFA_TOTP_ENCRYPTION_KEY
@@ -426,6 +429,7 @@ const employeeAdvances = new EmployeeAdvanceService(
 );
 const payrollVault = PayrollVault.fromEnvironment(process.env);
 const payroll = payrollVault ? new PayrollService(database, new PayrollCompanyAdapter(), new PayrollOwnerAdapter(), new PayrollEmployeeAdapter(), payrollVault, { ...sourceFinancialPorts, advances: new PayrollAdvanceAdapter(employeeAdvances) }) : undefined;
+const payrollBank = payrollVault ? new PayrollBankService(database, new PayrollCompanyAdapter(), new PayrollOwnerAdapter(), new PayrollEmployeeAdapter(), payrollVault) : undefined;
 const accountingDefaultMappings = new AccountingDefaultMappingService(database);
 const fixedAssetDisposals = new FixedAssetDisposalService(database, accountReferenceLocks, accountQueries);
 const hrLeaveRequests = new HrLeaveRequestService(database);
@@ -540,6 +544,7 @@ async function startServer() {
     hrLeaveRequests, hrLeaveYears, hrHolidays,
     serviceCatalog,
     ...(payroll ? { payroll } : {}),
+    ...(payrollBank ? { payrollBank } : {}),
     employeeExpenses,
     employeeAdvances,
     attendance,
@@ -549,7 +554,8 @@ async function startServer() {
     recurringJournals: new RecurringJournalService(database, manualJournals),
     customers,
     treasury,
-    ...(bankReconciliation ? { bankReconciliation } : {}),
+    bankReconciliation,
+    bankReconciliationSettings,
     inventory: new InventoryService(database),
     inventoryCatalog,
     inventoryCatalogImport: new InventoryCatalogImportService(database),

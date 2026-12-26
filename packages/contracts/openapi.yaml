@@ -2,7 +2,7 @@ openapi: 3.1.0
 jsonSchemaDialect: https://json-schema.org/draft/2020-12/schema
 info:
   title: Core Accounting MVP API
-  version: 1.103.0
+  version: 1.105.0
   description: 'مواصفات REST API للنواة المحاسبية القابلة للتوسع.
 
 
@@ -493,6 +493,116 @@ paths:
         '422': { $ref: '#/components/responses/BusinessRuleViolation' }
         '503': { $ref: '#/components/responses/ConcurrencyRetryExhausted' }
         '504': { $ref: '#/components/responses/RequestDeadlineExceeded' }
+  /payroll/bank-accounts:
+    get:
+      tags: [Payroll]
+      operationId: listPayrollBankAccounts
+      summary: Employees with the last four digits of their salary IBAN (owner only)
+      description: 'ADR-111. يُظهر آخر أربعة أرقام من رقم الحساب الدولي ورمز البنك واسم المستفيد فقط؛ لا يعيد الرقم كاملًا.'
+      x-permission: payroll.agreements.manage
+      security: [{ SessionCookie: [] }]
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - { name: search, in: query, required: false, schema: { type: string, maxLength: 200 } }
+      responses:
+        '200':
+          description: Successful response
+          content: { application/json: { schema: { $ref: '#/components/schemas/PayrollBankAccountList' } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /payroll/bank-accounts/{employeeId}:
+    put:
+      tags: [Payroll]
+      operationId: setPayrollBankAccount
+      summary: Save an employee's salary IBAN, sealed by the payroll vault
+      description: 'ADR-111. يتحقق من صيغة IBAN ورقم التحقق mod-97، ويحفظه مشفرًا. expectedVersion يُترك عند أول حفظ.'
+      x-permission: payroll.agreements.manage
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      - { name: employeeId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/SetPayrollBankAccount' } } }
+      responses:
+        '200':
+          description: Successful response
+          content: { application/json: { schema: { $ref: '#/components/schemas/PayrollBankAccountResult' } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+  /payroll/bank-accounts/{employeeId}/remove:
+    post:
+      tags: [Payroll]
+      operationId: removePayrollBankAccount
+      summary: Remove an employee's salary bank account
+      x-permission: payroll.agreements.manage
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      - { name: employeeId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/RemovePayrollBankAccount' } } }
+      responses:
+        '200':
+          description: Successful response
+          content: { application/json: { schema: { type: object, additionalProperties: false, required: [employeeId, removed], properties: { employeeId: { type: string, format: uuid }, removed: { type: boolean } } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+  /payroll/runs/{runId}/bank-file:
+    get:
+      tags: [Payroll]
+      operationId: getPayrollBankFileReadiness
+      summary: Whether a posted run's bank transfer file can be made, and who has no bank account
+      x-permission: payroll.runs.manage
+      security: [{ SessionCookie: [] }]
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - { name: runId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Successful response
+          content: { application/json: { schema: { $ref: '#/components/schemas/PayrollBankFileReadiness' } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+  /payroll/runs/{runId}/bank-file/export/{format}:
+    get:
+      tags: [Payroll]
+      operationId: exportPayrollBankFile
+      summary: Download the bank transfer file of a posted run
+      description: 'ADR-111. صف لكل موظف صافي أجره أكبر من صفر: رقم الموظف واسم المستفيد وIBAN ورمز البنك والمبلغ والعملة والمرجع. يرفض إذا نقص حساب أي موظف. لا يحوّل مالًا ولا ينتج ملف حماية الأجور (مدد).'
+      x-permission: payroll.runs.manage
+      security: [{ SessionCookie: [] }]
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - { name: runId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: format, in: path, required: true, schema: { type: string, enum: [csv, xlsx] } }
+      responses:
+        '200':
+          description: The file
+          content:
+            text/csv: { schema: { type: string } }
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet: { schema: { type: string, format: binary } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
   /payroll/agreements/{agreementId}/end:
     post:
       tags: [Payroll]
@@ -14750,6 +14860,40 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
       x-permission: bank_reconciliation.view
       security: [{ SessionCookie: [] }]
+  /bank-reconciliation/settings:
+    get:
+      tags: [Bank Reconciliation]
+      summary: 'ADR-122: مرحلة المطابقة البنكية التي اختارتها الشركة، مع مرحلة البيئة والمرحلة الفعلية'
+      operationId: getBankReconciliationSettings
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      responses:
+        '200': { description: نجاح, content: { application/json: { schema: { $ref: '#/components/schemas/BankReconciliationSettings' } } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/InternalError' }
+      x-permission: settings.manage
+      security: [{ SessionCookie: [] }]
+    put:
+      tags: [Bank Reconciliation]
+      summary: 'ADR-122: تشغيل المطابقة البنكية للشركة بمرحلة، أو إيقافها'
+      operationId: updateBankReconciliationSettings
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BankReconciliationSettingsUpdateRequest' }
+      responses:
+        '200': { description: تم حفظ المرحلة, content: { application/json: { schema: { $ref: '#/components/schemas/BankReconciliationSettings' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/InternalError' }
+      x-permission: settings.manage
+      security: [{ SessionCookie: [], CsrfToken: [] }]
   /bank-reconciliation/sessions/{sessionId}:
     get:
       tags: [Bank Reconciliation]
@@ -21720,6 +21864,82 @@ components:
     PayrollRunAdjustmentInput: {"type":"object","additionalProperties":false,"required":["employeeId","category","amount"],"properties":{"employeeId":{"type":"string","format":"uuid"},"category":{"type":"string","enum":["BONUS","OVERTIME","OTHER_EARNING","ABSENCE","PENALTY","WITHHOLDING","ADVANCE_RECOVERY"]},"amount":{"type":"string","pattern":"^(?:0|[1-9][0-9]{0,18})(?:\\.[0-9]{1,8})?$"},"note":{"type":["string","null"],"maxLength":200},"advanceId":{"type":"string","format":"uuid"}}}
     SetPayrollRunAdjustments: {"type":"object","additionalProperties":false,"required":["expectedVersion","adjustments"],"properties":{"expectedVersion":{"type":"integer","minimum":0},"adjustments":{"type":"array","maxItems":400,"items":{"$ref":"#/components/schemas/PayrollRunAdjustmentInput"}}}}
     PayrollOpenAdvances: {"type":"object","additionalProperties":false,"required":["data"],"properties":{"data":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["advanceId","employeeId","employeeNumber","nameAr","purpose","dueOn","outstandingAmount","availableAmount","suggestedAmount"],"properties":{"advanceId":{"type":"string","format":"uuid"},"employeeId":{"type":"string","format":"uuid"},"employeeNumber":{"type":"string"},"nameAr":{"type":"string"},"purpose":{"type":"string"},"dueOn":{"type":["string","null"],"format":"date"},"outstandingAmount":{"type":"string"},"availableAmount":{"type":"string"},"suggestedAmount":{"type":"string"}}}}}}
+    PayrollBankAccountSummary:
+      type: object
+      additionalProperties: false
+      required: [id, ibanLast4, bankCode, beneficiaryName, version, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        ibanLast4: { type: string, pattern: '^[A-Z0-9]{4}$' }
+        bankCode: { type: string }
+        beneficiaryName: { type: string }
+        version: { type: integer, minimum: 0 }
+        updatedAt: { type: string, format: date-time }
+    PayrollBankAccountList:
+      type: object
+      additionalProperties: false
+      required: [data]
+      properties:
+        data:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [employeeId, employeeNumber, nameAr, account]
+            properties:
+              employeeId: { type: string, format: uuid }
+              employeeNumber: { type: string }
+              nameAr: { type: string }
+              account:
+                oneOf:
+                - { $ref: '#/components/schemas/PayrollBankAccountSummary' }
+                - { type: 'null' }
+    SetPayrollBankAccount:
+      type: object
+      additionalProperties: false
+      required: [iban]
+      properties:
+        iban: { type: string, minLength: 15, maxLength: 42, writeOnly: true }
+        beneficiaryName: { type: [string, 'null'], maxLength: 140 }
+        expectedVersion: { type: integer, minimum: 0 }
+    RemovePayrollBankAccount:
+      type: object
+      additionalProperties: false
+      required: [expectedVersion]
+      properties:
+        expectedVersion: { type: integer, minimum: 0 }
+    PayrollBankAccountResult:
+      type: object
+      additionalProperties: false
+      required: [id, employeeId, ibanLast4, bankCode, beneficiaryName, version]
+      properties:
+        id: { type: string, format: uuid }
+        employeeId: { type: string, format: uuid }
+        ibanLast4: { type: string }
+        bankCode: { type: string }
+        beneficiaryName: { type: string }
+        version: { type: integer, minimum: 0 }
+    PayrollBankFileReadiness:
+      type: object
+      additionalProperties: false
+      required: [runId, period, currencyCode, employeeCount, total, ready, missing]
+      properties:
+        runId: { type: string, format: uuid }
+        period: { type: string, pattern: '^[0-9]{4}-[0-9]{2}$' }
+        currencyCode: { type: string }
+        employeeCount: { type: integer, minimum: 0, description: الموظفون الذين لهم حساب وصافي أجر أكبر من صفر. }
+        total: { type: string, description: مجموع صافي الأجور الموجبة في الدورة. }
+        ready: { type: boolean }
+        missing:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [employeeId, employeeNumber, nameAr]
+            properties:
+              employeeId: { type: string, format: uuid }
+              employeeNumber: { type: string }
+              nameAr: { type: string }
     EndPayrollAgreement: {"type":"object","additionalProperties":false,"required":["expectedVersion","endsBefore"],"properties":{"expectedVersion":{"type":"integer","minimum":0},"endsBefore":{"type":"string","format":"date"}}}
     PayrollRun: {"type":"object","additionalProperties":false,"required":["id","periodStart","periodEndExclusive","status","version","employeeCount","makerUserId","approvedByUserId"],"properties":{"id":{"type":"string","format":"uuid"},"periodStart":{"type":"string","format":"date"},"periodEndExclusive":{"type":"string","format":"date"},"status":{"type":"string","enum":["DRAFT","CALCULATED","AWAITING_APPROVAL","APPROVED","POSTED"]},"version":{"type":"integer","minimum":0},"employeeCount":{"type":"integer","minimum":0},"makerUserId":{"type":"string"},"approvedByUserId":{"type":["string","null"]}}}
     PayrollRunList: {"type":"object","additionalProperties":false,"required":["data","meta"],"properties":{"data":{"type":"array","items":{"$ref":"#/components/schemas/PayrollRun"}},"meta":{"$ref":"#/components/schemas/PaginationMeta"}}}
@@ -29976,6 +30196,24 @@ components:
         canSuggest: { type: boolean }
         canReview: { type: boolean }
         canClose: { type: boolean }
+    BankReconciliationSettings:
+      type: object
+      additionalProperties: false
+      description: 'ADR-122: المرحلة الفعلية هي الأعلى بين مرحلة الشركة ومرحلة البيئة.'
+      required: [stage, version, updatedAt, environmentStage, effectiveStage]
+      properties:
+        stage: { $ref: '#/components/schemas/BankReconciliationRolloutStage' }
+        version: { type: integer, minimum: 0 }
+        updatedAt: { type: [string, 'null'], format: date-time }
+        environmentStage: { $ref: '#/components/schemas/BankReconciliationRolloutStage' }
+        effectiveStage: { $ref: '#/components/schemas/BankReconciliationRolloutStage' }
+    BankReconciliationSettingsUpdateRequest:
+      type: object
+      additionalProperties: false
+      required: [stage, expectedVersion]
+      properties:
+        stage: { $ref: '#/components/schemas/BankReconciliationRolloutStage' }
+        expectedVersion: { type: integer, minimum: 0 }
     BankReconciliationSessionCreateRequest:
       type: object
       additionalProperties: false

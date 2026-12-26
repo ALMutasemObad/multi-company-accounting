@@ -163,6 +163,7 @@ import { createInventoryAbcReportRouter } from './inventory/abc-report/abc-repor
 import type { InventoryStockCardService } from './inventory/stock-card/stock-card-service.js';
 import { createInventoryStockCardRouter } from './inventory/stock-card/stock-card-router.js';
 import type { BankReconciliationService } from './treasury/reconciliation/reconciliation-service.js';
+import type { BankReconciliationSettingsService } from './treasury/reconciliation/reconciliation-settings-service.js';
 import { createBankReconciliationRouter } from './treasury/reconciliation/reconciliation-router.js';
 import { BankReconciliationRolloutPolicy } from './treasury/reconciliation/reconciliation-rollout.js';
 import type { PosService } from './pos/pos-service.js';
@@ -202,6 +203,7 @@ import { createHrRouter } from './hr/hr-router.js';
 import type { ServiceCatalogService } from './service-catalog/service-catalog-service.js';
 import type { PayrollService } from './payroll/payroll-service.js';
 import { createPayrollRouter } from './payroll/payroll-router.js';
+import type { PayrollBankService } from './payroll/payroll-bank-service.js';
 import { createServiceCatalogRouter } from './service-catalog/service-catalog-router.js';
 import type { EmployeeExpenseService } from './employee-expenses/employee-expense-service.js';
 import type { EmployeeAdvanceService } from './employee-advances/employee-advance-service.js';
@@ -310,6 +312,7 @@ export type AppServices = {
   hrHolidays?: HrCompanyHolidayService;
   serviceCatalog?: ServiceCatalogService;
   payroll?: PayrollService;
+  payrollBank?: PayrollBankService;
   employeeExpenses?: EmployeeExpenseService;
   employeeAdvances?: EmployeeAdvanceService;
   attendance?: AttendanceService;
@@ -319,6 +322,8 @@ export type AppServices = {
   customers?: CustomerService;
   treasury?: TreasuryService;
   bankReconciliation?: BankReconciliationService;
+  /** ADR-122: the company's own bank reconciliation stage; read by the rollout policy. */
+  bankReconciliationSettings?: BankReconciliationSettingsService;
   inventory?: InventoryService;
   inventoryCatalog?: InventoryCatalogService;
   inventoryCatalogImport?: InventoryCatalogImportService;
@@ -576,7 +581,7 @@ export function createApp(config: AppConfig, services: AppServices = {}) {
   if (services.auth && services.professionalProjectAccess) app.use('/api/v1', createProfessionalProjectAccessRouter(services.auth, services.professionalProjectAccess));
   if (services.auth && services.hr && services.hrLeave && services.hrLeaveRequests && services.hrLeaveYears && services.hrHolidays) app.use('/api/v1', createHrRouter(services.auth, services.hr, services.hrLeave, services.hrLeaveRequests, services.hrLeaveYears, services.hrHolidays));
   if (services.auth && services.serviceCatalog) app.use('/api/v1', createServiceCatalogRouter(services.auth, services.serviceCatalog));
-  if (services.auth && services.payroll) app.use('/api/v1', createPayrollRouter(services.auth, services.payroll));
+  if (services.auth && services.payroll) app.use('/api/v1', createPayrollRouter(services.auth, services.payroll, services.payrollBank));
   if (services.auth && services.employeeExpenses) app.use('/api/v1', createEmployeeExpenseRouter(services.auth, services.employeeExpenses));
   if (services.auth && services.employeeAdvances) app.use('/api/v1', createEmployeeAdvanceRouter(services.auth, services.employeeAdvances));
   if (services.auth && services.attendance) app.use('/api/v1', createAttendanceRouter(services.auth, services.attendance));
@@ -593,7 +598,9 @@ export function createApp(config: AppConfig, services: AppServices = {}) {
       config.BANK_RECONCILIATION_ENABLED ?? false,
       config.BANK_RECONCILIATION_COMPANY_IDS ?? '',
       config.BANK_RECONCILIATION_ROLLOUT_STAGE ?? 'OFF',
+      services.bankReconciliationSettings,
     ),
+    services.bankReconciliationSettings,
   ));
   if (services.auth && services.inventory) app.use('/api/v1', createInventoryRouter(services.auth, services.inventory));
   if (services.auth && services.inventoryCatalogImport) app.use('/api/v1', createInventoryCatalogImportRouter(services.auth, services.inventoryCatalogImport));

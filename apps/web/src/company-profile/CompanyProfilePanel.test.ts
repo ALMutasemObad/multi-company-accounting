@@ -76,7 +76,13 @@ describe("company profile settings permissions", () => {
       canViewCurrencies: false,
       canCreateCurrencies: false,
       canManageCurrencies: false,
+      canManageBankReconciliation: false,
     });
+  });
+
+  it("shows the bank reconciliation stage only to settings managers (ADR-122)", () => {
+    expect(companySettingsSectionAccess(new Set(["settings.manage"])).canManageBankReconciliation).toBe(true);
+    expect(companySettingsSectionAccess(new Set(["bank_reconciliation.view", "companies.view"])).canManageBankReconciliation).toBe(false);
   });
 });
 

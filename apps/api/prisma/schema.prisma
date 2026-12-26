@@ -375,6 +375,14 @@ enum BankReconciliationGroupMemberKind {
   BOOK_MOVEMENT
 }
 
+/// ADR-122: the stage a company turned bank reconciliation on at; no row means OFF.
+enum BankReconciliationStage {
+  OFF
+  SHADOW
+  REVIEW
+  CLOSE
+}
+
 enum ProfessionalProjectKind {
   LEGAL_MATTER
   CONSULTING_ENGAGEMENT
@@ -751,9 +759,11 @@ model Currency {
 
 model Company {
   inventoryCountSettings            InventoryCountSettings?
+  bankReconciliationSetting         BankReconciliationCompanySetting?
   payrollScope                      PayrollCompanyScope?
   payrollAgreements                 PayrollPayAgreement[]
   payrollRuns                       PayrollRun[]
+  payrollBankAccounts               PayrollBankAccount[]
   id                                BigInt                             @id @default(autoincrement()) @db.UnsignedBigInt
   organizationId                    BigInt                             @map("organization_id") @db.UnsignedBigInt
   baseCurrencyId                    BigInt                             @map("base_currency_id") @db.UnsignedBigInt
@@ -1036,6 +1046,7 @@ model CompanyAddress {
 
 model User {
   inventoryCountSettingsUpdated        InventoryCountSettings[]           @relation("InventoryCountSettingsUpdatedBy")
+  bankReconciliationSettingsUpdated    BankReconciliationCompanySetting[] @relation("BankReconciliationSettingUpdatedBy")
   payrollAgreementsCreated             PayrollPayAgreement[]              @relation("PayrollAgreementCreator")
   payrollRunsPrepared                  PayrollRun[]                       @relation("PayrollRunMaker")
   payrollRunsApproved                  PayrollRun[]                       @relation("PayrollRunApprover")
@@ -3159,6 +3170,7 @@ model PayrollRunSnapshot {
 
 model Employee {
   payrollAgreements         PayrollPayAgreement[]
+  payrollBankAccount        PayrollBankAccount?
   id                        BigInt                 @id @default(autoincrement()) @db.UnsignedBigInt
   publicId                  String                 @unique @default(uuid()) @map("public_id") @db.Char(36)
   companyId                 BigInt                 @map("company_id") @db.UnsignedBigInt
@@ -7056,6 +7068,45 @@ model IntercompanyCounterparty {
   @@index([organizationId])
   @@index([counterpartyCompanyId])
   @@map("intercompany_counterparties")
+}
+
+// ADR-111: the bank account an employee's net pay goes to, sealed by the payroll vault.
+// Only the last four IBAN digits and the bank code stay readable.
+model PayrollBankAccount {
+  id               BigInt   @id @default(autoincrement()) @db.UnsignedBigInt
+  publicId         String   @unique @default(uuid()) @map("public_id") @db.Char(36)
+  companyId        BigInt   @map("company_id") @db.UnsignedBigInt
+  employeeId       BigInt   @map("employee_id") @db.UnsignedBigInt
+  encryptedDetails Json     @map("encrypted_details")
+  ibanLast4        String   @map("iban_last4") @db.Char(4)
+  bankCode         String   @map("bank_code") @db.VarChar(10)
+  version          Int      @default(0) @db.UnsignedInt
+  updatedById      BigInt   @map("updated_by_id") @db.UnsignedBigInt
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
+  company          Company  @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  employee         Employee @relation(fields: [employeeId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([employeeId, companyId])
+  @@unique([id, companyId])
+  @@index([companyId])
+  @@map("payroll_bank_accounts")
+}
+
+/// ADR-122: per-company bank reconciliation stage, set by the company's settings manager.
+/// The effective stage is the higher of this and the environment rollout stage.
+model BankReconciliationCompanySetting {
+  companyId   BigInt                  @id @map("company_id") @db.UnsignedBigInt
+  stage       BankReconciliationStage @default(OFF)
+  version     Int                     @default(0) @db.UnsignedInt
+  updatedById BigInt                  @map("updated_by_id") @db.UnsignedBigInt
+  createdAt   DateTime                @default(now()) @map("created_at")
+  updatedAt   DateTime                @updatedAt @map("updated_at")
+  company     Company                 @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  updatedBy   User                    @relation("BankReconciliationSettingUpdatedBy", fields: [updatedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([updatedById])
+  @@map("bank_reconciliation_company_settings")
 }
 
 /// ADR-124: the share of a group company the group holds; no row means 100%.
