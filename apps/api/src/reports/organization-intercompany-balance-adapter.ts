@@ -23,6 +23,7 @@ export class OrganizationIntercompanyBalanceAdapter implements IntercompanyLedge
       customerKeys.length ? this.prisma.journalLine.groupBy({
         by: ["companyId", "customerId"],
         where: {
+          companyId: { in: [...new Set(customerKeys.map(({ companyId }) => companyId))] },
           OR: customerKeys.map(({ companyId, customerId }) => ({ companyId, customerId })),
           journalEntry,
         },
@@ -31,6 +32,7 @@ export class OrganizationIntercompanyBalanceAdapter implements IntercompanyLedge
       supplierKeys.length ? this.prisma.journalLine.groupBy({
         by: ["companyId", "supplierId"],
         where: {
+          companyId: { in: [...new Set(supplierKeys.map(({ companyId }) => companyId))] },
           OR: supplierKeys.map(({ companyId, supplierId }) => ({ companyId, supplierId })),
           journalEntry,
         },
