@@ -37,7 +37,8 @@ const snapshotV2Schema = z.object({
     fixedDeduction: z.string().nullable(), adjustments: z.array(snapshotAdjustmentSchema), grossEarnings: z.string(),
     totalDeductions: z.string(), netPayable: z.string() }).strict()),
 }).strict();
-const snapshotSchema = z.union([snapshotV1Schema, snapshotV2Schema]);
+export const payrollSnapshotSchema = z.union([snapshotV1Schema, snapshotV2Schema]);
+const snapshotSchema = payrollSnapshotSchema;
 type PayrollSnapshot = z.infer<typeof snapshotSchema>;
 /** A v1 snapshot predates deductions: gross equals net and nothing is withheld. */
 const accrualTotals = (snapshot: PayrollSnapshot) => snapshot.schemaVersion === 1

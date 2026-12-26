@@ -7,6 +7,7 @@ import { useI18n, type TranslationKey } from "./i18n";
 import { canPrintPayslips, PayslipPrint, type PayslipEmployee } from "./PayslipPrint";
 import { type SourceFinancialState, SourceFinancePanel, sourceFinanceErrorKey } from "./SourceFinancePanel";
 import { Button, EmptyState, PageHeader, Pagination, Spinner, TableRegion } from "./ui";
+import { PayrollBankAccounts, PayrollBankFile } from "./PayrollBankPanel";
 
 type Props = { companyId: string; companyName: string; userId: string; permissions: string[]; notify: (message: string, tone?: "success" | "error") => void };
 type Capabilities = { canReadPrivate: boolean; currencyCode: string; currencyDecimals: number };
@@ -205,6 +206,7 @@ function PayrollWorkspace({ companyName, userId, permissions, notify }: Props) {
           <Button type="submit">{t("payroll.save")}</Button>
         </fieldset></form>
       </section>}
+      {canSaveAgreement && <PayrollBankAccounts notify={notify} />}
       <section className="card" aria-labelledby="payroll-runs-title">
         <h2 id="payroll-runs-title">{t("payroll.runs")}</h2>
         {canManage && <form onSubmit={createRun}><fieldset disabled={locked} className="form-grid"><legend>{t("payroll.create")}</legend>
@@ -242,6 +244,7 @@ function PayrollWorkspace({ companyName, userId, permissions, notify }: Props) {
           onPost={() => send(`/payroll/runs/${run.id}/post`, { expectedVersion: run.version })}
           onReverse={reversalDate => send(`/payroll/runs/${run.id}/reverse`, { expectedVersion: run.version, reversalDate })}
           onPreparePayment={request => send(`/payroll/runs/${run.id}/payment`, { expectedVersion: run.version, ...request })} />}
+        {owner && canManage && run.status === "POSTED" && <PayrollBankFile key={`bank:${run.id}:${run.version}`} runId={run.id} money={money} />}
         {approvals.loading && <Spinner />}
         {owner && run.status === "AWAITING_APPROVAL" && (maker || approval?.requestedBy.id === userId) && <p>{t("payroll.makerChecker")}</p>}
         {canDecide && approval && <fieldset disabled={locked} className="form-grid"><legend>{t("payroll.approve")}</legend>
