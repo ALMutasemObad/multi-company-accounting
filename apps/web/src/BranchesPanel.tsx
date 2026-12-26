@@ -5,6 +5,8 @@ import { useAuthorization } from "./authorization-context";
 import { localizedReferenceName, translate as t } from "./i18n";
 import type { Branch, BranchSummary, ListResponse, UserBranchAccess } from "./types";
 import { Button, EmptyState, Modal, Spinner } from "./ui";
+import { UnsavedSectionBadge } from "./UnsavedSectionBadge";
+import { draftDiffers, sameIdSet, type UnsavedSectionReporter } from "./settings-unsaved";
 
 type Notice = (message: string, tone?: "success" | "error") => void;
 
@@ -34,7 +36,7 @@ export function branchLabel(branch: BranchSummary) {
   return `${branch.code} — ${localizedReferenceName(branch)}`;
 }
 
-export function BranchesPanel({ notify }: { notify: Notice }) {
+export function BranchesPanel({ notify, onUnsavedChange }: { notify: Notice; onUnsavedChange?: UnsavedSectionReporter }) {
   const { permissionSet } = useAuthorization();
   const { dialog: actionDialog, ask: askAction } = useActionDialog();
   const { canView, canManage } = branchSectionAccess(permissionSet);
@@ -42,6 +44,7 @@ export function BranchesPanel({ notify }: { notify: Notice }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [form, setForm] = useState<Branch | "new" | null>(null);
+  const [branchFormUnsaved, setBranchFormUnsaved] = useState(false);
 
   const [reloadKey, setReloadKey] = useState(0);
   const load = useCallback(() => {
@@ -74,12 +77,17 @@ export function BranchesPanel({ notify }: { notify: Notice }) {
     }
   }
 
+  useEffect(() => {
+    onUnsavedChange?.("branches", branchFormUnsaved);
+  }, [branchFormUnsaved, onUnsavedChange]);
+  useEffect(() => () => onUnsavedChange?.("branches", false), [onUnsavedChange]);
+
   if (!canView) return null;
 
   return <section className="settings-card">
     <div className="card-heading">
       <div>
-        <h2>{t("branches.title")}</h2>
+        <div className="settings-section-title"><h2>{t("branches.title")}</h2>{branchFormUnsaved && <UnsavedSectionBadge />}</div>
         <p>{t("branches.description")}</p>
       </div>
       {canManage && <Button icon="plus" onClick={() => setForm("new")}>{t("branches.create")}</Button>}
@@ -99,18 +107,30 @@ export function BranchesPanel({ notify }: { notify: Notice }) {
         </tr>)}</tbody>
       </table>
     </div>}
-    {canManage && <UserBranchAccessSection branches={items.filter((item) => item.isActive)} notify={notify} />}
-    {form && canManage && <BranchForm branch={form === "new" ? null : form} onClose={() => setForm(null)} onSaved={async () => { const created = form === "new"; setForm(null); notify(t(created ? "branches.created" : "branches.updated")); load(); }} />}
+    {canManage && <UserBranchAccessSection branches={items.filter((item) => item.isActive)} notify={notify} onUnsavedChange={onUnsavedChange} />}
+    {form && canManage && <BranchForm branch={form === "new" ? null : form} onDirtyChange={setBranchFormUnsaved} onClose={() => { setBranchFormUnsaved(false); setForm(null); }} onSaved={async () => { const created = form === "new"; setBranchFormUnsaved(false); setForm(null); notify(t(created ? "branches.created" : "branches.updated")); load(); }} />}
     {actionDialog}
   </section>;
 }
 
-function BranchForm({ branch, onClose, onSaved }: { branch: Branch | null; onClose: () => void; onSaved: () => void }) {
+function BranchForm({ branch, onClose, onSaved, onDirtyChange }: {
+  branch: Branch | null;
+  onClose: () => void;
+  onSaved: () => void;
+  onDirtyChange: (unsaved: boolean) => void;
+}) {
   const [nameAr, setNameAr] = useState(branch?.nameAr ?? "");
   const [nameEn, setNameEn] = useState(branch?.nameEn ?? "");
   const [address, setAddress] = useState(branch?.address ?? "");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const unsaved = draftDiffers(
+    { nameAr: branch?.nameAr ?? "", nameEn: branch?.nameEn ?? "", address: branch?.address ?? "" },
+    { nameAr, nameEn, address },
+  );
+  useEffect(() => {
+    onDirtyChange(unsaved);
+  }, [unsaved, onDirtyChange]);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -143,11 +163,16 @@ function BranchForm({ branch, onClose, onSaved }: { branch: Branch | null; onClo
   </Modal>;
 }
 
-function UserBranchAccessSection({ branches, notify }: { branches: Branch[]; notify: Notice }) {
+function UserBranchAccessSection({ branches, notify, onUnsavedChange }: {
+  branches: Branch[];
+  notify: Notice;
+  onUnsavedChange?: UnsavedSectionReporter;
+}) {
   const [rows, setRows] = useState<UserBranchAccess[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [editing, setEditing] = useState<UserBranchAccess | null>(null);
+  const [accessFormUnsaved, setAccessFormUnsaved] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
@@ -159,6 +184,11 @@ function UserBranchAccessSection({ branches, notify }: { branches: Branch[]; not
     return () => { active = false; };
   }, [reloadKey]);
 
+  useEffect(() => {
+    onUnsavedChange?.("branchAccess", accessFormUnsaved);
+  }, [accessFormUnsaved, onUnsavedChange]);
+  useEffect(() => () => onUnsavedChange?.("branchAccess", false), [onUnsavedChange]);
+
   const names = new Map(branches.map((branch) => [branch.id, localizedReferenceName(branch)]));
   const summary = (row: UserBranchAccess) => row.allBranches
     ? t("branches.allBranches")
@@ -167,7 +197,7 @@ function UserBranchAccessSection({ branches, notify }: { branches: Branch[]; not
   return <div className="settings-subsection">
     <div className="card-heading">
       <div>
-        <h3>{t("branches.accessTitle")}</h3>
+        <div className="settings-section-title"><h3>{t("branches.accessTitle")}</h3>{accessFormUnsaved && <UnsavedSectionBadge />}</div>
         <p>{t("branches.accessDescription")}</p>
       </div>
     </div>
@@ -181,21 +211,37 @@ function UserBranchAccessSection({ branches, notify }: { branches: Branch[]; not
         </tr>)}</tbody>
       </table>
     </div>}
-    {editing && <UserBranchAccessForm row={editing} branches={branches} onClose={() => setEditing(null)}
-      onSaved={() => { setEditing(null); notify(t("branches.accessSaved")); setLoading(true); setError(""); setReloadKey((key) => key + 1); }} />}
+    {editing && <UserBranchAccessForm row={editing} branches={branches} onDirtyChange={setAccessFormUnsaved}
+      onClose={() => { setAccessFormUnsaved(false); setEditing(null); }}
+      onSaved={() => { setAccessFormUnsaved(false); setEditing(null); notify(t("branches.accessSaved")); setLoading(true); setError(""); setReloadKey((key) => key + 1); }} />}
   </div>;
 }
 
-function UserBranchAccessForm({ row, branches, onClose, onSaved }: {
+/** Unsaved while the access draft differs from the saved row (task 73). */
+export function branchAccessDraftUnsaved(
+  row: Pick<UserBranchAccess, "allBranches" | "branchIds">,
+  allBranches: boolean,
+  selected: readonly string[],
+): boolean {
+  if (allBranches !== row.allBranches) return true;
+  return !allBranches && !sameIdSet(selected, row.branchIds);
+}
+
+function UserBranchAccessForm({ row, branches, onClose, onSaved, onDirtyChange }: {
   row: UserBranchAccess;
   branches: Branch[];
   onClose: () => void;
   onSaved: () => void;
+  onDirtyChange: (unsaved: boolean) => void;
 }) {
   const [allBranches, setAllBranches] = useState(row.allBranches);
   const [selected, setSelected] = useState<string[]>(row.branchIds);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const unsaved = branchAccessDraftUnsaved(row, allBranches, selected);
+  useEffect(() => {
+    onDirtyChange(unsaved);
+  }, [unsaved, onDirtyChange]);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
