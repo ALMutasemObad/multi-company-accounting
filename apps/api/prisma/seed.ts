@@ -262,6 +262,7 @@ try {
     ['cheques.post', 'cheques', 'تحصيل الشيكات بقيد تحويل إلى البنك'],
     ['collections.view', 'collections', 'عرض لوحة التحصيل وسجل متابعات العملاء'],
     ['collections.manage', 'collections', 'تسجيل متابعات التحصيل وإلغاؤها'],
+    ['collections.reminders.manage', 'collections', 'إعداد تذكير التحصيل الآلي واستثناء العملاء وإرسال التذكير يدويًا'],
     ['purchase_requests.view', 'purchase_requests', 'عرض طلبات الشراء'],
     ['purchase_requests.manage', 'purchase_requests', 'إنشاء طلبات الشراء وتعديلها وإرسالها للاعتماد وإلغاؤها'],
     ['purchase_invoices.create', 'purchase_invoices', 'إنشاء فواتير المشتريات والإشعارات المدينة'],

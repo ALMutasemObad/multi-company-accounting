@@ -171,7 +171,7 @@ for (const [pattern, description] of responsiveCssContracts) {
 }
 // POS has separate, mutually exclusive headings for scoped content and quarantine.
 if (pageHeaders !== 38) failures.push(`Expected 38 shared PageHeader usages; found ${pageHeaders}`);
-if (tableRegions !== 127) failures.push(`Expected 127 accessible table regions; found ${tableRegions}`);
+if (tableRegions !== 128) failures.push(`Expected 128 accessible table regions; found ${tableRegions}`);
 
 if (nativeDialogCalls > NATIVE_DIALOG_CALL_LIMIT) {
   failures.push(`Found ${nativeDialogCalls} window.prompt/window.confirm calls; the limit is ${NATIVE_DIALOG_CALL_LIMIT}. Ask with useActionDialog (ADR-131) instead.`);

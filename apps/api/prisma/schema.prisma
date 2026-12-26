@@ -923,6 +923,9 @@ model Company {
   notifications                     Notification[]
 
   customerCollectionFollowUps CustomerCollectionFollowUp[]
+  collectionReminderPolicy    CollectionReminderPolicy?
+  collectionReminderOptOuts   CollectionReminderOptOut[]
+  collectionReminders         CollectionReminder[]
   attendanceRecords                  AttendanceRecord[]
   attendanceMonthClosures            AttendanceMonthClosure[]
   intercompanyCounterparties          IntercompanyCounterparty[] @relation("IntercompanyOwnCompany")
@@ -1216,6 +1219,9 @@ model User {
 
   collectionFollowUpsCreated CustomerCollectionFollowUp[] @relation("CollectionFollowUpCreatedBy")
   collectionFollowUpsVoided  CustomerCollectionFollowUp[] @relation("CollectionFollowUpVoidedBy")
+  collectionReminderPoliciesUpdated CollectionReminderPolicy[] @relation("CollectionReminderPolicyUpdatedBy")
+  collectionReminderOptOutsCreated  CollectionReminderOptOut[] @relation("CollectionReminderOptOutCreatedBy")
+  collectionRemindersRequested      CollectionReminder[]       @relation("CollectionReminderRequestedBy")
   fixedAssetCountsOpened    FixedAssetCount[]     @relation("FixedAssetCountOpenedBy")
   fixedAssetCountsCompleted FixedAssetCount[]     @relation("FixedAssetCountCompletedBy")
   fixedAssetCountScans      FixedAssetCountLine[] @relation("FixedAssetCountScannedBy")
@@ -2175,6 +2181,8 @@ model Customer {
   salesOrders      SalesOrder[]
 
   collectionFollowUps CustomerCollectionFollowUp[]
+  collectionReminderOptOut CollectionReminderOptOut?
+  collectionReminders      CollectionReminder[]
   conflictChecks   ProfessionalConflictCheck[]
   conflictMatches  ProfessionalConflictMatch[]
 
@@ -7053,4 +7061,90 @@ model IntercompanyCounterparty {
   @@index([organizationId])
   @@index([counterpartyCompanyId])
   @@map("intercompany_counterparties")
+}
+
+// ADR-140: automatic collection reminders by email with the customer's open invoices.
+enum CollectionReminderTrigger {
+  SCHEDULED
+  MANUAL
+}
+
+enum CollectionReminderStatus {
+  QUEUED
+  SENT
+  SIMULATED
+  SKIPPED
+  FAILED
+}
+
+model CollectionReminderPolicy {
+  id                BigInt    @id @default(autoincrement()) @db.UnsignedBigInt
+  companyId         BigInt    @unique @map("company_id") @db.UnsignedBigInt
+  enabled           Boolean   @default(false)
+  firstReminderDays Int       @default(7) @map("first_reminder_days") @db.UnsignedSmallInt
+  repeatEveryDays   Int       @default(7) @map("repeat_every_days") @db.UnsignedSmallInt
+  minPastDueAmount  Decimal?  @map("min_past_due_amount") @db.Decimal(19, 4)
+  pauseWhilePromised Boolean  @default(true) @map("pause_while_promised")
+  sendHour          Int       @default(9) @map("send_hour") @db.UnsignedTinyInt
+  subjectTemplate   String    @map("subject_template") @db.VarChar(200)
+  bodyTemplate      String    @map("body_template") @db.Text
+  replyToEmail      String?   @map("reply_to_email") @db.VarChar(320)
+  lastRunOn         DateTime? @map("last_run_on") @db.Date
+  version           Int       @default(1) @db.UnsignedInt
+  updatedById       BigInt    @map("updated_by_id") @db.UnsignedBigInt
+  createdAt         DateTime  @default(now()) @map("created_at")
+  updatedAt         DateTime  @updatedAt @map("updated_at")
+  company           Company   @relation(fields: [companyId], references: [id])
+  updatedBy         User      @relation("CollectionReminderPolicyUpdatedBy", fields: [updatedById], references: [id])
+
+  @@index([enabled, lastRunOn])
+  @@map("collection_reminder_policies")
+}
+
+model CollectionReminderOptOut {
+  id          BigInt   @id @default(autoincrement()) @db.UnsignedBigInt
+  companyId   BigInt   @map("company_id") @db.UnsignedBigInt
+  customerId  BigInt   @map("customer_id") @db.UnsignedBigInt
+  reason      String   @db.VarChar(500)
+  createdById BigInt   @map("created_by_id") @db.UnsignedBigInt
+  createdAt   DateTime @default(now()) @map("created_at")
+  company     Company  @relation(fields: [companyId], references: [id])
+  customer    Customer @relation(fields: [customerId, companyId], references: [id, companyId])
+  createdBy   User     @relation("CollectionReminderOptOutCreatedBy", fields: [createdById], references: [id])
+
+  @@unique([customerId, companyId])
+  @@index([companyId, createdAt])
+  @@map("collection_reminder_opt_outs")
+}
+
+model CollectionReminder {
+  id                BigInt                    @id @default(autoincrement()) @db.UnsignedBigInt
+  publicId          String                    @unique @default(uuid()) @map("public_id") @db.Char(36)
+  companyId         BigInt                    @map("company_id") @db.UnsignedBigInt
+  customerId        BigInt                    @map("customer_id") @db.UnsignedBigInt
+  runDate           DateTime                  @map("run_date") @db.Date
+  trigger           CollectionReminderTrigger @map("trigger_source")
+  requestedById     BigInt?                   @map("requested_by_id") @db.UnsignedBigInt
+  recipientEmail    String                    @map("recipient_email") @db.VarChar(320)
+  pastDue           Decimal                   @map("past_due") @db.Decimal(19, 4)
+  totalOutstanding  Decimal                   @map("total_outstanding") @db.Decimal(19, 4)
+  overdueInvoices   Int                       @map("overdue_invoices") @db.UnsignedInt
+  oldestDaysOverdue Int                       @map("oldest_days_overdue") @db.UnsignedInt
+  currencyCode      String                    @map("currency_code") @db.VarChar(3)
+  status            CollectionReminderStatus  @default(QUEUED)
+  providerMessageId String?                   @map("provider_message_id") @db.VarChar(160)
+  failureCode       String?                   @map("failure_code") @db.VarChar(80)
+  processedAt       DateTime?                 @map("processed_at")
+  createdAt         DateTime                  @default(now()) @map("created_at")
+  updatedAt         DateTime                  @updatedAt @map("updated_at")
+  company           Company                   @relation(fields: [companyId], references: [id])
+  customer          Customer                  @relation(fields: [customerId, companyId], references: [id, companyId])
+  requestedBy       User?                     @relation("CollectionReminderRequestedBy", fields: [requestedById], references: [id])
+
+  @@unique([companyId, customerId, runDate])
+  @@unique([id, companyId])
+  @@index([companyId, runDate])
+  @@index([companyId, status])
+  @@index([customerId, companyId, runDate])
+  @@map("collection_reminders")
 }
