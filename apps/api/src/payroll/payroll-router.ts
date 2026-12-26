@@ -4,13 +4,14 @@ import type { AuthService } from "../auth/auth-service.js";
 import { openApiRequestBodySchemas as bodies } from "../generated/openapi-request-guards.js";
 import { PayrollError, type PayrollService } from "./payroll-service.js";
 import { PayrollCalculationError } from "./payroll-calculation.js";
+import type { PayrollBankService } from "./payroll-bank-service.js";
 const page = z.object({ page: z.coerce.number().int().min(1).default(1), pageSize: z.coerce.number().int().min(1).max(100).default(25) });
 const id = z.string().uuid();
 function sid(request: Request) {
   return Object.fromEntries((request.headers.cookie ?? "").split(";").map(part => part.trim().split("=", 2)).filter(([key, value]) => key && value)).sid;
 }
 const key = (request: Request) => z.string().min(16).max(100).parse(request.header("Idempotency-Key"));
-export function createPayrollRouter(auth: AuthService, payroll: PayrollService) {
+export function createPayrollRouter(auth: AuthService, payroll: PayrollService, bank?: PayrollBankService) {
   const router = Router();
   const authorize = (request: Request, permission: string, requireCsrf = false) => auth.authorize({ sid: sid(request),
     csrfToken: request.header("X-CSRF-Token") ?? undefined, permission, requireCsrf });
@@ -67,6 +68,39 @@ export function createPayrollRouter(auth: AuthService, payroll: PayrollService) 
   router.post("/payroll/runs/:runId/payment", async (request, response) => {
     const context = await authorize(request, "payroll.runs.manage", true);
     response.json(await payroll.preparePayment(context, id.parse(request.params.runId), { ...bodies.preparePayrollPayment.parse(request.body), idempotencyKey: key(request) }));
+  });
+  // ADR-111: salary bank accounts and the bank transfer file, owner only.
+  const bankService = () => {
+    if (!bank) throw new PayrollError("BANK_FILE_UNAVAILABLE");
+    return bank;
+  };
+  router.get("/payroll/bank-accounts", async (request, response) => {
+    const context = await authorize(request, "payroll.agreements.manage");
+    const query = z.object({ search: z.string().trim().max(200).optional() }).parse(request.query);
+    response.set("Cache-Control", "no-store").json(await bankService().listAccounts(context, query.search));
+  });
+  router.put("/payroll/bank-accounts/:employeeId", async (request, response) => {
+    const context = await authorize(request, "payroll.agreements.manage", true);
+    response.set("Cache-Control", "no-store").json(await bankService().setAccount(context, id.parse(request.params.employeeId),
+      { ...bodies.setPayrollBankAccount.parse(request.body), idempotencyKey: key(request) }));
+  });
+  router.post("/payroll/bank-accounts/:employeeId/remove", async (request, response) => {
+    const context = await authorize(request, "payroll.agreements.manage", true);
+    response.json(await bankService().removeAccount(context, id.parse(request.params.employeeId),
+      { ...bodies.removePayrollBankAccount.parse(request.body), idempotencyKey: key(request) }));
+  });
+  router.get("/payroll/runs/:runId/bank-file", async (request, response) => {
+    const context = await authorize(request, "payroll.runs.manage");
+    response.set("Cache-Control", "no-store").json(await bankService().readiness(context, id.parse(request.params.runId)));
+  });
+  router.get("/payroll/runs/:runId/bank-file/export/:format", async (request, response) => {
+    const context = await authorize(request, "payroll.runs.manage");
+    const format = z.enum(["csv", "xlsx"]).parse(request.params.format);
+    const exported = await bankService().exportFile(context, id.parse(request.params.runId), format);
+    response.setHeader("Cache-Control", "no-store");
+    response.setHeader("Content-Type", format === "csv" ? "text/csv; charset=utf-8" : "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+    response.setHeader("Content-Disposition", `attachment; filename="${exported.filename}"`);
+    response.send(exported.content);
   });
   const errors: ErrorRequestHandler = (error, _request, response, next) => {
     if (error instanceof ZodError) { response.status(400).json({ status: 400, code: "VALIDATION_ERROR" }); return; }
