@@ -197,6 +197,8 @@ export const permissionDefinitions = [
   ['cheques.post', 'cheques', 'تحصيل الشيكات بقيد تحويل إلى البنك'],
   ['collections.view', 'collections', 'عرض لوحة التحصيل وسجل متابعات العملاء'],
   ['collections.manage', 'collections', 'تسجيل متابعات التحصيل وإلغاؤها'],
+  ['e_invoicing.view', 'e_invoicing', 'عرض إعدادات الفوترة الإلكترونية وسجل الفواتير الإلكترونية'],
+  ['e_invoicing.manage', 'e_invoicing', 'إدارة إعدادات الفوترة الإلكترونية وملفات المشترين وفئات الضريبة'],
   ['purchase_requests.view', 'purchase_requests', 'عرض طلبات الشراء'],
   ['purchase_requests.manage', 'purchase_requests', 'إنشاء طلبات الشراء وتعديلها وإرسالها للاعتماد وإلغاؤها'],
   ['purchase_invoices.create', 'purchase_invoices', 'إنشاء فواتير المشتريات والإشعارات المدينة'],
