@@ -2,7 +2,7 @@ openapi: 3.1.0
 jsonSchemaDialect: https://json-schema.org/draft/2020-12/schema
 info:
   title: Core Accounting MVP API
-  version: 1.102.0
+  version: 1.103.0
   description: 'مواصفات REST API للنواة المحاسبية القابلة للتوسع.
 
 
@@ -3137,7 +3137,7 @@ paths:
     get:
       tags: [Organization Workspace]
       summary: قائمة المركز المالي الموحدة لشركات المجموعة المتاحة
-      description: 'ADR-121. يجمع أرصدة الشركات ذات عملة العرض نفسها حسب رمز الحساب، ويستبعد أرصدة العملاء والموردين الممثلين لشركات المجموعة المربوطة من الجهتين (ADR-120) وإيرادات ومصروفات قيودهم. تُستبعد الشركة التي لا يملك المستخدم فيها reports.financial_position.view أو تختلف عملتها. لا تحويل عملات ولا نسب ملكية.'
+      description: 'ADR-121 وADR-124. يجمع أرصدة شركات المجموعة حسب رمز الحساب بعملة العرض، ويستبعد أرصدة العملاء والموردين الممثلين لشركات المجموعة المربوطة من الجهتين (ADR-120) وإيرادات ومصروفات قيودهم. تُترجم الشركة ذات العملة الأخرى بطريقة السعر الجاري من جدول أسعار شركة عملة العرض: الأصول والخصوم وحقوق الملكية بسعر الإقفال، والإيرادات والمصروفات بمتوسط كل سنة، ويظهر فرق الترجمة سطرًا مستقلًا. تُستبعد الشركة التي لا يملك المستخدم فيها reports.financial_position.view أو ينقصها سعر، مع السبب. تُعرض حقوق الأقلية للشركات المملوكة بأقل من 100%.'
       operationId: getConsolidatedFinancialPosition
       security: [{ SessionCookie: [] }]
       parameters:
@@ -3153,7 +3153,7 @@ paths:
       - name: currencyCode
         in: query
         required: false
-        description: عملة العرض؛ تُضم الشركات التي عملتها الأساسية هذه العملة فقط. الافتراضي عملة أكثر الشركات المتاحة.
+        description: عملة العرض؛ تُترجم إليها الشركات ذات العملات الأخرى (ADR-124). الافتراضي عملة أكثر الشركات المتاحة.
         schema: { type: string, pattern: '^[A-Z]{3}$' }
       responses:
         '200':
@@ -3173,7 +3173,7 @@ paths:
     get:
       tags: [Organization Workspace]
       summary: قائمة الدخل الموحدة لشركات المجموعة المتاحة
-      description: 'ADR-121. يجمع إيرادات ومصروفات الشركات ذات عملة العرض نفسها في الفترة، ويستبعد بنود الإيرادات والمصروفات في القيود التي تحمل عميلًا أو موردًا يمثل شركة مربوطة من الجهتين.'
+      description: 'ADR-121 وADR-124. يجمع إيرادات ومصروفات شركات المجموعة في الفترة بعملة العرض، وتُترجم الشركة ذات العملة الأخرى بمتوسط أسعار الفترة، ويستبعد بنود الإيرادات والمصروفات في القيود التي تحمل عميلًا أو موردًا يمثل شركة مربوطة من الجهتين. يقسم الربح بين مالكي المجموعة وحقوق الأقلية.'
       operationId: getConsolidatedIncomeStatement
       security: [{ SessionCookie: [] }]
       parameters:
@@ -3193,7 +3193,7 @@ paths:
       - name: currencyCode
         in: query
         required: false
-        description: عملة العرض؛ تُضم الشركات التي عملتها الأساسية هذه العملة فقط. الافتراضي عملة أكثر الشركات المتاحة.
+        description: عملة العرض؛ تُترجم إليها الشركات ذات العملات الأخرى (ADR-124). الافتراضي عملة أكثر الشركات المتاحة.
         schema: { type: string, pattern: '^[A-Z]{3}$' }
       responses:
         '200':
@@ -3209,6 +3209,63 @@ paths:
         '429': { $ref: '#/components/responses/RateLimited' }
         '500': { $ref: '#/components/responses/InternalError' }
       x-authorization: active organization membership; reports.income_statement.view per included company
+  /organizations/{organizationId}/ownership:
+    get:
+      tags: [Organization Workspace]
+      summary: نسبة ملكية المجموعة في كل شركة
+      description: 'ADR-124. نسبة ما تملكه المجموعة من كل شركة نشطة للمستخدم فيها تعيين UserCompany نشط. الشركة التي لم تُضبط نسبتها مملوكة بالكامل (100). تُستخدم لحقوق الأقلية في القوائم الموحدة.'
+      operationId: getOrganizationOwnership
+      security: [{ SessionCookie: [] }]
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - name: organizationId
+        in: path
+        required: true
+        schema: { $ref: '#/components/schemas/Id' }
+      responses:
+        '200':
+          description: نسب الملكية وإمكانية تعديلها
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OrganizationOwnership' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+      x-authorization: active organization membership; companies with an active UserCompany assignment
+    put:
+      tags: [Organization Workspace]
+      summary: ضبط نسبة ملكية المجموعة في شركة
+      description: 'ADR-124. يضبط نسبة ملكية المجموعة في شركة من المجموعة (أكبر من صفر وحتى 100، بأربع خانات عشرية على الأكثر). يحتاج دور OWNER أو ADMIN في المجموعة وتعيينًا نشطًا في الشركة، وتُسجل في سجل تدقيق المجموعة. لا أثر له على القيود أو المستندات.'
+      operationId: setOrganizationOwnership
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - name: organizationId
+        in: path
+        required: true
+        schema: { $ref: '#/components/schemas/Id' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/OrganizationOwnershipRequest' }
+      responses:
+        '200':
+          description: النسبة بعد الحفظ
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OrganizationOwnershipResult' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+      x-authorization: OWNER or ADMIN; active UserCompany assignment in the company
   /companies/current:
     get:
       tags:
@@ -24217,7 +24274,7 @@ components:
     ConsolidatedStatement:
       type: object
       additionalProperties: false
-      required: [statement, asOf, dateFrom, dateTo, currencyCode, currencyOptions, companies, pairs, rows, totals, netIncome, intercompanyDifference, balanced]
+      required: [statement, asOf, dateFrom, dateTo, currencyCode, currencyOptions, companies, pairs, rows, totals, netIncome, translation, nonControllingInterest, attributableToOwners, totalEquity, intercompanyDifference, balanced]
       properties:
         statement: { type: string, enum: [FINANCIAL_POSITION, INCOME_STATEMENT] }
         asOf: { type: [string, 'null'], format: date }
@@ -24230,14 +24287,19 @@ components:
           items:
             type: object
             additionalProperties: false
-            required: [id, code, name, baseCurrencyCode, included, exclusionReason]
+            required: [id, code, name, baseCurrencyCode, included, exclusionReason, missingRateDate, ownershipPercent]
             properties:
               id: { $ref: '#/components/schemas/Id' }
               code: { type: string }
               name: { type: string }
               baseCurrencyCode: { type: string }
               included: { type: boolean }
-              exclusionReason: { type: [string, 'null'], enum: [PERMISSION, CURRENCY, null] }
+              exclusionReason:
+                type: [string, 'null']
+                enum: [PERMISSION, CURRENCY, RATE_MISSING, null]
+                description: 'PERMISSION بلا صلاحية القائمة، RATE_MISSING لا سعر صرف لعملة الشركة في جدول شركة الأسعار حتى missingRateDate. CURRENCY لم تعد تُرسل منذ 1.103.0.'
+              missingRateDate: { type: [string, 'null'], format: date, description: التاريخ الذي لا يوجد سعر في يومه أو قبله. }
+              ownershipPercent: { $ref: '#/components/schemas/OwnershipPercent' }
         pairs:
           type: array
           items:
@@ -24272,6 +24334,25 @@ components:
             REVENUE: { $ref: '#/components/schemas/ConsolidatedTotal' }
             EXPENSE: { $ref: '#/components/schemas/ConsolidatedTotal' }
         netIncome: { $ref: '#/components/schemas/SignedMoney' }
+        translation: { $ref: '#/components/schemas/ConsolidatedTranslation' }
+        nonControllingInterest: { $ref: '#/components/schemas/ConsolidatedNonControllingInterest' }
+        attributableToOwners:
+          type: object
+          additionalProperties: false
+          required: [equity, profit]
+          description: ما يخص مالكي المجموعة بعد حصة الأقلية.
+          properties:
+            equity:
+              oneOf:
+              - { $ref: '#/components/schemas/SignedMoney' }
+              - { type: 'null' }
+              description: حقوق الملكية الموحدة (مع الأرباح وفرق الترجمة) ناقص حقوق الأقلية؛ فارغ في قائمة الدخل.
+            profit: { $ref: '#/components/schemas/SignedMoney' }
+        totalEquity:
+          oneOf:
+          - { $ref: '#/components/schemas/SignedMoney' }
+          - { type: 'null' }
+          description: حقوق الملكية الموحدة مع الأرباح وفرق الترجمة؛ فارغ في قائمة الدخل.
         intercompanyDifference:
           type: object
           additionalProperties: false
@@ -24284,6 +24365,136 @@ components:
               description: ما يبقى في المركز المالي بعد الاستبعاد لأن الدفترين سجلا التسويات بين الشركتين بمبالغ مختلفة.
             income: { $ref: '#/components/schemas/SignedMoney', description: 'أثر الاستبعاد على الربح؛ غير الصفر يعني أن الإيراد والمصروف بين الشركتين سُجلا بمبالغ مختلفة.' }
         balanced: { type: boolean }
+    OwnershipPercent:
+      type: string
+      pattern: '^(?:100\.0000|[1-9]?[0-9]\.[0-9]{4})$'
+      description: نسبة ما تملكه المجموعة من الشركة، بأربع خانات عشرية.
+    ConsolidationRateValue:
+      type: string
+      pattern: ^(?:0|[1-9][0-9]{0,10})\.[0-9]{8}$
+      description: وحدات عملة العرض مقابل وحدة واحدة من عملة الشركة.
+    ConsolidatedTranslation:
+      type: object
+      additionalProperties: false
+      required: [method, rateSourceCompanyId, companies, difference]
+      description: 'ADR-124. طريقة السعر الجاري. الأسعار من جدول شركة rateSourceCompanyId (أقدم شركة متاحة عملتها الأساسية عملة العرض).'
+      properties:
+        method: { type: string, enum: [CURRENT_RATE] }
+        rateSourceCompanyId: { $ref: '#/components/schemas/Id' }
+        companies:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [companyId, currencyCode, closingRate, averageRates, difference]
+            properties:
+              companyId: { $ref: '#/components/schemas/Id' }
+              currencyCode: { type: string }
+              closingRate:
+                type: object
+                additionalProperties: false
+                required: [rate, rateDate]
+                description: آخر سعر في تاريخ القائمة أو قبله، للأصول والخصوم وحقوق الملكية.
+                properties:
+                  rate: { $ref: '#/components/schemas/ConsolidationRateValue' }
+                  rateDate: { type: string, format: date }
+              averageRates:
+                type: array
+                description: متوسط بسيط للأسعار المسجلة داخل الفترة للإيرادات والمصروفات (لكل سنة في المركز المالي)، أو سعر الإقفال في آخرها إن لم يُسجل سعر داخلها.
+                items:
+                  type: object
+                  additionalProperties: false
+                  required: [dateFrom, dateTo, rate, ratesCount, fallbackRateDate]
+                  properties:
+                    dateFrom: { type: string, format: date }
+                    dateTo: { type: string, format: date }
+                    rate: { $ref: '#/components/schemas/ConsolidationRateValue' }
+                    ratesCount: { type: integer, minimum: 0 }
+                    fallbackRateDate: { type: [string, 'null'], format: date }
+              difference:
+                oneOf:
+                - { $ref: '#/components/schemas/SignedMoney' }
+                - { type: 'null' }
+                description: فرق ترجمة الشركة المتراكم ضمن حقوق الملكية؛ فارغ في قائمة الدخل.
+        difference:
+          oneOf:
+          - { $ref: '#/components/schemas/SignedMoney' }
+          - { type: 'null' }
+          description: مجموع فروق الترجمة، سطر مستقل في حقوق الملكية؛ فارغ في قائمة الدخل.
+    ConsolidatedNonControllingInterest:
+      type: object
+      additionalProperties: false
+      required: [companies, equity, profit]
+      description: 'ADR-124. توحيد كامل: كل البنود بنسبة 100%، وحصة غير المالكين من صافي أصول الشركة وربحها بعد الترجمة وقبل الاستبعاد.'
+      properties:
+        companies:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [companyId, ownershipPercent, netAssets, profit, equity, profitShare]
+            properties:
+              companyId: { $ref: '#/components/schemas/Id' }
+              ownershipPercent: { $ref: '#/components/schemas/OwnershipPercent' }
+              netAssets:
+                oneOf:
+                - { $ref: '#/components/schemas/SignedMoney' }
+                - { type: 'null' }
+              profit: { $ref: '#/components/schemas/SignedMoney' }
+              equity:
+                oneOf:
+                - { $ref: '#/components/schemas/SignedMoney' }
+                - { type: 'null' }
+              profitShare: { $ref: '#/components/schemas/SignedMoney' }
+        equity:
+          oneOf:
+          - { $ref: '#/components/schemas/SignedMoney' }
+          - { type: 'null' }
+          description: حقوق الأقلية سطرًا مستقلًا في حقوق الملكية؛ فارغ في قائمة الدخل.
+        profit: { $ref: '#/components/schemas/SignedMoney', description: 'حصة الأقلية من الربح.' }
+    OrganizationOwnership:
+      type: object
+      additionalProperties: false
+      required: [canManage, companies]
+      properties:
+        canManage: { type: boolean }
+        companies:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [companyId, code, name, baseCurrencyCode, ownershipPercent, version, updatedAt]
+            properties:
+              companyId: { $ref: '#/components/schemas/Id' }
+              code: { type: string }
+              name: { type: string }
+              baseCurrencyCode: { type: string }
+              ownershipPercent: { $ref: '#/components/schemas/OwnershipPercent' }
+              version: { type: [integer, 'null'], minimum: 1, description: فارغ حين لم تُضبط النسبة بعد. }
+              updatedAt: { type: [string, 'null'], format: date-time }
+    OrganizationOwnershipRequest:
+      type: object
+      additionalProperties: false
+      required: [companyId, ownershipPercent]
+      properties:
+        companyId: { $ref: '#/components/schemas/Id' }
+        ownershipPercent:
+          type: string
+          pattern: '^(?:100(?:\.0{1,4})?|[0-9]{1,2}(?:\.[0-9]{1,4})?)$'
+          description: أكبر من صفر وحتى 100، بأربع خانات عشرية على الأكثر.
+        version:
+          type: integer
+          minimum: 1
+          description: نسخة النسبة الحالية؛ تُترك أول مرة.
+    OrganizationOwnershipResult:
+      type: object
+      additionalProperties: false
+      required: [companyId, ownershipPercent, version, updatedAt]
+      properties:
+        companyId: { $ref: '#/components/schemas/Id' }
+        ownershipPercent: { $ref: '#/components/schemas/OwnershipPercent' }
+        version: { type: integer, minimum: 1 }
+        updatedAt: { type: string, format: date-time }
     OrganizationDashboard:
       type: object
       additionalProperties: false

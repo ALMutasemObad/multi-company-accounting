@@ -712,6 +712,7 @@ model Organization {
   auditLogs            OrganizationAuditLog[]
   registrationRequests RegistrationRequest[]           @relation("RegistrationOrganization")
   intercompanyCounterparties IntercompanyCounterparty[]
+  companyOwnerships    OrganizationCompanyOwnership[]
 
   @@map("organizations")
 }
@@ -927,6 +928,7 @@ model Company {
   attendanceMonthClosures            AttendanceMonthClosure[]
   intercompanyCounterparties          IntercompanyCounterparty[] @relation("IntercompanyOwnCompany")
   intercompanyCounterpartyOf          IntercompanyCounterparty[] @relation("IntercompanyCounterpartyCompany")
+  groupOwnership                      OrganizationCompanyOwnership?
 
   @@unique([organizationId, code])
   @@index([organizationId])
@@ -1074,6 +1076,7 @@ model User {
   documentsPosted                      AccountingDocument[]               @relation("DocumentPostedBy")
   printArchivesCreated                 DocumentPrintArchive[]             @relation("PrintArchiveCreatedBy")
   exchangeRatesUpdated                 CompanyExchangeRate[]              @relation("ExchangeRateUpdatedBy")
+  companyOwnershipsUpdated             OrganizationCompanyOwnership[]     @relation("CompanyOwnershipUpdatedBy")
   registrationRequests                 RegistrationRequest[]              @relation("RegistrationUser")
   passwordResetRequests                PasswordResetRequest[]
   dataImportBatches                    DataImportBatch[]                  @relation("DataImportCreatedBy")
@@ -7053,4 +7056,23 @@ model IntercompanyCounterparty {
   @@index([organizationId])
   @@index([counterpartyCompanyId])
   @@map("intercompany_counterparties")
+}
+
+/// ADR-124: the share of a group company the group holds; no row means 100%.
+model OrganizationCompanyOwnership {
+  id               BigInt       @id @default(autoincrement()) @db.UnsignedBigInt
+  organizationId   BigInt       @map("organization_id") @db.UnsignedBigInt
+  companyId        BigInt       @unique @map("company_id") @db.UnsignedBigInt
+  ownershipPercent Decimal      @map("ownership_percent") @db.Decimal(7, 4)
+  version          Int          @default(1) @db.UnsignedInt
+  updatedById      BigInt       @map("updated_by_id") @db.UnsignedBigInt
+  createdAt        DateTime     @default(now()) @map("created_at")
+  updatedAt        DateTime     @updatedAt @map("updated_at")
+  organization     Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  company          Company      @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  updatedBy        User         @relation("CompanyOwnershipUpdatedBy", fields: [updatedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([organizationId])
+  @@index([updatedById])
+  @@map("organization_company_ownerships")
 }

@@ -19,6 +19,8 @@ import type { GroupCompanyOnboardingService } from './organizations/group-compan
 import { createOrganizationOwnerRouter } from './organizations/organization-owner-router.js';
 import { createIntercompanyRouter } from './organizations/intercompany-router.js';
 import { createConsolidationRouter } from './organizations/consolidation-router.js';
+import { createConsolidationOwnershipRouter } from './organizations/consolidation-ownership-router.js';
+import type { ConsolidationOwnershipService } from './organizations/consolidation-ownership-service.js';
 import type { ConsolidationService } from './organizations/consolidation-service.js';
 import type { IntercompanyService } from './organizations/intercompany-service.js';
 import type { WorkforceAccessService } from './workforce-access/workforce-access-service.js';
@@ -276,6 +278,7 @@ export type AppServices = {
   groupCompanyOnboarding?: GroupCompanyOnboardingService;
   intercompany?: IntercompanyService;
   consolidation?: ConsolidationService;
+  consolidationOwnership?: ConsolidationOwnershipService;
   workforceAccess?: WorkforceAccessService;
   platformOperations?: PlatformOperationsService;
   platformBilling?: PlatformBillingService;
@@ -554,6 +557,7 @@ export function createApp(config: AppConfig, services: AppServices = {}) {
   if (services.auth && services.organizationMemberships) app.use('/api/v1', createOrganizationOwnerRouter(services.auth, services.organizationMemberships, services.groupCompanyOnboarding));
   if (services.auth && services.intercompany) app.use('/api/v1', createIntercompanyRouter(services.auth, services.intercompany));
   if (services.auth && services.consolidation) app.use('/api/v1', createConsolidationRouter(services.auth, services.consolidation));
+  if (services.auth && services.consolidationOwnership) app.use('/api/v1', createConsolidationOwnershipRouter(services.auth, services.consolidationOwnership));
   if (services.auth && services.companies) app.use('/api/v1', createCompanyRouter(services.auth, services.companies));
   if (services.auth && services.printing) app.use('/api/v1', createPrintRouter(services.auth, services.printing));
   if (services.auth && services.retailReceipts) app.use('/api/v1', createRetailReceiptRouter(services.auth, services.retailReceipts));
