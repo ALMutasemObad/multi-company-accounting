@@ -12,6 +12,21 @@ type Notice = (message: string, tone?: "success" | "error") => void;
 type ApprovalStatus = ApprovalRequest["status"] | "";
 type ApprovalCounts = { counts: Record<ApprovalRequest["status"], number>; total: number };
 
+const approvalStatuses = ["PENDING", "APPROVED", "REJECTED", "CANCELLED"] as const;
+
+// A counts response that does not carry the ADR-134 shape (for example a
+// generic list payload from a stale mock or proxy) must be treated like a
+// failed fetch: no badges, but the tabs and list keep working.
+function isApprovalCounts(value: unknown): value is ApprovalCounts {
+  if (!value || typeof value !== "object") return false;
+  const { counts, total } = value as { counts?: unknown; total?: unknown };
+  if (!counts || typeof counts !== "object" || typeof total !== "number" || !Number.isFinite(total)) return false;
+  return approvalStatuses.every((status) => {
+    const count = (counts as Record<string, unknown>)[status];
+    return typeof count === "number" && Number.isFinite(count);
+  });
+}
+
 export function ApprovalsPage({ notify }: { notify: Notice }) {
   const { permissionSet } = useAuthorization();
   const { dialog: actionDialog, ask: askAction } = useActionDialog();
@@ -28,7 +43,8 @@ export function ApprovalsPage({ notify }: { notify: Notice }) {
   // the tabs working without badges instead of covering the list with an error.
   const loadCounts = useCallback(async () => {
     try {
-      setCounts(await api<ApprovalCounts>("/approval-requests/counts"));
+      const result = await api<unknown>("/approval-requests/counts");
+      setCounts(isApprovalCounts(result) ? result : null);
     } catch {
       setCounts(null);
     }
