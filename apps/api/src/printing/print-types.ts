@@ -13,5 +13,7 @@ export type PrintSnapshot = {
     taxTotal: string; total: string; baseTotal: string; notes: string | null;
     lines: Array<{ number: number; itemCode?: string | null; itemName?: string | null; unitOfMeasureCode?: string | null; description: string; accountCode: string; accountName: string; quantity: string; unitPrice: string; discount: string; taxRate: string; tax: string; total: string }>;
   };
+  /** ADR-150: present only for a sales document issued as a ZATCA e-invoice. */
+  eInvoice?: { kind: "STANDARD" | "SIMPLIFIED"; typeCode: string; uuid: string; counter: number; qr: string; invoiceHash: string; issueTimestamp: string; sellerName: string; sellerVatNumber: string };
   entries: Array<{ number: number; date: string; description: string; lines: Array<{ number: number; accountCode: string; accountName: string; costCenter: string | null; description: string | null; currencyCode: string; exchangeRate: string; debit: string; credit: string; baseDebit: string; baseCredit: string }> }>;
 };

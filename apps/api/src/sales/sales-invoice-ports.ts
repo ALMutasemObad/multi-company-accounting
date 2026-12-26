@@ -30,7 +30,68 @@ export type SalesInvoiceErrorReason =
   | "HAS_SETTLEMENTS"
   | "ALREADY_REVERSED"
   | "IDEMPOTENCY_MISMATCH"
-  | "IDEMPOTENCY_IN_PROGRESS";
+  | "IDEMPOTENCY_IN_PROGRESS"
+  | SalesEInvoiceRefusalReason;
+
+/** ADR-150: why the e-invoicing context refused to issue (or reverse) a sales document. */
+export type SalesEInvoiceRefusalReason =
+  | "EINVOICE_SETTINGS_INCOMPLETE"
+  | "EINVOICE_BUYER_INCOMPLETE"
+  | "EINVOICE_TAX_CATEGORY_MISSING"
+  | "EINVOICE_ROUNDING_MISMATCH"
+  | "EINVOICE_CURRENCY_UNSUPPORTED"
+  | "EINVOICE_ISSUED_USE_CREDIT_NOTE";
+
+export class SalesEInvoiceRefusal extends Error {
+  constructor(public readonly reason: SalesEInvoiceRefusalReason) {
+    super(reason);
+  }
+}
+
+/** ADR-150: what Sales hands to E-Invoicing when a sales invoice or credit note posts. */
+export type SalesEInvoiceSource = {
+  companyId: bigint;
+  actorUserId: bigint;
+  salesInvoiceId: bigint;
+  accountingDocumentId: bigint;
+  documentType: "SALES_INVOICE" | "SALES_CREDIT_NOTE";
+  documentNumber: string;
+  /** YYYY-MM-DD */
+  documentDate: string;
+  description: string;
+  notes: string | null;
+  channel: "POS" | "BACK_OFFICE";
+  customerId: bigint;
+  customerName: string;
+  currencyId: bigint;
+  exchangeRate: string;
+  total: string;
+  taxTotal: string;
+  source: null | { salesInvoiceId: bigint; documentNumber: string };
+  lines: Array<{
+    description: string;
+    quantity: string;
+    unitPrice: string;
+    discountAmount: string;
+    taxRateId: bigint | null;
+    taxRatePercent: string;
+  }>;
+};
+
+/**
+ * ADR-150: E-Invoicing issues the e-invoice inside the posting transaction and refuses to
+ * reverse a document it issued. Both throw SalesEInvoiceRefusal for a business refusal.
+ */
+export interface SalesEInvoicePort {
+  issueInTransaction(tx: Prisma.TransactionClient, source: SalesEInvoiceSource): Promise<void>;
+  assertReversibleInTransaction(tx: Prisma.TransactionClient, companyId: bigint, salesInvoiceId: bigint): Promise<void>;
+}
+
+/** Companies without e-invoicing, and tests that build the service directly. */
+export const noSalesEInvoices: SalesEInvoicePort = {
+  issueInTransaction: async () => undefined,
+  assertReversibleInTransaction: async () => undefined,
+};
 
 export class SalesInvoiceError extends Error {
   constructor(public readonly reason: SalesInvoiceErrorReason) {
