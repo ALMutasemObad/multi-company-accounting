@@ -5621,7 +5621,9 @@ export const localeDictionary = {
   "autoReorder.needsPermissions": "اس ترتیب کو بدلنے کے لیے آئٹم انتظام اور خریداری درخواست انتظام دونوں اجازتیں درکار ہیں۔",
   "autoReorder.loadError": "خودکار دوبارہ آرڈر کی ترتیب لوڈ نہیں ہو سکی۔",
   "purchaseRequests.source.AUTO_REORDER": "خودکار",
-  "purchaseRequests.autoReorderHint": "نظام نے کم از کم حد تک پہنچنے والے آئٹمز کے لیے خود بنایا۔ مقداریں اور قیمتیں دیکھیں، پھر منظوری کے لیے بھیجیں۔"
+  "purchaseRequests.autoReorderHint": "نظام نے کم از کم حد تک پہنچنے والے آئٹمز کے لیے خود بنایا۔ مقداریں اور قیمتیں دیکھیں، پھر منظوری کے لیے بھیجیں۔",
+  "errors.AUTO_REORDER_INVALID_EVENT": "خودکار دوبارہ آرڈر کا واقعہ درست نہیں۔",
+  "errors.STOCK_DECREASED": "آئٹم کا اسٹاک کم از کم حد تک پہنچ گیا۔",
 } as const;
 
 const locale = { metadata: localeMetadata, dictionary: localeDictionary } satisfies LocaleDefinition;

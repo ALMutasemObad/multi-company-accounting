@@ -5621,7 +5621,9 @@ export const localeDictionary = {
   "autoReorder.needsPermissions": "تغيير الإعداد يحتاج صلاحيتي إدارة الأصناف وإدارة طلبات الشراء.",
   "autoReorder.loadError": "تعذر تحميل إعداد إعادة الطلب التلقائية.",
   "purchaseRequests.source.AUTO_REORDER": "تلقائي",
-  "purchaseRequests.autoReorderHint": "أنشأه النظام تلقائيًا لأصناف بلغت حدها الأدنى. راجع الكميات والأسعار ثم أرسله للاعتماد."
+  "purchaseRequests.autoReorderHint": "أنشأه النظام تلقائيًا لأصناف بلغت حدها الأدنى. راجع الكميات والأسعار ثم أرسله للاعتماد.",
+  "errors.AUTO_REORDER_INVALID_EVENT": "حدث إعادة الطلب التلقائية غير صالح.",
+  "errors.STOCK_DECREASED": "انخفض رصيد الصنف إلى حده الأدنى.",
 } as const;
 
 const locale = { metadata: localeMetadata, dictionary: localeDictionary } satisfies LocaleDefinition;

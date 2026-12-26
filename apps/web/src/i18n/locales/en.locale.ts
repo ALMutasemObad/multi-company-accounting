@@ -5621,7 +5621,9 @@ export const localeDictionary = {
   "autoReorder.needsPermissions": "Changing this needs both the item management and purchase request management permissions.",
   "autoReorder.loadError": "Could not load the automatic reorder setting.",
   "purchaseRequests.source.AUTO_REORDER": "Automatic",
-  "purchaseRequests.autoReorderHint": "Created by the system for items that reached their minimum. Review the quantities and prices, then send it for approval."
+  "purchaseRequests.autoReorderHint": "Created by the system for items that reached their minimum. Review the quantities and prices, then send it for approval.",
+  "errors.AUTO_REORDER_INVALID_EVENT": "The automatic reorder event is not valid.",
+  "errors.STOCK_DECREASED": "The item stock fell to its minimum.",
 } as const;
 
 const locale = { metadata: localeMetadata, dictionary: localeDictionary } satisfies LocaleDefinition;

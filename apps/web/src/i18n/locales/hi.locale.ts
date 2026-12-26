@@ -5621,7 +5621,9 @@ export const localeDictionary = {
   "autoReorder.needsPermissions": "इसे बदलने के लिए आइटम प्रबंधन और ख़रीद अनुरोध प्रबंधन दोनों अनुमतियाँ चाहिए।",
   "autoReorder.loadError": "स्वचालित पुनः ऑर्डर सेटिंग लोड नहीं हो सकी।",
   "purchaseRequests.source.AUTO_REORDER": "स्वचालित",
-  "purchaseRequests.autoReorderHint": "न्यूनतम सीमा तक पहुँचे आइटमों के लिए सिस्टम ने स्वयं बनाया। मात्राएँ और क़ीमतें जाँचें, फिर अनुमोदन के लिए भेजें।"
+  "purchaseRequests.autoReorderHint": "न्यूनतम सीमा तक पहुँचे आइटमों के लिए सिस्टम ने स्वयं बनाया। मात्राएँ और क़ीमतें जाँचें, फिर अनुमोदन के लिए भेजें।",
+  "errors.AUTO_REORDER_INVALID_EVENT": "स्वचालित पुनः ऑर्डर घटना मान्य नहीं है।",
+  "errors.STOCK_DECREASED": "वस्तु का स्टॉक न्यूनतम स्तर तक पहुँच गया।",
 } as const;
 
 const locale = { metadata: localeMetadata, dictionary: localeDictionary } satisfies LocaleDefinition;
