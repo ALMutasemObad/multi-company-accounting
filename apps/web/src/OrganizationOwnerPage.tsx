@@ -12,6 +12,7 @@ import type {
 import { Button, EmptyState, Icon, PageHeader, Spinner } from "./ui";
 import "./organization-owner.css";
 import { CreateGroupCompany } from "./group-company-onboarding/CreateGroupCompany";
+import { IntercompanyPanel } from "./IntercompanyPanel";
 import { useOnChange } from "./use-on-change";
 
 const roles: OrganizationMembershipRole[] = ["OWNER", "ADMIN", "VIEWER"];
@@ -162,6 +163,8 @@ export function OrganizationOwnerPage({
           </article>)}
         </div> : <EmptyState title={t("organization.noCompanies")} description={t("organization.emptyDescription")} />}
       </article>
+
+      <IntercompanyPanel key={organizationId} organizationId={organizationId} notify={notify} />
 
       {dashboard.organization.canManageMembers && members && <MemberManager
         organizationId={organizationId}

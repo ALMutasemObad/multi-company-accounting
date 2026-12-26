@@ -1,6 +1,7 @@
 import type { PrismaClient } from "@prisma/client";
 import type {
   OrganizationCompanyMetricAccess,
+  OrganizationCompanyPermissionQueryPort,
   OrganizationMetricAuthorizationQueryPort,
 } from "../organizations/organization-owner-ports.js";
 import { isPlatformModuleCode, type PlatformModuleCode } from "./platform-entitlement-ports.js";
@@ -44,11 +45,29 @@ function dependencyClosedModules(modules: readonly EntitledModule[]): Set<Platfo
   return new Set([...entitled].filter((code) => dependencyClosed(code)).filter(isPlatformModuleCode));
 }
 
-export class OrganizationOwnerMetricAuthorizationAdapter implements OrganizationMetricAuthorizationQueryPort {
+export class OrganizationOwnerMetricAuthorizationAdapter
+implements OrganizationMetricAuthorizationQueryPort, OrganizationCompanyPermissionQueryPort {
   constructor(private readonly prisma: PrismaClient) {}
 
   async metricAccess(userId: bigint, companyIds: readonly bigint[], effectiveAt: Date) {
     if (companyIds.length === 0) return [];
+    const allowed = await this.resolve(userId, companyIds, effectiveAt);
+    return companyIds.map((companyId): OrganizationCompanyMetricAccess => ({
+      companyId,
+      activeUsers: allowed(companyId, METRIC_PERMISSIONS.activeUsers),
+      postedDocuments: allowed(companyId, METRIC_PERMISSIONS.postedDocuments),
+      postedSales: allowed(companyId, METRIC_PERMISSIONS.postedSales),
+      postedPurchases: allowed(companyId, METRIC_PERMISSIONS.postedPurchases),
+    }));
+  }
+
+  async permittedCompanies(userId: bigint, companyIds: readonly bigint[], permission: string, effectiveAt: Date) {
+    if (companyIds.length === 0) return [];
+    const allowed = await this.resolve(userId, companyIds, effectiveAt);
+    return companyIds.filter((companyId) => allowed(companyId, permission));
+  }
+
+  private async resolve(userId: bigint, companyIds: readonly bigint[], effectiveAt: Date) {
     const ids = [...companyIds];
     const [roleRows, subscriptions] = await Promise.all([
       this.prisma.userCompanyRole.findMany({
@@ -109,13 +128,6 @@ export class OrganizationOwnerMetricAuthorizationAdapter implements Organization
       return required === PLATFORM_FOUNDATION
         || (required !== null && modulesByCompany.get(companyId.toString())?.has(required) === true);
     };
-
-    return companyIds.map((companyId): OrganizationCompanyMetricAccess => ({
-      companyId,
-      activeUsers: allowed(companyId, METRIC_PERMISSIONS.activeUsers),
-      postedDocuments: allowed(companyId, METRIC_PERMISSIONS.postedDocuments),
-      postedSales: allowed(companyId, METRIC_PERMISSIONS.postedSales),
-      postedPurchases: allowed(companyId, METRIC_PERMISSIONS.postedPurchases),
-    }));
+    return allowed;
   }
 }

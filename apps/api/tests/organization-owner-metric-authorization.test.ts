@@ -71,4 +71,23 @@ describe("organization owner metric authorization", () => {
     expect(prisma.userCompanyRole.findMany).not.toHaveBeenCalled();
     expect(prisma.platformSubscription.findMany).not.toHaveBeenCalled();
   });
+
+  it("ADR-120: lists the companies where one permission and its module are both held", async () => {
+    const adapter = new OrganizationOwnerMetricAuthorizationAdapter({
+      userCompanyRole: { findMany: vi.fn(async () => [
+        { companyId: 11n, role: { permissions: [{ permission: { code: "reports.ledger.view" } }] } },
+        { companyId: 12n, role: { permissions: [{ permission: { code: "reports.ledger.view" } }] } },
+        { companyId: 13n, role: { permissions: [{ permission: { code: "customers.view" } }] } },
+      ]) },
+      platformSubscription: { findMany: vi.fn(async () => [
+        { companyId: 11n, entitlements: [module("REPORTING")] },
+        { companyId: 12n, entitlements: [module("SALES")] },
+        { companyId: 13n, entitlements: [module("REPORTING")] },
+      ]) },
+    } as unknown as PrismaClient);
+
+    await expect(adapter.permittedCompanies(7n, [11n, 12n, 13n], "reports.ledger.view", new Date("2026-12-26T00:00:00.000Z")))
+      .resolves.toEqual([11n]);
+    await expect(adapter.permittedCompanies(7n, [], "reports.ledger.view", new Date())).resolves.toEqual([]);
+  });
 });
