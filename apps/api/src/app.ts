@@ -136,6 +136,7 @@ import type { CollectionReminderService } from './sales/collection-reminder-serv
 import { createCollectionReminderRouter } from './sales/collection-reminder-router.js';
 import type { CostingCardService } from './costing/costing-card-service.js';
 import { createCostingRouter } from './costing/costing-router.js';
+import { createPublicCostingRouter, PUBLIC_COSTING_PREVIEW_PATH, PUBLIC_COSTING_RATE_LIMIT_MAX } from './costing/public-costing-router.js';
 import {
   createOpenApiResponseValidator,
   OpenApiResponseContractError,
@@ -539,6 +540,9 @@ export function createApp(config: AppConfig, services: AppServices = {}) {
   const passwordResetLimiters = sensitivePair('password-reset', config.PASSWORD_RESET_RATE_LIMIT_MAX ?? 5);
   app.post('/api/v1/auth/password/forgot', ...passwordResetLimiters);
   app.post('/api/v1/auth/password/reset', ...passwordResetLimiters);
+  // ADR-170: the public costing calculator needs no session and reads no company data.
+  app.post(`/api/v1${PUBLIC_COSTING_PREVIEW_PATH}`, sensitiveLimiter('public-costing-preview', PUBLIC_COSTING_RATE_LIMIT_MAX));
+  app.use('/api/v1', createPublicCostingRouter());
   if (services.auth) app.use('/api/v1/auth', createAuthRouter(services.auth, config.SESSION_COOKIE_SECURE));
   if (services.auth && services.mfa) app.use('/api/v1/auth/mfa', createMfaRouter(services.auth, services.mfa));
   if (services.socialAuth) app.use('/api/v1/auth/social', createSocialAuthRouter(services.socialAuth, config.SESSION_COOKIE_SECURE));
