@@ -1827,7 +1827,7 @@ h1, h2, h3, .brand strong { font-family: "Cairo", "Noto Sans Devanagari", Tahoma
 /* Phones: each costing table row becomes a card with its fields stacked and
    named by data-label, so nothing needs sideways scrolling. */
 @media (max-width: 760px) {
-  .costing-page .form-grid { grid-template-columns: 1fr 1fr; }
+  .costing-page .form-grid { grid-template-columns: 1fr; }
   .costing-page .metric-grid { grid-template-columns: 1fr 1fr; }
   .costing-page .data-table-wrap:has(> .costing-stack) { overflow: visible; border: 0; box-shadow: none; background: transparent; }
   .costing-page table.costing-stack, .costing-page table.costing-stack tbody { display: block; width: 100%; min-width: 0; }
@@ -1841,7 +1841,7 @@ h1, h2, h3, .brand strong { font-family: "Cairo", "Noto Sans Devanagari", Tahoma
   .costing-page table.costing-stack input, .costing-page table.costing-stack select { width: 100%; min-width: 0; }
 }
 @media (max-width: 420px) {
-  .costing-page .form-grid, .costing-page .metric-grid { grid-template-columns: 1fr; }
+  .costing-page .metric-grid { grid-template-columns: 1fr; }
 }
 
 /* ADR-078: collection follow-ups */
