@@ -5585,7 +5585,25 @@ export const localeDictionary = {
   "consolidation.netIncome": "समेकित शुद्ध लाभ",
   "consolidation.currentEarnings": "असमापित संचित लाभ (समेकित)",
   "errors.CONSOLIDATION_CURRENCY_NOT_AVAILABLE": "आपकी किसी कंपनी की यह मुद्रा नहीं है।",
-  "errors.CONSOLIDATION_INVALID_RANGE": "आरंभ तारीख अंतिम तारीख के बाद है।"
+  "errors.CONSOLIDATION_INVALID_RANGE": "आरंभ तारीख अंतिम तारीख के बाद है।",
+  "settings.bankReconciliation.title": "बैंक मिलान",
+  "settings.bankReconciliation.description": "चुनें कि इस कंपनी में बैंक मिलान किस चरण पर काम करे। हर कंपनी में यह शुरू में बंद रहता है।",
+  "settings.bankReconciliation.legend": "बैंक मिलान का चरण",
+  "settings.bankReconciliation.stage.OFF": "बंद",
+  "settings.bankReconciliation.stage.SHADOW": "आयात और सुझाव",
+  "settings.bankReconciliation.stage.REVIEW": "समीक्षा",
+  "settings.bankReconciliation.stage.CLOSE": "समापन",
+  "settings.bankReconciliation.stageHelp.OFF": "बैंक मिलान टैब छिपा रहता है और मिलान की कोई कार्रवाई स्वीकार नहीं होती।",
+  "settings.bankReconciliation.stageHelp.SHADOW": "केवल बैंक विवरण आयात करें और सुझाए गए मिलान देखें, किसी मिलान की पुष्टि के बिना।",
+  "settings.bankReconciliation.stageHelp.REVIEW": "ऊपर का सब कुछ, साथ में मिलानों की पुष्टि, मैनुअल मिलान, अलग करना और पंक्तियों का वर्गीकरण।",
+  "settings.bankReconciliation.stageHelp.CLOSE": "ऊपर का सब कुछ, साथ में हर पंक्ति हल होने के बाद मिलान सत्र बंद करना।",
+  "settings.bankReconciliation.effective": "अभी लागू चरण: {stage}",
+  "settings.bankReconciliation.environmentNote": "सर्वर सेटअप इस कंपनी को “{stage}” चरण पर खोलता है, इसलिए कंपनी दोनों में से ऊँचे चरण पर काम करती है।",
+  "settings.bankReconciliation.save": "मिलान चरण सहेजें",
+  "settings.bankReconciliation.saved": "बैंक मिलान चरण सहेजा गया।",
+  "settings.bankReconciliation.loadError": "बैंक मिलान सेटिंग लोड नहीं हो सकी।",
+  "settings.bankReconciliation.saveError": "बैंक मिलान सेटिंग सहेजी नहीं जा सकी।",
+  "audit.action.BANK_RECONCILIATION_SETTING_UPDATED": "बैंक मिलान चरण बदला गया"
 } as const;
 
 const locale = { metadata: localeMetadata, dictionary: localeDictionary } satisfies LocaleDefinition;

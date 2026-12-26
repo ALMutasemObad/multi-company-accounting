@@ -1235,6 +1235,10 @@ h1, h2, h3, .brand strong { font-family: "Cairo", "Noto Sans Devanagari", Tahoma
 .permission-groups legend { padding: 0 8px; color: var(--green-700); font-weight: 700; }
 .settings-card { overflow: hidden; border: 1px solid var(--line); border-radius: 18px; background: var(--surface); box-shadow: 0 8px 30px rgba(24,53,45,.05); }
 .setting-switch { padding: 18px; border: 1px solid var(--line); border-radius: 14px; background: #f8faf8; }
+/* ADR-122: the company's bank reconciliation stage. */
+.bank-reconciliation-settings-card fieldset { margin: 0; padding: 0; border: 0; }
+.bank-reconciliation-settings-card .settings-note { margin: 0 28px 16px; color: var(--muted); font-size: .85rem; }
+.bank-reconciliation-settings-card > .form-error { margin: 16px 28px 0; }
 .settings-card > .form-actions { display: flex; justify-content: flex-end; gap: 10px; padding: 0 28px 24px; }
 .currency-settings-card { margin-top: 20px; }
 .company-basics-card .card-heading { display: flex; align-items: center; justify-content: space-between; gap: 15px; padding: 20px 24px; border-bottom: 1px solid var(--line); }

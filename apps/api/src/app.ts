@@ -161,6 +161,7 @@ import { createInventoryAbcReportRouter } from './inventory/abc-report/abc-repor
 import type { InventoryStockCardService } from './inventory/stock-card/stock-card-service.js';
 import { createInventoryStockCardRouter } from './inventory/stock-card/stock-card-router.js';
 import type { BankReconciliationService } from './treasury/reconciliation/reconciliation-service.js';
+import type { BankReconciliationSettingsService } from './treasury/reconciliation/reconciliation-settings-service.js';
 import { createBankReconciliationRouter } from './treasury/reconciliation/reconciliation-router.js';
 import { BankReconciliationRolloutPolicy } from './treasury/reconciliation/reconciliation-rollout.js';
 import type { PosService } from './pos/pos-service.js';
@@ -316,6 +317,8 @@ export type AppServices = {
   customers?: CustomerService;
   treasury?: TreasuryService;
   bankReconciliation?: BankReconciliationService;
+  /** ADR-122: the company's own bank reconciliation stage; read by the rollout policy. */
+  bankReconciliationSettings?: BankReconciliationSettingsService;
   inventory?: InventoryService;
   inventoryCatalog?: InventoryCatalogService;
   inventoryCatalogImport?: InventoryCatalogImportService;
@@ -589,7 +592,9 @@ export function createApp(config: AppConfig, services: AppServices = {}) {
       config.BANK_RECONCILIATION_ENABLED ?? false,
       config.BANK_RECONCILIATION_COMPANY_IDS ?? '',
       config.BANK_RECONCILIATION_ROLLOUT_STAGE ?? 'OFF',
+      services.bankReconciliationSettings,
     ),
+    services.bankReconciliationSettings,
   ));
   if (services.auth && services.inventory) app.use('/api/v1', createInventoryRouter(services.auth, services.inventory));
   if (services.auth && services.inventoryCatalogImport) app.use('/api/v1', createInventoryCatalogImportRouter(services.auth, services.inventoryCatalogImport));

@@ -67,6 +67,7 @@ import { InventoryStockCardService } from './inventory/stock-card/stock-card-ser
 import { BankStatementParser } from './treasury/reconciliation/bank-statement-parser.js';
 import { PrismaReconciliationLedgerQueryAdapter } from './treasury/reconciliation/adapters/prisma-reconciliation-ledger-query-adapter.js';
 import { BankReconciliationService } from './treasury/reconciliation/reconciliation-service.js';
+import { BankReconciliationSettingsService } from './treasury/reconciliation/reconciliation-settings-service.js';
 import { FinancialCloseService } from './fiscal/financial-close-service.js';
 import { TreasuryFinancialCloseReadinessAdapter } from './treasury/financial-close-readiness-adapter.js';
 import { InventoryFinancialCloseReadinessAdapter } from './inventory/financial-close-readiness-adapter.js';
@@ -244,13 +245,14 @@ const accountUsageGuard = new AccountUsageGuard([
 const accountUsageComposition = accountUsageGuard.completeness();
 const taxes = new TaxService(database, accountReferenceLocks, accountQueries);
 const treasury = new TreasuryService(database, accountReferenceLocks, accountQueries);
-const bankReconciliation = config.BANK_RECONCILIATION_ENABLED
-  ? new BankReconciliationService(
-      database,
-      new BankStatementParser(),
-      new PrismaReconciliationLedgerQueryAdapter(),
-    )
-  : undefined;
+// ADR-122: always constructed, so a company can turn reconciliation on in its own settings.
+// The rollout policy still answers FEATURE_NOT_AVAILABLE while the effective stage is OFF.
+const bankReconciliation = new BankReconciliationService(
+  database,
+  new BankStatementParser(),
+  new PrismaReconciliationLedgerQueryAdapter(),
+);
+const bankReconciliationSettings = new BankReconciliationSettingsService(database);
 // ADR-073: outside production a fixed development key keeps local setup simple;
 // production enables two-step sign-in only once MFA_TOTP_ENCRYPTION_KEY is set.
 const mfaKeyMaterial = config.MFA_TOTP_ENCRYPTION_KEY
@@ -547,7 +549,8 @@ async function startServer() {
     recurringJournals: new RecurringJournalService(database, manualJournals),
     customers,
     treasury,
-    ...(bankReconciliation ? { bankReconciliation } : {}),
+    bankReconciliation,
+    bankReconciliationSettings,
     inventory: new InventoryService(database),
     inventoryCatalog,
     inventoryCatalogImport: new InventoryCatalogImportService(database),
