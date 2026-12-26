@@ -4,6 +4,7 @@ import test from "node:test";
 
 const script = await readFile(new URL("../ci/database-upgrade-compatibility.sh", import.meta.url), "utf8");
 const workflow = await readFile(new URL("../../.github/workflows/ci.yml", import.meta.url), "utf8");
+const engineGate = await readFile(new URL("../ci/upgrade-engine-gate.sh", import.meta.url), "utf8");
 const inventoryCostingMigration = await readFile(
   new URL("../../apps/api/prisma/migrations/20260826190000_inventory_weighted_average_costing/migration.sql", import.meta.url),
   "utf8",
@@ -70,7 +71,8 @@ test("CI runs the upgrade gate on both supported release engines", () => {
   assert.match(workflow, /fetch-depth: 0/u);
   assert.match(workflow, /MariaDB 10\.11/u);
   assert.match(workflow, /MySQL 8\.4/u);
-  assert.match(workflow, /bash scripts\/ci\/database-upgrade-compatibility\.sh/u);
+  assert.equal(workflow.match(/bash scripts\/ci\/upgrade-engine-gate\.sh/gu)?.length, 3);
+  assert.match(engineGate, /bash scripts\/ci\/database-upgrade-compatibility\.sh/u);
   assert.match(
     workflow,
     /needs: \[hosting-compatibility, migration-upgrade-compatibility, verify\]/u,
