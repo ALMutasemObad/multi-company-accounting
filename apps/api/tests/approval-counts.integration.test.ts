@@ -114,30 +114,32 @@ describe.runIf(enabled)("approval request counts (ADR-134) with MariaDB", () => 
 
   it("counts per status inside the company scope, zero-filled, matching list totals", async () => {
     const agent = await authenticate(app, "admin@mcap.local", adminPassword, companyId.toString());
-    const counts = await agent.get("/api/v1/approval-requests/counts").expect(200);
-    // The seeded company may hold other requests; the invariant is agreement
-    // with the list totals in the same scope, plus our inserted shape below.
-    const all = await agent.get("/api/v1/approval-requests").query({ pageSize: 1 }).expect(200);
-    expect(counts.body.total).toBe(all.body.meta.total);
-    for (const status of ["PENDING", "APPROVED", "REJECTED", "CANCELLED"] as const) {
-      const listed = await agent.get("/api/v1/approval-requests").query({ pageSize: 1, status }).expect(200);
-      expect(counts.body.counts[status]).toBe(listed.body.meta.total);
+    // Other suites create approval requests in this company in parallel, so
+    // every comparison is scoped to this suite's own subjects; the foreign
+    // company below is exclusively ours and proves the unfiltered shape.
+    for (const [subjectId, status] of [
+      [`${PREFIX}leave-1`, "PENDING"],
+      [`${PREFIX}leave-3`, "APPROVED"],
+      [`${PREFIX}purchase-1`, "REJECTED"],
+    ] as const) {
+      const counts = await agent.get("/api/v1/approval-requests/counts").query({ subjectId }).expect(200);
+      const listed = await agent.get("/api/v1/approval-requests").query({ pageSize: 1, subjectId }).expect(200);
+      expect(counts.body.total).toBe(listed.body.meta.total);
+      expect(counts.body.counts[status]).toBe(1);
+      for (const other of ["PENDING", "APPROVED", "REJECTED", "CANCELLED"] as const) {
+        if (other !== status) expect(counts.body.counts[other]).toBe(0);
+      }
     }
-    // Subject filters restrict the counter exactly like the list.
+    // Subject type and id together restrict the counter exactly like the list.
     const leave = await agent.get("/api/v1/approval-requests/counts")
       .query({ subjectType: "LEAVE_REQUEST", subjectId: `${PREFIX}leave-1` }).expect(200);
     expect(leave.body).toEqual({
       counts: { PENDING: 1, APPROVED: 0, REJECTED: 0, CANCELLED: 0 },
       total: 1,
     });
-    const purchases = await service.counts(
-      { companyId, userId: adminId } as never,
-      { subjectType: "PURCHASE_REQUEST", subjectId: `${PREFIX}purchase-1` },
-    );
-    expect(purchases).toEqual({
-      counts: { PENDING: 0, APPROVED: 0, REJECTED: 1, CANCELLED: 0 },
-      total: 1,
-    });
+    const mismatched = await agent.get("/api/v1/approval-requests/counts")
+      .query({ subjectType: "PURCHASE_REQUEST", subjectId: `${PREFIX}leave-1` }).expect(200);
+    expect(mismatched.body.total).toBe(0);
   });
 
   it("never counts another company's requests", async () => {
