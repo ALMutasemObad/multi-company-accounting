@@ -76,7 +76,13 @@ describe("company profile settings permissions", () => {
       canViewCurrencies: false,
       canCreateCurrencies: false,
       canManageCurrencies: false,
+      canManageBankReconciliation: false,
     });
+  });
+
+  it("shows the bank reconciliation stage only to settings managers (ADR-122)", () => {
+    expect(companySettingsSectionAccess(new Set(["settings.manage"])).canManageBankReconciliation).toBe(true);
+    expect(companySettingsSectionAccess(new Set(["bank_reconciliation.view", "companies.view"])).canManageBankReconciliation).toBe(false);
   });
 });
 
@@ -114,6 +120,17 @@ describe("company profile tabs", () => {
 describe("company compliance patch", () => {
   it("does not send unchanged nested objects", () => {
     expect(buildCompanyCompliancePatch(compliance(), draft())).toEqual({ version: 4 });
+  });
+
+  it("is unsaved exactly while the patch would carry more than the version", () => {
+    // The compliance marker reuses this patch, so it clears on revert and
+    // after a successful save reloads the baseline.
+    expect(Object.keys(buildCompanyCompliancePatch(compliance(), draft())).length).toBe(1);
+    const changed = draft();
+    changed.commercialNumber = "1010101010";
+    expect(Object.keys(buildCompanyCompliancePatch(compliance(), changed)).length).toBeGreaterThan(1);
+    changed.commercialNumber = "";
+    expect(Object.keys(buildCompanyCompliancePatch(compliance(), changed)).length).toBe(1);
   });
 
   it("sends only the changed nested address field and invariant country", () => {

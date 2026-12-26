@@ -156,10 +156,16 @@ const intercompanyOverview = {
 };
 const consolidatedAmounts = (ruh, jed) => [{ companyId: "1", amount: ruh }, { companyId: "502", amount: jed }];
 const consolidatedCompanies = [
-  { id: "1", code: "AFQ-RUH", name: "أفق الرياض", baseCurrencyCode: "SAR", included: true, exclusionReason: null },
-  { id: "502", code: "AFQ-JED", name: "أفق جدة", baseCurrencyCode: "SAR", included: true, exclusionReason: null },
-  { id: "503", code: "AFQ-DXB", name: "Afaq Dubai", baseCurrencyCode: "AED", included: false, exclusionReason: "CURRENCY" },
+  { id: "1", code: "AFQ-RUH", name: "أفق الرياض", baseCurrencyCode: "SAR", included: true, exclusionReason: null, missingRateDate: null, ownershipPercent: "100.0000" },
+  { id: "502", code: "AFQ-JED", name: "أفق جدة", baseCurrencyCode: "SAR", included: true, exclusionReason: null, missingRateDate: null, ownershipPercent: "80.0000" },
+  { id: "503", code: "AFQ-DXB", name: "Afaq Dubai", baseCurrencyCode: "AED", included: false, exclusionReason: "RATE_MISSING", missingRateDate: "2026-09-04", ownershipPercent: "100.0000" },
 ];
+// ADR-124: Jeddah is 80% owned; Dubai has no AED rate in Riyadh's table, so nothing is translated here.
+const consolidatedMinority = (position) => ({
+  companies: [{ companyId: "502", ownershipPercent: "80.0000", netAssets: position ? "33500.0000" : null, profit: "13500.0000", equity: position ? "6700.0000" : null, profitShare: "2700.0000" }],
+  equity: position ? "6700.0000" : null,
+  profit: "2700.0000",
+});
 const consolidatedRow = (accountClass, code, nameAr, nameEn, ruh, jed, elimination, consolidated) => ({ accountClass, code, nameAr, nameEn, amounts: consolidatedAmounts(ruh, jed), elimination, consolidated });
 const consolidatedTotal = (ruh, jed, elimination, consolidated) => ({ companies: consolidatedAmounts(ruh, jed), elimination, consolidated });
 const consolidatedPosition = {
@@ -178,7 +184,12 @@ const consolidatedPosition = {
     REVENUE: consolidatedTotal("120500.0000", "42000.0000", "-36500.0000", "126000.0000"),
     EXPENSE: consolidatedTotal("64000.0000", "28500.0000", "-36500.0000", "56000.0000"),
   },
-  netIncome: "70000.0000", intercompanyDifference: { balanceSheet: "0.0000", income: "0.0000" }, balanced: true,
+  netIncome: "70000.0000",
+  translation: { method: "CURRENT_RATE", rateSourceCompanyId: "1", companies: [], difference: "0.0000" },
+  nonControllingInterest: consolidatedMinority(true),
+  attributableToOwners: { equity: "283300.0000", profit: "67300.0000" },
+  totalEquity: "290000.0000",
+  intercompanyDifference: { balanceSheet: "0.0000", income: "0.0000" }, balanced: true,
 };
 const consolidatedIncome = {
   ...consolidatedPosition, statement: "INCOME_STATEMENT",
@@ -187,7 +198,19 @@ const consolidatedIncome = {
     consolidatedRow("EXPENSE", "5100", "تكلفة الخدمات", "Cost of services", "64000.0000", "28500.0000", "-36500.0000", "56000.0000"),
   ],
   totals: { REVENUE: consolidatedPosition.totals.REVENUE, EXPENSE: consolidatedPosition.totals.EXPENSE },
+  translation: { method: "CURRENT_RATE", rateSourceCompanyId: "1", companies: [], difference: null },
+  nonControllingInterest: consolidatedMinority(false),
+  attributableToOwners: { equity: null, profit: "67300.0000" },
+  totalEquity: null,
   intercompanyDifference: { balanceSheet: null, income: "0.0000" },
+};
+const groupOwnership = {
+  canManage: true,
+  companies: [
+    { companyId: "1", code: "AFQ-RUH", name: "أفق الرياض", baseCurrencyCode: "SAR", ownershipPercent: "100.0000", version: null, updatedAt: null },
+    { companyId: "502", code: "AFQ-JED", name: "أفق جدة", baseCurrencyCode: "SAR", ownershipPercent: "80.0000", version: 1, updatedAt: "2026-09-01T09:00:00.000Z" },
+    { companyId: "503", code: "AFQ-DXB", name: "Afaq Dubai", baseCurrencyCode: "AED", ownershipPercent: "100.0000", version: null, updatedAt: null },
+  ],
 };
 const organizationMembers = [
   { user: { id: "1", displayName: "مالك المجموعة", email: "owner@afaq.example", isActive: true }, role: "OWNER", isActive: true, version: 2, activeCompanyAccess: 3, createdAt: "2026-01-01T08:00:00.000Z", updatedAt: "2026-08-10T08:00:00.000Z" },
@@ -621,7 +644,7 @@ function list(data = []) {
   return { data, meta: { ...meta, total: data.length, totalPages: data.length ? 1 : 0 } };
 }
 
-export function responseFor(url, method, headers = {}) {
+export function responseFor(url, method, headers = {}, bodyText = "") {
   const pathname = url.pathname.replace(/^\/api\/v1/, "");
   // Visual test data only: this server is never part of an application release.
   if (pathname.startsWith("/pos/")) {
@@ -712,14 +735,35 @@ export function responseFor(url, method, headers = {}) {
   if (pathname === "/organizations/501/members") return { data: organizationMembers };
   if (pathname === "/organizations/501/consolidated-statements/financial-position") return { ...consolidatedPosition, asOf: url.searchParams.get("asOf") ?? "2026-09-04", dateTo: url.searchParams.get("asOf") ?? "2026-09-04" };
   if (pathname === "/organizations/501/consolidated-statements/income-statement") return { ...consolidatedIncome, asOf: null, dateFrom: url.searchParams.get("dateFrom") ?? "2026-01-01", dateTo: url.searchParams.get("dateTo") ?? "2026-09-04" };
+  if (pathname === "/organizations/501/ownership") return groupOwnership;
   if (pathname === "/organizations/501/intercompany") return { ...intercompanyOverview, asOf: url.searchParams.get("asOf") ?? "2026-09-04" };
-  if (pathname === "/organizations/501/intercompany/options") return {
-    companyId: url.searchParams.get("companyId") ?? "1",
-    canLinkCustomers: true,
-    canLinkSuppliers: true,
-    customers: [intercompanyParty("801", "CUS-0012", "أفق جدة")],
-    suppliers: [intercompanyParty("802", "SUP-0007", "أفق جدة")],
-  };
+  if (pathname === "/organizations/501/intercompany/options") {
+    const companyId = url.searchParams.get("companyId") ?? "1";
+    const parties = {
+      "1": {
+        customers: [intercompanyParty("801", "CUS-0012", "أفق جدة"), intercompanyParty("806", "CUS-0018", "Afaq Dubai")],
+        suppliers: [intercompanyParty("802", "SUP-0007", "أفق جدة"), intercompanyParty("807", "SUP-0011", "Afaq Dubai")],
+      },
+      "502": {
+        customers: [intercompanyParty("803", "CUS-0003", "أفق الرياض")],
+        suppliers: [intercompanyParty("804", "SUP-0002", "أفق الرياض")],
+      },
+      "503": {
+        customers: [intercompanyParty("809", "CUS-0001", "Afaq Riyadh")],
+        suppliers: [intercompanyParty("805", "SUP-0001", "Afaq Riyadh")],
+      },
+    }[companyId] ?? { customers: [], suppliers: [] };
+    return { companyId, canLinkCustomers: true, canLinkSuppliers: true, ...parties };
+  }
+  if (pathname === "/organizations/501/intercompany/counterparties" && method === "PUT") {
+    // Contract shape (IntercompanyCounterpartyResult): the saved link, or null after removal.
+    const body = JSON.parse(bodyText || "{}");
+    return {
+      link: body.customerId || body.supplierId
+        ? { id: "704", ...body, version: (body.version ?? 0) + 1 }
+        : null,
+    };
+  }
   if (pathname === "/organizations/501/company-options") return {
     currencies: [{ code: "SAR", nameAr: "ريال سعودي" }, { code: "USD", nameAr: "دولار أمريكي" }],
     countries: [
@@ -799,6 +843,7 @@ export function responseFor(url, method, headers = {}) {
   if (pathname === "/payroll/capabilities") return { canReadPrivate: true, currencyCode: "SAR", currencyDecimals: 2 };
   if (pathname === "/payroll/agreements" || pathname === "/payroll/runs") return list([]);
   if (pathname === "/payroll/employees") return { data: [staffMember] };
+  if (pathname === "/inventory-auto-reorder-settings") return { enabled: false, version: 0, updatedAt: null, updatedBy: null };
   if (pathname === "/purchase-requests" || pathname === "/purchase-orders" || pathname === "/approval-requests") return list([]);
   if (pathname === "/employee-advances") return list(employeeAdvances);
   if (pathname === "/employee-advances/balances") return { data: [{ employee: staffMember, currency: { code: "SAR", decimals: 2 }, openCount: 1, outstandingAmount: "600.0000", earliestDueOn: "2026-01-31" }] };
@@ -874,6 +919,7 @@ export function responseFor(url, method, headers = {}) {
     { id: "currency-usd", code: "USD", nameAr: "دولار أمريكي", nameEn: "US Dollar", decimals: 2, isBase: false, isCustom: false, isEnabled: false, latestExchangeRate: null, latestExchangeRateDate: null },
   ] };
   if (pathname === "/exchange-rates") return list([{ id: "rate-yer", currency: { id: "currency-yer", code: "YER", nameAr: "ريال يمني", nameEn: "Yemeni Rial" }, rateDate: "2026-08-21", rate: "0.00610000", source: "Visual QA", updatedAt: "2026-08-21T12:00:00.000Z", updatedBy: { id: "user-qa", displayName: "مدير النظام" } }]);
+  if (pathname === "/bank-reconciliation/settings") return { stage: "OFF", version: 0, updatedAt: null, environmentStage: "CLOSE", effectiveStage: "CLOSE" };
   if (pathname === "/bank-reconciliation/capabilities") return { enabled: true, stage: "CLOSE", canImport: true, canSuggest: true, canReview: true, canClose: true };
   if (pathname === "/cash-bank-accounts") return list([{ id: "bank-qa", ledgerAccountId: "1201", code: "CB-000001", nameAr: "الحساب البنكي التجريبي", nameEn: "Demo bank account", accountType: "BANK", bankName: "Test Bank", accountNumberMasked: "****2042", ibanMasked: null, isActive: true, version: 0, ledgerAccount: { id: "1201", code: "1120", nameAr: "البنوك", nameEn: "Banks" }, balance: { amount: "125430.7500", currencyCode: "SAR", asOf: "2026-08-21", scope: "COMPANY" }, sharedLedgerAccount: false }]);
   if (pathname === "/bank-statement-imports") return list([]);
@@ -1022,13 +1068,17 @@ const server = createServer((request, response) => {
     response.end(JSON.stringify({ code: "AUTHENTICATION_REQUIRED" }));
     return;
   }
-  const body = responseFor(url, request.method ?? "GET", request.headers);
-  const status = url.pathname.startsWith("/api/v1/pos/") && typeof body?.status === "number" ? body.status : body === null ? 204 : 200;
-  response.writeHead(status, {
-    "Content-Type": "application/json; charset=utf-8",
-    "Cache-Control": "no-store",
+  const chunks = [];
+  request.on("data", (chunk) => chunks.push(chunk));
+  request.on("end", () => {
+    const body = responseFor(url, request.method ?? "GET", request.headers, Buffer.concat(chunks).toString("utf8"));
+    const status = url.pathname.startsWith("/api/v1/pos/") && typeof body?.status === "number" ? body.status : body === null ? 204 : 200;
+    response.writeHead(status, {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store",
+    });
+    response.end(body === null ? undefined : JSON.stringify(body));
   });
-  response.end(body === null ? undefined : JSON.stringify(body));
 });
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

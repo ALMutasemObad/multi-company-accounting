@@ -1,6 +1,7 @@
 import { EInvoicingPanel } from "./EInvoicingPanel";
 import {
   FormEvent,
+  useCallback,
   useEffect,
   useMemo,
   useState } from "react";
@@ -18,8 +19,16 @@ import { Button,
 } from "./ui";
 import { CompanyProfilePanel } from "./company-profile/CompanyProfilePanel";
 import { BranchesPanel } from "./BranchesPanel";
+import { BankReconciliationSettingsPanel } from "./BankReconciliationSettingsPanel";
 import { useAuthorization } from "./authorization-context";
 import { TimeZoneSelect } from "./reference-selects";
+import { UnsavedSectionBadge } from "./UnsavedSectionBadge";
+import {
+  draftDiffers,
+  sameIdSet,
+  type CompanySettingsSectionId,
+  type SettingsDraft,
+} from "./settings-unsaved";
 
 type Notice = (message: string, tone?: "success" | "error") => void;
 
@@ -48,15 +57,17 @@ export function companySettingsSectionAccess(permissionSet: ReadonlySet<string>)
     canViewCurrencies,
     canCreateCurrencies: canViewCurrencies && permissionSet.has("currencies.create"),
     canManageCurrencies: canViewCurrencies && permissionSet.has("currencies.manage"),
+    // ADR-122: the bank reconciliation stage is read and changed with settings.manage alone.
+    canManageBankReconciliation: permissionSet.has("settings.manage"),
   };
 }
 
 export function CompanySettingsPage({ notify }: { notify: Notice }) {
-  const { formatDateTime, formatNumber, t } = useI18n();
+  const { formatDateTime, formatNumber, locale, t } = useI18n();
   const { permissionSet } = useAuthorization();
   const {
     canViewCompanyConfiguration, canManageCompanyConfiguration, canViewCurrencies,
-    canCreateCurrencies, canManageCurrencies,
+    canCreateCurrencies, canManageCurrencies, canManageBankReconciliation,
   } = companySettingsSectionAccess(permissionSet);
   const [company, setCompany] = useState<CompanyDetails | null>(null);
   const [name, setName] = useState("");
@@ -80,6 +91,16 @@ export function CompanySettingsPage({ notify }: { notify: Notice }) {
   const [creatingCurrency, setCreatingCurrency] = useState(false);
   const [savingRate, setSavingRate] = useState(false);
   const [error, setError] = useState("");
+  // Last loaded/saved values per section; a section is unsaved only while
+  // its draft differs from its baseline, so a manual revert clears the
+  // marker just like a successful save (task 73, display only).
+  const [savedBasics, setSavedBasics] = useState<SettingsDraft | null>(null);
+  const [savedCurrencyIds, setSavedCurrencyIds] = useState<string[] | null>(null);
+  const [savedRateForm, setSavedRateForm] = useState<SettingsDraft | null>(null);
+  const [childUnsaved, setChildUnsaved] = useState<Partial<Record<CompanySettingsSectionId, boolean>>>({});
+  const reportUnsaved = useCallback((section: CompanySettingsSectionId, unsaved: boolean) => {
+    setChildUnsaved((current) => (current[section] === unsaved ? current : { ...current, [section]: unsaved }));
+  }, []);
 
   const enabledForeignCurrencies = useMemo(
     () => currencies.filter((currency) => currency.isEnabled && !currency.isBase),
@@ -92,15 +113,29 @@ export function CompanySettingsPage({ notify }: { notify: Notice }) {
       api<{ data: CompanyExchangeRate[]; meta: PageMeta }>(`/exchange-rates?page=${page}&pageSize=20`),
     ]);
     setCurrencies(currencyResponse.data);
-    setSelectedCurrencyIds(currencyResponse.data.filter((currency) => currency.isEnabled).map((currency) => currency.id));
+    const enabledIds = currencyResponse.data.filter((currency) => currency.isEnabled).map((currency) => currency.id);
+    setSelectedCurrencyIds(enabledIds);
+    setSavedCurrencyIds(enabledIds);
     setRates(rateResponse.data);
     setRateMeta(rateResponse.meta);
     const enabledForeign = currencyResponse.data.find((currency) => currency.isEnabled && !currency.isBase);
-    setRateCurrencyId((current) =>
-      currencyResponse.data.some((currency) => currency.id === current && currency.isEnabled && !currency.isBase)
-        ? current
-        : enabledForeign?.id || "",
-    );
+    const nextRateCurrencyId = currencyResponse.data.some(
+      (currency) => currency.id === rateCurrencyId && currency.isEnabled && !currency.isBase,
+    )
+      ? rateCurrencyId
+      : enabledForeign?.id || "";
+    setRateCurrencyId(nextRateCurrencyId);
+    // Seed the exchange-rate baseline on first load; afterwards only move
+    // it when the baseline currency itself was disabled, so a programmatic
+    // switch never looks like a user edit. A typed rate/source or a changed
+    // date/currency keeps the section marked until saved or reverted.
+    setSavedRateForm((current) => {
+      if (!current) return { currencyId: nextRateCurrencyId, rateDate: today() };
+      const baselineStillEnabled = currencyResponse.data.some(
+        (currency) => currency.id === current.currencyId && currency.isEnabled && !currency.isBase,
+      );
+      return baselineStillEnabled ? current : { ...current, currencyId: nextRateCurrencyId };
+    });
   }
 
   useEffect(() => {
@@ -109,10 +144,12 @@ export function CompanySettingsPage({ notify }: { notify: Notice }) {
       api<CompanyDetails>("/companies/current"),
       api<{ data: Array<{ key: string; value: boolean }> }>("/settings"),
     ]).then(([details, settings]) => {
+      const loadedMakerChecker = settings.data[0]?.value ?? details.manualJournalMakerCheckerEnabled ?? true;
       setCompany(details);
       setName(details.name);
       setTimezone(details.timezone);
-      setMakerChecker(settings.data[0]?.value ?? details.manualJournalMakerCheckerEnabled ?? true);
+      setMakerChecker(loadedMakerChecker);
+      setSavedBasics({ name: details.name, timezone: details.timezone, makerChecker: loadedMakerChecker });
     }));
     if (canViewCurrencies) loads.push(loadCurrencyData());
     void Promise.all(loads)
@@ -137,6 +174,9 @@ export function CompanySettingsPage({ notify }: { notify: Notice }) {
         }),
       });
       setCompany(updated);
+      setName(name.trim());
+      setTimezone(timezone.trim());
+      setSavedBasics({ name: name.trim(), timezone: timezone.trim(), makerChecker });
       notify(t("settings.saveSuccess"));
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : t("settings.saveError"));
@@ -225,6 +265,7 @@ export function CompanySettingsPage({ notify }: { notify: Notice }) {
       await loadCurrencyData(1);
       setRate("");
       setRateSource("");
+      setSavedRateForm({ currencyId: rateCurrencyId, rateDate });
       notify(t("settings.rateSuccess"));
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : t("settings.rateError"));
@@ -233,24 +274,47 @@ export function CompanySettingsPage({ notify }: { notify: Notice }) {
     }
   }
 
+  const basicsUnsaved = canManageCompanyConfiguration && draftDiffers(savedBasics, { name, timezone, makerChecker });
+  const currenciesUnsaved = (canManageCurrencies && savedCurrencyIds !== null && !sameIdSet(selectedCurrencyIds, savedCurrencyIds))
+    || (showCurrencyForm && Boolean(currencyCode || currencyName || currencyDecimals !== 2));
+  const exchangeRatesUnsaved = canManageCurrencies && (Boolean(rate.trim() || rateSource.trim())
+    || draftDiffers(savedRateForm, { currencyId: rateCurrencyId, rateDate }));
+  const unsavedSectionLabels = [
+    ...(childUnsaved.profileBusiness ? [t("companyProfile.businessTitle")] : []),
+    ...(childUnsaved.profileCompliance ? [t("companyProfile.complianceTitle")] : []),
+    ...(childUnsaved.branches ? [t("branches.title")] : []),
+    ...(childUnsaved.branchAccess ? [t("branches.accessTitle")] : []),
+    ...(basicsUnsaved ? [t("settings.companyBasicsTitle")] : []),
+    ...(currenciesUnsaved ? [t("settings.companyCurrencies")] : []),
+    ...(exchangeRatesUnsaved ? [t("settings.exchangeRates")] : []),
+  ];
+
   if (loading) return <Spinner label={t("settings.loading")} />;
 
   return (
     <section className="workspace-page">
       <PageHeader kicker={t("settings.kicker")} title={t("settings.title")} description={t("settings.description")} />
 
+      {unsavedSectionLabels.length > 0 && (
+        <p className="settings-unsaved-summary" role="status">
+          {t("settings.unsavedSections", {
+            sections: new Intl.ListFormat(locale, { style: "long", type: "conjunction" }).format(unsavedSectionLabels),
+          })}
+        </p>
+      )}
+
       {error && <div className="form-error" role="alert">{error}</div>}
 
-      <CompanyProfilePanel notify={notify} />
+      <CompanyProfilePanel notify={notify} onUnsavedChange={reportUnsaved} />
 
-      <BranchesPanel notify={notify} />
+      <BranchesPanel notify={notify} onUnsavedChange={reportUnsaved} />
 
       <EInvoicingPanel notify={notify} />
 
       {canViewCompanyConfiguration && company && <form className="settings-card company-basics-card" onSubmit={submitCompany}>
         <div className="card-heading">
           <div>
-            <h2>{t("settings.companyBasicsTitle")}</h2>
+            <div className="settings-section-title"><h2>{t("settings.companyBasicsTitle")}</h2>{basicsUnsaved && <UnsavedSectionBadge />}</div>
             <p>{t("settings.companyBasicsDescription")}</p>
           </div>
         </div>
@@ -282,10 +346,12 @@ export function CompanySettingsPage({ notify }: { notify: Notice }) {
         </div>}
       </form>}
 
+      {canManageBankReconciliation && <BankReconciliationSettingsPanel notify={notify} />}
+
       {canViewCurrencies && <section className="settings-card currency-settings-card">
         <div className="card-heading">
           <div>
-            <h2>{t("settings.companyCurrencies")}</h2>
+            <div className="settings-section-title"><h2>{t("settings.companyCurrencies")}</h2>{currenciesUnsaved && <UnsavedSectionBadge />}</div>
             <p>{t("settings.companyCurrenciesDescription")}</p>
           </div>
           {canCreateCurrencies && <Button
@@ -358,7 +424,7 @@ export function CompanySettingsPage({ notify }: { notify: Notice }) {
       {canViewCurrencies && <section className="settings-card currency-settings-card">
         <div className="card-heading">
           <div>
-            <h2>{t("settings.exchangeRates")}</h2>
+            <div className="settings-section-title"><h2>{t("settings.exchangeRates")}</h2>{exchangeRatesUnsaved && <UnsavedSectionBadge />}</div>
             <p>{t("settings.exchangeRatesDescription")}</p>
           </div>
         </div>

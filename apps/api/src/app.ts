@@ -19,6 +19,8 @@ import type { GroupCompanyOnboardingService } from './organizations/group-compan
 import { createOrganizationOwnerRouter } from './organizations/organization-owner-router.js';
 import { createIntercompanyRouter } from './organizations/intercompany-router.js';
 import { createConsolidationRouter } from './organizations/consolidation-router.js';
+import { createConsolidationOwnershipRouter } from './organizations/consolidation-ownership-router.js';
+import type { ConsolidationOwnershipService } from './organizations/consolidation-ownership-service.js';
 import type { ConsolidationService } from './organizations/consolidation-service.js';
 import type { IntercompanyService } from './organizations/intercompany-service.js';
 import type { WorkforceAccessService } from './workforce-access/workforce-access-service.js';
@@ -136,6 +138,7 @@ import type { CollectionReminderService } from './sales/collection-reminder-serv
 import { createCollectionReminderRouter } from './sales/collection-reminder-router.js';
 import type { CostingCardService } from './costing/costing-card-service.js';
 import { createCostingRouter } from './costing/costing-router.js';
+import { createPublicCostingRouter, PUBLIC_COSTING_PREVIEW_PATH, PUBLIC_COSTING_RATE_LIMIT_MAX } from './costing/public-costing-router.js';
 import {
   createOpenApiResponseValidator,
   OpenApiResponseContractError,
@@ -160,11 +163,14 @@ import type { InventoryBinLocationService } from './inventory/bin-locations/bin-
 import { createInventoryBinLocationRouter } from './inventory/bin-locations/bin-location-router.js';
 import type { InventoryReorderLevelService } from './inventory/reorder-levels/reorder-level-service.js';
 import { createInventoryReorderLevelRouter } from './inventory/reorder-levels/reorder-level-router.js';
+import type { AutoReorderSettingsService } from './inventory/reorder-levels/auto-reorder-settings-service.js';
+import { createAutoReorderSettingsRouter } from './inventory/reorder-levels/auto-reorder-settings-router.js';
 import type { InventoryAbcReportService } from './inventory/abc-report/abc-report-service.js';
 import { createInventoryAbcReportRouter } from './inventory/abc-report/abc-report-router.js';
 import type { InventoryStockCardService } from './inventory/stock-card/stock-card-service.js';
 import { createInventoryStockCardRouter } from './inventory/stock-card/stock-card-router.js';
 import type { BankReconciliationService } from './treasury/reconciliation/reconciliation-service.js';
+import type { BankReconciliationSettingsService } from './treasury/reconciliation/reconciliation-settings-service.js';
 import { createBankReconciliationRouter } from './treasury/reconciliation/reconciliation-router.js';
 import { BankReconciliationRolloutPolicy } from './treasury/reconciliation/reconciliation-rollout.js';
 import type { PosService } from './pos/pos-service.js';
@@ -281,6 +287,7 @@ export type AppServices = {
   groupCompanyOnboarding?: GroupCompanyOnboardingService;
   intercompany?: IntercompanyService;
   consolidation?: ConsolidationService;
+  consolidationOwnership?: ConsolidationOwnershipService;
   workforceAccess?: WorkforceAccessService;
   platformOperations?: PlatformOperationsService;
   platformBilling?: PlatformBillingService;
@@ -323,6 +330,8 @@ export type AppServices = {
   customers?: CustomerService;
   treasury?: TreasuryService;
   bankReconciliation?: BankReconciliationService;
+  /** ADR-122: the company's own bank reconciliation stage; read by the rollout policy. */
+  bankReconciliationSettings?: BankReconciliationSettingsService;
   inventory?: InventoryService;
   inventoryCatalog?: InventoryCatalogService;
   inventoryCatalogImport?: InventoryCatalogImportService;
@@ -332,6 +341,7 @@ export type AppServices = {
   inventoryAgingReport?: InventoryAgingReportService;
   inventoryBinLocations?: InventoryBinLocationService;
   inventoryReorderLevels?: InventoryReorderLevelService;
+  inventoryAutoReorderSettings?: AutoReorderSettingsService;
   inventoryAbcReport?: InventoryAbcReportService;
   inventoryStockCard?: InventoryStockCardService;
   receipts?: ReceiptService;
@@ -539,6 +549,9 @@ export function createApp(config: AppConfig, services: AppServices = {}) {
   const passwordResetLimiters = sensitivePair('password-reset', config.PASSWORD_RESET_RATE_LIMIT_MAX ?? 5);
   app.post('/api/v1/auth/password/forgot', ...passwordResetLimiters);
   app.post('/api/v1/auth/password/reset', ...passwordResetLimiters);
+  // ADR-170: the public costing calculator needs no session and reads no company data.
+  app.post(`/api/v1${PUBLIC_COSTING_PREVIEW_PATH}`, sensitiveLimiter('public-costing-preview', PUBLIC_COSTING_RATE_LIMIT_MAX));
+  app.use('/api/v1', createPublicCostingRouter());
   if (services.auth) app.use('/api/v1/auth', createAuthRouter(services.auth, config.SESSION_COOKIE_SECURE));
   if (services.auth && services.mfa) app.use('/api/v1/auth/mfa', createMfaRouter(services.auth, services.mfa));
   if (services.socialAuth) app.use('/api/v1/auth/social', createSocialAuthRouter(services.socialAuth, config.SESSION_COOKIE_SECURE));
@@ -562,6 +575,7 @@ export function createApp(config: AppConfig, services: AppServices = {}) {
   if (services.auth && services.organizationMemberships) app.use('/api/v1', createOrganizationOwnerRouter(services.auth, services.organizationMemberships, services.groupCompanyOnboarding));
   if (services.auth && services.intercompany) app.use('/api/v1', createIntercompanyRouter(services.auth, services.intercompany));
   if (services.auth && services.consolidation) app.use('/api/v1', createConsolidationRouter(services.auth, services.consolidation));
+  if (services.auth && services.consolidationOwnership) app.use('/api/v1', createConsolidationOwnershipRouter(services.auth, services.consolidationOwnership));
   if (services.auth && services.companies) app.use('/api/v1', createCompanyRouter(services.auth, services.companies));
   if (services.auth && services.printing) app.use('/api/v1', createPrintRouter(services.auth, services.printing));
   if (services.auth && services.retailReceipts) app.use('/api/v1', createRetailReceiptRouter(services.auth, services.retailReceipts));
@@ -598,7 +612,9 @@ export function createApp(config: AppConfig, services: AppServices = {}) {
       config.BANK_RECONCILIATION_ENABLED ?? false,
       config.BANK_RECONCILIATION_COMPANY_IDS ?? '',
       config.BANK_RECONCILIATION_ROLLOUT_STAGE ?? 'OFF',
+      services.bankReconciliationSettings,
     ),
+    services.bankReconciliationSettings,
   ));
   if (services.auth && services.inventory) app.use('/api/v1', createInventoryRouter(services.auth, services.inventory));
   if (services.auth && services.inventoryCatalogImport) app.use('/api/v1', createInventoryCatalogImportRouter(services.auth, services.inventoryCatalogImport));
@@ -613,6 +629,7 @@ export function createApp(config: AppConfig, services: AppServices = {}) {
   if (services.auth && services.inventoryAgingReport) app.use('/api/v1', createInventoryAgingReportRouter(services.auth, services.inventoryAgingReport));
   if (services.auth && services.inventoryBinLocations) app.use('/api/v1', createInventoryBinLocationRouter(services.auth, services.inventoryBinLocations));
   if (services.auth && services.inventoryReorderLevels) app.use('/api/v1', createInventoryReorderLevelRouter(services.auth, services.inventoryReorderLevels));
+  if (services.auth && services.inventoryAutoReorderSettings) app.use('/api/v1', createAutoReorderSettingsRouter(services.auth, services.inventoryAutoReorderSettings));
   if (services.auth && services.inventoryAbcReport) app.use('/api/v1', createInventoryAbcReportRouter(services.auth, services.inventoryAbcReport));
   if (services.auth && services.inventoryStockCard) app.use('/api/v1', createInventoryStockCardRouter(services.auth, services.inventoryStockCard));
   if (services.auth && services.receipts) app.use('/api/v1', createReceiptRouter(services.auth, services.receipts));

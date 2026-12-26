@@ -105,6 +105,35 @@ export function formatMasterDataCode(
  * on one connection, so the increment and read are atomic on MySQL/MariaDB.
  * The caller must create the aggregate using the returned code before commit.
  */
+/**
+ * Takes the row lock of a code sequence without using a number, so a writer that may
+ * end up creating nothing (ADR-123's automatic reorder) still queues behind writers that
+ * reserve a code from the same sequence, and leaves no gap when it creates nothing.
+ */
+export async function lockMasterDataCodeSequence(
+  tx: Prisma.TransactionClient,
+  companyId: bigint,
+  entityType: MasterDataEntityType,
+) {
+  const initial = defaults[entityType];
+  const initialPrefix =
+    typeof initial.prefix === "function"
+      ? initial.prefix(companyId)
+      : initial.prefix;
+  await tx.$executeRaw`
+    INSERT INTO master_data_code_sequences
+      (company_id, entity_type, prefix, next_number, padding, created_at, updated_at)
+    VALUES
+      (${companyId}, ${entityType}, ${initialPrefix}, 1, ${initial.padding}, CURRENT_TIMESTAMP(3), CURRENT_TIMESTAMP(3))
+    ON DUPLICATE KEY UPDATE id = id
+  `;
+  await tx.$queryRaw`
+    SELECT id FROM master_data_code_sequences
+    WHERE company_id = ${companyId} AND entity_type = ${entityType}
+    FOR UPDATE
+  `;
+}
+
 export async function reserveMasterDataCode(
   tx: Prisma.TransactionClient,
   companyId: bigint,
