@@ -5702,7 +5702,16 @@ export const localeDictionary = {
   "errors.BANK_ACCOUNTS_MISSING": "Some employees in the run have no bank account.",
   "errors.BANK_ACCOUNT_NOT_FOUND": "This employee has no bank account.",
   "errors.BANK_FILE_UNAVAILABLE": "The salary transfer file is not enabled on this server.",
-  "errors.RUN_NOT_FOUND": "The payroll run was not found."
+  "errors.RUN_NOT_FOUND": "The payroll run was not found.",
+  "errors.INTEGRATION_DISABLED": "The link to the FATOORA platform is not switched on for this server.",
+  "errors.INVALID_INVOICE_TYPES": "The unit's invoice types must be four digits of 0 and 1.",
+  "errors.INVALID_SERIAL_NUMBER": "The unit's serial number must look like 1-…|2-…|3-….",
+  "errors.MALFORMED_RESPONSE": "The FATOORA platform sent a reply that could not be read.",
+  "errors.REJECTED": "The FATOORA platform rejected the request.",
+  "errors.TIMEOUT": "The FATOORA platform did not answer in time.",
+  "errors.UNAUTHORIZED": "The FATOORA platform rejected the credentials or certificate.",
+  "errors.UNAVAILABLE": "The FATOORA platform is not available now; try again later.",
+  "errors.UNSUPPORTED_ENVIRONMENT": "That ZATCA environment is not supported; only the developer portal and simulation are."
 } as const;
 
 const locale = { metadata: localeMetadata, dictionary: localeDictionary } satisfies LocaleDefinition;

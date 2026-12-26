@@ -5702,7 +5702,16 @@ export const localeDictionary = {
   "errors.BANK_ACCOUNTS_MISSING": "بعض الموظفين في الدورة ليس لهم حساب بنكي.",
   "errors.BANK_ACCOUNT_NOT_FOUND": "لا يوجد حساب بنكي لهذا الموظف.",
   "errors.BANK_FILE_UNAVAILABLE": "ملف تحويل الرواتب غير مفعّل في هذا الخادم.",
-  "errors.RUN_NOT_FOUND": "لم تُعثر على دورة المسير."
+  "errors.RUN_NOT_FOUND": "لم تُعثر على دورة المسير.",
+  "errors.INTEGRATION_DISABLED": "الربط مع منصة فاتورة غير مفعّل على هذا الخادم.",
+  "errors.INVALID_INVOICE_TYPES": "أنواع الفواتير لوحدة الإصدار يجب أن تكون أربعة أرقام من 0 و1.",
+  "errors.INVALID_SERIAL_NUMBER": "الرقم التسلسلي لوحدة الإصدار يجب أن يكون بالصيغة 1-…|2-…|3-….",
+  "errors.MALFORMED_RESPONSE": "ردت منصة فاتورة بجواب غير مفهوم.",
+  "errors.REJECTED": "رفضت منصة فاتورة الطلب.",
+  "errors.TIMEOUT": "لم ترد منصة فاتورة في الوقت المحدد.",
+  "errors.UNAUTHORIZED": "رفضت منصة فاتورة بيانات الدخول أو الشهادة.",
+  "errors.UNAVAILABLE": "منصة فاتورة غير متاحة الآن؛ أعد المحاولة لاحقًا.",
+  "errors.UNSUPPORTED_ENVIRONMENT": "بيئة الهيئة المطلوبة غير مدعومة؛ المتاح بيئة المطور والمحاكاة فقط."
 } as const;
 
 const locale = { metadata: localeMetadata, dictionary: localeDictionary } satisfies LocaleDefinition;
