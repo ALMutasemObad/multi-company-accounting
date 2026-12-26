@@ -77,3 +77,12 @@
 .retail-home.retail-home :is(h1, h2, h3) { font-size: var(--retail-heading); }
 .retail-home.retail-home :is(h4, p, button, small, strong) { font-size: var(--retail-body); }
 .retail-home.retail-home .system-card-copy > strong { font-size: var(--retail-heading); }
+/* Walkthrough item 2: the group directory is folded under its heading. */
+.home-directory { display: grid; gap: 14px; }
+.home-directory > summary { display: flex; gap: 12px; align-items: flex-start; cursor: pointer; list-style: none; }
+.home-directory > summary::-webkit-details-marker { display: none; }
+.home-directory > summary::before { content: "+"; flex: 0 0 auto; display: grid; width: 28px; height: 28px; place-items: center; border: 1px solid var(--line, #d7e2dc); border-radius: 8px; color: var(--green-900, #123d2c); font-weight: 700; line-height: 1; }
+.home-directory[open] > summary::before { content: "−"; }
+.home-directory > summary h2 { margin: 0 0 4px; }
+.home-directory > summary p { margin: 0; }
+.home-directory > summary:focus-visible { outline: 3px solid var(--focus, #2f7d5b); outline-offset: 4px; border-radius: 10px; }
