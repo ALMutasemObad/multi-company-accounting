@@ -54,6 +54,8 @@ import type { RetailReceiptService } from './printing/retail-receipt-service.js'
 import { createRetailReceiptRouter } from './printing/retail-receipt-router.js';
 import type { BarcodeLabelService } from './printing/barcode-label-service.js';
 import { createBarcodeLabelRouter } from './printing/barcode-label-router.js';
+import { createEInvoicingRouter } from './e-invoicing/e-invoicing-router.js';
+import type { EInvoicingService } from './e-invoicing/e-invoicing-service.js';
 import type { AuditService } from './audit/audit-service.js';
 import { createAuditRouter } from './audit/audit-router.js';
 import type { SalesInvoiceService } from './sales/sales-invoice-service.js';
@@ -130,6 +132,8 @@ import type { ChequeService } from './treasury/cheque-service.js';
 import { createChequeRouter } from './treasury/cheque-router.js';
 import type { CollectionFollowUpService } from './sales/collection-follow-up-service.js';
 import { createCollectionFollowUpRouter } from './sales/collection-follow-up-router.js';
+import type { CollectionReminderService } from './sales/collection-reminder-service.js';
+import { createCollectionReminderRouter } from './sales/collection-reminder-router.js';
 import type { CostingCardService } from './costing/costing-card-service.js';
 import { createCostingRouter } from './costing/costing-router.js';
 import {
@@ -288,6 +292,7 @@ export type AppServices = {
   printing?: PrintService;
   retailReceipts?: RetailReceiptService;
   barcodeLabels?: BarcodeLabelService;
+  eInvoicing?: EInvoicingService;
   audit?: AuditService;
   security?: SecurityEventService;
   fiscal?: FiscalService;
@@ -336,6 +341,7 @@ export type AppServices = {
   budgets?: BudgetService;
   cheques?: ChequeService;
   collections?: CollectionFollowUpService;
+  collectionReminders?: CollectionReminderService;
   costing?: CostingCardService;
   accountingDefaultMappings?: AccountingDefaultMappingService;
   reports?: ReportService;
@@ -560,6 +566,7 @@ export function createApp(config: AppConfig, services: AppServices = {}) {
   if (services.auth && services.printing) app.use('/api/v1', createPrintRouter(services.auth, services.printing));
   if (services.auth && services.retailReceipts) app.use('/api/v1', createRetailReceiptRouter(services.auth, services.retailReceipts));
   if (services.auth && services.barcodeLabels) app.use('/api/v1', createBarcodeLabelRouter(services.auth, services.barcodeLabels));
+  if (services.auth && services.eInvoicing) app.use('/api/v1', createEInvoicingRouter(services.auth, services.eInvoicing));
   if (services.auth && services.audit) app.use('/api/v1', createAuditRouter(services.auth, services.audit));
   if (services.auth && services.security) app.use('/api/v1', createSecurityEventRouter(services.auth, services.security));
   if (services.auth && services.fiscal) app.use('/api/v1', createFiscalRouter(services.auth, services.fiscal, services.financialClose));
@@ -615,6 +622,7 @@ export function createApp(config: AppConfig, services: AppServices = {}) {
   if (services.auth && services.budgets) app.use('/api/v1', createBudgetRouter(services.auth, services.budgets));
   if (services.auth && services.cheques) app.use('/api/v1', createChequeRouter(services.auth, services.cheques));
   if (services.auth && services.collections) app.use('/api/v1', createCollectionFollowUpRouter(services.auth, services.collections));
+  if (services.auth && services.collectionReminders) app.use('/api/v1', createCollectionReminderRouter(services.auth, services.collectionReminders));
   if (services.auth && services.costing) app.use('/api/v1', createCostingRouter(services.auth, services.costing));
   if (services.auth && services.taxes) app.use('/api/v1', createTaxRouter(services.auth, services.taxes));
   if (services.auth && services.salesInvoices) app.use('/api/v1', createSalesInvoiceRouter(services.auth, services.salesInvoices, services.reports));

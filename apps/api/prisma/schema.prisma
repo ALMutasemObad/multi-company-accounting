@@ -749,6 +749,11 @@ model Currency {
 }
 
 model Company {
+  eInvoicingSettings                EInvoicingSettings?
+  eInvoiceBuyerProfiles             EInvoiceBuyerProfile[]
+  eInvoiceTaxCategories             EInvoiceTaxCategory[]
+  eInvoiceChain                     EInvoiceChain?
+  eInvoiceDocuments                 EInvoiceDocument[]
   inventoryCountSettings            InventoryCountSettings?
   payrollScope                      PayrollCompanyScope?
   payrollAgreements                 PayrollPayAgreement[]
@@ -924,6 +929,9 @@ model Company {
   notifications                     Notification[]
 
   customerCollectionFollowUps CustomerCollectionFollowUp[]
+  collectionReminderPolicy    CollectionReminderPolicy?
+  collectionReminderOptOuts   CollectionReminderOptOut[]
+  collectionReminders         CollectionReminder[]
   attendanceRecords                  AttendanceRecord[]
   attendanceMonthClosures            AttendanceMonthClosure[]
   intercompanyCounterparties          IntercompanyCounterparty[] @relation("IntercompanyOwnCompany")
@@ -1217,6 +1225,9 @@ model User {
 
   collectionFollowUpsCreated CustomerCollectionFollowUp[] @relation("CollectionFollowUpCreatedBy")
   collectionFollowUpsVoided  CustomerCollectionFollowUp[] @relation("CollectionFollowUpVoidedBy")
+  collectionReminderPoliciesUpdated CollectionReminderPolicy[] @relation("CollectionReminderPolicyUpdatedBy")
+  collectionReminderOptOutsCreated  CollectionReminderOptOut[] @relation("CollectionReminderOptOutCreatedBy")
+  collectionRemindersRequested      CollectionReminder[]       @relation("CollectionReminderRequestedBy")
   fixedAssetCountsOpened    FixedAssetCount[]     @relation("FixedAssetCountOpenedBy")
   fixedAssetCountsCompleted FixedAssetCount[]     @relation("FixedAssetCountCompletedBy")
   fixedAssetCountScans      FixedAssetCountLine[] @relation("FixedAssetCountScannedBy")
@@ -2147,6 +2158,7 @@ model CostCenter {
 }
 
 model Customer {
+  eInvoiceBuyerProfile EInvoiceBuyerProfile?
   id                   BigInt                @id @default(autoincrement()) @db.UnsignedBigInt
   companyId            BigInt                @map("company_id") @db.UnsignedBigInt
   receivableAccountId  BigInt                @map("receivable_account_id") @db.UnsignedBigInt
@@ -2176,6 +2188,8 @@ model Customer {
   salesOrders      SalesOrder[]
 
   collectionFollowUps CustomerCollectionFollowUp[]
+  collectionReminderOptOut CollectionReminderOptOut?
+  collectionReminders      CollectionReminder[]
   conflictChecks   ProfessionalConflictCheck[]
   conflictMatches  ProfessionalConflictMatch[]
 
@@ -4377,6 +4391,7 @@ model ReceiptAllocation {
 }
 
 model TaxRate {
+  eInvoiceTaxCategory   EInvoiceTaxCategory?
   id                    BigInt                    @id @default(autoincrement()) @db.UnsignedBigInt
   companyId             BigInt                    @map("company_id") @db.UnsignedBigInt
   outputTaxAccountId    BigInt?                   @map("output_tax_account_id") @db.UnsignedBigInt
@@ -4432,6 +4447,7 @@ model SalesItemSellingProfile {
 }
 
 model SalesInvoice {
+  eInvoiceDocument        EInvoiceDocument?
   id                      BigInt                  @id @default(autoincrement()) @db.UnsignedBigInt
   companyId               BigInt                  @map("company_id") @db.UnsignedBigInt
   accountingDocumentId    BigInt                  @unique @map("accounting_document_id") @db.UnsignedBigInt
@@ -7055,6 +7071,236 @@ model IntercompanyCounterparty {
   @@index([organizationId])
   @@index([counterpartyCompanyId])
   @@map("intercompany_counterparties")
+}
+
+// ADR-140: automatic collection reminders by email with the customer's open invoices.
+enum CollectionReminderTrigger {
+  SCHEDULED
+  MANUAL
+}
+
+enum CollectionReminderStatus {
+  QUEUED
+  SENT
+  SIMULATED
+  SKIPPED
+  FAILED
+}
+
+model CollectionReminderPolicy {
+  id                BigInt    @id @default(autoincrement()) @db.UnsignedBigInt
+  companyId         BigInt    @unique @map("company_id") @db.UnsignedBigInt
+  enabled           Boolean   @default(false)
+  firstReminderDays Int       @default(7) @map("first_reminder_days") @db.UnsignedSmallInt
+  repeatEveryDays   Int       @default(7) @map("repeat_every_days") @db.UnsignedSmallInt
+  minPastDueAmount  Decimal?  @map("min_past_due_amount") @db.Decimal(19, 4)
+  pauseWhilePromised Boolean  @default(true) @map("pause_while_promised")
+  sendHour          Int       @default(9) @map("send_hour") @db.UnsignedTinyInt
+  subjectTemplate   String    @map("subject_template") @db.VarChar(200)
+  bodyTemplate      String    @map("body_template") @db.Text
+  replyToEmail      String?   @map("reply_to_email") @db.VarChar(320)
+  lastRunOn         DateTime? @map("last_run_on") @db.Date
+  version           Int       @default(1) @db.UnsignedInt
+  updatedById       BigInt    @map("updated_by_id") @db.UnsignedBigInt
+  createdAt         DateTime  @default(now()) @map("created_at")
+  updatedAt         DateTime  @updatedAt @map("updated_at")
+  company           Company   @relation(fields: [companyId], references: [id])
+  updatedBy         User      @relation("CollectionReminderPolicyUpdatedBy", fields: [updatedById], references: [id])
+
+  @@index([enabled, lastRunOn])
+  @@map("collection_reminder_policies")
+}
+
+model CollectionReminderOptOut {
+  id          BigInt   @id @default(autoincrement()) @db.UnsignedBigInt
+  companyId   BigInt   @map("company_id") @db.UnsignedBigInt
+  customerId  BigInt   @map("customer_id") @db.UnsignedBigInt
+  reason      String   @db.VarChar(500)
+  createdById BigInt   @map("created_by_id") @db.UnsignedBigInt
+  createdAt   DateTime @default(now()) @map("created_at")
+  company     Company  @relation(fields: [companyId], references: [id])
+  customer    Customer @relation(fields: [customerId, companyId], references: [id, companyId])
+  createdBy   User     @relation("CollectionReminderOptOutCreatedBy", fields: [createdById], references: [id])
+
+  @@unique([customerId, companyId])
+  @@index([companyId, createdAt])
+  @@map("collection_reminder_opt_outs")
+}
+
+model CollectionReminder {
+  id                BigInt                    @id @default(autoincrement()) @db.UnsignedBigInt
+  publicId          String                    @unique @default(uuid()) @map("public_id") @db.Char(36)
+  companyId         BigInt                    @map("company_id") @db.UnsignedBigInt
+  customerId        BigInt                    @map("customer_id") @db.UnsignedBigInt
+  runDate           DateTime                  @map("run_date") @db.Date
+  trigger           CollectionReminderTrigger @map("trigger_source")
+  requestedById     BigInt?                   @map("requested_by_id") @db.UnsignedBigInt
+  recipientEmail    String                    @map("recipient_email") @db.VarChar(320)
+  pastDue           Decimal                   @map("past_due") @db.Decimal(19, 4)
+  totalOutstanding  Decimal                   @map("total_outstanding") @db.Decimal(19, 4)
+  overdueInvoices   Int                       @map("overdue_invoices") @db.UnsignedInt
+  oldestDaysOverdue Int                       @map("oldest_days_overdue") @db.UnsignedInt
+  currencyCode      String                    @map("currency_code") @db.VarChar(3)
+  status            CollectionReminderStatus  @default(QUEUED)
+  providerMessageId String?                   @map("provider_message_id") @db.VarChar(160)
+  failureCode       String?                   @map("failure_code") @db.VarChar(80)
+  processedAt       DateTime?                 @map("processed_at")
+  createdAt         DateTime                  @default(now()) @map("created_at")
+  updatedAt         DateTime                  @updatedAt @map("updated_at")
+  company           Company                   @relation(fields: [companyId], references: [id])
+  customer          Customer                  @relation(fields: [customerId, companyId], references: [id, companyId])
+  requestedBy       User?                     @relation("CollectionReminderRequestedBy", fields: [requestedById], references: [id])
+
+  @@unique([companyId, customerId, runDate])
+  @@unique([id, companyId])
+  @@index([companyId, runDate])
+  @@index([companyId, status])
+  @@index([customerId, companyId, runDate])
+  @@map("collection_reminders")
+}
+
+/// ADR-150: how a company picks between simplified and standard tax invoices.
+enum EInvoiceTypeMode {
+  SIMPLIFIED_ONLY
+  BY_BUYER
+}
+
+/// ADR-150: ZATCA environment a company's phase 2 work points at. Production is not offered yet.
+enum EInvoiceEnvironment {
+  NONE
+  DEVELOPER_PORTAL
+  SIMULATION
+}
+
+enum EInvoiceKind {
+  STANDARD
+  SIMPLIFIED
+}
+
+enum EInvoiceTaxCategoryCode {
+  Z
+  E
+  O
+}
+
+enum EInvoiceSubmissionStatus {
+  NOT_SUBMITTED
+  REPORTED
+  CLEARED
+  REJECTED
+}
+
+/// ADR-150: a company's ZATCA seller identity and switch. Owned by E-Invoicing.
+/// The VAT number is kept in full: it is printed on every invoice and in its QR by law.
+model EInvoicingSettings {
+  companyId        BigInt              @id @map("company_id") @db.UnsignedBigInt
+  isEnabled        Boolean             @default(false) @map("is_enabled")
+  invoiceTypeMode  EInvoiceTypeMode    @default(SIMPLIFIED_ONLY) @map("invoice_type_mode")
+  sellerName       String              @map("seller_name") @db.VarChar(200)
+  vatNumber        String              @map("vat_number") @db.Char(15)
+  otherIdScheme    String              @map("other_id_scheme") @db.VarChar(3)
+  otherIdValue     String              @map("other_id_value") @db.VarChar(50)
+  street           String              @db.VarChar(200)
+  buildingNumber   String              @map("building_number") @db.Char(4)
+  additionalNumber String?             @map("additional_number") @db.VarChar(10)
+  district         String              @db.VarChar(120)
+  city             String              @db.VarChar(120)
+  postalCode       String              @map("postal_code") @db.Char(5)
+  environment      EInvoiceEnvironment @default(NONE)
+  enabledAt        DateTime?           @map("enabled_at")
+  version          Int                 @default(0) @db.UnsignedInt
+  createdAt        DateTime            @default(now()) @map("created_at")
+  updatedAt        DateTime            @updatedAt @map("updated_at")
+  company          Company             @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@map("e_invoicing_settings")
+}
+
+/// ADR-150: buyer identity and national address for standard (B2B) tax invoices.
+model EInvoiceBuyerProfile {
+  id               BigInt   @id @default(autoincrement()) @db.UnsignedBigInt
+  companyId        BigInt   @map("company_id") @db.UnsignedBigInt
+  customerId       BigInt   @map("customer_id") @db.UnsignedBigInt
+  vatNumber        String?  @map("vat_number") @db.Char(15)
+  otherIdScheme    String?  @map("other_id_scheme") @db.VarChar(3)
+  otherIdValue     String?  @map("other_id_value") @db.VarChar(50)
+  street           String   @db.VarChar(200)
+  buildingNumber   String?  @map("building_number") @db.Char(4)
+  additionalNumber String?  @map("additional_number") @db.VarChar(10)
+  district         String?  @db.VarChar(120)
+  city             String   @db.VarChar(120)
+  postalCode       String?  @map("postal_code") @db.VarChar(10)
+  countryCode      String   @default("SA") @map("country_code") @db.Char(2)
+  version          Int      @default(0) @db.UnsignedInt
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
+  company          Company  @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  customer         Customer @relation(fields: [customerId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([customerId, companyId])
+  @@index([companyId])
+  @@map("e_invoice_buyer_profiles")
+}
+
+/// ADR-150: ZATCA category and reason for a zero-percent tax rate (zero-rated, exempt, out of scope).
+model EInvoiceTaxCategory {
+  id                  BigInt                  @id @default(autoincrement()) @db.UnsignedBigInt
+  companyId           BigInt                  @map("company_id") @db.UnsignedBigInt
+  taxRateId           BigInt                  @map("tax_rate_id") @db.UnsignedBigInt
+  category            EInvoiceTaxCategoryCode
+  exemptionReasonCode String                  @map("exemption_reason_code") @db.VarChar(20)
+  exemptionReason     String                  @map("exemption_reason") @db.VarChar(300)
+  version             Int                     @default(0) @db.UnsignedInt
+  createdAt           DateTime                @default(now()) @map("created_at")
+  updatedAt           DateTime                @updatedAt @map("updated_at")
+  company             Company                 @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  taxRate             TaxRate                 @relation(fields: [taxRateId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([taxRateId, companyId])
+  @@index([companyId])
+  @@map("e_invoice_tax_categories")
+}
+
+/// ADR-150: one e-invoice chain (EGS unit) per company: the last counter and hash.
+model EInvoiceChain {
+  companyId   BigInt   @id @map("company_id") @db.UnsignedBigInt
+  lastCounter Int      @default(0) @map("last_counter") @db.UnsignedInt
+  lastHash    String?  @map("last_hash") @db.VarChar(88)
+  updatedAt   DateTime @updatedAt @map("updated_at")
+  company     Company  @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@map("e_invoice_chains")
+}
+
+/// ADR-150: the e-invoice issued for one posted sales invoice or credit note. Never edited or deleted.
+model EInvoiceDocument {
+  id                   BigInt                   @id @default(autoincrement()) @db.UnsignedBigInt
+  companyId            BigInt                   @map("company_id") @db.UnsignedBigInt
+  salesInvoiceId       BigInt                   @map("sales_invoice_id") @db.UnsignedBigInt
+  accountingDocumentId BigInt                   @map("accounting_document_id") @db.UnsignedBigInt
+  documentNumber       String                   @map("document_number") @db.VarChar(60)
+  counter              Int                      @db.UnsignedInt
+  uuid                 String                   @unique @db.Char(36)
+  invoiceKind          EInvoiceKind             @map("invoice_kind")
+  typeCode             String                   @map("type_code") @db.Char(3)
+  issueTimestamp       String                   @map("issue_timestamp") @db.VarChar(19)
+  previousHash         String                   @map("previous_hash") @db.VarChar(88)
+  invoiceHash          String                   @map("invoice_hash") @db.VarChar(44)
+  qr                   String                   @db.Text
+  xml                  String                   @db.MediumText
+  currencyCode         String                   @map("currency_code") @db.Char(3)
+  payableAmount        Decimal                  @map("payable_amount") @db.Decimal(19, 2)
+  taxAmount            Decimal                  @map("tax_amount") @db.Decimal(19, 2)
+  submissionStatus     EInvoiceSubmissionStatus @default(NOT_SUBMITTED) @map("submission_status")
+  createdById          BigInt                   @map("created_by_id") @db.UnsignedBigInt
+  createdAt            DateTime                 @default(now()) @map("created_at")
+  company              Company                  @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  salesInvoice         SalesInvoice             @relation(fields: [salesInvoiceId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([companyId, counter])
+  @@unique([salesInvoiceId, companyId])
+  @@index([companyId, createdAt])
+  @@map("e_invoice_documents")
 }
 
 // ADR-111: the bank account an employee's net pay goes to, sealed by the payroll vault.
