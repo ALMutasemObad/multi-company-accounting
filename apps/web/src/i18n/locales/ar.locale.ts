@@ -5814,6 +5814,10 @@ export const localeDictionary = {
   "errors.WPS_CURRENCY_NOT_SAR": "ملف حماية الأجور بالريال السعودي فقط.",
   "errors.WPS_NOT_READY": "بعض الموظفين ينقصهم ما يلزم لملف حماية الأجور.",
   "errors.WPS_VALUE_DATE_PAST": "تاريخ القيمة لا يكون قبل اليوم.",
+  "errors.NATIONAL_ID_MISSING": "أضف رقم الهوية أو الإقامة",
+  "errors.IBAN_NOT_SAUDI": "الحساب ليس سعوديًا",
+  "errors.BANK_UNKNOWN": "بنك الحساب غير معروف لنظام سريع",
+  "errors.NAME_LANGUAGE": "اكتب اسم المستفيد بلغة بقية الأسماء نفسها، فالملف بلغة واحدة",
 } as const;
 
 const locale = { metadata: localeMetadata, dictionary: localeDictionary } satisfies LocaleDefinition;

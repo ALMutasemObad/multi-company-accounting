@@ -5814,6 +5814,10 @@ export const localeDictionary = {
   "errors.WPS_CURRENCY_NOT_SAR": "WPS फ़ाइल केवल सऊदी रियाल में है।",
   "errors.WPS_NOT_READY": "कुछ कर्मचारियों के पास WPS फ़ाइल के लिए आवश्यक जानकारी नहीं है।",
   "errors.WPS_VALUE_DATE_PAST": "मूल्य तिथि आज से पहले नहीं हो सकती।",
+  "errors.NATIONAL_ID_MISSING": "राष्ट्रीय पहचान या इक़ामा संख्या जोड़ें",
+  "errors.IBAN_NOT_SAUDI": "खाता सऊदी नहीं है",
+  "errors.BANK_UNKNOWN": "खाते का बैंक SARIE को ज्ञात नहीं",
+  "errors.NAME_LANGUAGE": "लाभार्थी का नाम बाकी नामों की भाषा में लिखें; फ़ाइल एक ही भाषा में होती है",
 } as const;
 
 const locale = { metadata: localeMetadata, dictionary: localeDictionary } satisfies LocaleDefinition;
