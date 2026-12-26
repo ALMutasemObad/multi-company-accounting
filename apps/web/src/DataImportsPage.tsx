@@ -8,7 +8,7 @@ import {
   previewableDataImportTypes,
 } from "./data-import-permission-policies";
 import { messageForError } from "./domain";
-import { useI18n } from "./i18n";
+import { useI18n, type TranslationKey } from "./i18n";
 import type { DataImportBatch, DataImportFormat, DataImportPreview, DataImportType, ListResponse } from "./types";
 import { Button, PageHeader, Spinner } from "./ui";
 
@@ -19,6 +19,25 @@ function readBase64(file: File) {
     reader.onload = () => resolve(String(reader.result).split(",", 2)[1] ?? "");
     reader.readAsDataURL(file);
   });
+}
+
+
+const importRowErrorKeys: Record<string, TranslationKey> = {
+  REQUIRED: "imports.error.required",
+  MAX_LENGTH_EXCEEDED: "imports.error.maxLength",
+  INVALID_DATE: "imports.error.date",
+  INVALID_DECIMAL: "imports.error.decimal",
+  INVALID_EMAIL: "imports.error.email",
+  INCONSISTENT_INVOICE_VALUE: "imports.error.inconsistent",
+  DUE_DATE_BEFORE_DOCUMENT_DATE: "imports.error.dueDate",
+};
+
+// The imports.error.* map must win: messageForError falls back to the
+// BUSINESS_RULE_VIOLATION text, which previously shadowed every specific
+// row message. Unknown codes keep that generic fallback.
+export function importRowErrorMessage(code: string, t: (key: TranslationKey) => string) {
+  const key = importRowErrorKeys[code] ?? (code.includes("HEADER") ? "imports.error.header" : undefined);
+  return key ? t(key) : messageForError("BUSINESS_RULE_VIOLATION", code);
 }
 
 export function DataImportsPage({ notify }: { notify: (message: string, tone?: "success" | "error") => void }) {
@@ -46,12 +65,7 @@ export function DataImportsPage({ notify }: { notify: (message: string, tone?: "
 
   const typeLabel = (value: DataImportType) => t(value === "CUSTOMERS" ? "imports.type.customers" : value === "SUPPLIERS" ? "imports.type.suppliers" : value === "SALES_INVOICES" ? "imports.type.sales" : "imports.type.purchases");
   const statusLabel = (value: DataImportBatch["status"]) => t(value === "PREVIEWED" ? "imports.status.previewed" : value === "COMMITTED" ? "imports.status.committed" : "imports.status.expired");
-  const rowError = (code: string) => {
-    const domain = messageForError("BUSINESS_RULE_VIOLATION", code);
-    if (domain !== t("errors.DEFAULT")) return domain;
-    const key = code === "REQUIRED" ? "imports.error.required" : code === "MAX_LENGTH_EXCEEDED" ? "imports.error.maxLength" : code === "INVALID_DATE" ? "imports.error.date" : code === "INVALID_DECIMAL" ? "imports.error.decimal" : code === "INVALID_EMAIL" ? "imports.error.email" : code === "INCONSISTENT_INVOICE_VALUE" ? "imports.error.inconsistent" : code === "DUE_DATE_BEFORE_DOCUMENT_DATE" ? "imports.error.dueDate" : code.includes("HEADER") ? "imports.error.header" : "imports.error.invalid";
-    return t(key);
-  };
+  const rowError = (code: string) => importRowErrorMessage(code, t);
 
   const loadHistory = useCallback(async () => {
     const result = await api<ListResponse<DataImportBatch>>("/data-imports?page=1&pageSize=25");
