@@ -843,6 +843,7 @@ export function responseFor(url, method, headers = {}, bodyText = "") {
   if (pathname === "/payroll/capabilities") return { canReadPrivate: true, currencyCode: "SAR", currencyDecimals: 2 };
   if (pathname === "/payroll/agreements" || pathname === "/payroll/runs") return list([]);
   if (pathname === "/payroll/employees") return { data: [staffMember] };
+  if (pathname === "/approval-requests/counts") return { counts: { PENDING: 0, APPROVED: 0, REJECTED: 0, CANCELLED: 0 }, total: 0 };
   if (pathname === "/inventory-auto-reorder-settings") return { enabled: false, version: 0, updatedAt: null, updatedBy: null };
   if (pathname === "/purchase-requests" || pathname === "/purchase-orders" || pathname === "/approval-requests") return list([]);
   if (pathname === "/employee-advances") return list(employeeAdvances);

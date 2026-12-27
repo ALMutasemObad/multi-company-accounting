@@ -364,8 +364,13 @@ function PosExperience({ notify, onOpenSetupTarget }: { notify: Notice; onOpenSe
   }
   const historyPanel = canHistory ? <details className="panel pos-experience-history"><summary>{t("pos.recentSales")}</summary><p>{t("pos.recentDescription")}</p>
     {historyError ? <div role="alert"><p>{t("pos.loadError")}</p><Button variant="secondary" onClick={() => setHistoryRevision((value) => value + 1)}>{t("common.retry")}</Button></div> : historyLoading ? <Spinner label={t("common.loading")} /> : sales.length === 0 ? <p>{t("pos.emptyDescription")}</p> : <><div className="data-table-wrap flat" role="region" tabIndex={0} aria-label={t("common.scrollableTable")}><table className="data-table"><thead><tr><th>{t("pos.invoice")}</th><th>{t("pos.receipt")}</th><th>{t("pos.customer")}</th><th>{t("pos.total")}</th><th>{t("pos.completedAt")}</th><th>{t("pos.status")}</th>{canReturn && <th>{t("posReturn.action")}</th>}</tr></thead><tbody>{sales.map((sale) => <tr key={sale.id}><td><bdi>{sale.invoice.documentNumber}</bdi></td><td><bdi>{sale.receipt.documentNumber}</bdi></td><td>{sale.invoice.customerName}</td><td><bdi>{posMoneyText(sale.invoice.total)}</bdi></td><td>{new Date(sale.completedAt).toLocaleString(activeIntlLocale())}</td><td>{t("pos.invoice")}: {statusLabel(sale.invoice.status)} · {t("pos.receipt")}: {statusLabel(sale.receipt.status)}</td>{canReturn && <td><Button variant="secondary" onClick={() => setReturnSaleId(sale.id)}>{t("posReturn.action")}</Button></td>}</tr>)}</tbody></table></div><Pagination {...meta} page={page} onChange={setPage} /></>}
-  {returnSaleId && <PosReturnPanel saleId={returnSaleId} request={scopeGate.request} context={returnContext()} onClose={() => setReturnSaleId("")}
-      onReturned={(message) => { setReturnSaleId(""); notify(message); setHistoryRevision((value) => value + 1); }} />}</details> : null;
+  </details> : null;
+  // The return panel owns a <form>; rendering it inside the checkout form
+  // (via historyPanel) nested one form in another, so submitting a return
+  // performed a native GET reload and sent nothing. It is a modal overlay,
+  // so rendering it as a sibling of the checkout form changes no layout.
+  const returnPanel = returnSaleId ? <PosReturnPanel saleId={returnSaleId} request={scopeGate.request} context={returnContext()} onClose={() => setReturnSaleId("")}
+    onReturned={(message) => { setReturnSaleId(""); notify(message); setHistoryRevision((value) => value + 1); }} /> : null;
   if (scopeState.status !== "ready") return <section className="workspace-page pos-experience">
     <PageHeader kicker={t("pos.kicker")} title={t("pos.title")} description={t("pos.cashierDescription")} />
     <PosScopePanel state={scopeState} locale={copyLocale} canVerify={canAccess} onVerify={() => {
@@ -418,6 +423,7 @@ function PosExperience({ notify, onOpenSetupTarget }: { notify: Notice; onOpenSe
       </div></div>
       {historyPanel}
     </form>}
+    {returnPanel}
     {canCheckout && canHistory && <PosShiftPanel request={scopeGate.request} cashBankAccountId={cashierState.reviewed ? context.cashAccountId || null : null}
       cashBankAccountLabel={context.cashAccountLabel} userId={user.id} canManage={canShift}
       canSupervise={allows(permissionSet, posPermissionPolicies.supervise)} companyName={selectedCompany?.name ?? ""}

@@ -6,6 +6,10 @@ import type { AccountingAccountQueryPort } from "../accounts/account-query-port.
 import { PrismaAccountingAccountQueryAdapter } from "../accounts/prisma-account-query-adapter.js";
 import type { AccountReferenceLockPort } from "../accounts/account-reference-lock-port.js";
 import {
+  AccountingDefaultMappingError,
+  resolveAccountingDefaultForCommand,
+} from "../core-accounting/default-mappings/accounting-default-mappings.js";
+import {
   SupplierError,
   type SupplierAddressInput,
   type SupplierImportPort,
@@ -16,6 +20,11 @@ export { SupplierError } from "./supplier-ports.js";
 export type { SupplierErrorReason, SupplierInput } from "./supplier-ports.js";
 
 type AddressInput = SupplierAddressInput;
+
+/** A screen or API create may leave the account out to use the company default. */
+export type SupplierCreateInput = Omit<SupplierInput, "payableAccountId"> & {
+  payableAccountId?: bigint | undefined;
+};
 type SupplierUpdate = { payableAccountId?: bigint | undefined; nameAr?: string | undefined; nameEn?: string | null | undefined; phone?: string | null | undefined; email?: string | null | undefined; taxNumber?: string | null | undefined };
 type AddressUpdate = { addressType?: AddressInput["addressType"] | undefined; line1?: string | undefined; line2?: string | null | undefined; city?: string | null | undefined; region?: string | null | undefined; postalCode?: string | null | undefined; countryCode?: string | null | undefined; isPrimary?: boolean | undefined };
 const last4 = (value?: string | null) =>
@@ -74,9 +83,12 @@ export class SupplierService implements SupplierImportPort {
     if (!value) throw new SupplierError("NOT_FOUND");
     return value;
   }
-  async createSupplier(context: ActorContext, input: SupplierInput) {
+  async createSupplier(context: ActorContext, input: SupplierCreateInput) {
     try {
-      return await this.prisma.$transaction((tx) => this.createImportedSupplier(tx, context, input, false));
+      return await this.prisma.$transaction(async (tx) => this.createImportedSupplier(tx, context, {
+        ...input,
+        payableAccountId: input.payableAccountId ?? await this.defaultPayableAccount(tx, context.companyId),
+      }, false));
     } catch (error) {
       if (unique(error)) throw new SupplierError("CODE_EXISTS");
       throw error;
@@ -303,6 +315,21 @@ export class SupplierService implements SupplierImportPort {
       throw new SupplierError("INVALID_ACCOUNT");
     return account;
   }
+  /**
+   * ADR-023 ADM-4: an explicit account wins and never reads the mapping. Without
+   * one, the SUPPLIER_PAYABLE_DEFAULT row is proved under locks; a missing or
+   * broken row is an error, never a template or code fallback. Existing
+   * suppliers keep their account when the default changes.
+   */
+  private async defaultPayableAccount(tx: Prisma.TransactionClient, companyId: bigint) {
+    try {
+      return (await resolveAccountingDefaultForCommand(tx, companyId, "SUPPLIER_PAYABLE_DEFAULT")).accountId;
+    } catch (error) {
+      if (error instanceof AccountingDefaultMappingError) throw new SupplierError("ACCOUNTING_DEFAULT_MAPPING_REQUIRED");
+      throw error;
+    }
+  }
+
   private async lockPostingAccount(
     tx: Prisma.TransactionClient,
     companyId: bigint,

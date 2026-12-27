@@ -10,6 +10,10 @@ const accounts: RealizedFxAccounts = {
   baseCurrencyId: 1n,
   gainAccountId: 90n,
   lossAccountId: 91n,
+  mappings: [
+    { key: "REALIZED_FX_GAIN", accountId: 90n, mappingVersion: 0 },
+    { key: "REALIZED_FX_LOSS", accountId: 91n, mappingVersion: 0 },
+  ],
 };
 const document = {
   accountingDocument: {
