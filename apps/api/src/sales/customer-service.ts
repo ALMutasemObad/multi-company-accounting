@@ -14,6 +14,15 @@ import { CustomerError } from "./customer-ports.js";
 import type { AccountingAccountQueryPort } from "../accounts/account-query-port.js";
 import { PrismaAccountingAccountQueryAdapter } from "../accounts/prisma-account-query-adapter.js";
 import type { AccountReferenceLockPort } from "../accounts/account-reference-lock-port.js";
+import {
+  AccountingDefaultMappingError,
+  resolveAccountingDefaultForCommand,
+} from "../core-accounting/default-mappings/accounting-default-mappings.js";
+
+/** A screen or API create may leave the account out to use the company default. */
+export type CustomerCreateInput = Omit<CustomerInput, "receivableAccountId"> & {
+  receivableAccountId?: bigint | undefined;
+};
 
 export type CustomerUpdate = {
   receivableAccountId?: bigint | undefined;
@@ -107,9 +116,12 @@ export class CustomerService implements CustomerImportPort, CrmCustomerQueryPort
     return value;
   }
 
-  async createCustomer(context: ActorContext, input: CustomerInput) {
+  async createCustomer(context: ActorContext, input: CustomerCreateInput) {
     try {
-      return await this.prisma.$transaction((tx) => this.createInTransaction(tx, context, input));
+      return await this.prisma.$transaction(async (tx) => this.createInTransaction(tx, context, {
+        ...input,
+        receivableAccountId: input.receivableAccountId ?? await this.defaultReceivableAccount(tx, context.companyId),
+      }));
     } catch (error) {
       if (unique(error)) throw new CustomerError("CODE_EXISTS");
       throw error;
@@ -367,6 +379,21 @@ export class CustomerService implements CustomerImportPort, CrmCustomerQueryPort
       source ? { source } : undefined,
     );
     return value;
+  }
+
+  /**
+   * ADR-023 ADM-4: an explicit account wins and never reads the mapping. Without
+   * one, the CUSTOMER_RECEIVABLE_DEFAULT row is proved under locks; a missing or
+   * broken row is an error, never a template or code fallback. Existing
+   * customers keep their account when the default changes.
+   */
+  private async defaultReceivableAccount(tx: Prisma.TransactionClient, companyId: bigint) {
+    try {
+      return (await resolveAccountingDefaultForCommand(tx, companyId, "CUSTOMER_RECEIVABLE_DEFAULT")).accountId;
+    } catch (error) {
+      if (error instanceof AccountingDefaultMappingError) throw new CustomerError("ACCOUNTING_DEFAULT_MAPPING_REQUIRED");
+      throw error;
+    }
   }
 
   private async validPostingAccount(tx: Prisma.TransactionClient, companyId: bigint, id: bigint) {

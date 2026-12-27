@@ -202,6 +202,14 @@ describe("core accounting architecture guardrails", () => {
     expect(source).not.toContain("sourceTemplateCode");
   });
 
+  it("resolves realized FX accounts from the ADR-023 mappings, never a template key (ADM-5B)", async () => {
+    const source = await projectFile("apps/api/src/core-accounting/realized-fx-account-service.ts");
+    expect(source).toContain("inspectAccountingDefaultMapping");
+    expect(source).toContain("resolveAccountingDefaultForCommand");
+    expect(source).not.toContain("sourceTemplateKey");
+    expect(source).not.toContain("sourceTemplateCode");
+  });
+
   it("pins adopted bank parsers and keeps their MIT notices", async () => {
     const [apiPackage, notice] = await Promise.all([
       projectFile("apps/api/package.json"),

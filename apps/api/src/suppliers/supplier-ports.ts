@@ -1,7 +1,12 @@
 import type { Prisma } from "@prisma/client";
 import type { ActorContext } from "../platform/actor-context.js";
 
-export type SupplierErrorReason = "NOT_FOUND" | "CODE_EXISTS" | "INVALID_ACCOUNT";
+export type SupplierErrorReason =
+  | "NOT_FOUND"
+  | "CODE_EXISTS"
+  | "INVALID_ACCOUNT"
+  // ADR-023 ADM-4: no account was sent and the company default is not set.
+  | "ACCOUNTING_DEFAULT_MAPPING_REQUIRED";
 
 export class SupplierError extends Error {
   constructor(public readonly reason: SupplierErrorReason) {

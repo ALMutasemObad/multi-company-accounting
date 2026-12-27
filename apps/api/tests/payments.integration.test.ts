@@ -487,6 +487,33 @@ describe.runIf(enabled)(
         await prisma!.company.delete({ where: { id: foreign.id } });
       }
     });
+    it("gives a new supplier the company default payable account when none is sent (ADR-023 ADM-4)", async () => {
+      const key = { companyId_key: { companyId, key: "SUPPLIER_PAYABLE_DEFAULT" as const } };
+      const mapping = await prisma!.companyAccountingDefaultMapping.findUniqueOrThrow({ where: key });
+      const created = await agent
+        .post("/api/v1/suppliers")
+        .set("X-CSRF-Token", csrf)
+        .send({ nameAr: "Default account supplier" })
+        .expect(201);
+      expect(created.body.payableAccountId).toBe(mapping.accountId.toString());
+      await prisma!.companyAccountingDefaultMapping.delete({ where: key });
+      try {
+        const refused = await agent
+          .post("/api/v1/suppliers")
+          .set("X-CSRF-Token", csrf)
+          .send({ nameAr: "No default account supplier" })
+          .expect(422);
+        expect(refused.body.reason).toBe("ACCOUNTING_DEFAULT_MAPPING_REQUIRED");
+      } finally {
+        await prisma!.companyAccountingDefaultMapping.create({ data: mapping });
+        const ids = (await prisma!.supplier.findMany({
+          where: { companyId, nameAr: "Default account supplier" },
+          select: { id: true },
+        })).map((row) => row.id);
+        await prisma!.auditLog.deleteMany({ where: { companyId, entityType: "SUPPLIER", entityId: { in: ids.map(String) } } });
+        await prisma!.supplier.deleteMany({ where: { companyId, id: { in: ids } } });
+      }
+    });
     it("generates immutable unique supplier codes under concurrent creation", async () => {
       const responses = await Promise.all(
         Array.from({ length: 12 }, (_, index) =>

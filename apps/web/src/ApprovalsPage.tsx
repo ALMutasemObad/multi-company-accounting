@@ -10,6 +10,22 @@ import { Button, EmptyState, PageHeader, Pagination, Spinner } from "./ui";
 
 type Notice = (message: string, tone?: "success" | "error") => void;
 type ApprovalStatus = ApprovalRequest["status"] | "";
+type ApprovalCounts = { counts: Record<ApprovalRequest["status"], number>; total: number };
+
+const approvalStatuses = ["PENDING", "APPROVED", "REJECTED", "CANCELLED"] as const;
+
+// A counts response that does not carry the ADR-134 shape (for example a
+// generic list payload from a stale mock or proxy) must be treated like a
+// failed fetch: no badges, but the tabs and list keep working.
+function isApprovalCounts(value: unknown): value is ApprovalCounts {
+  if (!value || typeof value !== "object") return false;
+  const { counts, total } = value as { counts?: unknown; total?: unknown };
+  if (!counts || typeof counts !== "object" || typeof total !== "number" || !Number.isFinite(total)) return false;
+  return approvalStatuses.every((status) => {
+    const count = (counts as Record<string, unknown>)[status];
+    return typeof count === "number" && Number.isFinite(count);
+  });
+}
 
 export function ApprovalsPage({ notify }: { notify: Notice }) {
   const { permissionSet } = useAuthorization();
@@ -21,8 +37,21 @@ export function ApprovalsPage({ notify }: { notify: Notice }) {
   const [loading, setLoading] = useState(true);
   const [working, setWorking] = useState("");
   const [error, setError] = useState("");
+  const [counts, setCounts] = useState<ApprovalCounts | null>(null);
+
+  // ADR-134: badges are decoration on the tabs; a failed counts fetch leaves
+  // the tabs working without badges instead of covering the list with an error.
+  const loadCounts = useCallback(async () => {
+    try {
+      const result = await api<unknown>("/approval-requests/counts");
+      setCounts(isApprovalCounts(result) ? result : null);
+    } catch {
+      setCounts(null);
+    }
+  }, []);
 
   const load = useCallback(async () => {
+    void loadCounts();
     setLoading(true);
     setError("");
     try {
@@ -36,7 +65,7 @@ export function ApprovalsPage({ notify }: { notify: Notice }) {
     } finally {
       setLoading(false);
     }
-  }, [page, status]);
+  }, [page, status, loadCounts]);
 
   useEffect(() => { void load(); }, [load]);
 
@@ -82,7 +111,11 @@ export function ApprovalsPage({ notify }: { notify: Notice }) {
   return <section className="workspace-page">
     <PageHeader kicker={t("approvals.kicker")} title={t("approvals.title")} description={t("approvals.description")} />
     <div className="section-tabs approvals-tabs" role="tablist" aria-label={t("approvals.statusFilter")}>
-      {(["PENDING", "APPROVED", "REJECTED", "CANCELLED", ""] as ApprovalStatus[]).map((value) => <button key={value || "ALL"} type="button" role="tab" aria-selected={status === value} className={status === value ? "active" : ""} onClick={() => { setStatus(value); setPage(1); }}>{t(`approvals.status.${value || "ALL"}`)}</button>)}
+      {(["PENDING", "APPROVED", "REJECTED", "CANCELLED", ""] as ApprovalStatus[]).map((value) => {
+        const label = t(`approvals.status.${value || "ALL"}`);
+        const count = counts ? (value ? counts.counts[value] : counts.total) : null;
+        return <button key={value || "ALL"} type="button" role="tab" aria-selected={status === value} aria-label={count === null ? undefined : t("approvals.statusWithCount", { label, count })} className={status === value ? "active" : ""} onClick={() => { setStatus(value); setPage(1); }}>{label}{count === null ? null : <span className="approvals-tab-count" aria-hidden="true">{count}</span>}</button>;
+      })}
     </div>
     {error ? <div className="error-panel" role="alert"><p>{error}</p><Button variant="secondary" onClick={() => void load()}>{t("common.retry")}</Button></div>
       : loading ? <Spinner label={t("approvals.loading")} />
