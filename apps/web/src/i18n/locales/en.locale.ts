@@ -339,6 +339,7 @@ export const localeDictionary = {
   "crm.mode.NEW": "Create new customer",
   "crm.customer": "Customer",
   "crm.receivableAccountId": "Receivables account ID",
+  "crm.defaultReceivableNote": "The new customer uses the company default receivable account. You can change it later in Customers.",
   "crm.customerNameAr": "Arabic customer name",
   "crm.customerNameEn": "English customer name",
   "crm.status.NEW": "New",

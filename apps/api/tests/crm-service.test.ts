@@ -39,15 +39,16 @@ function fixture() {
     listActiveCustomers: vi.fn(),
     listByInternalIds: vi.fn().mockResolvedValue([]),
   };
+  const provisioning = { provisionCustomer: vi.fn().mockResolvedValue({ customerId: 11n }) };
   const service = new CrmService(
     prisma as never,
     { findAssignable: vi.fn(), listAssignable: vi.fn(), listByInternalIds: vi.fn() },
     customers,
-    { provisionCustomer: vi.fn() },
+    provisioning,
     { findEnabled: vi.fn(), listEnabled: vi.fn(), listByInternalIds: vi.fn().mockResolvedValue([]) },
     { append: vi.fn() },
   );
-  return { service, customers, tx };
+  return { service, customers, tx, provisioning };
 }
 
 describe("CRM conversion command", () => {
@@ -61,6 +62,16 @@ describe("CRM conversion command", () => {
     expect(customers.findActiveCustomer).toHaveBeenCalledTimes(1);
     expect(tx.crmLead.updateMany).toHaveBeenCalledTimes(1);
     expect(tx.crmOpportunity.updateMany).toHaveBeenCalledTimes(1);
+  });
+
+  it("creates a new customer without an account so the company default applies (ADR-023 ADM-4)", async () => {
+    const { service, provisioning } = fixture();
+    await service.convertLead({ companyId: 1n, userId: 3n }, "19e7e8dc-125a-4d67-84c0-0dbd5ca849f4", {
+      version: 2, mode: "NEW", nameAr: "عميل من فرصة", idempotencyKey: "crm-conversion-default-account",
+    });
+    expect(provisioning.provisionCustomer).toHaveBeenCalledTimes(1);
+    expect(provisioning.provisionCustomer.mock.calls[0]![2]).not.toHaveProperty("receivableAccountId");
+    expect(provisioning.provisionCustomer.mock.calls[0]![2]).toMatchObject({ nameAr: "عميل من فرصة" });
   });
 
   it("does not discover a lead through another company context", async () => {
