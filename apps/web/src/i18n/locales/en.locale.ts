@@ -1599,6 +1599,7 @@ export const localeDictionary = {
   "approvals.title": "Approval inbox",
   "approvals.description": "Review each request and decide independently of the person who submitted it. On approval, the document takes effect in the area that owns it.",
   "approvals.statusFilter": "Request status",
+  "approvals.statusWithCount": "{label}: {count} requests",
   "approvals.status.ALL": "All statuses",
   "approvals.status.PENDING": "Pending decision",
   "approvals.status.APPROVED": "Approved",
