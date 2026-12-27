@@ -76,7 +76,7 @@ export const arDomain = {
   "errors.INVALID_TOTAL": "يجب أن يكون إجمالي الفاتورة أكبر من صفر وأن تكون التواريخ صحيحة.",
   "errors.SOURCE_INVOICE_REQUIRED": "اختر الفاتورة الأصلية للإشعار الدائن.",
   "errors.INVALID_SOURCE_INVOICE": "الفاتورة الأصلية غير صالحة أو لا تطابق الطرف أو العملة أو سعر الصرف المحدد.",
-  "errors.REALIZED_FX_ACCOUNT_NOT_CONFIGURED": "حسابا أرباح وخسائر فروقات العملة المحققة غير جاهزين؛ أكمل دليل الحسابات الافتراضي أولًا.",
+  "errors.REALIZED_FX_ACCOUNT_NOT_CONFIGURED": "حسابا أرباح وخسائر فروق العملة المحققة غير مضبوطين؛ اضبطهما في الحسابات الافتراضية أولًا.",
   "errors.WAREHOUSE_REQUIRED": "يجب اختيار مستودع عند ربط بند بصنف مخزني.",
   "errors.INVALID_WAREHOUSE": "المستودع المحدد غير نشط أو تابع لشركة أخرى.",
   "errors.INVALID_INVENTORY_ITEM": "الصنف المحدد غير نشط أو تابع لشركة أخرى.",

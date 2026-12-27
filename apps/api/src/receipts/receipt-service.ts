@@ -451,6 +451,8 @@ export class ReceiptService implements PosRefundPort {
           false,
         );
         const zero = new Prisma.Decimal(0);
+        // ADR-023 ADM-5B: proved again once PostingEngine holds the account locks.
+        let realizedFxAccounts: { accounts: RealizedFxAccounts; postedAccountId: bigint } | null = null;
         const result = await this.posting.postPlan(tx, {
           companyId: context.companyId,
           documentId: receipt.accountingDocumentId,
@@ -509,6 +511,10 @@ export class ReceiptService implements PosRefundPort {
                   context.companyId,
                   () => new ReceiptError("REALIZED_FX_ACCOUNT_NOT_CONFIGURED"),
                 );
+            realizedFxAccounts = accounts && {
+              accounts,
+              postedAccountId: realizedFxBaseTotal.gt(0) ? accounts.gainAccountId : accounts.lossAccountId,
+            };
             if (!realizedFxBaseTotal.equals(0)) {
               await this.audit(postingTx, context, "RECEIPT_REALIZED_FX_RECORDED", receipt.id, {
                 realizedFxBaseAmount: realizedFxBaseTotal.toFixed(4),
@@ -521,6 +527,17 @@ export class ReceiptService implements PosRefundPort {
               realizedFxBaseTotal,
               accounts,
             )];
+          },
+          afterAccountLocks: async (postingTx) => {
+            if (realizedFxAccounts) {
+              await this.fxAccounts.assertStillCurrent(
+                postingTx,
+                context.companyId,
+                realizedFxAccounts.accounts,
+                realizedFxAccounts.postedAccountId,
+                () => new ReceiptError("REALIZED_FX_ACCOUNT_NOT_CONFIGURED"),
+              );
+            }
           },
           entries: [this.postingEntry(receipt, prepared, receipt.baseAmount, zero, null)],
         });
