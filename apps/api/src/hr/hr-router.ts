@@ -8,6 +8,7 @@ import type { HrCompanyHolidayService } from "./hr-company-holiday-service.js";
 import type { HrLeaveRequestService } from "./hr-leave-request-service.js";
 import type { HrLeaveService } from "./hr-leave-service.js";
 import type { HrLeaveYearClosing } from "./hr-leave-year-closing.js";
+import type { HrWorkScheduleService } from "./hr-work-schedule-service.js";
 
 const publicId = z.string().uuid();
 const booleanQuery = z.enum(["true", "false"]).transform((value) => value === "true");
@@ -46,7 +47,7 @@ function sid(request: Request) {
   return Object.fromEntries((request.headers.cookie ?? "").split(";").map((part) => part.trim().split("=", 2)).filter(([key, value]) => key && value)).sid;
 }
 
-export function createHrRouter(auth: AuthService, hr: HrService, leave: HrLeaveService, leaveRequests: HrLeaveRequestService, leaveYears: HrLeaveYearClosing, holidays: HrCompanyHolidayService) {
+export function createHrRouter(auth: AuthService, hr: HrService, leave: HrLeaveService, leaveRequests: HrLeaveRequestService, leaveYears: HrLeaveYearClosing, holidays: HrCompanyHolidayService, workSchedules: HrWorkScheduleService) {
   const router = Router();
   const authorize = (request: Request, permission: string, requireCsrf: boolean) => auth.authorize({
     sid: sid(request),
@@ -78,6 +79,18 @@ export function createHrRouter(auth: AuthService, hr: HrService, leave: HrLeaveS
   router.patch("/hr/positions/:positionId", async (request, response) => {
     const context = await authorize(request, "hr.structure.manage", true);
     response.json(await hr.updatePosition(context, publicId.parse(request.params.positionId), bodies.updateHrPosition.parse(request.body)));
+  });
+  router.get("/hr/work-schedules", async (request, response) => {
+    const context = await authorize(request, "hr.structure.view", false);
+    response.json(await workSchedules.list(context, structureQuery.parse(request.query)));
+  });
+  router.post("/hr/work-schedules", async (request, response) => {
+    const context = await authorize(request, "hr.structure.manage", true);
+    response.status(201).json(await workSchedules.create(context, { ...bodies.createHrWorkSchedule.parse(request.body), idempotencyKey: idempotencyKey(request) }));
+  });
+  router.patch("/hr/work-schedules/:workScheduleId", async (request, response) => {
+    const context = await authorize(request, "hr.structure.manage", true);
+    response.json(await workSchedules.update(context, publicId.parse(request.params.workScheduleId), bodies.updateHrWorkSchedule.parse(request.body)));
   });
   router.get("/hr/employees", async (request, response) => {
     const context = await authorize(request, "hr.employees.view", false);

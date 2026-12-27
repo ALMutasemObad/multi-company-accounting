@@ -198,6 +198,7 @@ import type { ProfessionalProjectAccessService } from './projects/professional-p
 import { createProfessionalProjectAccessRouter } from './projects/professional-project-access-router.js';
 import type { HrService } from './hr/hr-service.js';
 import type { HrCompanyHolidayService } from './hr/hr-company-holiday-service.js';
+import type { HrWorkScheduleService } from './hr/hr-work-schedule-service.js';
 import type { HrLeaveRequestService } from './hr/hr-leave-request-service.js';
 import type { HrLeaveYearClosing } from './hr/hr-leave-year-closing.js';
 import type { HrLeaveService } from './hr/hr-leave-service.js';
@@ -312,6 +313,7 @@ export type AppServices = {
   hrLeaveRequests?: HrLeaveRequestService;
   hrLeaveYears?: HrLeaveYearClosing;
   hrHolidays?: HrCompanyHolidayService;
+  hrWorkSchedules?: HrWorkScheduleService;
   serviceCatalog?: ServiceCatalogService;
   payroll?: PayrollService;
   payrollBank?: PayrollBankService;
@@ -583,7 +585,7 @@ export function createApp(config: AppConfig, services: AppServices = {}) {
   if (services.auth && services.professionalProjectPlanning) app.use('/api/v1', createProfessionalProjectPlanningRouter(services.auth, services.professionalProjectPlanning));
   if (services.auth && services.professionalBilling) app.use('/api/v1', createProfessionalBillingRouter(services.auth, services.professionalBilling));
   if (services.auth && services.professionalProjectAccess) app.use('/api/v1', createProfessionalProjectAccessRouter(services.auth, services.professionalProjectAccess));
-  if (services.auth && services.hr && services.hrLeave && services.hrLeaveRequests && services.hrLeaveYears && services.hrHolidays) app.use('/api/v1', createHrRouter(services.auth, services.hr, services.hrLeave, services.hrLeaveRequests, services.hrLeaveYears, services.hrHolidays));
+  if (services.auth && services.hr && services.hrLeave && services.hrLeaveRequests && services.hrLeaveYears && services.hrHolidays && services.hrWorkSchedules) app.use('/api/v1', createHrRouter(services.auth, services.hr, services.hrLeave, services.hrLeaveRequests, services.hrLeaveYears, services.hrHolidays, services.hrWorkSchedules));
   if (services.auth && services.serviceCatalog) app.use('/api/v1', createServiceCatalogRouter(services.auth, services.serviceCatalog));
   if (services.auth && services.payroll) app.use('/api/v1', createPayrollRouter(services.auth, services.payroll, services.payrollBank));
   if (services.auth && services.employeeExpenses) app.use('/api/v1', createEmployeeExpenseRouter(services.auth, services.employeeExpenses));
