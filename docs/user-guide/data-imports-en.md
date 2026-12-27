@@ -24,9 +24,10 @@ imported invoices are created as drafts only.
   you do not hold appears disabled in the list with a no-permission notice.
 - **What happens:** "Download template" downloads a file in the chosen format
   containing the official column heading row and one example row. The columns
-  differ by kind: for customers and suppliers the receivables or payables
-  account code and the Arabic name are required and the rest of the party and
-  address data are optional, and for invoices each item line shares one
+  differ by kind: for customers and suppliers only the Arabic name is
+  required; a row with an empty receivables or payables account code gets the
+  company default account, and the rest of the party and address data are
+  optional, and for invoices each item line shares one
   invoice key gathering the lines of the same invoice, with the date, due
   date, customer or supplier code, currency, exchange rate, and the item
   data and its account.

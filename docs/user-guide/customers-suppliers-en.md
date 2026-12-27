@@ -35,11 +35,14 @@ supplier to a payables account.
 - **Permission:** `customers.manage` for the customer, and
   `suppliers.manage` for the supplier. Without it the create button does
   not appear.
-- **What happens:** The required fields: the "Receivables account" for the
-  customer or the "Payables account" for the supplier, and the "Arabic
-  name". The account list shows only active postable accounts, and from it
-  is chosen the account on which this party's balance will be recorded when
-  its documents are posted later. Optional: the English name, phone number,
+- **What happens:** The only required field is the "Arabic name". The
+  "Receivables account" for the customer or the "Payables account" for the
+  supplier starts on the company default account set in Chart of accounts →
+  Default accounts; leave it there or choose another active postable
+  account. This is the account on which the party's balance will be
+  recorded when its documents are posted later. If the company has no
+  default set and no account is chosen, saving is refused with a message
+  pointing to Default accounts. When editing, an account is required. Optional: the English name, phone number,
   email, tax number, and the "Initial billing address" for the customer or
   the "Initial payment address" for the supplier (address, city, and
   country code), saved as a primary address if entered. The system
