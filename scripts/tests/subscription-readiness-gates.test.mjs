@@ -28,14 +28,15 @@ test('the local HTTP probe supplements but cannot replace either real database r
   const workflow = parseDocument(await read('.github/workflows/ci.yml')).toJS();
   const maria = workflow.jobs['hosting-compatibility'];
   const mysql = workflow.jobs.verify;
-  const databaseStartImage = (job) => job.steps.find((step) => step.run?.includes('scripts/ci/start-database-service.sh'))?.run.match(/start-database-service\.sh\s+"([^"]+)"/u)?.[1];
-  assert.equal(databaseStartImage(maria), '${{ matrix.image }}');
-  assert.deepEqual(maria.strategy.matrix.include.map((entry) => entry.engine_label), ['10.11', '11.4.13']);
-  assert.match(maria.strategy.matrix.include[0].image, /^mariadb:10\.11\.11@sha256:/u);
-  assert.match(maria.strategy.matrix.include[1].image, /^mariadb:11\.4\.13@sha256:/u);
-  assert.match(databaseStartImage(mysql), /^mysql:8\.4/u);
-  for (const job of [maria, mysql]) {
-    const commands = job.steps.map((step) => step.run ?? '').join('\n');
+  const hostingGate = await read('scripts/ci/hosting-engine-gate.sh');
+  const engineSteps = maria.steps.filter((step) => step.run?.includes('scripts/ci/hosting-engine-gate.sh'));
+  assert.equal(maria.strategy, undefined);
+  assert.equal(engineSteps.length, 2);
+  assert.match(engineSteps[0].run, / 10\.11 mariadb:10\.11\.11@sha256:/u);
+  assert.match(engineSteps[1].run, / 11\.4\.13 mariadb:11\.4\.13@sha256:/u);
+  const mysqlCommands = mysql.steps.map((step) => step.run ?? '').join('\n');
+  assert.match(mysqlCommands, /start-database-service\.sh\s+"mysql:8\.4/u);
+  for (const commands of [hostingGate, mysqlCommands]) {
     assert.match(commands, /npm run test:db -w @mcap\/api/u);
     assert.match(commands, /npm run e2e/u);
     assert.match(commands, /prisma migrate deploy/u);
