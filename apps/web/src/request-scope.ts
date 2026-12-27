@@ -1,8 +1,25 @@
+import { translate } from "./i18n/core";
+
 export type RequestPolicy = { signal?: AbortSignal | null; timeoutMs?: number };
+
+// Screens display cause.message directly (as they do for the already
+// translated ApiError), so the message itself must be translated here;
+// otherwise every such screen shows raw "Request network" text. The raw
+// fallback only covers construction before the locale dictionary loads,
+// when no screen is rendered yet.
+function requestErrorMessage(kind: RequestError["kind"]) {
+  try {
+    if (kind === "timeout") return translate("authResilience.timeout");
+    if (kind === "cancelled") return translate("authResilience.cancelled");
+    return translate("authResilience.network");
+  } catch {
+    return `Request ${kind}`;
+  }
+}
 
 export class RequestError extends Error {
   constructor(public readonly kind: "timeout" | "cancelled" | "network" | "response") {
-    super(`Request ${kind}`);
+    super(requestErrorMessage(kind));
     this.name = "RequestError";
   }
 }
