@@ -182,4 +182,27 @@ describe.runIf(enabled)("atomic data imports with MariaDB/MySQL", () => {
     expect(await prisma!.accountingDocument.count({ where: { companyId, description: { startsWith: "IT good" } } })).toBe(before);
     expect((await prisma!.outboxEvent.findMany({ where: { companyId, eventType: "DataImportCommitted" } })).length).toBe(5);
   }, 30_000);
+  it("gives imported customers and suppliers without an account code the company default (ADR-023 ADM-4)", async () => {
+    const receivable = await prisma!.companyAccountingDefaultMapping.findUniqueOrThrow({ where: { companyId_key: { companyId, key: "CUSTOMER_RECEIVABLE_DEFAULT" } } });
+    const payable = await prisma!.companyAccountingDefaultMapping.findUniqueOrThrow({ where: { companyId_key: { companyId, key: "SUPPLIER_PAYABLE_DEFAULT" } } });
+    const customerFile = csv("CUSTOMERS", [{ receivable_account_code: "", name_ar: "IT استيراد عميل افتراضي" }]);
+    const customerPreview = await service.preview(context(), "CUSTOMERS", "CSV", customerFile);
+    expect(customerPreview.errors).toEqual([]);
+    await service.commit(context(), customerPreview.batch.id, "CUSTOMERS", "CSV", customerFile, "it-import-default-customer");
+    expect((await prisma!.customer.findFirstOrThrow({ where: { companyId, nameAr: "IT استيراد عميل افتراضي" } })).receivableAccountId).toBe(receivable.accountId);
+    const supplierFile = csv("SUPPLIERS", [{ payable_account_code: "", name_ar: "IT استيراد مورد افتراضي" }]);
+    const supplierPreview = await service.preview(context(), "SUPPLIERS", "CSV", supplierFile);
+    expect(supplierPreview.errors).toEqual([]);
+    await service.commit(context(), supplierPreview.batch.id, "SUPPLIERS", "CSV", supplierFile, "it-import-default-supplier");
+    expect((await prisma!.supplier.findFirstOrThrow({ where: { companyId, nameAr: "IT استيراد مورد افتراضي" } })).payableAccountId).toBe(payable.accountId);
+
+    await prisma!.companyAccountingDefaultMapping.delete({ where: { companyId_key: { companyId, key: "CUSTOMER_RECEIVABLE_DEFAULT" } } });
+    try {
+      const missing = csv("CUSTOMERS", [{ receivable_account_code: "", name_ar: "IT استيراد بلا افتراضي" }]);
+      expect((await service.preview(context(), "CUSTOMERS", "CSV", missing)).errors).toContainEqual({ row: 2, column: "receivable_account_code", code: "ACCOUNTING_DEFAULT_MAPPING_REQUIRED" });
+    } finally {
+      await prisma!.companyAccountingDefaultMapping.create({ data: receivable });
+    }
+  });
+
 });
