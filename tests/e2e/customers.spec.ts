@@ -153,3 +153,44 @@ test("creates a customer without address or tax number, clears contact fields on
   ]);
   expect(collectionCalls).toEqual([]);
 });
+
+test("creates a customer on the company default receivable account when none is chosen (ADR-023 ADM-4)", async ({ page }) => {
+  let createBody: Record<string, unknown> | null = null;
+  await mockWave4Api(page, {
+    permissions,
+    modules: ["CORE_ACCOUNTING", "SALES"],
+    handler: async (request, respond) => {
+      const { path, method, body } = request;
+      if (path === "/accounts") { await respond.json({ data: [account], meta: listMeta(1) }); return true; }
+      if (path === "/customers" && method === "GET") { await respond.json({ data: [], meta: listMeta(0) }); return true; }
+      if (path === "/customers" && method === "POST") {
+        createBody = body;
+        await respond.json({
+          id: "130", receivableAccountId: account.id, code: "CUS-E2E-0130", nameAr: "عميل افتراضي",
+          nameEn: null, phone: null, email: null, taxNumberMasked: null, isActive: true, addresses: [],
+        }, 201);
+        return true;
+      }
+      if (path === "/customers/130" && method === "GET") {
+        await respond.json({
+          id: "130", receivableAccountId: account.id, code: "CUS-E2E-0130", nameAr: "عميل افتراضي",
+          nameEn: null, phone: null, email: null, taxNumberMasked: null, isActive: true, addresses: [],
+        });
+        return true;
+      }
+      return false;
+    },
+  });
+
+  await page.goto("/#customers");
+  await page.getByRole("button", { name: "New customer", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  const accountSelect = dialog.locator('select[name="receivableAccountId"]');
+  await expect(accountSelect).toHaveValue("");
+  await expect(accountSelect.locator("option").first()).toHaveText("Company default receivable account");
+  await dialog.locator('input[name="nameAr"]').fill("عميل افتراضي");
+  await dialog.getByRole("button", { name: "Save customer", exact: true }).click();
+  await expect.poll(() => createBody).not.toBeNull();
+  expect(createBody).not.toHaveProperty("receivableAccountId");
+  expect(createBody).toMatchObject({ nameAr: "عميل افتراضي" });
+});
