@@ -56,6 +56,18 @@ test("notifies the approver of a new request and the requester of the decision (
       await respond.empty();
       return true;
     }
+    if (path === "/approval-requests/counts" && method === "GET") {
+      await respond.json({
+        counts: {
+          PENDING: approvalStatus === "PENDING" ? 1 : 0,
+          APPROVED: approvalStatus === "APPROVED" ? 1 : 0,
+          REJECTED: 0,
+          CANCELLED: 0,
+        },
+        total: 1,
+      });
+      return true;
+    }
     if (path === "/approval-requests" && method === "GET") {
       const wanted = url.searchParams.get("status");
       const rows = !wanted || wanted === approvalStatus ? [approval()] : [];
@@ -84,6 +96,9 @@ test("notifies the approver of a new request and the requester of the decision (
   });
   await page.goto("/#approvals");
   await expect(page.getByRole("heading", { name: "Approval inbox" })).toBeVisible();
+  // ADR-134: the status tabs carry the counts the mock reports.
+  await expect(page.getByRole("tab", { name: "Pending decision: 1 requests" })).toBeVisible();
+  await expect(page.getByRole("tab", { name: "All statuses: 1 requests" })).toBeVisible();
   await page.getByRole("button", { name: "1 unread notifications" }).click();
   const approverPanel = page.getByRole("region", { name: "Notifications" });
   await approverPanel
@@ -104,6 +119,8 @@ test("notifies the approver of a new request and the requester of the decision (
   await approveQuestion.getByRole("button", { name: "Approve", exact: true }).click();
   expect(nativeDialogs).toEqual([]);
   await expect(page.getByText("No requests in this status")).toBeVisible();
+  await expect(page.getByRole("tab", { name: "Pending decision: 0 requests" })).toBeVisible();
+  await expect(page.getByRole("tab", { name: "Approved: 1 requests" })).toBeVisible();
   const approveCall = sent.find((call) => call.path.endsWith("/approve"));
   expect(approveCall?.body).toMatchObject({ version: 0 });
   expect(approveCall?.headers["idempotency-key"]).toBeTruthy();
@@ -296,4 +313,52 @@ test("turns on two-step verification, signs in with a code and a recovery code, 
   expect(sent.filter((call) => call.path === "/auth/login")).toHaveLength(3);
   expect(sent.filter((call) => call.path === "/auth/login/mfa").map((call) => call.body.code))
     .toEqual([signInCode, recoveryCode]);
+});
+
+test("keeps the approval inbox usable when the counts response is unusable (ADR-134)", async ({ page }) => {
+  // Regression: a counts payload without the ADR-134 shape (the generic
+  // list payload an unaware mock returns) used to crash the page render,
+  // so the "Approval inbox" heading never appeared. The tabs and list
+  // must render without count badges instead.
+  await mockWave4Api(page, {
+    permissions: ["approvals.view", "approvals.decide"],
+    modules: ["APPROVALS"],
+    user: { id: "2", displayName: "E2E-W4 Approver" },
+    handler: async (request, respond) => {
+      const { path, method } = request;
+      if (path === "/approval-requests/counts" && method === "GET") {
+        await respond.json({ data: [], meta: listMeta(0) });
+        return true;
+      }
+      if (path === "/approval-requests" && method === "GET") {
+        await respond.json({
+          data: [{
+            id: "81",
+            subjectType: "EMPLOYEE_EXPENSE_CLAIM",
+            subjectId: "E2E-W4-CLAIM-1",
+            subjectVersion: 1,
+            subjectSnapshotHashSha256: "a".repeat(64),
+            status: "PENDING",
+            makerCheckerRequired: true,
+            requestedBy: { id: "3", displayName: "E2E-W4 Requester" },
+            decision: null,
+            version: 0,
+            createdAt: "2026-12-19T09:00:00.000Z",
+            updatedAt: "2026-12-19T09:00:00.000Z",
+          }],
+          meta: listMeta(1),
+        });
+        return true;
+      }
+      return false;
+    },
+  });
+
+  await page.goto("/#approvals");
+  await expect(page.getByRole("heading", { name: "Approval inbox" })).toBeVisible();
+  await expect(page.getByRole("tab", { name: "Pending decision", exact: true })).toBeVisible();
+  await expect(page.getByRole("tab", { name: /requests$/u })).toHaveCount(0);
+  const row = page.getByRole("row").filter({ hasText: "E2E-W4-CLAIM-1" });
+  await expect(row).toContainText("E2E-W4 Requester");
+  await expect(row.getByRole("button", { name: "Approve", exact: true })).toBeVisible();
 });

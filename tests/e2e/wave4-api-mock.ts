@@ -66,6 +66,12 @@ export async function mockWave4Api(
     if (path === "/platform/capabilities") return respond.json({ platformOperations: false });
     if (path === "/organizations/workspaces") return respond.json({ data: [] });
     if (path === "/notifications") return respond.json({ data: [], unreadCount: 0 });
+    // ADR-134: the approvals tabs read per-status counts; the generic list
+    // payload below is not a valid counts response. Specs with approval
+    // state answer this path in their own handler before reaching here.
+    if (path === "/approval-requests/counts" && method === "GET") {
+      return respond.json({ counts: { PENDING: 0, APPROVED: 0, REJECTED: 0, CANCELLED: 0 }, total: 0 });
+    }
     if (method === "GET") return respond.json({ data: [], meta: listMeta(0) });
     return respond.empty();
   });
