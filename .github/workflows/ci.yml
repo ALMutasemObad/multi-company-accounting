@@ -16,20 +16,11 @@ concurrency:
 
 jobs:
   hosting-compatibility:
-    name: iFastNet compatibility (Node 22 / MariaDB ${{ matrix.engine_label }})
+    # Branch protection requires this exact name. The job gates every MariaDB
+    # engine below, one after another on one runner; any engine failure fails it.
+    name: iFastNet compatibility (Node 22 / MariaDB 10.11)
     runs-on: ubuntu-latest
-    timeout-minutes: 40
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          # Keep the protected-branch check while testing the current host too.
-          - engine_label: '10.11'
-            image: mariadb:10.11.11@sha256:96be0d3dfbeb07bc420e5fb8a6dc05c492676f1f89980a497a55e6fbbba3f1c4
-            expected_version: 10.11.11-MariaDB
-          - engine_label: '11.4.13'
-            image: mariadb:11.4.13@sha256:1292844148b311e4ed4300022a996d39083f415a963e970cf47cad1b3b18e3a6
-            expected_version: 11.4.13-MariaDB
+    timeout-minutes: 70
     env:
       DATABASE_URL: mysql://mcap_test:test_database_password@127.0.0.1:3306/test_mcap_finance
       R2_DATABASE_URL: mysql://mcap_test:test_database_password@127.0.0.1:3306/test_mcap_finance
@@ -37,7 +28,6 @@ jobs:
       R2_DB_MIGRATION_MODE: fresh
       SEED_ADMIN_PASSWORD: CI-Only-Admin-Password-2026!
       RUN_DB_TESTS: 'true'
-      EXPECTED_DATABASE_VERSION_PREFIX: ${{ matrix.expected_version }}
       CI_ROOT_DATABASE_PASSWORD: test_root_password
       CI_DATABASE_USER: mcap_test
       CI_RESTORE_DATABASE: mcap_finance_restore_test
@@ -46,11 +36,6 @@ jobs:
       - name: Configure isolated R2 database evidence directory
         run: echo "R2_DB_GATE_ARTIFACT_DIR=$RUNNER_TEMP/r2-db-gate" >> "$GITHUB_ENV"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Start MariaDB test database (retried image pull)
-        run: >-
-          bash scripts/ci/start-database-service.sh
-          "${{ matrix.image }}" mariadb
-          "mariadb-admin ping -h 127.0.0.1 -umcap_test -ptest_database_password"
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version: 22.23.3
@@ -63,31 +48,6 @@ jobs:
         run: npm run prisma:generate
       - name: Verify generated OpenAPI guards
         run: npm run contracts:check
-      - name: Verify iFastNet database engine family
-        run: npm run database:verify-engine -w @mcap/api
-      - name: Apply all migrations from an empty MariaDB database
-        run: |
-          npm exec -w @mcap/api -- prisma migrate deploy
-          npm exec -w @mcap/api -- prisma migrate status
-      - name: Seed deterministic integration fixtures
-        run: |
-          npm run prisma:seed -w @mcap/api
-          npm run prisma:seed:demo -w @mcap/api
-      - name: Prove named N1 recovery cases on a fresh isolated MariaDB database
-        env:
-          RUN_POS_RECOVERY_FINALIZATION_DB_TESTS: 'true'
-          POS_RECOVERY_TEST_DATABASE: w1posrecovery
-          POS_RECOVERY_CI_DATABASE_ACK: 'CREATE:w1posrecovery'
-          POS_RECOVERY_EXPECTED_ENGINE_VERSION: ${{ matrix.expected_version }}
-          POS_RECOVERY_DB_GATE_ARTIFACT_DIR: ${{ runner.temp }}/pos-recovery-db-gate
-        run: node scripts/ci/pos-recovery-db-gate.mjs
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        if: always()
-        with:
-          name: n1-pos-recovery-mariadb-${{ matrix.engine_label }}-fresh
-          path: ${{ runner.temp }}/pos-recovery-db-gate/
-          if-no-files-found: error
-          retention-days: 7
       - name: Typecheck on the production Node major
         run: |
           npm run typecheck
@@ -97,19 +57,12 @@ jobs:
         run: npm run i18n:check
       - name: Verify responsive and accessible web UI contracts
         run: npm run ui:check
-      - name: Test API against MariaDB ${{ matrix.engine_label }}
-        run: npm run test:db -w @mcap/api
-      - name: Prove all R2 database tests executed on fresh MariaDB
-        run: node scripts/ci/selling-profile-db-gate.mjs run
       - name: Build on the production Node major
         run: npm run build
       - name: Install Chromium for the end-to-end release gate
         run: node node_modules/@playwright/test/cli.js install --with-deps chromium
-      - name: Test onboarding and the first accounting document on MariaDB
-        env:
-          E2E_DISPOSABLE_DATABASE: test_mcap_finance
-        run: npm run e2e
       - name: Install the MariaDB backup client
+        id: engine-prerequisites
         run: |
           sudo apt-get update
           sudo apt-get install --yes mariadb-client
@@ -117,59 +70,48 @@ jobs:
           # MariaDB 10.11 service has no certificate. Scope the opt-out to
           # MariaDB clients on this runner only; production is unaffected.
           printf '[client-mariadb]\nskip-ssl\n' > "$HOME/.my.cnf"
-      - name: Prove encrypted backup and isolated restore on MariaDB
-        env:
-          MYSQL_BIN: mariadb
-          MYSQLDUMP_BIN: mariadb-dump
-        run: |
-          bash scripts/ci/database-identities.integration.sh
-          bash scripts/ci/database-roundtrip.sh
+      # Each engine runs even when an earlier engine failed, so one run still
+      # reports every engine's result.
+      - name: Full database, browser and backup gate on MariaDB 10.11
+        if: ${{ !cancelled() && steps.engine-prerequisites.outcome == 'success' }}
+        timeout-minutes: 30
+        run: >-
+          bash scripts/ci/hosting-engine-gate.sh 10.11
+          mariadb:10.11.11@sha256:96be0d3dfbeb07bc420e5fb8a6dc05c492676f1f89980a497a55e6fbbba3f1c4
+          10.11.11-MariaDB
+      - name: Full database, browser and backup gate on MariaDB 11.4.13
+        if: ${{ !cancelled() && steps.engine-prerequisites.outcome == 'success' }}
+        timeout-minutes: 30
+        run: >-
+          bash scripts/ci/hosting-engine-gate.sh 11.4.13
+          mariadb:11.4.13@sha256:1292844148b311e4ed4300022a996d39083f415a963e970cf47cad1b3b18e3a6
+          11.4.13-MariaDB
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: always()
+        with:
+          name: n1-pos-recovery-mariadb-fresh
+          path: ${{ runner.temp }}/pos-recovery-db-gate/
+          if-no-files-found: error
+          retention-days: 7
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: failure()
         with:
-          name: playwright-mariadb-${{ matrix.engine_label }}-failure
-          path: |
-            playwright-report/
-            test-results/playwright/
+          name: playwright-mariadb-failure
+          path: ${{ runner.temp }}/playwright-evidence/
           if-no-files-found: warn
           retention-days: 7
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: always()
         with:
-          name: r2-database-mariadb-${{ matrix.engine_label }}-fresh
+          name: r2-database-mariadb-fresh
           path: ${{ runner.temp }}/r2-db-gate/
           if-no-files-found: warn
           retention-days: 7
 
   migration-upgrade-compatibility:
-    name: Production upgrade compatibility (${{ matrix.engine_name }})
+    name: Production upgrade compatibility (MariaDB 11.4.13, MariaDB 10.11, MySQL 8.4)
     runs-on: ubuntu-latest
-    timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - engine_name: MariaDB 11.4.13
-            image: mariadb:11.4.13@sha256:1292844148b311e4ed4300022a996d39083f415a963e970cf47cad1b3b18e3a6
-            expected_version: 11.4.13-MariaDB
-            health_command: mariadb-admin ping -h 127.0.0.1 -umcap_test -ptest_database_password
-            baseline_commit: 17917803dfec5c403066773009e8f60be462d70b
-            baseline_migration_count: '86'
-            baseline_mode: deployed
-          - engine_name: MariaDB 10.11
-            image: mariadb:10.11.11@sha256:96be0d3dfbeb07bc420e5fb8a6dc05c492676f1f89980a497a55e6fbbba3f1c4
-            expected_version: 10.11.11-MariaDB
-            health_command: mariadb-admin ping -h 127.0.0.1 -umcap_test -ptest_database_password
-            baseline_commit: c39b97949655f43c9fe35f98b3d47cce5c6c6054
-            baseline_migration_count: '38'
-            baseline_mode: historical
-          - engine_name: MySQL 8.4
-            image: mysql:8.4.11@sha256:b3b90af2a6552ae30c266fdb7d5dd55f3afb72404bb78d37fe8a23eb857fd3fb
-            expected_version: '8.4.'
-            health_command: mysqladmin ping -h 127.0.0.1 -umcap_test -ptest_database_password
-            baseline_commit: c39b97949655f43c9fe35f98b3d47cce5c6c6054
-            baseline_migration_count: '38'
-            baseline_mode: historical
+    timeout-minutes: 90
     env:
       DATABASE_URL: mysql://mcap_test:test_database_password@127.0.0.1:3306/test_mcap_finance
       R2_DATABASE_URL: mysql://mcap_test:test_database_password@127.0.0.1:3306/test_mcap_finance
@@ -177,21 +119,12 @@ jobs:
       R2_DB_MIGRATION_MODE: upgrade
       SEED_ADMIN_PASSWORD: CI-Only-Admin-Password-2026!
       RUN_DB_TESTS: 'true'
-      EXPECTED_DATABASE_VERSION_PREFIX: ${{ matrix.expected_version }}
-      PRODUCTION_BASELINE_COMMIT: ${{ matrix.baseline_commit }}
-      PRODUCTION_BASELINE_MIGRATION_COUNT: ${{ matrix.baseline_migration_count }}
-      PRODUCTION_BASELINE_MODE: ${{ matrix.baseline_mode }}
     steps:
       - name: Configure isolated R2 database evidence directory
         run: echo "R2_DB_GATE_ARTIFACT_DIR=$RUNNER_TEMP/r2-db-gate" >> "$GITHUB_ENV"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-      - name: Start test database (retried image pull)
-        run: >-
-          bash scripts/ci/start-database-service.sh
-          "${{ matrix.image }}" database
-          "${{ matrix.health_command }}"
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version: 22.23.3
@@ -201,21 +134,50 @@ jobs:
       - name: Install candidate locked dependencies
         run: npm ci
       - name: Generate the candidate Prisma client
+        id: engine-prerequisites
         run: npm run prisma:generate
-      - name: Verify the upgrade database engine
-        run: npm run database:verify-engine -w @mcap/api
-      - name: Upgrade the populated production baseline and prove old-application compatibility
-        run: bash scripts/ci/database-upgrade-compatibility.sh
-      - name: Seed current deterministic fixtures after the upgrade
-        run: |
-          npm run prisma:seed -w @mcap/api
-          npm run prisma:seed:demo -w @mcap/api
-      - name: Test the candidate API on the upgraded production baseline
-        run: npm run test:db -w @mcap/api
+      # Each engine runs even when an earlier engine failed, so one run still
+      # reports every engine's result.
+      - name: Upgrade gate on MariaDB 11.4.13 from the deployed baseline
+        if: ${{ !cancelled() && steps.engine-prerequisites.outcome == 'success' }}
+        timeout-minutes: 35
+        env:
+          PRODUCTION_BASELINE_COMMIT: 17917803dfec5c403066773009e8f60be462d70b
+          PRODUCTION_BASELINE_MIGRATION_COUNT: '86'
+          PRODUCTION_BASELINE_MODE: deployed
+        run: >-
+          bash scripts/ci/upgrade-engine-gate.sh mariadb-11.4.13
+          mariadb:11.4.13@sha256:1292844148b311e4ed4300022a996d39083f415a963e970cf47cad1b3b18e3a6
+          11.4.13-MariaDB
+          "mariadb-admin ping -h 127.0.0.1 -umcap_test -ptest_database_password"
+      - name: Upgrade gate on MariaDB 10.11 from the historical baseline
+        if: ${{ !cancelled() && steps.engine-prerequisites.outcome == 'success' }}
+        timeout-minutes: 35
+        env:
+          PRODUCTION_BASELINE_COMMIT: c39b97949655f43c9fe35f98b3d47cce5c6c6054
+          PRODUCTION_BASELINE_MIGRATION_COUNT: '38'
+          PRODUCTION_BASELINE_MODE: historical
+        run: >-
+          bash scripts/ci/upgrade-engine-gate.sh mariadb-10.11
+          mariadb:10.11.11@sha256:96be0d3dfbeb07bc420e5fb8a6dc05c492676f1f89980a497a55e6fbbba3f1c4
+          10.11.11-MariaDB
+          "mariadb-admin ping -h 127.0.0.1 -umcap_test -ptest_database_password"
+      - name: Upgrade gate on MySQL 8.4 from the historical baseline
+        if: ${{ !cancelled() && steps.engine-prerequisites.outcome == 'success' }}
+        timeout-minutes: 35
+        env:
+          PRODUCTION_BASELINE_COMMIT: c39b97949655f43c9fe35f98b3d47cce5c6c6054
+          PRODUCTION_BASELINE_MIGRATION_COUNT: '38'
+          PRODUCTION_BASELINE_MODE: historical
+        run: >-
+          bash scripts/ci/upgrade-engine-gate.sh mysql-8.4
+          mysql:8.4.11@sha256:b3b90af2a6552ae30c266fdb7d5dd55f3afb72404bb78d37fe8a23eb857fd3fb
+          8.4.
+          "mysqladmin ping -h 127.0.0.1 -umcap_test -ptest_database_password"
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: always()
         with:
-          name: r2-database-${{ matrix.engine_name }}-upgrade
+          name: r2-database-upgrade
           path: ${{ runner.temp }}/r2-db-gate/
           if-no-files-found: warn
           retention-days: 7
@@ -414,6 +376,7 @@ jobs:
             scripts/release/package-release.sh \
             scripts/ci/database-roundtrip.sh scripts/ci/database-identities.integration.sh \
             scripts/ci/database-upgrade-compatibility.sh \
+            scripts/ci/hosting-engine-gate.sh scripts/ci/upgrade-engine-gate.sh \
             scripts/tests/deployment-rollback.integration.sh \
             scripts/tests/cloudlinux-registration.integration.sh
           curl --fail --silent --show-error --location \
@@ -432,6 +395,7 @@ jobs:
             scripts/release/package-release.sh \
             scripts/ci/database-identities.integration.sh \
             scripts/ci/database-upgrade-compatibility.sh \
+            scripts/ci/hosting-engine-gate.sh scripts/ci/upgrade-engine-gate.sh \
             scripts/tests/cloudlinux-registration.integration.sh
           bash scripts/tests/deployment-rollback.integration.sh
           bash scripts/tests/cloudlinux-registration.integration.sh

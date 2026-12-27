@@ -169,14 +169,9 @@ test('a successful runner exit is insufficient: all six actual DB assertions mus
 const workflow = parseDocument(await readFile(new URL('../../.github/workflows/ci.yml', import.meta.url), 'utf8')).toJS();
 const upgradeScript = await readFile(new URL('../ci/database-upgrade-compatibility.sh', import.meta.url), 'utf8');
 const databaseStartScript = await readFile(new URL('../ci/start-database-service.sh', import.meta.url), 'utf8');
-// Each DB job starts its disposable database from a step (retried image pull)
-// rather than a services: container. Returns the image argument of that step.
-const databaseStartImage = (job) => {
-  const step = job.steps.find((candidate) => candidate.run?.includes('scripts/ci/start-database-service.sh'));
-  assert.ok(step, 'job starts its test database with scripts/ci/start-database-service.sh');
-  assert.equal(job.services, undefined);
-  return step.run.match(/start-database-service\.sh\s+"([^"]+)"/u)[1];
-};
+const hostingGateScript = await readFile(new URL('../ci/hosting-engine-gate.sh', import.meta.url), 'utf8');
+const upgradeGateScript = await readFile(new URL('../ci/upgrade-engine-gate.sh', import.meta.url), 'utf8');
+const engineSteps = (job, script) => job.steps.filter((step) => step.run?.includes(`scripts/ci/${script}`));
 
 test('fresh MariaDB/MySQL and both populated upgrade jobs wire explicit R2 opt-in to disposable service databases', () => {
   for (const [id, mode] of [['hosting-compatibility', 'fresh'], ['verify', 'fresh'], ['migration-upgrade-compatibility', 'upgrade']]) {
@@ -190,31 +185,55 @@ test('fresh MariaDB/MySQL and both populated upgrade jobs wire explicit R2 opt-i
     assert.equal(job.steps[0].run, 'echo "R2_DB_GATE_ARTIFACT_DIR=$RUNNER_TEMP/r2-db-gate" >> "$GITHUB_ENV"');
     assert.equal(job.env.DATABASE_URL, job.env.R2_DATABASE_URL);
     assert.equal(new URL(job.env.R2_DATABASE_URL).pathname, '/test_mcap_finance');
-    databaseStartImage(job);
-    assert.match(databaseStartScript, /--env MYSQL_DATABASE=test_mcap_finance/u);
+    assert.equal(job.services, undefined);
+    assert.ok(job.steps.every((step) => step['continue-on-error'] === undefined));
     assert.ok(job.steps.some((step) => step.uses?.startsWith('actions/upload-artifact@') && step.if === 'always()' && step.with.path.includes('r2-db-gate')));
-    if (mode === 'fresh') {
-      const migrationIndex = job.steps.findIndex((step) => step.run?.includes('prisma migrate deploy'));
-      const gateIndex = job.steps.findIndex((step) => step.run === 'node scripts/ci/selling-profile-db-gate.mjs run');
-      assert.ok(migrationIndex >= 0 && gateIndex > migrationIndex);
-      assert.equal(job.steps[gateIndex]['continue-on-error'], undefined);
-    }
   }
-  const hosting = workflow.jobs['hosting-compatibility'];
-  assert.equal(hosting.name, 'iFastNet compatibility (Node 22 / MariaDB ${{ matrix.engine_label }})');
-  assert.equal(databaseStartImage(hosting), '${{ matrix.image }}');
-  assert.deepEqual(hosting.strategy.matrix.include.map((entry) => entry.engine_label), ['10.11', '11.4.13']);
-  assert.match(hosting.strategy.matrix.include[0].image, /^mariadb:10\.11\.11@sha256:/);
-  assert.match(hosting.strategy.matrix.include[1].image, /^mariadb:11\.4\.13@sha256:/);
-  assert.equal(hosting.env.EXPECTED_DATABASE_VERSION_PREFIX, '${{ matrix.expected_version }}');
-  assert.match(databaseStartImage(workflow.jobs.verify), /^mysql:8\.4\./);
-  assert.deepEqual(workflow.jobs['migration-upgrade-compatibility'].strategy.matrix.include.map((entry) => entry.engine_name), ['MariaDB 11.4.13', 'MariaDB 10.11', 'MySQL 8.4']);
-  const upgradeMatrix = workflow.jobs['migration-upgrade-compatibility'].strategy.matrix.include;
-  assert.deepEqual(upgradeMatrix.map((entry) => entry.baseline_mode), ['deployed', 'historical', 'historical']);
-  assert.equal(upgradeMatrix[0].baseline_commit, '17917803dfec5c403066773009e8f60be462d70b');
-  assert.equal(String(upgradeMatrix[0].baseline_migration_count), '86');
-  assert.equal(workflow.jobs['migration-upgrade-compatibility'].env.PRODUCTION_BASELINE_COMMIT, '${{ matrix.baseline_commit }}');
+  assert.match(databaseStartScript, /--env MYSQL_DATABASE=test_mcap_finance/u);
+  const verifyCommands = workflow.jobs.verify.steps.map((step) => step.run ?? '').join('\n');
+  assert.match(verifyCommands, /start-database-service\.sh\s+"mysql:8\.4\./);
+  for (const commands of [verifyCommands, hostingGateScript]) {
+    const migration = commands.indexOf('prisma migrate deploy');
+    assert.ok(migration >= 0 && commands.indexOf('node scripts/ci/selling-profile-db-gate.mjs run') > migration);
+  }
   assert.deepEqual(workflow.jobs['deploy-staging'].needs, ['hosting-compatibility', 'migration-upgrade-compatibility', 'verify']);
+});
+
+test('one runner per compatibility job still gates every pinned engine independently', () => {
+  const hosting = workflow.jobs['hosting-compatibility'];
+  const upgrade = workflow.jobs['migration-upgrade-compatibility'];
+  // Branch protection requires this exact check name.
+  assert.equal(hosting.name, 'iFastNet compatibility (Node 22 / MariaDB 10.11)');
+  const hostingSteps = engineSteps(hosting, 'hosting-engine-gate.sh');
+  assert.equal(hostingSteps.length, 2);
+  assert.match(hostingSteps[0].run, / 10\.11 mariadb:10\.11\.11@sha256:[0-9a-f]{64} 10\.11\.11-MariaDB$/);
+  assert.match(hostingSteps[1].run, / 11\.4\.13 mariadb:11\.4\.13@sha256:[0-9a-f]{64} 11\.4\.13-MariaDB$/);
+  const upgradeSteps = engineSteps(upgrade, 'upgrade-engine-gate.sh');
+  assert.equal(upgradeSteps.length, 3);
+  assert.match(upgradeSteps[0].run, / mariadb-11\.4\.13 mariadb:11\.4\.13@sha256:[0-9a-f]{64} 11\.4\.13-MariaDB "mariadb-admin ping /);
+  assert.match(upgradeSteps[1].run, / mariadb-10\.11 mariadb:10\.11\.11@sha256:[0-9a-f]{64} 10\.11\.11-MariaDB "mariadb-admin ping /);
+  assert.match(upgradeSteps[2].run, / mysql-8\.4 mysql:8\.4\.11@sha256:[0-9a-f]{64} 8\.4\. "mysqladmin ping /);
+  assert.deepEqual(upgradeSteps.map((step) => step.env.PRODUCTION_BASELINE_MODE), ['deployed', 'historical', 'historical']);
+  assert.equal(upgradeSteps[0].env.PRODUCTION_BASELINE_COMMIT, '17917803dfec5c403066773009e8f60be462d70b');
+  assert.equal(String(upgradeSteps[0].env.PRODUCTION_BASELINE_MIGRATION_COUNT), '86');
+  for (const [job, steps] of [[hosting, hostingSteps], [upgrade, upgradeSteps]]) {
+    const prerequisites = job.steps.findIndex((step) => step.id === 'engine-prerequisites');
+    assert.equal(job.strategy, undefined);
+    assert.ok(prerequisites >= 0 && job.steps.indexOf(steps[0]) === prerequisites + 1);
+    // A failed engine must not hide the result of the engines after it.
+    for (const step of steps) assert.equal(step.if, "${{ !cancelled() && steps.engine-prerequisites.outcome == 'success' }}");
+  }
+  for (const script of [hostingGateScript, upgradeGateScript]) {
+    assert.match(script, /^set -Eeuo pipefail$/mu);
+    assert.match(script, /bash scripts\/ci\/start-database-service\.sh "\$image"/u);
+    assert.match(script, /database:verify-engine/u);
+    assert.match(script, /npm run test:db -w @mcap\/api/u);
+    assert.match(script, /export R2_DB_GATE_ARTIFACT_DIR="\$R2_DB_GATE_ARTIFACT_DIR\/\$engine_/u);
+    assert.doesNotMatch(script, /\|\| true/u);
+  }
+  for (const command of ['pos-recovery-db-gate.mjs', 'npm run e2e', 'database-identities.integration.sh', 'database-roundtrip.sh']) {
+    assert.ok(hostingGateScript.includes(command), command);
+  }
 });
 
 test('upgrade captures sentinel after baseline fixtures and verifies it immediately after candidate migrations', () => {
