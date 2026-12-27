@@ -3119,6 +3119,8 @@ export const localeDictionary = {
   "settings.lastUpdated": "Last updated",
   "settings.noRates": "No exchange rates have been recorded yet.",
   "settings.pageOf": "Page {page} of {totalPages}",
+  "settings.unsavedBadge": "Unsaved",
+  "settings.unsavedSections": "Sections with unsaved changes: {sections}",
   "inventory.kicker": "The journey to ERP",
   "inventory.title": "Inventory management",
   "inventory.description": "Manage warehouses and the item catalog, then record controlled quantity movements with live balances and negative-stock prevention.",

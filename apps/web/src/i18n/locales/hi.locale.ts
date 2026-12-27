@@ -3119,6 +3119,8 @@ export const localeDictionary = {
   "settings.lastUpdated": "अंतिम अद्यतन",
   "settings.noRates": "अभी तक कोई विनिमय दर दर्ज नहीं की गई है।",
   "settings.pageOf": "{totalPages} का पृष्ठ {page}",
+  "settings.unsavedBadge": "बिना सहेजा",
+  "settings.unsavedSections": "बिना सहेजे परिवर्तनों वाले अनुभाग: {sections}",
   "inventory.kicker": "ईआरपी की यात्रा",
   "inventory.title": "इन्वेंटरी प्रबंधन",
   "inventory.description": "कंपनी के गोदामों, माप की इकाइयों और आइटम कैटलॉग को बाद के चरणों में आंदोलनों और लागत के लिए एक नियंत्रित आधार के रूप में प्रबंधित करें।",

@@ -1,6 +1,7 @@
 // ADR-061: copy for the costing calculator.
 export const costingCopy = {
   ar: {
+    publicDescription: "احسب تكلفة منتج أو خدمة وسعرها المقترح ونقطة التعادل. لا يلزم تسجيل دخول.", publicNotice: "هذا حساب تقديري. يُحسب من الأرقام التي تكتبها هنا فقط، ولا يُحفظ ولا يرتبط بأي شركة.", publicSignIn: "تسجيل الدخول", publicSaveHint: "لحفظ الحساب بطاقةً، سجّل الدخول إلى النظام وافتح حاسبة التكاليف من القائمة.",
     kicker: "التقارير والتحليل", title: "حاسبة التكاليف", description: "احسب تكلفة منتج أو خدمة وسعرها المقترح ونقطة التعادل، واحفظ الحساب بطاقةً للرجوع إليه.",
     calculatorTab: "الحاسبة", cardsTab: "بطاقات التكلفة", tabsLabel: "أقسام حاسبة التكاليف",
     notice: "هذا حساب تقديري للإدارة. لا أثر له في القيود أو المخزون أو تكلفة المبيعات أو أسعار البيع، ولا يُحفظ إلا إذا ضغطت حفظ.",
@@ -21,6 +22,7 @@ export const costingCopy = {
     COSTING_SCRAP_RATE_OUT_OF_RANGE: "نسبة الهالك يجب أن تكون أقل من 100%.", COSTING_GROSS_MARGIN_OUT_OF_RANGE: "هامش البيع يجب أن يكون أقل من 100%.", COSTING_NEGATIVE_VALUE_NOT_ALLOWED: "لا تُقبل القيم السالبة هنا.", COSTING_OUTPUT_QUANTITY_NOT_POSITIVE: "كمية الدفعة يجب أن تكون أكبر من صفر.", COSTING_INVALID_INPUT: "بعض المدخلات غير مكتملة أو غير متوافقة، مثل نسبة على طبقة ليست سابقة.", COSTING_PRICE_BELOW_BASIS: "السعر أقل من التكلفة الأساس.", COSTING_ZERO_UNIT_COST: "عنصر بتكلفة صفر.", COSTING_POOL_UNALLOCATED: "جزء من المجمع لم يُوزع على هذه الدفعة.", COSTING_POOL_AND_DRIVER_ZERO: "مبلغ المجمع وإجمالي كمية أساس التوزيع كلاهما صفر، فلا شيء يُوزع على هذه الدفعة.", COSTING_DRIVER_QUANTITY_ZERO: "إجمالي كمية أساس التوزيع صفر بينما مبلغ المجمع أكبر من صفر، فأدخل كمية الأساس لتوزيع المبلغ.",
   },
   en: {
+    publicDescription: "Work out a product's or service's cost, suggested price and break-even. No sign-in needed.", publicNotice: "This is an estimate. It uses only the numbers you type here, is not saved, and is not linked to any company.", publicSignIn: "Sign in", publicSaveHint: "To save a calculation as a cost card, sign in and open the costing calculator from the menu.",
     kicker: "Reports and analysis", title: "Costing calculator", description: "Work out a product's or service's cost, suggested price and break-even, and save the calculation as a cost card.",
     calculatorTab: "Calculator", cardsTab: "Cost cards", tabsLabel: "Costing calculator sections",
     notice: "This is a management estimate. It has no effect on journal entries, stock, cost of sales or selling prices, and is saved only when you press Save.",
@@ -41,6 +43,7 @@ export const costingCopy = {
     COSTING_SCRAP_RATE_OUT_OF_RANGE: "Scrap must be below 100%.", COSTING_GROSS_MARGIN_OUT_OF_RANGE: "The margin must be below 100%.", COSTING_NEGATIVE_VALUE_NOT_ALLOWED: "Negative values are not accepted here.", COSTING_OUTPUT_QUANTITY_NOT_POSITIVE: "The batch quantity must be above zero.", COSTING_INVALID_INPUT: "Some inputs are incomplete or inconsistent, such as a percent of a layer that is not earlier.", COSTING_PRICE_BELOW_BASIS: "The price is below the cost basis.", COSTING_ZERO_UNIT_COST: "An item has zero cost.", COSTING_POOL_UNALLOCATED: "Part of the pool is not allocated to this batch.", COSTING_POOL_AND_DRIVER_ZERO: "Both the pool amount and the total allocation-base quantity are zero, so nothing is allocated to this batch.", COSTING_DRIVER_QUANTITY_ZERO: "The total allocation-base quantity is zero while the pool amount is above zero, so enter the base quantity to allocate the amount.",
   },
   ur: {
+    publicDescription: "کسی پروڈکٹ یا سروس کی لاگت، تجویز کردہ قیمت اور بریک ایون نکالیں۔ سائن اِن ضروری نہیں۔", publicNotice: "یہ ایک اندازہ ہے۔ یہ صرف یہاں لکھے گئے اعداد سے نکلتا ہے، محفوظ نہیں ہوتا اور کسی کمپنی سے منسلک نہیں۔", publicSignIn: "سائن اِن", publicSaveHint: "حساب کو لاگت کارڈ کے طور پر محفوظ کرنے کے لیے سائن اِن کریں اور مینو سے لاگت کیلکولیٹر کھولیں۔",
     kicker: "رپورٹس اور تجزیہ", title: "لاگت کیلکولیٹر", description: "کسی پروڈکٹ یا سروس کی لاگت، تجویز کردہ قیمت اور بریک ایون نکالیں، اور حساب کو لاگت کارڈ کے طور پر محفوظ کریں۔",
     calculatorTab: "کیلکولیٹر", cardsTab: "لاگت کارڈز", tabsLabel: "لاگت کیلکولیٹر کے حصے",
     notice: "یہ انتظامی اندازہ ہے۔ جرنل اندراجات، اسٹاک، فروخت کی لاگت یا فروخت قیمتوں پر اس کا کوئی اثر نہیں، اور یہ صرف محفوظ کرنے پر محفوظ ہوتا ہے۔",
@@ -61,6 +64,7 @@ export const costingCopy = {
     COSTING_SCRAP_RATE_OUT_OF_RANGE: "ضیاع 100% سے کم ہونا چاہیے۔", COSTING_GROSS_MARGIN_OUT_OF_RANGE: "منافع 100% سے کم ہونا چاہیے۔", COSTING_NEGATIVE_VALUE_NOT_ALLOWED: "یہاں منفی قدریں قبول نہیں۔", COSTING_OUTPUT_QUANTITY_NOT_POSITIVE: "بیچ کی مقدار صفر سے زیادہ ہونی چاہیے۔", COSTING_INVALID_INPUT: "کچھ اندراجات نامکمل یا غیر مطابق ہیں، جیسے کسی ایسی سطح کا فیصد جو پہلے نہیں۔", COSTING_PRICE_BELOW_BASIS: "قیمت بنیادی لاگت سے کم ہے۔", COSTING_ZERO_UNIT_COST: "ایک جزو کی لاگت صفر ہے۔", COSTING_POOL_UNALLOCATED: "پول کا کچھ حصہ اس بیچ پر تقسیم نہیں ہوا۔", COSTING_POOL_AND_DRIVER_ZERO: "پول کی رقم اور تقسیم کی بنیاد کی کل مقدار دونوں صفر ہیں، اس لیے اس بیچ پر کچھ تقسیم نہیں ہوگا۔", COSTING_DRIVER_QUANTITY_ZERO: "تقسیم کی بنیاد کی کل مقدار صفر ہے جبکہ پول کی رقم صفر سے زیادہ ہے، اس لیے رقم تقسیم کرنے کے لیے بنیاد کی مقدار درج کریں۔",
   },
   hi: {
+    publicDescription: "किसी उत्पाद या सेवा की लागत, सुझाई गई कीमत और ब्रेक-ईवन निकालें। साइन इन की ज़रूरत नहीं।", publicNotice: "यह एक अनुमान है। यह केवल यहाँ लिखी संख्याओं से निकलता है, सहेजा नहीं जाता और किसी कंपनी से जुड़ा नहीं है।", publicSignIn: "साइन इन", publicSaveHint: "गणना को लागत कार्ड के रूप में सहेजने के लिए साइन इन करें और मेनू से लागत कैलकुलेटर खोलें।",
     kicker: "रिपोर्ट और विश्लेषण", title: "लागत कैलकुलेटर", description: "किसी उत्पाद या सेवा की लागत, सुझाई गई कीमत और ब्रेक-ईवन निकालें, और गणना को लागत कार्ड के रूप में सहेजें।",
     calculatorTab: "कैलकुलेटर", cardsTab: "लागत कार्ड", tabsLabel: "लागत कैलकुलेटर के भाग",
     notice: "यह प्रबंधन अनुमान है। जर्नल प्रविष्टियों, स्टॉक, बिक्री लागत या बिक्री मूल्यों पर इसका कोई प्रभाव नहीं है, और यह केवल सहेजें दबाने पर सहेजा जाता है।",

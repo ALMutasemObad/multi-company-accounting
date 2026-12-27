@@ -4,6 +4,8 @@ import { useAuthorization } from "../authorization-context";
 import { localizedReferenceName, useI18n, type TranslationKey } from "../i18n";
 import type { CompanyComplianceResponse, CompanyProfileResponse } from "../types";
 import { Button, Spinner } from "../ui";
+import { UnsavedSectionBadge } from "../UnsavedSectionBadge";
+import { draftDiffers, type SettingsDraft, type UnsavedSectionReporter } from "../settings-unsaved";
 import "./company-profile.css";
 
 type Notice = (message: string, tone?: "success" | "error") => void;
@@ -195,7 +197,7 @@ export function buildCompanyCompliancePatch(compliance: CompanyComplianceRespons
   };
 }
 
-export function CompanyProfilePanel({ notify }: { notify: Notice }) {
+export function CompanyProfilePanel({ notify, onUnsavedChange }: { notify: Notice; onUnsavedChange?: UnsavedSectionReporter }) {
   const { locale, t } = useI18n();
   const { permissionSet } = useAuthorization();
   const { canViewProfile, canManageProfile, canViewCompliance, canManageCompliance } = companyProfilePanelAccess(permissionSet);
@@ -232,18 +234,29 @@ export function CompanyProfilePanel({ notify }: { notify: Notice }) {
   const [subdivision, setSubdivision] = useState("");
   const [postalCode, setPostalCode] = useState("");
   const [displayAddress, setDisplayAddress] = useState("");
+  const [savedBusiness, setSavedBusiness] = useState<SettingsDraft | null>(null);
 
   function applyProfile(value: CompanyProfileResponse) {
+    const loaded: SettingsDraft = {
+      tradeName: value.profile.tradeName ?? "",
+      countryCode: value.profile.countryCode ?? value.options.countries[0]?.code ?? "",
+      activityCode: value.profile.primaryBusinessActivity?.code ?? value.options.activities[0]?.code ?? "",
+      phone: value.profile.phone ?? "",
+      email: value.profile.email ?? "",
+      website: value.profile.website ?? "",
+      contactName: value.profile.primaryContactName ?? "",
+    };
     setProfile(value);
-    setTradeName(value.profile.tradeName ?? "");
-    setCountryCode(value.profile.countryCode ?? value.options.countries[0]?.code ?? "");
-    setActivityCode(value.profile.primaryBusinessActivity?.code ?? value.options.activities[0]?.code ?? "");
-    setPhone(value.profile.phone ?? ""); setEmail(value.profile.email ?? ""); setWebsite(value.profile.website ?? "");
-    setContactName(value.profile.primaryContactName ?? "");
+    setTradeName(String(loaded.tradeName)); setCountryCode(String(loaded.countryCode));
+    setActivityCode(String(loaded.activityCode)); setPhone(String(loaded.phone));
+    setEmail(String(loaded.email)); setWebsite(String(loaded.website));
+    setContactName(String(loaded.contactName));
+    setSavedBusiness(loaded);
   }
 
   function applyCompliance(value: CompanyComplianceResponse) {
     setCompliance(value); setLegalName(value.legalName ?? ""); setLegalForm(value.legalForm ?? "");
+    setCommercialNumber(""); setTaxNumber("");
     setIssuingAuthority(value.commercialRegistration?.issuingAuthority ?? "");
     setCommercialIssuedAt(value.commercialRegistration?.issuedAt ?? ""); setCommercialExpiresAt(value.commercialRegistration?.expiresAt ?? "");
     setTaxType(value.taxRegistration?.registrationType ?? "TAX_REGISTRATION");
@@ -312,6 +325,29 @@ export function CompanyProfilePanel({ notify }: { notify: Notice }) {
     finally { setSaving(false); }
   }
 
+  const businessUnsaved = canManageProfile && draftDiffers(savedBusiness, {
+    tradeName, countryCode, activityCode, phone, email, website, contactName,
+  });
+  // The compliance section is unsaved exactly while saving it would send a
+  // patch beyond the version field, so the marker and the request body can
+  // never disagree; reverting every field clears it without a save.
+  const complianceUnsaved = canManageCompliance && compliance !== null && Object.keys(buildCompanyCompliancePatch(compliance, {
+    legalName, legalForm, commercialNumber, issuingAuthority, commercialIssuedAt, commercialExpiresAt,
+    taxNumber, taxType, taxIssuedAt, taxExpiresAt, addressLine1, addressLine2, district, city,
+    subdivision, postalCode, displayAddress,
+  })).length > 1;
+
+  useEffect(() => {
+    onUnsavedChange?.("profileBusiness", businessUnsaved);
+  }, [businessUnsaved, onUnsavedChange]);
+  useEffect(() => {
+    onUnsavedChange?.("profileCompliance", complianceUnsaved);
+  }, [complianceUnsaved, onUnsavedChange]);
+  useEffect(() => () => {
+    onUnsavedChange?.("profileBusiness", false);
+    onUnsavedChange?.("profileCompliance", false);
+  }, [onUnsavedChange]);
+
   if (!canViewProfile && !canViewCompliance) return null;
   if (view === "business" && profileLoading) return <Spinner label={t("companyProfile.loading")} />;
   if (view === "compliance" && complianceLoading) return <Spinner label={t("companyProfile.loading")} />;
@@ -326,7 +362,7 @@ export function CompanyProfilePanel({ notify }: { notify: Notice }) {
   ];
 
   return <section className="settings-card company-profile-shell">
-    <div className="card-heading company-profile-heading"><div><h2>{t("companyProfile.title")}</h2><p>{t("companyProfile.description")}</p></div></div>
+    <div className="card-heading company-profile-heading"><div><div className="settings-section-title"><h2>{t("companyProfile.title")}</h2>{(businessUnsaved || complianceUnsaved) && <UnsavedSectionBadge />}</div><p>{t("companyProfile.description")}</p></div></div>
     <CompanyProfileTabs
       view={view}
       available={availableViews}
@@ -342,7 +378,7 @@ export function CompanyProfilePanel({ notify }: { notify: Notice }) {
       <ul>{readiness.requirements.map((item) => <li key={item.code} data-status={item.status}><span>{t(requirementKey(item.code))}</span><strong>{t(statusKey(item.status))}</strong></li>)}</ul>
     </aside>
     {view === "business" ? <form id={companyProfilePanelId("business")} role="tabpanel" aria-labelledby={companyProfileTabId("business")} tabIndex={0} className="company-profile-form" onSubmit={event => void saveProfile(event)}>
-      <h3>{t("companyProfile.businessTitle")}</h3>
+      <div className="settings-section-title"><h3>{t("companyProfile.businessTitle")}</h3>{businessUnsaved && <UnsavedSectionBadge />}</div>
       <div className="form-grid">
         <label><span>{t("companyProfile.tradeName")}</span><input value={tradeName} onChange={event => setTradeName(event.target.value)} maxLength={200} required /></label>
         <label><span>{t("companyProfile.country")}</span><select value={countryCode} onChange={event => setCountryCode(event.target.value)} required>{businessProfile.options.countries.map(country => <option key={country.code} value={country.code}>{country.code} — {localizedReferenceName(country)}</option>)}</select></label>
@@ -355,7 +391,7 @@ export function CompanyProfilePanel({ notify }: { notify: Notice }) {
       </div>
       {canManageProfile && <div className="form-actions"><Button type="submit" disabled={saving}>{saving ? t("common.saving") : t("companyProfile.save")}</Button></div>}
     </form> : <form id={companyProfilePanelId("compliance")} role="tabpanel" aria-labelledby={companyProfileTabId("compliance")} tabIndex={0} className="company-profile-form" onSubmit={event => void saveCompliance(event)}>
-      <h3>{t("companyProfile.complianceTitle")}</h3>
+      <div className="settings-section-title"><h3>{t("companyProfile.complianceTitle")}</h3>{complianceUnsaved && <UnsavedSectionBadge />}</div>
       <p>{t("companyProfile.sensitiveNumberNote")}</p>
       <div className="form-grid">
         <label><span>{t("companyProfile.legalName")}</span><input value={legalName} onChange={event => setLegalName(event.target.value)} maxLength={200} /></label>

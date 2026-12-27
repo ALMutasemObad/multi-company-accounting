@@ -166,11 +166,16 @@ export function costingResultJson(request: CostingPreviewRequest, result: Costin
 
 type CostingCardRecord = Prisma.CostingCardGetPayload<Record<string, never>>;
 
+/** Pure preview: runs the engine on the request alone. No database, no company. */
+export function previewCosting(request: CostingPreviewRequest) {
+  return costingResultJson(request, calculateCosting(costingRequestToEngine(request)));
+}
+
 export class CostingCardService {
   constructor(private readonly prisma: PrismaClient) {}
 
   preview(request: CostingPreviewRequest) {
-    return costingResultJson(request, calculateCosting(costingRequestToEngine(request)));
+    return previewCosting(request);
   }
 
   async list(
