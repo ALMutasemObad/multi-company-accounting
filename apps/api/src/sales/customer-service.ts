@@ -16,6 +16,7 @@ import { PrismaAccountingAccountQueryAdapter } from "../accounts/prisma-account-
 import type { AccountReferenceLockPort } from "../accounts/account-reference-lock-port.js";
 import {
   AccountingDefaultMappingError,
+  inspectAccountingDefaultMapping,
   resolveAccountingDefaultForCommand,
 } from "../core-accounting/default-mappings/accounting-default-mappings.js";
 
@@ -133,13 +134,16 @@ export class CustomerService implements CustomerImportPort, CrmCustomerQueryPort
     companyId: bigint,
     row: Record<string, string>,
   ): Promise<CustomerInput> {
-    const account = await this.accounts.findByCode(tx, companyId, row.receivable_account_code!);
-    if (!account) throw new CustomerError("INVALID_ACCOUNT");
-    await this.validPostingAccount(tx, companyId, account.id);
+    // ADR-023 ADM-4: a row without an account code gets the company default.
+    // Commit validates again inside its own transaction and the create locks
+    // the account, so a default changed after the preview is read afresh.
+    const accountId = row.receivable_account_code
+      ? await this.importedReceivableAccount(tx, companyId, row.receivable_account_code)
+      : await this.inspectDefaultReceivableAccount(tx, companyId);
     const addressType = row.address_type || "BILLING";
     if (!["LEGAL", "BILLING", "OTHER"].includes(addressType)) throw new CustomerError("INVALID_ACCOUNT");
     return {
-      receivableAccountId: account.id,
+      receivableAccountId: accountId,
       nameAr: row.name_ar!,
       nameEn: row.name_en || null,
       phone: row.phone || null,
@@ -387,6 +391,19 @@ export class CustomerService implements CustomerImportPort, CrmCustomerQueryPort
    * broken row is an error, never a template or code fallback. Existing
    * customers keep their account when the default changes.
    */
+  private async importedReceivableAccount(tx: Prisma.TransactionClient, companyId: bigint, code: string) {
+    const account = await this.accounts.findByCode(tx, companyId, code);
+    if (!account) throw new CustomerError("INVALID_ACCOUNT");
+    await this.validPostingAccount(tx, companyId, account.id);
+    return account.id;
+  }
+
+  private async inspectDefaultReceivableAccount(tx: Prisma.TransactionClient, companyId: bigint) {
+    const state = await inspectAccountingDefaultMapping(tx, companyId, "CUSTOMER_RECEIVABLE_DEFAULT");
+    if (state.status !== "CONFIGURED") throw new CustomerError("ACCOUNTING_DEFAULT_MAPPING_REQUIRED");
+    return state.ref.accountId;
+  }
+
   private async defaultReceivableAccount(tx: Prisma.TransactionClient, companyId: bigint) {
     try {
       return (await resolveAccountingDefaultForCommand(tx, companyId, "CUSTOMER_RECEIVABLE_DEFAULT")).accountId;
