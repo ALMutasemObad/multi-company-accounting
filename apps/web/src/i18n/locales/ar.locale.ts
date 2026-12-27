@@ -1599,6 +1599,7 @@ export const localeDictionary = {
   "approvals.title": "صندوق الموافقات",
   "approvals.description": "راجع الطلبات واتخذ قرارك مستقلًا عن مقدّم الطلب. عند الاعتماد يُنفَّذ أثر المستند في القسم المسؤول عنه.",
   "approvals.statusFilter": "حالة الطلب",
+  "approvals.statusWithCount": "{label}: {count} طلب",
   "approvals.status.ALL": "كل الحالات",
   "approvals.status.PENDING": "بانتظار القرار",
   "approvals.status.APPROVED": "معتمد",
