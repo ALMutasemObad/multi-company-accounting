@@ -41,7 +41,7 @@ export function GroupOwnershipPanel({ organizationId, notify, onSaved }: {
   const error = loading ? "" : result?.error ?? "";
   const load = () => setReload((value) => value + 1);
 
-  return <article className="panel organization-intercompany organization-ownership">
+  return <article className="panel organization-ownership">
     <header><div><h2>{t("ownership.title")}</h2><p>{t("ownership.description")}</p></div></header>
     <p className="organization-intercompany-notice"><Icon name="audit" size={18} />{t("ownership.boundary")}</p>
     {error && <div className="form-error" role="alert">{error} <Button type="button" variant="ghost" onClick={load}>{t("common.retry")}</Button></div>}

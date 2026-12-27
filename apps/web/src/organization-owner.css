@@ -99,7 +99,7 @@
 }
 
 /* ADR-120: intercompany balances */
-.organization-intercompany > header { align-items: end; }
+.organization-intercompany > header, .organization-ownership > header { align-items: end; }
 .organization-intercompany-date { display: grid; gap: 6px; color: var(--muted); font-size: var(--organization-copy); font-weight: 700; }
 .organization-intercompany-heading { margin: 0; padding: 14px 18px 6px; color: var(--green-900); font-size: var(--organization-copy); }
 .organization-intercompany-hint { margin: 0; padding: 0 18px 8px; color: var(--muted); font-size: var(--organization-copy); }
