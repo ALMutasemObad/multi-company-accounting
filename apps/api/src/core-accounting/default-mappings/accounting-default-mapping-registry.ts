@@ -46,6 +46,9 @@ export const accountingDefaultMappingRules: readonly AccountingDefaultMappingRul
  * consumer would only block account deletion without any benefit.
  */
 export const activeAccountingDefaultMappingKeys: readonly AccountingDefaultMappingKey[] = [
+  // ADR-023 ADM-4: the account a new customer or supplier gets when none is chosen.
+  "CUSTOMER_RECEIVABLE_DEFAULT",
+  "SUPPLIER_PAYABLE_DEFAULT",
   "RETAINED_EARNINGS",
   // ADR-030: payroll accrual and employee expense claim accrual.
   "PAYROLL_EXPENSE",

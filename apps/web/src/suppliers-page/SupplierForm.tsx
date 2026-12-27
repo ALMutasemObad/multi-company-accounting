@@ -30,7 +30,8 @@ export function SupplierForm({
     const data = new FormData(event.currentTarget);
     const value = (name: string) => String(data.get(name) ?? "").trim();
     const payload = {
-      payableAccountId: value("payableAccountId"),
+      // ADR-023 ADM-4: a new supplier left on the default gets the company default account.
+      ...(value("payableAccountId") ? { payableAccountId: value("payableAccountId") } : {}),
       nameAr: value("nameAr"),
       nameEn: value("nameEn") || null,
       phone: value("phone") || null,
@@ -76,8 +77,8 @@ export function SupplierForm({
         {error && <div className="form-error full" role="alert">{error}</div>}
         <label>
           <span>{t("pages.suppliers.043")}</span>
-          <select name="payableAccountId" defaultValue={supplier?.payableAccountId} required>
-            <option value="">{t("pages.customers.044")}</option>
+          <select name="payableAccountId" defaultValue={supplier?.payableAccountId ?? ""} required={Boolean(supplier)}>
+            <option value="">{supplier ? t("pages.customers.044") : t("pages.suppliers.defaultPayableAccount")}</option>
             {accounts.map((account) => (
               <option key={account.id} value={account.id}>
                 {account.code} — {localizedReferenceName(account)}

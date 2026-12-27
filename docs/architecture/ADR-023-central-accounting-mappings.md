@@ -1,7 +1,7 @@
 ---
 title: "ADR-023 — Central Accounting Default Mappings"
-status: "accepted; ADM-1, ADM-5A (inventory), ADM-5B (realized FX) and ADM-5C (annual close) implemented"
-version: "1.5"
+status: "accepted; ADM-1, ADM-4 (first slice: customers and suppliers), ADM-5A (inventory), ADM-5B (realized FX) and ADM-5C (annual close) implemented"
+version: "1.6"
 date: "2026-09-21"
 decision_owner: "Core Accounting"
 related:
@@ -30,8 +30,8 @@ related:
 > ثم يثبتان صف الحساب الذي يرحّل إليه القيد فعلًا بعد أن يقفل PostingEngine الحسابات
 > (`RealizedFxAccountService.assertStillCurrent`). الترحيل `20261227210000` يملأ الصفين
 > للشركات القائمة من حسابي القالب نفسيهما اللذين كان البحث القديم يستعملهما، فلا يتغير
-> حساب أي قيد عند النشر. لا رجوع إلى قالب أو رمز. المتبقي من هذا القرار: ADM-4
-> (افتراضات العملاء والموردين والأصناف عند الإنشاء).
+> حساب أي قيد عند النشر. لا رجوع إلى قالب أو رمز. المتبقي من هذا القرار: بقية ADM-4
+> (انظر «حالة ADM-4» في آخر الملف).
 
 ## السياق
 
@@ -691,3 +691,18 @@ hook حل السياسة المتخصصة تحت الأقفال المركزية
 التزامن الفعلية؛ لا يكفي اكتمال 7/7 أو قفل Posting Engine وحده.
 خطة الشرائح وبوابات التنفيذ في
 [خطة مركز تعيين الحسابات](CENTRAL_ACCOUNTING_MAPPINGS_SLICE_AR.md).
+
+## حالة ADM-4 (2026-12-27)
+
+نُفذت الشريحة الأولى من ADM-4 للعملاء والموردين: `receivableAccountId` في
+`CustomerCreateRequest` و`payableAccountId` في `SupplierCreateRequest` صارا اختياريين
+(العقد 1.107.0). الحساب الصريح يقفل Account ولا يقرأ الصف. غيابه يحل
+`CUSTOMER_RECEIVABLE_DEFAULT` أو `SUPPLIER_PAYABLE_DEFAULT` عبر
+`resolveAccountingDefaultForCommand` داخل معاملة الإنشاء، وغياب الصف أو بطلانه يعيد
+`ACCOUNTING_DEFAULT_MAPPING_REQUIRED` (422) بلا رجوع إلى قالب أو رمز. الطرف القائم
+يحتفظ بحسابه عند تغيير الافتراض. الترحيل `20261227220000` يملأ الصفين للشركات
+القائمة من حسابي القالب الرقابيين. نموذجا الإنشاء في الواجهة يبدآن على «الحساب
+الافتراضي» ولا يرسلان الحساب إن لم يُختر، ويبقى الحقل إلزاميًا في التعديل.
+
+بقي من ADM-4: الاستيراد (ما زال يطلب رمز الحساب في كل صف)، وتحويل فرصة CRM إلى عميل،
+وملفات بيع الأصناف والخدمات وبند المشتريات غير المخزني.

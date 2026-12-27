@@ -30,7 +30,8 @@ export function CustomerForm({
     const data = new FormData(event.currentTarget);
     const value = (name: string) => String(data.get(name) ?? "").trim();
     const payload = {
-      receivableAccountId: value("receivableAccountId"),
+      // ADR-023 ADM-4: a new customer left on the default gets the company default account.
+      ...(value("receivableAccountId") ? { receivableAccountId: value("receivableAccountId") } : {}),
       nameAr: value("nameAr"),
       nameEn: value("nameEn") || null,
       phone: value("phone") || null,
@@ -76,8 +77,8 @@ export function CustomerForm({
         {error && <div className="form-error full" role="alert">{error}</div>}
         <label>
           <span>{t("pages.customers.043")}</span>
-          <select name="receivableAccountId" defaultValue={customer?.receivableAccountId} required>
-            <option value="">{t("pages.customers.044")}</option>
+          <select name="receivableAccountId" defaultValue={customer?.receivableAccountId ?? ""} required={Boolean(customer)}>
+            <option value="">{customer ? t("pages.customers.044") : t("pages.customers.defaultReceivableAccount")}</option>
             {accounts.map((account) => (
               <option key={account.id} value={account.id}>
                 {account.code} — {localizedReferenceName(account)}
