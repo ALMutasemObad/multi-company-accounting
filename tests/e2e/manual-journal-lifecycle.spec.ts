@@ -21,11 +21,25 @@ const permissions = [
 
 const isoDay = (date: Date) => date.toISOString().slice(0, 10);
 
+// The page defaults its dates (including the reversal date) to the company's
+// local today, not UTC, so derive "today" in the mocked company's timezone;
+// a UTC date disagrees for the hours after company-local midnight.
+const companyDay = (instant = new Date()) => {
+  const parts = new Intl.DateTimeFormat("en-US-u-ca-iso8601-nu-latn", {
+    timeZone: e2eCompany.timezone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(instant);
+  const value = (type: "year" | "month" | "day") => parts.find((part) => part.type === type)?.value;
+  return `${value("year")}-${value("month")}-${value("day")}`;
+};
+
 test("creates a balanced draft journal, posts it, then reverses it with a reason", async ({ page }) => {
-  const now = new Date();
-  const today = isoDay(now);
-  const periodStart = isoDay(new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)));
-  const periodEnd = isoDay(new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 0)));
+  const today = companyDay();
+  const [year, month] = today.split("-").map(Number) as [number, number];
+  const periodStart = isoDay(new Date(Date.UTC(year, month - 1, 1)));
+  const periodEnd = isoDay(new Date(Date.UTC(year, month, 0)));
 
   const account = (id: string, code: string, nameEn: string) => ({
     id, accountTypeId: "1", parentAccountId: null, code,
@@ -64,7 +78,7 @@ test("creates a balanced draft journal, posts it, then reverses it with a reason
       if (path === "/fiscal-periods" && method === "GET") {
         await respond.json({
           data: [{
-            id: "31", fiscalYearId: "30", periodNumber: now.getUTCMonth() + 1,
+            id: "31", fiscalYearId: "30", periodNumber: month,
             name: "E2E-MJ period", startDate: periodStart, endDate: periodEnd,
             status: "OPEN", closedAt: null, reopenedAt: null, reopenReason: null, version: 0,
           }],
@@ -142,7 +156,9 @@ test("creates a balanced draft journal, posts it, then reverses it with a reason
 
   await page.goto("/#journals");
   await expect(page.getByText(e2eCompany.name).first()).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Manual journals" })).toBeVisible();
+  // exact: the empty state adds an h3 "No manual journals yet", which the
+  // substring name match also resolves to (strict mode violation in CI).
+  await expect(page.getByRole("heading", { name: "Manual journals", exact: true })).toBeVisible();
 
   // 1. Create the balanced draft: debit cash, credit revenue, 250.00.
   await page.getByRole("button", { name: "New journal entry", exact: true }).first().click();
