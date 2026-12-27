@@ -2,7 +2,7 @@ openapi: 3.1.0
 jsonSchemaDialect: https://json-schema.org/draft/2020-12/schema
 info:
   title: Core Accounting MVP API
-  version: 1.107.0
+  version: 1.108.0
   description: 'مواصفات REST API للنواة المحاسبية القابلة للتوسع.
 
 
@@ -38212,11 +38212,14 @@ components:
           customerId: { type: string, pattern: '^[1-9][0-9]*$' }
       - type: object
         additionalProperties: false
-        required: [version, mode, receivableAccountId, nameAr]
+        required: [version, mode, nameAr]
         properties:
           version: { type: integer, minimum: 0 }
           mode: { const: NEW }
-          receivableAccountId: { type: string, pattern: '^[1-9][0-9]*$' }
+          receivableAccountId:
+            type: string
+            pattern: '^[1-9][0-9]*$'
+            description: اختياري. إن حُذف يأخذ العميل الجديد الحساب الافتراضي للشركة CUSTOMER_RECEIVABLE_DEFAULT (ADR-023 ADM-4)، ويُرفض التحويل بـACCOUNTING_DEFAULT_MAPPING_REQUIRED إن لم يكن مضبوطًا.
           nameAr: { type: string, x-trim: true, minLength: 1, maxLength: 200 }
           nameEn: { type: [string, 'null'], maxLength: 200 }
           phone: { type: [string, 'null'], maxLength: 40 }

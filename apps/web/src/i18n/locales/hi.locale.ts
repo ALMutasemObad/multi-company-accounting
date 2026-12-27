@@ -339,6 +339,7 @@ export const localeDictionary = {
   "crm.mode.NEW": "नया ग्राहक बनाएँ",
   "crm.customer": "ग्राहक",
   "crm.receivableAccountId": "प्राप्य खाता ID",
+  "crm.defaultReceivableNote": "नया ग्राहक कंपनी के डिफ़ॉल्ट प्राप्य खाते का उपयोग करता है। आप इसे बाद में ग्राहक स्क्रीन में बदल सकते हैं।",
   "crm.customerNameAr": "अरबी ग्राहक नाम",
   "crm.customerNameEn": "अंग्रेज़ी ग्राहक नाम",
   "crm.status.NEW": "नई",

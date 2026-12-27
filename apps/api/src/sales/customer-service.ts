@@ -205,7 +205,10 @@ export class CustomerService implements CustomerImportPort, CrmCustomerQueryPort
     context: ActorContext,
     input: CrmCustomerProvisioningInput,
   ) {
-    const customer = await this.createInTransaction(tx, context, input, "CRM");
+    const customer = await this.createInTransaction(tx, context, {
+      ...input,
+      receivableAccountId: input.receivableAccountId ?? await this.defaultReceivableAccount(tx, context.companyId),
+    }, "CRM");
     return { customerId: customer.id };
   }
 
