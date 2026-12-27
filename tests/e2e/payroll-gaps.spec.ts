@@ -170,7 +170,7 @@ test("manual adjustments validate amounts, remove lines, and save only the kept 
         { id: employeeId, employeeNumber: "EMP-1", nameAr: "سارة" },
         { id: secondEmployeeId, employeeNumber: "EMP-2", nameAr: "خالد" },
       ] });
-    } else if (path.endsWith("/open-advances")) await respond.json({ code: "UNAVAILABLE" }, 500);
+    } else if (path.endsWith("/open-advances")) await respond.json({ code: "INTERNAL_ERROR" }, 500);
     else if (path.endsWith("/adjustments") && method === "POST") {
       writes.push({ path, body });
       adjustments = (body.adjustments as Array<Record<string, unknown>>).map((row, index) => ({
@@ -191,7 +191,7 @@ test("manual adjustments validate amounts, remove lines, and save only the kept 
 
   // A failed open-advances load is reported and adds no line.
   await page.getByRole("button", { name: "Add advance installments", exact: true }).click();
-  await expect(page.getByText("The request could not be completed. Please try again.")).toBeVisible();
+  await expect(page.getByText("The operation could not be completed because of an unexpected error.")).toBeVisible();
   await expect(page.getByRole("group", { name: /One-off earnings and deductions \d/ })).toHaveCount(1);
 
   await page.getByRole("button", { name: "Add line", exact: true }).click();
@@ -317,6 +317,9 @@ test("an approved run posts its accrual and a posted run reverses it", async ({ 
       run.version = 9;
       financial = { accrual: { documentNumber: "JV-1", status: "POSTED", documentDate: "2026-11-30" }, payment: null };
       await respond.json({ id: runId, version: 9 });
+    } else if (path === `/payroll/runs/${runId}/bank-file` && method === "GET") {
+      // The bank panel auto-loads on a posted run; stub readiness only, no bank-file action is exercised.
+      await respond.json({ runId, period: "2026-11", currencyCode: "SAR", employeeCount: 1, total: "5500.00", ready: false, missing: [] });
     } else if (path === `/payroll/runs/${runId}/reverse` && method === "POST") {
       writes.push({ path, body });
       run.status = "APPROVED";
