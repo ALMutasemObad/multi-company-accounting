@@ -339,6 +339,7 @@ export const localeDictionary = {
   "crm.mode.NEW": "نیا کسٹمر بنائیں",
   "crm.customer": "کسٹمر",
   "crm.receivableAccountId": "قابل وصول اکاؤنٹ ID",
+  "crm.defaultReceivableNote": "نیا گاہک کمپنی کا ڈیفالٹ قابلِ وصول اکاؤنٹ استعمال کرتا ہے۔ آپ اسے بعد میں گاہکوں کی اسکرین سے بدل سکتے ہیں۔",
   "crm.customerNameAr": "عربی کسٹمر نام",
   "crm.customerNameEn": "انگریزی کسٹمر نام",
   "crm.status.NEW": "نئی",
