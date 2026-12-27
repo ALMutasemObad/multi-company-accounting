@@ -20,8 +20,6 @@ const allowed = new Set([
   "playwright.subscription-acceptance.config.ts",
   "playwright.subscription-discovery.config.ts",
   "playwright.track-e.config.ts",
-  "playwright.track-r1.config.ts",
-  "playwright.track-r3.config.ts",
   "playwright.visual.config.ts",
   "pos-recovery-db-vitest.config.ts",
   "subscription-discovery-vitest.config.mjs",
@@ -32,14 +30,11 @@ const allowed = new Set([
   "tsconfig.subscription-acceptance.json",
   "tsconfig.subscription-discovery.json",
   "tsconfig.track-e.json",
-  "tsconfig.track-r1.json",
-  "tsconfig.track-r3.json",
   "vite.grocery-integration.config.ts",
   "vite.integration.config.ts",
   "vite.subscription-acceptance.config.mjs",
   "vite.subscription-discovery.config.mjs",
   "vite.track-e.config.ts",
-  "vite.track-r1-test.config.ts",
 ]);
 
 test("repository root holds only approved config files", () => {

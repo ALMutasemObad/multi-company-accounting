@@ -116,6 +116,17 @@ describe("company compliance patch", () => {
     expect(buildCompanyCompliancePatch(compliance(), draft())).toEqual({ version: 4 });
   });
 
+  it("is unsaved exactly while the patch would carry more than the version", () => {
+    // The compliance marker reuses this patch, so it clears on revert and
+    // after a successful save reloads the baseline.
+    expect(Object.keys(buildCompanyCompliancePatch(compliance(), draft())).length).toBe(1);
+    const changed = draft();
+    changed.commercialNumber = "1010101010";
+    expect(Object.keys(buildCompanyCompliancePatch(compliance(), changed)).length).toBeGreaterThan(1);
+    changed.commercialNumber = "";
+    expect(Object.keys(buildCompanyCompliancePatch(compliance(), changed)).length).toBe(1);
+  });
+
   it("sends only the changed nested address field and invariant country", () => {
     const changed = draft();
     changed.city = "Sanaa";

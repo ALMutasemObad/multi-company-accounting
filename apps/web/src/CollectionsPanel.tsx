@@ -7,6 +7,7 @@ import { formatMoney } from "./domain";
 import { translate as t } from "./i18n";
 import type { ListResponse } from "./types";
 import { Button, EmptyState, Modal, Spinner } from "./ui";
+import { CollectionRemindersPanel, ReminderPreviewModal, reminderStatusText, type ReminderStatus, type ReminderTrigger } from "./CollectionRemindersPanel";
 
 type Notice = (message: string, tone?: "success" | "error") => void;
 export type CollectionChannel = "CALL" | "EMAIL" | "VISIT" | "MESSAGE" | "OTHER";
@@ -24,6 +25,9 @@ export type CollectionOverviewRow = {
   nextFollowUpOn: string | null;
   followUpDue: boolean;
   promise: { date: string; amount: string; status: PromiseStatus } | null;
+  lastReminder: { runDate: string; status: ReminderStatus; trigger: ReminderTrigger } | null;
+  reminderOptedOut: boolean;
+  hasEmail: boolean;
 };
 export type CollectionsOverview = {
   asOf: string;
@@ -116,6 +120,7 @@ export function CollectionsPanel({ notify }: { notify: Notice }) {
   const [revision, setRevision] = useState(0);
   const [logging, setLogging] = useState<CollectionOverviewRow | null>(null);
   const [history, setHistory] = useState<CollectionOverviewRow | null>(null);
+  const [reminding, setReminding] = useState<CollectionOverviewRow | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -140,7 +145,7 @@ export function CollectionsPanel({ notify }: { notify: Notice }) {
       : loading ? <Spinner label={t("collections.loading")} />
       : !report?.data.length ? <EmptyState title={t("collections.empty")} description={t("collections.emptyHint")} />
       : <div className="data-table-wrap" role="region" tabIndex={0} aria-label={t("common.scrollableTable")}><table className="data-table collections-table">
-        <thead><tr><th>{t("pages.sales-invoices.039")}</th><th>{t("collections.pastDue")}</th><th>{t("collections.oldest")}</th><th>{t("collections.lastFollowUp")}</th><th>{t("collections.nextFollowUp")}</th><th>{t("collections.promise")}</th><th></th></tr></thead>
+        <thead><tr><th>{t("pages.sales-invoices.039")}</th><th>{t("collections.pastDue")}</th><th>{t("collections.oldest")}</th><th>{t("collections.lastFollowUp")}</th><th>{t("collections.nextFollowUp")}</th><th>{t("collections.promise")}</th><th>{t("collectionReminders.lastReminder")}</th><th></th></tr></thead>
         <tbody>{report.data.map((row) => <tr key={row.customerId} className={row.followUpDue ? "collections-due" : ""}>
           <td><strong>{row.customerName}</strong><small dir="ltr">{row.customerCode}</small></td>
           <td className="money-cell">{formatMoney(row.pastDue)}<small>{t("collections.invoiceCount", { value1: String(row.overdueInvoices) })}</small></td>
@@ -148,14 +153,21 @@ export function CollectionsPanel({ notify }: { notify: Notice }) {
           <td>{row.lastFollowUp ? <><span dir="ltr">{row.lastFollowUp.contactedOn}</span><small>{channelText(row.lastFollowUp.channel)} · {outcomeText(row.lastFollowUp.outcome)}</small></> : <span className="muted">{t("collections.never")}</span>}</td>
           <td><span dir="ltr">{row.nextFollowUpOn ?? "—"}</span>{row.followUpDue && <small className="text-danger">{t("collections.dueNow")}</small>}</td>
           <td>{row.promise ? <><span dir="ltr">{formatMoney(row.promise.amount)} · {row.promise.date}</span><small className={row.promise.status === "MISSED" ? "text-danger" : ""}>{t(row.promise.status === "MISSED" ? "collections.promiseMissed" : "collections.promisePending")}</small></> : "—"}</td>
+          <td>{row.reminderOptedOut ? <span className="muted">{t("collectionReminders.optedOutLabel")}</span>
+            : row.lastReminder ? <><span dir="ltr">{row.lastReminder.runDate}</span><small>{reminderStatusText(row.lastReminder.status)}</small></>
+            : !row.hasEmail ? <span className="muted">{t("collectionReminders.noEmailLabel")}</span>
+            : <span className="muted">{t("collections.never")}</span>}</td>
           <td><div className="inline-actions">
             <Can policy={collectionPermissionPolicies.manage}><Button variant="secondary" icon="plus" onClick={() => setLogging(row)}>{t("collections.log")}</Button></Can>
             <Button variant="ghost" onClick={() => setHistory(row)}>{t("collections.history")}</Button>
+            <Button variant="ghost" onClick={() => setReminding(row)}>{t("collectionReminders.preview")}</Button>
           </div></td>
         </tr>)}</tbody>
       </table></div>}
     {logging && <FollowUpForm row={logging} onClose={() => setLogging(null)} onSaved={() => { setLogging(null); notify(t("collections.saved")); reload(); }} />}
     {history && <FollowUpHistory row={history} notify={notify} onClose={() => setHistory(null)} onChanged={reload} />}
+    {reminding && <ReminderPreviewModal customerId={reminding.customerId} customerName={reminding.customerName} notify={notify} onClose={() => setReminding(null)} onChanged={reload} />}
+    <CollectionRemindersPanel notify={notify} revision={revision} onChanged={reload} />
   </article>;
 }
 

@@ -928,13 +928,25 @@ export class SalesInvoiceService implements ProfessionalBillingSalesPort, SalesI
   }
 
   async receivablesAging(context: ActorContext, input: { asOf: string; customerId?: bigint | undefined }) {
+    return this.agingFor(context.companyId, input, await documentBranchScope(this.prisma, context));
+  }
+
+  /**
+   * ADR-140: the same aging for the whole company, for collection reminders that
+   * run with no user and send the customer every open invoice it has with the company.
+   */
+  async companyReceivablesAging(companyId: bigint, input: { asOf: string; customerId?: bigint | undefined }) {
+    return this.agingFor(companyId, input, {});
+  }
+
+  private async agingFor(companyId: bigint, input: { asOf: string; customerId?: bigint | undefined }, branchScope: { branchId?: { in: bigint[] } }) {
     const asOf = asDate(input.asOf);
     const company = await this.prisma.company.findUniqueOrThrow({
-      where: { id: context.companyId },
+      where: { id: companyId },
       include: { baseCurrency: { select: { id: true, code: true, nameAr: true, decimals: true } } },
     });
     const invoices = await this.prisma.salesInvoice.findMany({
-      where: { companyId: context.companyId, ...(input.customerId ? { customerId: input.customerId } : {}), accountingDocument: { ...await documentBranchScope(this.prisma, context), documentType: "SALES_INVOICE", status: "POSTED", documentDate: { lte: asOf } } },
+      where: { companyId, ...(input.customerId ? { customerId: input.customerId } : {}), accountingDocument: { ...branchScope, documentType: "SALES_INVOICE", status: "POSTED", documentDate: { lte: asOf } } },
       include: this.include(),
       orderBy: [{ customer: { code: "asc" } }, { dueDate: "asc" }],
     });

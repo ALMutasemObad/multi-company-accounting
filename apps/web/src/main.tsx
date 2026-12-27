@@ -18,6 +18,9 @@ import "./styles.css";
 
 const App = lazy(() => import("./App"));
 const PublicPlansPage = lazy(() => import("./PublicPlansPage").then((module) => ({ default: module.PublicPlansPage })));
+// ADR-170: the public costing calculator; the path test is inlined so the page's code loads only on that path.
+const PublicCostingPage = lazy(() => import("./costing/PublicCostingPage").then((module) => ({ default: module.PublicCostingPage })));
+const isPublicCostingPath = (pathname: string) => /^\/cost-calculator\/?$/u.test(pathname);
 
 function EntryPage() {
   const { t } = useI18n();
@@ -32,7 +35,8 @@ function EntryPage() {
     window.addEventListener("popstate", route);
     return () => { window.removeEventListener("hashchange", route); window.removeEventListener("popstate", route); };
   }, []);
-  return <><TableScrollShadows /><Suspense fallback={<Spinner label={t("common.loading")} />}>{publicPage ? <PublicPlansPage /> : <App />}</Suspense></>;
+  const publicCosting = isPublicCostingPath(location.pathname);
+  return <><TableScrollShadows /><Suspense fallback={<Spinner label={t("common.loading")} />}>{publicCosting ? <PublicCostingPage /> : publicPage ? <PublicPlansPage /> : <App />}</Suspense></>;
 }
 
 async function bootstrap() {

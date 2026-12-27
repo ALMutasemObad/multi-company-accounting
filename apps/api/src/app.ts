@@ -132,8 +132,11 @@ import type { ChequeService } from './treasury/cheque-service.js';
 import { createChequeRouter } from './treasury/cheque-router.js';
 import type { CollectionFollowUpService } from './sales/collection-follow-up-service.js';
 import { createCollectionFollowUpRouter } from './sales/collection-follow-up-router.js';
+import type { CollectionReminderService } from './sales/collection-reminder-service.js';
+import { createCollectionReminderRouter } from './sales/collection-reminder-router.js';
 import type { CostingCardService } from './costing/costing-card-service.js';
 import { createCostingRouter } from './costing/costing-router.js';
+import { createPublicCostingRouter, PUBLIC_COSTING_PREVIEW_PATH, PUBLIC_COSTING_RATE_LIMIT_MAX } from './costing/public-costing-router.js';
 import {
   createOpenApiResponseValidator,
   OpenApiResponseContractError,
@@ -339,6 +342,7 @@ export type AppServices = {
   budgets?: BudgetService;
   cheques?: ChequeService;
   collections?: CollectionFollowUpService;
+  collectionReminders?: CollectionReminderService;
   costing?: CostingCardService;
   accountingDefaultMappings?: AccountingDefaultMappingService;
   reports?: ReportService;
@@ -536,6 +540,9 @@ export function createApp(config: AppConfig, services: AppServices = {}) {
   const passwordResetLimiters = sensitivePair('password-reset', config.PASSWORD_RESET_RATE_LIMIT_MAX ?? 5);
   app.post('/api/v1/auth/password/forgot', ...passwordResetLimiters);
   app.post('/api/v1/auth/password/reset', ...passwordResetLimiters);
+  // ADR-170: the public costing calculator needs no session and reads no company data.
+  app.post(`/api/v1${PUBLIC_COSTING_PREVIEW_PATH}`, sensitiveLimiter('public-costing-preview', PUBLIC_COSTING_RATE_LIMIT_MAX));
+  app.use('/api/v1', createPublicCostingRouter());
   if (services.auth) app.use('/api/v1/auth', createAuthRouter(services.auth, config.SESSION_COOKIE_SECURE));
   if (services.auth && services.mfa) app.use('/api/v1/auth/mfa', createMfaRouter(services.auth, services.mfa));
   if (services.socialAuth) app.use('/api/v1/auth/social', createSocialAuthRouter(services.socialAuth, config.SESSION_COOKIE_SECURE));
@@ -619,6 +626,7 @@ export function createApp(config: AppConfig, services: AppServices = {}) {
   if (services.auth && services.budgets) app.use('/api/v1', createBudgetRouter(services.auth, services.budgets));
   if (services.auth && services.cheques) app.use('/api/v1', createChequeRouter(services.auth, services.cheques));
   if (services.auth && services.collections) app.use('/api/v1', createCollectionFollowUpRouter(services.auth, services.collections));
+  if (services.auth && services.collectionReminders) app.use('/api/v1', createCollectionReminderRouter(services.auth, services.collectionReminders));
   if (services.auth && services.costing) app.use('/api/v1', createCostingRouter(services.auth, services.costing));
   if (services.auth && services.taxes) app.use('/api/v1', createTaxRouter(services.auth, services.taxes));
   if (services.auth && services.salesInvoices) app.use('/api/v1', createSalesInvoiceRouter(services.auth, services.salesInvoices, services.reports));
