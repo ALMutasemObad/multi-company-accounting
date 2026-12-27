@@ -134,6 +134,18 @@ test("creates a two-line purchase request, refuses the maker's own approval, app
       await respond.json(approval(), 201);
       return true;
     }
+    if (path === "/approval-requests/counts" && method === "GET") {
+      await respond.json({
+        counts: {
+          PENDING: approvalStatus === "PENDING" ? 1 : 0,
+          APPROVED: approvalStatus === "APPROVED" ? 1 : 0,
+          REJECTED: 0,
+          CANCELLED: 0,
+        },
+        total: approvalStatus ? 1 : 0,
+      });
+      return true;
+    }
     if (path === "/approval-requests" && method === "GET") {
       const wanted = url.searchParams.get("status");
       const rows = approvalStatus && (!wanted || wanted === approvalStatus) ? [approval()] : [];
@@ -247,6 +259,8 @@ test("creates a two-line purchase request, refuses the maker's own approval, app
   // MAKER_CHECKER_VIOLATION message shows and the request stays pending.
   await page.goto("/#approvals");
   await expect(page.getByRole("heading", { name: "Approval inbox" })).toBeVisible();
+  // ADR-134: the status tabs carry the counts the mock reports.
+  await expect(page.getByRole("tab", { name: "Pending decision: 1 requests" })).toBeVisible();
   const makerRow = page.getByRole("row").filter({ hasText: publicId });
   await expect(makerRow).toContainText("Purchase request");
   await expect(makerRow).toContainText(maker.displayName);
@@ -282,6 +296,8 @@ test("creates a two-line purchase request, refuses the maker's own approval, app
       hasText: "The request was approved and the checker decision was recorded.",
     })).toBeVisible();
     await expect(checkerPage.getByText("No requests in this status")).toBeVisible();
+    await expect(checkerPage.getByRole("tab", { name: "Pending decision: 0 requests" })).toBeVisible();
+    await expect(checkerPage.getByRole("tab", { name: "Approved: 1 requests" })).toBeVisible();
   } finally {
     await checkerContext.close();
   }

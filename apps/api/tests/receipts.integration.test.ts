@@ -518,6 +518,39 @@ describe.runIf(enabled)(
         await prisma!.company.delete({ where: { id: foreign.id } });
       }
     });
+    it("gives a new customer the company default receivable account when none is sent (ADR-023 ADM-4)", async () => {
+      const key = { companyId_key: { companyId, key: "CUSTOMER_RECEIVABLE_DEFAULT" as const } };
+      const mapping = await prisma!.companyAccountingDefaultMapping.findUniqueOrThrow({ where: key });
+      const created = await agent
+        .post("/api/v1/customers")
+        .set("X-CSRF-Token", csrf)
+        .send({ nameAr: "عميل بالحساب الافتراضي" })
+        .expect(201);
+      expect(created.body.receivableAccountId).toBe(mapping.accountId.toString());
+      await prisma!.companyAccountingDefaultMapping.delete({ where: key });
+      try {
+        const refused = await agent
+          .post("/api/v1/customers")
+          .set("X-CSRF-Token", csrf)
+          .send({ nameAr: "عميل بلا حساب افتراضي" })
+          .expect(422);
+        expect(refused.body.reason).toBe("ACCOUNTING_DEFAULT_MAPPING_REQUIRED");
+        await agent
+          .post("/api/v1/customers")
+          .set("X-CSRF-Token", csrf)
+          .send({ receivableAccountId: arId.toString(), nameAr: "عميل بحساب صريح" })
+          .expect(201)
+          .then((result) => expect(result.body.receivableAccountId).toBe(arId.toString()));
+      } finally {
+        await prisma!.companyAccountingDefaultMapping.create({ data: mapping });
+        const ids = (await prisma!.customer.findMany({
+          where: { companyId, nameAr: { in: ["عميل بالحساب الافتراضي", "عميل بحساب صريح"] } },
+          select: { id: true },
+        })).map((row) => row.id);
+        await prisma!.auditLog.deleteMany({ where: { companyId, entityType: "CUSTOMER", entityId: { in: ids.map(String) } } });
+        await prisma!.customer.deleteMany({ where: { companyId, id: { in: ids } } });
+      }
+    });
     it("generates immutable unique customer codes under concurrent creation", async () => {
       const responses = await Promise.all(
         Array.from({ length: 12 }, (_, index) =>
@@ -852,6 +885,10 @@ describe.runIf(enabled)(
       expect(arLine.exchangeRate.toFixed(8)).toBe("1.30000000");
       expect(arLine.baseCreditAmount.toFixed(4)).toBe("130.0000");
       expect(lossLine.baseDebitAmount.toFixed(4)).toBe("5.0000");
+      const lossMapping = await prisma!.companyAccountingDefaultMapping.findUniqueOrThrow({
+        where: { companyId_key: { companyId, key: "REALIZED_FX_LOSS" } },
+      });
+      expect(lossLine.accountId).toBe(lossMapping.accountId);
       expect(entry.lines.reduce((sum, line) => sum + Number(line.baseDebitAmount), 0)).toBe(130);
       expect(entry.lines.reduce((sum, line) => sum + Number(line.baseCreditAmount), 0)).toBe(130);
       await agent

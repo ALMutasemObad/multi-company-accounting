@@ -78,7 +78,7 @@ export const enDomain = {
   "errors.INVALID_TOTAL": "The invoice total must be greater than zero and its dates must be valid.",
   "errors.SOURCE_INVOICE_REQUIRED": "Select the source invoice for the credit note.",
   "errors.INVALID_SOURCE_INVOICE": "The source invoice is invalid or does not match the selected party, currency, or exchange rate.",
-  "errors.REALIZED_FX_ACCOUNT_NOT_CONFIGURED": "The realized foreign-exchange gain and loss accounts are not ready. Complete the default chart first.",
+  "errors.REALIZED_FX_ACCOUNT_NOT_CONFIGURED": "The realized foreign-exchange gain and loss accounts are not set. Set them in Default accounts first.",
   "errors.WAREHOUSE_REQUIRED": "Select a warehouse when a line is linked to an inventory item.",
   "errors.INVALID_WAREHOUSE": "The selected warehouse is inactive or belongs to another company.",
   "errors.INVALID_INVENTORY_ITEM": "The selected inventory item is inactive or belongs to another company.",
