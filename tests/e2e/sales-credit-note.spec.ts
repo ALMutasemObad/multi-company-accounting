@@ -223,15 +223,16 @@ test("refuses a credit note without its original invoice, drafts a partial one, 
   await dialog.getByLabel("Unit price", { exact: true }).fill("100");
   await pickReference(page, "Revenue account", "E2E-CN-REV — E2E-CN Revenue");
 
-  // Without the original invoice the form refuses locally and sends nothing.
-  // (The required combobox blocks the submit natively, so the form's own
-  // "Choose the original invoice." message never gets to render.)
+  // Without the original invoice the form refuses locally with its own
+  // translated message (task 150, #378) and sends nothing.
   await dialog.getByRole("button", { name: "Save the draft" }).click();
   await expect(dialog.getByRole("heading", { name: "New credit note" })).toBeVisible();
+  await expect(dialog.getByRole("alert")).toContainText("Choose the original invoice.");
   expect(createBody).toBeNull();
   expect(mutations).toEqual([]);
 
   // The fully credited invoice is listed but cannot be picked again.
+  await dialog.getByRole("combobox", { name: "Original invoice *", exact: true }).click();
   await expect(page.getByRole("option", { name: /SINV-E2E-0001/u })).toBeVisible();
   await expect(page.getByRole("option", { name: /SINV-E2E-0002/u })).toBeDisabled();
   await page.getByRole("option", { name: /SINV-E2E-0001/u }).click();
