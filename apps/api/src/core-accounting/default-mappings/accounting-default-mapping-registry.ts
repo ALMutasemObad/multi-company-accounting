@@ -65,6 +65,9 @@ export const activeAccountingDefaultMappingKeys: readonly AccountingDefaultMappi
   "INVENTORY_GAIN",
   "INVENTORY_LOSS",
   "INVENTORY_OPENING_EQUITY",
+  // ADR-023 ADM-5B: realized FX gain and loss on settled receipts and payments.
+  "REALIZED_FX_GAIN",
+  "REALIZED_FX_LOSS",
 ];
 
 const rulesByKey = new Map(accountingDefaultMappingRules.map((rule) => [rule.key, rule]));
