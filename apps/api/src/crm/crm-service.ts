@@ -276,7 +276,8 @@ export class CrmService {
   } | {
     version: number;
     mode: "NEW";
-    receivableAccountId: bigint;
+    /** ADR-023 ADM-4: left out, the new customer gets the company default account. */
+    receivableAccountId?: bigint | undefined;
     nameAr: string;
     nameEn?: string | null | undefined;
     phone?: string | null | undefined;
@@ -289,7 +290,7 @@ export class CrmService {
       const customer = input.mode === "EXISTING"
         ? await this.customers.findActiveCustomer(tx, context.companyId, input.customerId)
         : await this.customerProvisioning.provisionCustomer(tx, context, {
-          receivableAccountId: input.receivableAccountId,
+          ...(input.receivableAccountId !== undefined ? { receivableAccountId: input.receivableAccountId } : {}),
           nameAr: input.nameAr.trim(),
           nameEn: input.nameEn?.trim() || null,
           phone: input.phone?.trim() || lead.phone,

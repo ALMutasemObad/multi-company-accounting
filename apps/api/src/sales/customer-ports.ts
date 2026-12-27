@@ -58,7 +58,10 @@ export type CrmCustomerOptionReference = CrmCustomerReference & {
   nameEn: string | null;
 };
 
-export type CrmCustomerProvisioningInput = Omit<CustomerInput, "addresses">;
+/** ADR-023 ADM-4: CRM conversion may leave the account out to use the company default. */
+export type CrmCustomerProvisioningInput = Omit<CustomerInput, "addresses" | "receivableAccountId"> & {
+  receivableAccountId?: bigint | undefined;
+};
 
 export interface CrmCustomerQueryPort {
   findActiveCustomer(
