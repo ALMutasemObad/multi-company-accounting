@@ -22,6 +22,20 @@ const posContext = { userId: "1", companyId: "1" };
 
 const isoDay = (date: Date) => date.toISOString().slice(0, 10);
 
+// The cashier screen dates documents in the company's local day, not UTC, so
+// derive "today" and its month in the mocked company's timezone; a UTC date
+// disagrees for the hours after company-local midnight.
+const companyDay = (instant = new Date()) => {
+  const parts = new Intl.DateTimeFormat("en-US-u-ca-iso8601-nu-latn", {
+    timeZone: e2eCompany.timezone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(instant);
+  const value = (type: "year" | "month" | "day") => parts.find((part) => part.type === type)?.value;
+  return `${value("year")}-${value("month")}-${value("day")}`;
+};
+
 async function chooseContextValue(page: Page, label: string) {
   const dialog = page.getByRole("dialog", { name: "Prepare sale session" });
   await dialog.getByRole("button", { name: `Change ${label}` }).click();
@@ -32,9 +46,8 @@ async function chooseContextValue(page: Page, label: string) {
 }
 
 test("POS return submits once and keeps the reviewed cashier session", async ({ page }) => {
-  // The app dates a return in the company's time zone (Asia/Riyadh), which is a day ahead
-  // of UTC from 21:00 UTC, so "today" and its month come from that zone.
-  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Riyadh", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+  const now = new Date();
+  const today = companyDay(now);
   const [year, month] = today.split("-").map(Number) as [number, number];
   const periodStart = isoDay(new Date(Date.UTC(year, month - 1, 1)));
   const periodEnd = isoDay(new Date(Date.UTC(year, month, 0)));
