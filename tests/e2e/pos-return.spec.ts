@@ -32,10 +32,12 @@ async function chooseContextValue(page: Page, label: string) {
 }
 
 test("POS return submits once and keeps the reviewed cashier session", async ({ page }) => {
-  const now = new Date();
-  const today = isoDay(now);
-  const periodStart = isoDay(new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)));
-  const periodEnd = isoDay(new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 0)));
+  // The app dates a return in the company's time zone (Asia/Riyadh), which is a day ahead
+  // of UTC from 21:00 UTC, so "today" and its month come from that zone.
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Riyadh", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+  const [year, month] = today.split("-").map(Number) as [number, number];
+  const periodStart = isoDay(new Date(Date.UTC(year, month - 1, 1)));
+  const periodEnd = isoDay(new Date(Date.UTC(year, month, 0)));
 
   const references: Record<string, Record<string, unknown>> = {
     warehouseId: { id: "101", code: "WH-000001", nameAr: "المستودع الرئيسي", nameEn: "Main warehouse" },
