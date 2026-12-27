@@ -39,6 +39,27 @@ export class ApprovalError extends Error {
 }
 
 type Person = Pick<User, "id" | "displayName">;
+
+export type ApprovalRequestStatus = "PENDING" | "APPROVED" | "REJECTED" | "CANCELLED";
+export type ApprovalRequestCounts = {
+  counts: Record<ApprovalRequestStatus, number>;
+  total: number;
+};
+
+const APPROVAL_STATUSES: ApprovalRequestStatus[] = ["PENDING", "APPROVED", "REJECTED", "CANCELLED"];
+
+// ADR-134: the list and the counts share one scope builder so the badge can
+// never see a wider or narrower set than the tab it labels.
+function approvalScopeWhere(context: ActorContext, input: {
+  subjectType?: SupportedApprovalSubjectType | undefined;
+  subjectId?: string | undefined;
+}) {
+  return {
+    companyId: context.companyId,
+    ...(input.subjectType ? { subjectType: input.subjectType } : {}),
+    ...(input.subjectId ? { subjectId: input.subjectId } : {}),
+  };
+}
 type DecisionView = ApprovalDecision & { actor: Person };
 type ApprovalRequestView = ApprovalRequest & {
   requestedBy: Person;
@@ -96,10 +117,8 @@ export class ApprovalService {
     subjectId?: string | undefined;
   }) {
     const where = {
-      companyId: context.companyId,
+      ...approvalScopeWhere(context, input),
       ...(input.status ? { status: input.status } : {}),
-      ...(input.subjectType ? { subjectType: input.subjectType } : {}),
-      ...(input.subjectId ? { subjectId: input.subjectId } : {}),
     };
     return this.prisma.$transaction(async (tx) => {
       const [rows, total] = await Promise.all([
@@ -122,6 +141,23 @@ export class ApprovalService {
         },
       };
     }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
+  }
+
+  // ADR-134: one groupBy over the list scope, zero-filled for every status.
+  async counts(context: ActorContext, input: {
+    subjectType?: SupportedApprovalSubjectType | undefined;
+    subjectId?: string | undefined;
+  }): Promise<ApprovalRequestCounts> {
+    const grouped = await this.prisma.approvalRequest.groupBy({
+      by: ["status"],
+      where: approvalScopeWhere(context, input),
+      _count: { _all: true },
+    });
+    const counts = Object.fromEntries(
+      APPROVAL_STATUSES.map((status) => [status, 0]),
+    ) as Record<ApprovalRequestStatus, number>;
+    for (const row of grouped) counts[row.status as ApprovalRequestStatus] = row._count._all;
+    return { counts, total: APPROVAL_STATUSES.reduce((sum, status) => sum + counts[status], 0) };
   }
 
   async get(context: ActorContext, publicId: string) {
