@@ -2,7 +2,7 @@ openapi: 3.1.0
 jsonSchemaDialect: https://json-schema.org/draft/2020-12/schema
 info:
   title: Core Accounting MVP API
-  version: 1.107.0
+  version: 1.108.0
   description: 'مواصفات REST API للنواة المحاسبية القابلة للتوسع.
 
 
@@ -26819,14 +26819,13 @@ components:
       type: object
       additionalProperties: false
       required:
-      - receivableAccountId
       - nameAr
       properties:
         receivableAccountId:
           type: string
           pattern: ^[1-9][0-9]*$
           example: '1001'
-          description: معرّف BIGINT يُنقل كنص لتجنب فقدان الدقة في JavaScript.
+          description: حساب الذمم للعميل. إن حُذف يستخدم الحساب الافتراضي للشركة CUSTOMER_RECEIVABLE_DEFAULT (ADR-023 ADM-4)، ويُرفض الإنشاء بـACCOUNTING_DEFAULT_MAPPING_REQUIRED إن لم يكن مضبوطًا.
         nameAr:
           type: string
           x-trim: true
@@ -26950,14 +26949,13 @@ components:
       type: object
       additionalProperties: false
       required:
-      - payableAccountId
       - nameAr
       properties:
         payableAccountId:
           type: string
           pattern: ^[1-9][0-9]*$
           example: '1001'
-          description: معرّف BIGINT يُنقل كنص لتجنب فقدان الدقة في JavaScript.
+          description: حساب الذمم للمورد. إن حُذف يستخدم الحساب الافتراضي للشركة SUPPLIER_PAYABLE_DEFAULT (ADR-023 ADM-4)، ويُرفض الإنشاء بـACCOUNTING_DEFAULT_MAPPING_REQUIRED إن لم يكن مضبوطًا.
         nameAr:
           type: string
           x-trim: true
