@@ -10,6 +10,7 @@ import { Fragment,
   useEffect,
   useState } from "react";
 import { api,
+  ApiError,
   downloadFile } from "./api";
 import { formatMoney } from "./domain";
 import { currentYearRange,
@@ -50,6 +51,13 @@ type Tab = "cash" | "tax" | "costCenters" | "trial" | "journal" | "ledger" | "po
 const reportTabOrder: readonly Tab[] = ["cash", "tax", "costCenters", "trial", "journal", "ledger", "position", "income"];
 const reportTabId = (tab: Tab) => `reports-tab-${tab}`;
 const reportPanelId = "reports-panel";
+
+
+export async function runReportExport(download: () => Promise<void>, exportErrorMessage: string, setError: (message: string) => void) {
+  setError("");
+  try { await download(); }
+  catch (cause) { setError(cause instanceof ApiError ? cause.message : exportErrorMessage); }
+}
 
 export function ReportsPage({ canViewFinancialReports = true, canManageInventoryCounts = false, canExportInventoryCountExcel = false, canFilterBranches = false }: { canViewFinancialReports?: boolean; canManageInventoryCounts?: boolean; canExportInventoryCountExcel?: boolean; canFilterBranches?: boolean }) {
   const { locale } = useI18n();
@@ -153,7 +161,7 @@ export function ReportsPage({ canViewFinancialReports = true, canManageInventory
   function applyFilters() { setJournalPage(1); setStatementPage(1); setApplied({ dateFrom, dateTo, compareEnabled, compareDateFrom, compareDateTo, includeZeroBalances, taxStatus, costCenterId, journalDocumentType, journalStatus, journalAccountId, journalSearch: journalSearch.trim(), statementSubjectType, statementSubjectId, branchId }); }
   async function exportTrialBalance(format: "csv" | "xlsx" | "pdf") {
     const query = withBranch(rangeQuery(applied), applied.branchId);
-    await downloadFile(`/reports/trial-balance/export/${format}?${query}`, `trial-balance-${applied.dateFrom}-${applied.dateTo}.${format}`);
+    await runReportExport(() => downloadFile(`/reports/trial-balance/export/${format}?${query}`, `trial-balance-${applied.dateFrom}-${applied.dateTo}.${format}`), reportLabels.exportError, setError);
   }
   async function openLedger(accountId: string, scopedCostCenterId?: string) {
     setLedgerLoading(true); setError("");
@@ -177,7 +185,7 @@ export function ReportsPage({ canViewFinancialReports = true, canManageInventory
     }
     if (!isPosition) withBranch(query, applied.branchId);
     const name = isPosition ? "financial-position" : "income-statement";
-    await downloadFile(`/reports/${name}/${format}?${query}`, `${name}.${format}`);
+    await runReportExport(() => downloadFile(`/reports/${name}/${format}?${query}`, `${name}.${format}`), reportLabels.exportError, setError);
   }
   async function exportJournal() {
     const query = new URLSearchParams({ dateFrom: applied.dateFrom, dateTo: applied.dateTo });
@@ -186,26 +194,26 @@ export function ReportsPage({ canViewFinancialReports = true, canManageInventory
     if (applied.journalAccountId) query.set("accountId", applied.journalAccountId);
     if (applied.journalSearch) query.set("search", applied.journalSearch);
     withBranch(query, applied.branchId);
-    await downloadFile(`/reports/journal/csv?${query}`, `journal-report-${applied.dateFrom}-${applied.dateTo}.csv`);
+    await runReportExport(() => downloadFile(`/reports/journal/csv?${query}`, `journal-report-${applied.dateFrom}-${applied.dateTo}.csv`), reportLabels.exportError, setError);
   }
   async function exportAccountStatement(format: "csv" | "xlsx" | "pdf") {
     if (!applied.statementSubjectId) return;
     const query = accountStatementQuery({ subjectType: applied.statementSubjectType, subjectId: applied.statementSubjectId, dateFrom: applied.dateFrom, dateTo: applied.dateTo });
     withBranch(query, applied.branchId);
-    await downloadFile(`/reports/ledger/${format}?${query}`, `account-statement-${applied.dateFrom}-${applied.dateTo}.${format}`);
+    await runReportExport(() => downloadFile(`/reports/ledger/${format}?${query}`, `account-statement-${applied.dateFrom}-${applied.dateTo}.${format}`), reportLabels.exportError, setError);
   }
   async function exportCashFlow(format: "csv" | "xlsx" | "pdf") {
-    await downloadFile(`/reports/cash-flow/export/${format}?${rangeQuery(applied)}`, `cash-flow-${applied.dateFrom}-${applied.dateTo}.${format}`);
+    await runReportExport(() => downloadFile(`/reports/cash-flow/export/${format}?${rangeQuery(applied)}`, `cash-flow-${applied.dateFrom}-${applied.dateTo}.${format}`), reportLabels.exportError, setError);
   }
   async function exportTaxSummary(format: "csv" | "xlsx" | "pdf") {
     const parameters = new URLSearchParams({ dateFrom: applied.dateFrom, dateTo: applied.dateTo });
     if (applied.taxStatus) parameters.set("status", applied.taxStatus);
-    await downloadFile(`/reports/tax-summary/export/${format}?${parameters}`, `tax-summary-${applied.dateFrom}-${applied.dateTo}.${format}`);
+    await runReportExport(() => downloadFile(`/reports/tax-summary/export/${format}?${parameters}`, `tax-summary-${applied.dateFrom}-${applied.dateTo}.${format}`), reportLabels.exportError, setError);
   }
   async function exportCostCenterActivity(format: "csv" | "xlsx" | "pdf") {
     const parameters = new URLSearchParams({ dateFrom: applied.dateFrom, dateTo: applied.dateTo });
     if (applied.costCenterId) parameters.set("costCenterId", applied.costCenterId);
-    await downloadFile(`/reports/cost-centers/export/${format}?${parameters}`, `cost-center-activity-${applied.dateFrom}-${applied.dateTo}.${format}`);
+    await runReportExport(() => downloadFile(`/reports/cost-centers/export/${format}?${parameters}`, `cost-center-activity-${applied.dateFrom}-${applied.dateTo}.${format}`), reportLabels.exportError, setError);
   }
 
   function moveTabFocus(event: KeyboardEvent<HTMLButtonElement>, current: Tab) {
