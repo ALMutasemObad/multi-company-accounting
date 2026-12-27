@@ -339,6 +339,7 @@ export const localeDictionary = {
   "crm.mode.NEW": "إنشاء عميل جديد",
   "crm.customer": "العميل",
   "crm.receivableAccountId": "معرف حساب الذمم المدينة",
+  "crm.defaultReceivableNote": "يُسجَّل العميل الجديد على الحساب الافتراضي لذمم العملاء، ويمكن تغييره لاحقًا من شاشة العملاء.",
   "crm.customerNameAr": "اسم العميل العربي",
   "crm.customerNameEn": "اسم العميل الإنجليزي",
   "crm.status.NEW": "جديد",
