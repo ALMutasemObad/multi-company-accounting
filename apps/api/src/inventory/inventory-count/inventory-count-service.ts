@@ -589,7 +589,11 @@ export class InventoryCountService {
     );
   }
 
-  async addEntry(context: ActorContext, sessionId: bigint, input: CountEntryInput) {
+  // ADR-161: revealVariance is false for a counter without
+  // inventory_counts.manage, so the entry result hides the variance and the
+  // counter cannot work the book quantity back from their own total.
+  async addEntry(context: ActorContext, sessionId: bigint, input: CountEntryInput, options: { revealVariance?: boolean } = {}) {
+    const revealVariance = options.revealVariance ?? true;
     const quantity = parseEntryQuantity(input.quantity);
     const locationReference = trimmed(input.locationReference, 200);
     const note = trimmed(input.note, 500);
@@ -610,7 +614,7 @@ export class InventoryCountService {
           if (existing.sessionId !== sessionId || existing.line.inventoryItemId !== input.inventoryItemId || !existing.quantity.equals(quantity) || existing.locationReference !== locationReference || existing.note !== note) {
             throw new InventoryCountError("IDEMPOTENCY_MISMATCH");
           }
-          return this.entryResult(tx, context, sessionId, existing.lineId, true);
+          return this.entryResult(tx, context, sessionId, existing.lineId, true, revealVariance);
         }
         let line = await tx.stockCountLine.findFirst({
           where: { companyId: context.companyId, sessionId, inventoryItemId: input.inventoryItemId },
@@ -662,7 +666,7 @@ export class InventoryCountService {
             version: { increment: 1 },
           },
         });
-        return this.entryResult(tx, context, sessionId, locked.id, false);
+        return this.entryResult(tx, context, sessionId, locked.id, false, revealVariance);
       },
     );
   }
@@ -1045,14 +1049,14 @@ export class InventoryCountService {
     return user.displayName;
   }
 
-  private async entryResult(tx: Prisma.TransactionClient, context: ActorContext, sessionId: bigint, lineId: bigint, duplicate: boolean) {
+  private async entryResult(tx: Prisma.TransactionClient, context: ActorContext, sessionId: bigint, lineId: bigint, duplicate: boolean, revealVariance = true) {
     const line = await tx.stockCountLine.findFirstOrThrow({ where: { id: lineId, companyId: context.companyId, sessionId } });
     return {
       duplicate,
       line: {
         id: line.id.toString(), inventoryItemId: line.inventoryItemId.toString(), code: line.itemCodeSnapshot,
         title: line.itemTitleSnapshot, countedQuantity: line.countedQuantity?.toString() ?? null,
-        varianceQuantity: line.varianceQuantity?.toString() ?? null, version: line.version,
+        varianceQuantity: revealVariance ? line.varianceQuantity?.toString() ?? null : null, version: line.version,
       },
     };
   }
