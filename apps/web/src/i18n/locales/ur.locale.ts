@@ -5177,6 +5177,7 @@ export const localeDictionary = {
   "errors.EMPTY_IMPORT_FILE": "درآمد فائل خالی ہے۔",
   "errors.EMPTY_SUBJECT": "سائن ان فراہم کنندہ سے اکاؤنٹ شناخت خالی ہے۔",
   "errors.EMPTY_WAREHOUSE": "گودام خالی ہے؛ گننے کے لیے کوئی شے نہیں ہے۔",
+  "errors.EMPTY_COUNT_SCOPE": "اس مقام یا ریک میں گننے کے لیے کوئی فعال شے نہیں ہے۔ اشیاء کے طے شدہ مقامات جانچیں۔",
   "errors.ENTRY_ALREADY_REVERSED": "اندراج پہلے سے واپس ہو چکا ہے۔",
   "errors.ENTRY_LIMIT_EXCEEDED": "اندراجات کی تعداد اجازت شدہ حد سے زیادہ ہے۔",
   "errors.EXTERNAL_IDENTITY_EXISTS": "بیرونی شناخت پہلے سے اکاؤنٹ سے منسلک ہے۔",

@@ -5177,6 +5177,7 @@ export const localeDictionary = {
   "errors.EMPTY_IMPORT_FILE": "आयात फ़ाइल खाली है।",
   "errors.EMPTY_SUBJECT": "साइन-इन प्रदाता से खाता पहचानकर्ता खाली है।",
   "errors.EMPTY_WAREHOUSE": "गोदाम खाली है; गिनने के लिए कोई वस्तु नहीं है।",
+  "errors.EMPTY_COUNT_SCOPE": "इस स्थान या रैक में गिनने के लिए कोई सक्रिय वस्तु नहीं है। वस्तुओं के डिफ़ॉल्ट स्थान जाँचें।",
   "errors.ENTRY_ALREADY_REVERSED": "प्रविष्टि पहले से उलटी जा चुकी है।",
   "errors.ENTRY_LIMIT_EXCEEDED": "प्रविष्टियों की संख्या अनुमत सीमा से अधिक है।",
   "errors.EXTERNAL_IDENTITY_EXISTS": "बाहरी पहचान पहले से खाते से जुड़ी है।",

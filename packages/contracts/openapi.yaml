@@ -2,7 +2,7 @@ openapi: 3.1.0
 jsonSchemaDialect: https://json-schema.org/draft/2020-12/schema
 info:
   title: Core Accounting MVP API
-  version: 1.108.0
+  version: 1.109.0
   description: 'مواصفات REST API للنواة المحاسبية القابلة للتوسع.
 
 
@@ -29857,6 +29857,16 @@ components:
         warehouseId: { type: string, pattern: '^[1-9][0-9]*$' }
         countDate: { type: string, format: date }
         snapshotAt: { type: string, format: date-time }
+        scope:
+          description: ADR-160. null لجرد المستودع كله.
+          oneOf:
+          - type: object
+            additionalProperties: false
+            required: [location, shelf]
+            properties:
+              location: { type: [string, 'null'], maxLength: 300 }
+              shelf: { type: [string, 'null'], maxLength: 120 }
+          - { type: 'null' }
         status: { $ref: '#/components/schemas/InventoryCountStatus' }
         version: { type: integer, minimum: 0 }
         cutoff:
@@ -29945,6 +29955,15 @@ components:
               inventoryItemId: { type: string, pattern: '^[1-9][0-9]*$' }
               location: { type: [string, 'null'], x-trim: true, maxLength: 300 }
               shelf: { type: [string, 'null'], x-trim: true, maxLength: 120 }
+        scope:
+          description: ADR-160. يحصر الجرد في موقع و/أو رف. الصنف يدخل إن طابق موقعه ورفه (المرسلان في الطلب ثم الموقع الافتراضي) كل حقل مضبوط. الحقلان فارغان أو غائبان = جرد المستودع كله.
+          oneOf:
+          - type: object
+            additionalProperties: false
+            properties:
+              location: { type: [string, 'null'], x-trim: true, maxLength: 300 }
+              shelf: { type: [string, 'null'], x-trim: true, maxLength: 120 }
+          - { type: 'null' }
     InventoryCountLine:
       type: object
       additionalProperties: false
