@@ -2,6 +2,7 @@ import { ensureHeadOfficeBranch } from "../src/branches/branch-reference.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createDatabase } from "../src/database.js";
 import { InventoryCountService } from "../src/inventory/inventory-count/inventory-count-service.js";
+import { countScopeText } from "../src/inventory/inventory-count/inventory-count-report.js";
 
 const enabled = process.env.RUN_DB_TESTS === "true" && Boolean(process.env.DATABASE_URL);
 const prisma = enabled ? createDatabase(process.env.DATABASE_URL!) : null;
@@ -66,6 +67,9 @@ describe.runIf(enabled)("partial-scope stock counts (ADR-160) with MariaDB", () 
     expect(await codesOf(session.id)).toEqual({ total: 2, codes: ["IT-PCS-A", "IT-PCS-C"] });
     const read = await service.getSession(context(), BigInt(session.id));
     expect(read.scope).toEqual({ location: "IT-PCS-HALL-A", shelf: null });
+    const report = await service.report(context(), BigInt(session.id), "uncounted");
+    expect(report.session.scope).toEqual({ location: "IT-PCS-HALL-A", shelf: null });
+    expect(countScopeText(report.session.scope)).toBe("الموقع: IT-PCS-HALL-A");
   });
 
   it("location and shelf together narrow to both, and a shelf alone matches across locations", async () => {
@@ -100,6 +104,9 @@ describe.runIf(enabled)("partial-scope stock counts (ADR-160) with MariaDB", () 
       warehouseId, countDate: new Date("2026-12-28"), scope: { location: "  ", shelf: null },
     }, key());
     expect(session.scope).toBeNull();
+    expect((await service.report(context(), BigInt(session.id), "uncounted")).session.scope).toBeNull();
+    expect(countScopeText(null)).toBe("المستودع كله");
+    expect(countScopeText({ location: "IT-PCS-HALL-A", shelf: "IT-PCS-A-01" })).toBe("الموقع: IT-PCS-HALL-A · الرف: IT-PCS-A-01");
     const { codes } = await codesOf(session.id);
     expect(codes.filter((code) => code.startsWith("IT-PCS-"))).toEqual(["IT-PCS-A", "IT-PCS-B", "IT-PCS-C", "IT-PCS-D"]);
     const dLine = (await service.listLines(context(), BigInt(session.id), { page: 1, pageSize: 10, search: "IT-PCS-D" })).data[0];

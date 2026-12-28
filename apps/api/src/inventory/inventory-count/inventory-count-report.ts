@@ -4,6 +4,8 @@ import type { TabularRows } from "../../document-output-kernel/model.js";
 export type InventoryCountReport = {
   session: {
     id: string; countDate: string; status: string; warehouse: { code: string; nameAr: string };
+    /** ADR-160: null for a whole-warehouse count. */
+    scope?: { location: string | null; shelf: string | null } | null;
     cutoff: { receiptNumber: string | null; issueNumber: string | null };
     committee: Array<{ name: string; role: string | null }>;
     approvedByName: string | null; approvedAt: string | null;
@@ -34,11 +36,19 @@ const reasonLabel = (value: string) => {
   return code === "OTHER" && details.length ? `${label}: ${details.join(":").trim()}` : label;
 };
 
+/** ADR-160: how a count's scope reads on its printed and exported record. */
+export function countScopeText(scope: InventoryCountReport["session"]["scope"]): string {
+  if (!scope || (scope.location === null && scope.shelf === null)) return "المستودع كله";
+  return [scope.location === null ? null : `الموقع: ${scope.location}`, scope.shelf === null ? null : `الرف: ${scope.shelf}`]
+    .filter((part): part is string => part !== null).join(" · ");
+}
+
 export function inventoryCountReportXlsx(report: InventoryCountReport, selection: "counted" | "uncounted" = "counted") {
   const rows: TabularRows = [
     [{ value: selection === "counted" ? "محضر جرد وتسوية فروقات المخزون" : "الأصناف التي لم تُجرد بعد", style: 1 }],
     [{ value: "المستودع", style: 3 }, { value: `${report.session.warehouse.code} - ${report.session.warehouse.nameAr}` }],
     [{ value: "تاريخ الجرد", style: 3 }, { value: report.session.countDate }, { value: "الحالة", style: 3 }, { value: report.session.status }],
+    [{ value: "نطاق الجرد", style: 3 }, { value: protectSpreadsheetFormula(countScopeText(report.session.scope)) }],
     [{ value: "العناوين المجرودة", style: 3 }, { value: String(report.session.summary.counted), numeric: true }, { value: "النسخ المجرودة", style: 3 }, { value: report.session.summary.countedCopies, numeric: true }],
     [{ value: "العناوين المتبقية", style: 3 }, { value: String(report.session.summary.remaining), numeric: true }, { value: "إجمالي العناوين", style: 3 }, { value: String(report.session.summary.total), numeric: true }],
     [{ value: "آخر سند إدخال حتى تاريخ الجرد", style: 3 }, { value: report.session.cutoff.receiptNumber ?? "لا يوجد" }, { value: "آخر سند صرف حتى تاريخ الجرد", style: 3 }, { value: report.session.cutoff.issueNumber ?? "لا يوجد" }],
