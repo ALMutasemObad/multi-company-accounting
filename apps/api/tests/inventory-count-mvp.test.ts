@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { Prisma, type PrismaClient } from "@prisma/client";
 import express, { type ErrorRequestHandler } from "express";
 import request from "supertest";
-import type { AuthService } from "../src/auth/auth-service.js";
+import { AuthError, type AuthService } from "../src/auth/auth-service.js";
 import {
   InventoryCountError,
   InventoryCountService,
@@ -429,5 +429,63 @@ describe("inventory count MVP", () => {
     expect(inventoryCount.submit).toHaveBeenCalledWith(context, 90n, 0);
     expect(inventoryCount.approve).toHaveBeenCalledWith(context, 90n, 1, "مدير المكتبة");
     expect(authorize).toHaveBeenCalledWith(expect.objectContaining({ permission: "inventory_counts.manage", requireCsrf: true }));
+  });
+});
+
+describe("blind counting (ADR-161)", () => {
+  const entryService = () => {
+    const line = { id: 4n, inventoryItemId: 5n, itemCodeSnapshot: "BK-5", itemTitleSnapshot: "كتاب", countedQuantity: new Prisma.Decimal(10), bookQuantity: new Prisma.Decimal(20), varianceQuantity: new Prisma.Decimal(-10), version: 1 };
+    return buildService({
+      stockCountSession: { findFirst: vi.fn().mockResolvedValue({ status: "DRAFT" }) },
+      stockCountEntry: { findFirst: vi.fn().mockResolvedValue(null), create: vi.fn().mockResolvedValue({ id: 8n }) },
+      stockCountLine: { findFirst: vi.fn().mockResolvedValue(line), findFirstOrThrow: vi.fn().mockResolvedValue({ ...line, countedQuantity: new Prisma.Decimal(12), varianceQuantity: new Prisma.Decimal(-8) }), update: vi.fn().mockResolvedValue({ id: 4n }) },
+      user: { findUnique: vi.fn().mockResolvedValue({ displayName: "سارة" }) },
+    });
+  };
+
+  it("hides the variance from a counter's entry result but keeps it for managers", async () => {
+    const blind = await entryService().addEntry(context, 20n, { inventoryItemId: 5n, quantity: "2", entryKey: "blind-entry-001" }, { revealVariance: false });
+    expect(blind.line).toMatchObject({ countedQuantity: "12", varianceQuantity: null });
+    const managed = await entryService().addEntry(context, 20n, { inventoryItemId: 5n, quantity: "2", entryKey: "blind-entry-002" });
+    expect(managed.line).toMatchObject({ countedQuantity: "12", varianceQuantity: "-8" });
+  });
+
+  const entryApp = (managePermission: "granted" | "forbidden" | "unauthenticated") => {
+    const authorize = vi.fn(async (input: { permission: string }) => {
+      if (input.permission !== "inventory_counts.manage" || managePermission === "granted") return context;
+      throw new AuthError(managePermission === "forbidden" ? "FORBIDDEN" : "UNAUTHENTICATED");
+    });
+    const addEntry = vi.fn().mockResolvedValue({ duplicate: false, line: { id: "4", varianceQuantity: null } });
+    const app = express();
+    app.use(express.json());
+    app.use(createInventoryMovementRouter(
+      { authorize } as unknown as AuthService,
+      { inventoryCount: { addEntry } } as unknown as InventoryMovementService,
+    ));
+    app.use(((error, _request, response, _next) => {
+      response.status(error instanceof AuthError ? 401 : 500).json({ code: "TEST_ERROR", error: String(error) });
+    }) satisfies ErrorRequestHandler);
+    const post = () => request(app)
+      .post("/inventory-count-sessions/90/entries")
+      .set("Cookie", "sid=session-token")
+      .set("X-CSRF-Token", "csrf-token")
+      .send({ inventoryItemId: "5", quantity: "2", entryKey: "blind-entry-003" });
+    return { post, authorize, addEntry };
+  };
+
+  it("asks the service to hide the variance when the counter cannot manage counts", async () => {
+    const { post, authorize, addEntry } = entryApp("forbidden");
+    expect((await post()).status).toBe(201);
+    expect(authorize).toHaveBeenCalledWith(expect.objectContaining({ permission: "inventory_counts.enter", requireCsrf: true }));
+    expect(addEntry).toHaveBeenCalledWith(context, 90n, expect.objectContaining({ inventoryItemId: 5n }), { revealVariance: false });
+  });
+
+  it("reveals the variance to a count manager and does not swallow other auth failures", async () => {
+    const granted = entryApp("granted");
+    expect((await granted.post()).status).toBe(201);
+    expect(granted.addEntry).toHaveBeenCalledWith(context, 90n, expect.anything(), { revealVariance: true });
+    const lapsed = entryApp("unauthenticated");
+    expect((await lapsed.post()).status).toBe(401);
+    expect(lapsed.addEntry).not.toHaveBeenCalled();
   });
 });

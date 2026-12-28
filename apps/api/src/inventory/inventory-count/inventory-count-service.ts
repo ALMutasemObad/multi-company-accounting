@@ -7,11 +7,13 @@ import { normalizeBarcodeLookup } from "../barcode-codec.js";
 import { appendAudit } from "../../audit/prisma-audit-append-adapter.js";
 import { lineAwaitsRecount, lineNeedsRecount, parseRecountThreshold, pendingRecountSql } from "./count-recount.js";
 import { resolveCountBinLocation } from "../bin-locations/bin-location-rules.js";
+import { itemInCountScope, normalizeCountScope } from "./count-scope.js";
 
 export type InventoryCountErrorReason =
   | "NOT_FOUND"
   | "WAREHOUSE_INACTIVE"
   | "EMPTY_WAREHOUSE"
+  | "EMPTY_COUNT_SCOPE"
   | "INVALID_COMMITTEE"
   | "INVALID_COUNT"
   | "INVALID_VARIANCE_REASON"
@@ -45,6 +47,7 @@ export type CreateInventoryCountInput = {
   countDate: Date;
   committee?: CommitteeMemberInput[] | undefined;
   locations?: CountLocationInput[] | undefined;
+  scope?: { location?: string | null | undefined; shelf?: string | null | undefined } | null | undefined;
 };
 export type BulkCountRow = {
   lineId: bigint;
@@ -131,6 +134,8 @@ const sessionSelect = {
   warehouseId: true,
   countDate: true,
   snapshotAt: true,
+  scopeLocation: true,
+  scopeShelf: true,
   status: true,
   version: true,
   lastReceiptMovementId: true,
@@ -153,6 +158,11 @@ const toSessionDto = (session: Prisma.StockCountSessionGetPayload<{ select: type
   warehouseId: session.warehouseId.toString(),
   countDate: session.countDate.toISOString().slice(0, 10),
   snapshotAt: session.snapshotAt.toISOString(),
+  // ADR-160: null for a whole-warehouse count.
+  scope: session.scopeLocation === null && session.scopeShelf === null ? null : {
+    location: session.scopeLocation,
+    shelf: session.scopeShelf,
+  },
   status: session.status,
   version: session.version,
   cutoff: {
@@ -367,11 +377,13 @@ export class InventoryCountService {
         shelf: trimmed(value.shelf, 120),
       });
     }
+    const scope = normalizeCountScope(input.scope);
     const fingerprint = JSON.stringify({
       warehouseId: input.warehouseId.toString(),
       countDate: input.countDate.toISOString().slice(0, 10),
       committee: [...committee].sort((a, b) => `${a.name}\u0000${a.role}`.localeCompare(`${b.name}\u0000${b.role}`)),
       locations: [...locations.entries()].sort(([a], [b]) => numericBigIntSort(BigInt(a), BigInt(b))),
+      ...(scope ? { scope } : {}),
     });
     return this.idempotency.execute(
       {
@@ -414,6 +426,12 @@ export class InventoryCountService {
           (itemId) => !items.some((item) => item.id.toString() === itemId),
         );
         if (unknownLocation) throw new InventoryCountError("NOT_FOUND");
+        // ADR-160: a partial count keeps only the items whose own location
+        // and shelf (request first, then bin location) match the scope.
+        const countedItems = scope
+          ? items.filter((item) => itemInCountScope(scope, locations.get(item.id.toString()), binLocationByItemId.get(item.id.toString())))
+          : items;
+        if (countedItems.length === 0) throw new InventoryCountError("EMPTY_COUNT_SCOPE");
         const movementBase = {
           companyId: context.companyId,
           movementDate: { lte: input.countDate },
@@ -436,6 +454,8 @@ export class InventoryCountService {
             warehouseId: input.warehouseId,
             countDate: input.countDate,
             snapshotAt: new Date(),
+            scopeLocation: scope?.location ?? null,
+            scopeShelf: scope?.shelf ?? null,
             createdById: context.userId,
             lastReceiptMovementId: receipt?.id ?? null,
             lastReceiptMovementNumber: receipt?.movementNumber ?? null,
@@ -445,7 +465,7 @@ export class InventoryCountService {
               create: committee.map((member) => ({ memberName: member.name, memberRole: member.role })),
             },
             lines: {
-              create: items.map((item) => {
+              create: countedItems.map((item) => {
                 const balance = balancesByItemId.get(item.id.toString());
                 const location = locations.get(item.id.toString());
                 const resolved = resolveCountBinLocation(location, binLocationByItemId.get(item.id.toString()), warehouse.address);
@@ -589,7 +609,11 @@ export class InventoryCountService {
     );
   }
 
-  async addEntry(context: ActorContext, sessionId: bigint, input: CountEntryInput) {
+  // ADR-161: revealVariance is false for a counter without
+  // inventory_counts.manage, so the entry result hides the variance and the
+  // counter cannot work the book quantity back from their own total.
+  async addEntry(context: ActorContext, sessionId: bigint, input: CountEntryInput, options: { revealVariance?: boolean } = {}) {
+    const revealVariance = options.revealVariance ?? true;
     const quantity = parseEntryQuantity(input.quantity);
     const locationReference = trimmed(input.locationReference, 200);
     const note = trimmed(input.note, 500);
@@ -610,7 +634,7 @@ export class InventoryCountService {
           if (existing.sessionId !== sessionId || existing.line.inventoryItemId !== input.inventoryItemId || !existing.quantity.equals(quantity) || existing.locationReference !== locationReference || existing.note !== note) {
             throw new InventoryCountError("IDEMPOTENCY_MISMATCH");
           }
-          return this.entryResult(tx, context, sessionId, existing.lineId, true);
+          return this.entryResult(tx, context, sessionId, existing.lineId, true, revealVariance);
         }
         let line = await tx.stockCountLine.findFirst({
           where: { companyId: context.companyId, sessionId, inventoryItemId: input.inventoryItemId },
@@ -662,7 +686,7 @@ export class InventoryCountService {
             version: { increment: 1 },
           },
         });
-        return this.entryResult(tx, context, sessionId, locked.id, false);
+        return this.entryResult(tx, context, sessionId, locked.id, false, revealVariance);
       },
     );
   }
@@ -1045,14 +1069,14 @@ export class InventoryCountService {
     return user.displayName;
   }
 
-  private async entryResult(tx: Prisma.TransactionClient, context: ActorContext, sessionId: bigint, lineId: bigint, duplicate: boolean) {
+  private async entryResult(tx: Prisma.TransactionClient, context: ActorContext, sessionId: bigint, lineId: bigint, duplicate: boolean, revealVariance = true) {
     const line = await tx.stockCountLine.findFirstOrThrow({ where: { id: lineId, companyId: context.companyId, sessionId } });
     return {
       duplicate,
       line: {
         id: line.id.toString(), inventoryItemId: line.inventoryItemId.toString(), code: line.itemCodeSnapshot,
         title: line.itemTitleSnapshot, countedQuantity: line.countedQuantity?.toString() ?? null,
-        varianceQuantity: line.varianceQuantity?.toString() ?? null, version: line.version,
+        varianceQuantity: revealVariance ? line.varianceQuantity?.toString() ?? null : null, version: line.version,
       },
     };
   }
