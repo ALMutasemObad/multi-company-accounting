@@ -63,7 +63,8 @@ function structuralRows(rows: DataImportRow[], type: DataImportTypeValue) {
   for (const row of rows) {
     const required = invoice
       ? ["invoice_key", "document_date", "due_date", "description", type === "SALES_INVOICES" ? "customer_code" : "supplier_code", "currency_code", "exchange_rate", "line_description", "quantity", "unit_price", "account_code"]
-      : [type === "CUSTOMERS" ? "receivable_account_code" : "payable_account_code", "name_ar"];
+      // ADR-023 ADM-4: an empty account code uses the company default account.
+      : ["name_ar"];
     for (const column of required) if (!row.values[column]) errors.push(error(row, column, "REQUIRED"));
     for (const [column, limit] of Object.entries(invoice ? invoiceLengths : partyLengths)) {
       if (row.values[column] && [...row.values[column]].length > limit) errors.push(error(row, column, "MAX_LENGTH_EXCEEDED"));
