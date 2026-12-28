@@ -5,6 +5,7 @@ export type Notice = (message: string, tone?: "success" | "error") => void;
 export type CountStatus = "DRAFT" | "SUBMITTED" | "APPROVED" | "SETTLED";
 export type CountSession = {
   id: string; warehouseId: string; countDate: string; snapshotAt: string; status: CountStatus; version: number;
+  scope?: { location: string | null; shelf: string | null } | null;
   cutoff: { receipt: { id: string; number: string } | null; issue: { id: string; number: string } | null };
   approvedByName: string | null;
   settlement: { date: string; settledAt: string; surplusMovementId: string | null; shortageMovementId: string | null } | null;
@@ -58,4 +59,11 @@ export function parseVarianceReason(value: string | null): Pick<Draft, "reasonCo
 export function serializeVarianceReason(draft: Draft) {
   if (!draft.reasonCode) return null;
   return draft.reasonCode === "OTHER" ? `OTHER: ${draft.reasonDetails.trim()}` : draft.reasonCode;
+}
+
+// ADR-160: how a session's scope reads in its header.
+export function countScopeLabel(copy: Pick<InventoryCountLocalizedCopy, "scopeWhole" | "scopeLocationLabel" | "scopeShelfLabel">, scope: CountSession["scope"]): string {
+  if (!scope || (scope.location === null && scope.shelf === null)) return copy.scopeWhole;
+  return [scope.location === null ? null : `${copy.scopeLocationLabel}: ${scope.location}`, scope.shelf === null ? null : `${copy.scopeShelfLabel}: ${scope.shelf}`]
+    .filter((part): part is string => part !== null).join(" · ");
 }
