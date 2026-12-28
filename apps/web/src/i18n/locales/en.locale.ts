@@ -5178,6 +5178,7 @@ export const localeDictionary = {
   "errors.EMPTY_IMPORT_FILE": "The import file is empty.",
   "errors.EMPTY_SUBJECT": "The account identifier from the sign-in provider is empty.",
   "errors.EMPTY_WAREHOUSE": "The warehouse is empty; there are no items to count.",
+  "errors.EMPTY_COUNT_SCOPE": "No active items are placed in this location or shelf to count. Check the items' default bin locations.",
   "errors.ENTRY_ALREADY_REVERSED": "The entry has already been reversed.",
   "errors.ENTRY_LIMIT_EXCEEDED": "The number of entries exceeds the allowed limit.",
   "errors.EXTERNAL_IDENTITY_EXISTS": "The external identity is already linked to an account.",
