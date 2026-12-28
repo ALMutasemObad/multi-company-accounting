@@ -821,6 +821,7 @@ export class InventoryCountService {
     return {
       session: {
         id: session.id.toString(), countDate: session.countDate.toISOString().slice(0, 10), status: session.status, warehouse: session.warehouse,
+        scope: session.scopeLocation === null && session.scopeShelf === null ? null : { location: session.scopeLocation, shelf: session.scopeShelf },
         cutoff: { receiptNumber: session.lastReceiptMovementNumber, issueNumber: session.lastIssueMovementNumber },
         committee: session.committeeMembers.map((member) => ({ name: member.memberName, role: member.memberRole })),
         approvedByName: session.approvedByName,
