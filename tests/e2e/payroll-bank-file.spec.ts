@@ -16,6 +16,8 @@ type Readiness = {
   runId: string; period: string; currencyCode: string; employeeCount: number;
   total: string; ready: boolean;
   missing: Array<{ employeeId: string; employeeNumber: string; nameAr: string }>;
+  // ADR-112: whether the WPS wages file can be made; not exercised here.
+  wps: { settingsReady: boolean; currencyIsSar: boolean; ready: boolean; issues: [] };
 };
 
 async function openPostedRun(
@@ -37,6 +39,8 @@ async function openPostedRun(
         await respond.json({ canReadPrivate: true, currencyCode: "SAR", currencyDecimals: 2 });
       } else if (path === "/payroll/agreements") {
         await respond.json({ data: [], meta: listMeta(0) });
+      } else if (path === "/payroll/wps-settings") {
+        await respond.json({ data: null });
       } else if (path === "/payroll/bank-accounts") {
         await respond.json({ data: [] });
       } else if (path === "/payroll/runs") {
@@ -74,6 +78,7 @@ async function openPostedRun(
 const ready: Readiness = {
   runId, period: "2026-11", currencyCode: "SAR", employeeCount: 2,
   total: "9000.00", ready: true, missing: [],
+  wps: { settingsReady: false, currencyIsSar: true, ready: false, issues: [] },
 };
 
 test("downloads Excel and CSV bank files for a ready posted run", async ({ page }) => {

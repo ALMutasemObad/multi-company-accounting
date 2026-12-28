@@ -17,6 +17,8 @@ export type PurchaseRequest = {
   publicId: string;
   code: string;
   status: RequestStatus;
+  /** ADR-123: AUTO_REORDER is a draft the system made itself. */
+  source: "MANUAL" | "REORDER_REPORT" | "AUTO_REORDER";
   requestDate: string;
   neededBy: string | null;
   warehouse: Reference | null;
@@ -101,7 +103,7 @@ export function PurchaseRequestsPanel({ currencies, notify, onOrderCreated }: Pr
       : requests.length === 0 ? <p>{t("purchaseRequests.empty")}</p>
       : <div className="data-table-wrap flat" role="region" tabIndex={0} aria-label={t("common.scrollableTable")}><table className="data-table">
         <thead><tr><th>{t("purchaseRequests.code")}</th><th>{t("purchaseRequests.purpose")}</th><th>{t("purchaseRequests.requestDate")}</th><th>{t("purchaseRequests.statusLabel")}</th><th>{t("purchaseRequests.estimatedTotal")}</th><th>{t("purchaseRequests.open")}</th></tr></thead>
-        <tbody>{requests.map((request) => <tr key={request.id}><td><bdi>{request.code}</bdi></td><td>{request.purpose}</td><td><bdi>{request.requestDate}</bdi></td><td>{requestStatus(request.status)}</td><td><bdi>{formatMoney(request.estimatedTotal)}</bdi></td>
+        <tbody>{requests.map((request) => <tr key={request.id}><td><bdi>{request.code}</bdi>{request.source === "AUTO_REORDER" && <> <span className="status-chip pending" title={t("purchaseRequests.autoReorderHint")}>{t("purchaseRequests.source.AUTO_REORDER")}</span></>}</td><td>{request.purpose}</td><td><bdi>{request.requestDate}</bdi></td><td>{requestStatus(request.status)}</td><td><bdi>{formatMoney(request.estimatedTotal)}</bdi></td>
           <td><Button variant="secondary" onClick={() => setSelected(request)}>{t("purchaseRequests.open")}</Button></td></tr>)}</tbody>
       </table></div>}
     {editing && <RequestForm initial={editing === "new" ? null : editing} onClose={() => setEditing(null)}

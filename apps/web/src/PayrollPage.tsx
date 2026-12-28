@@ -7,7 +7,7 @@ import { useI18n, type TranslationKey } from "./i18n";
 import { canPrintPayslips, PayslipPrint, type PayslipEmployee } from "./PayslipPrint";
 import { type SourceFinancialState, SourceFinancePanel, sourceFinanceErrorKey } from "./SourceFinancePanel";
 import { Button, EmptyState, PageHeader, Pagination, Spinner, TableRegion } from "./ui";
-import { PayrollBankAccounts, PayrollBankFile } from "./PayrollBankPanel";
+import { PayrollBankAccounts, PayrollBankFile, PayrollWpsSettings } from "./PayrollBankPanel";
 
 type Props = { companyId: string; companyName: string; userId: string; permissions: string[]; notify: (message: string, tone?: "success" | "error") => void };
 type Capabilities = { canReadPrivate: boolean; currencyCode: string; currencyDecimals: number };
@@ -207,6 +207,7 @@ function PayrollWorkspace({ companyName, userId, permissions, notify }: Props) {
         </fieldset></form>
       </section>}
       {canSaveAgreement && <PayrollBankAccounts notify={notify} />}
+      {owner && canManage && <PayrollWpsSettings notify={notify} />}
       <section className="card" aria-labelledby="payroll-runs-title">
         <h2 id="payroll-runs-title">{t("payroll.runs")}</h2>
         {canManage && <form onSubmit={createRun}><fieldset disabled={locked} className="form-grid"><legend>{t("payroll.create")}</legend>

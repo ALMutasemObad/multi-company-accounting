@@ -14,6 +14,7 @@ import "./organization-owner.css";
 import { CreateGroupCompany } from "./group-company-onboarding/CreateGroupCompany";
 import { IntercompanyPanel } from "./IntercompanyPanel";
 import { ConsolidatedStatementsPanel } from "./ConsolidatedStatementsPanel";
+import { GroupOwnershipPanel } from "./GroupOwnershipPanel";
 import { useOnChange } from "./use-on-change";
 
 const roles: OrganizationMembershipRole[] = ["OWNER", "ADMIN", "VIEWER"];
@@ -35,6 +36,7 @@ export function OrganizationOwnerPage({
   const [error, setError] = useState("");
   const [switchingId, setSwitchingId] = useState("");
   const [companyCreationPending, setCompanyCreationPending] = useState(false);
+  const [ownershipChanges, setOwnershipChanges] = useState(0);
   const dashboardGeneration = useRef(0);
 
   useEffect(() => {
@@ -165,9 +167,11 @@ export function OrganizationOwnerPage({
         </div> : <EmptyState title={t("organization.noCompanies")} description={t("organization.emptyDescription")} />}
       </article>
 
-      <ConsolidatedStatementsPanel key={`consolidation-${organizationId}`} organizationId={organizationId} />
+      <ConsolidatedStatementsPanel key={`consolidation-${organizationId}`} organizationId={organizationId} refreshKey={ownershipChanges} />
 
       <IntercompanyPanel key={organizationId} organizationId={organizationId} notify={notify} />
+
+      <GroupOwnershipPanel key={`ownership-${organizationId}`} organizationId={organizationId} notify={notify} onSaved={() => setOwnershipChanges((value) => value + 1)} />
 
       {dashboard.organization.canManageMembers && members && <MemberManager
         organizationId={organizationId}

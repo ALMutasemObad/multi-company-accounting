@@ -4,6 +4,9 @@ export const REGISTRATION_VERIFICATION_REQUESTED = 'RegistrationVerificationRequ
 export const REGISTRATION_REQUEST_AGGREGATE = 'RegistrationRequest';
 export const PASSWORD_RESET_REQUESTED = 'PasswordResetRequested';
 export const PASSWORD_RESET_REQUEST_AGGREGATE = 'PasswordResetRequest';
+/** ADR-123: stock fell to or below a reorder minimum in a warehouse of a company that opted in. */
+export const INVENTORY_REORDER_POINT_REACHED = 'InventoryReorderPointReached';
+export const WAREHOUSE_AGGREGATE = 'Warehouse';
 
 export type OutboxAppendInput = {
   eventType: string;

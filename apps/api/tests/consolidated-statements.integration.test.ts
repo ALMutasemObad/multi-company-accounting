@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ensureHeadOfficeBranch } from "../src/branches/branch-reference.js";
+import { OrganizationConsolidationRateAdapter } from "../src/companies/organization-consolidation-rate-adapter.js";
 import { OrganizationOwnerTenantAdapter } from "../src/companies/organization-owner-tenant-adapter.js";
 import { createDatabase } from "../src/database.js";
 import { parseOpenApiResponseBody } from "../src/generated/openapi-request-guards.js";
@@ -78,6 +79,7 @@ describe.runIf(enabled)("ADR-121 consolidated statements on MariaDB", () => {
       tenant: new OrganizationOwnerTenantAdapter(prisma!),
       permissions: { permittedCompanies: async (_user, ids, permission) => ids.filter((id) => grants.get(permission)?.has(id.toString())) },
       ledger: new OrganizationConsolidationLedgerAdapter(prisma!),
+      rates: new OrganizationConsolidationRateAdapter(prisma!),
     });
 
     await post(0, "2057-01-05", [{ account: "cash", debit: "5000.0000" }, { account: "capital", credit: "5000.0000" }]);
@@ -121,7 +123,7 @@ describe.runIf(enabled)("ADR-121 consolidated statements on MariaDB", () => {
     const statement = await service.statement(userId, organizationId, { statement: "FINANCIAL_POSITION", asOf: "2057-02-28" });
     expect(() => parseOpenApiResponseBody("getConsolidatedFinancialPosition", 200, statement)).not.toThrow();
     expect(statement.currencyCode).toBe("SAR");
-    expect(statement.companies.map(({ included, exclusionReason }) => [included, exclusionReason])).toEqual([[true, null], [true, null], [false, "CURRENCY"]]);
+    expect(statement.companies.map(({ included, exclusionReason }) => [included, exclusionReason])).toEqual([[true, null], [true, null], [false, "RATE_MISSING"]]);
     expect(statement.pairs).toEqual([{ companyId: companies[0]!.id.toString(), counterpartyCompanyId: companies[1]!.id.toString(), eliminated: true }]);
     expect(row(statement, "1100")).toMatchObject({ amounts: [{ amount: "5800.0000" }, { amount: "2400.0000" }], elimination: "0.0000", consolidated: "8200.0000" });
     expect(row(statement, "1200")).toMatchObject({ elimination: "-400.0000", consolidated: "0.0000" });

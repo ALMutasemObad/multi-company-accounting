@@ -135,13 +135,13 @@ test("both consolidated statements render for the chosen period with elimination
   await consolidation.getByLabel("حتى تاريخ").fill("2026-09-04");
   await positionRequest;
 
-  // Dubai (AED) is excluded by currency and its one-sided pair is not eliminated.
-  await expect(consolidation).toContainText("شركات لم تُضم: Afaq Dubai (عملتها مختلفة)");
+  // Dubai (AED) has no AED rate in the presentation table (ADR-124), and its one-sided pair is not eliminated.
+  await expect(consolidation).toContainText("شركات لم تُضم: Afaq Dubai (لا يوجد سعر صرف لـ AED في 2026-09-04 أو قبله)");
   await expect(consolidation).toContainText("لم يُستبعد ما بين هذه الشركات لأن الربط من جهة واحدة: أفق الرياض ⇄ Afaq Dubai");
   await expect(consolidation.getByLabel("عملة العرض")).toHaveValue("SAR");
 
   const table = consolidation.locator(".organization-consolidation-table");
-  await expect(table.locator("thead th")).toHaveText(["الحساب", "أفق الرياض", "أفق جدة", "الاستبعاد", "الموحد"]);
+  await expect(table.locator("thead th")).toHaveText(["الحساب", "أفق الرياض", "أفق جدة 80%", "الاستبعاد", "الموحد"]);
   const receivables = table.locator("tbody tr", { hasText: "1200 · الذمم المدينة" });
   await expect(receivables.locator("td").nth(1)).toContainText("96,500.00 SAR");
   await expect(receivables.locator("td").nth(2)).toContainText("31,000.00 SAR");
@@ -218,7 +218,7 @@ test("without permission the link editor and the hidden side's balances stay hid
   // Dubai is named as excluded for permission and gets no statement column.
   await expect(consolidation).toContainText("شركات لم تُضم: Afaq Dubai (لا تملك صلاحية قائمتها)");
   const headers = consolidation.locator(".organization-consolidation-table thead th");
-  await expect(headers).toHaveText(["الحساب", "أفق الرياض", "أفق جدة", "الاستبعاد", "الموحد"]);
+  await expect(headers).toHaveText(["الحساب", "أفق الرياض", "أفق جدة 80%", "الاستبعاد", "الموحد"]);
 
   await expectContained(page);
 });
