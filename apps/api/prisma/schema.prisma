@@ -4124,6 +4124,8 @@ model StockCountSession {
   warehouseId                BigInt                      @map("warehouse_id") @db.UnsignedBigInt
   countDate                  DateTime                    @map("count_date") @db.Date
   snapshotAt                 DateTime                    @default(now()) @map("snapshot_at")
+  scopeLocation              String?                     @map("scope_location") @db.VarChar(300)
+  scopeShelf                 String?                     @map("scope_shelf") @db.VarChar(120)
   status                     StockCountSessionStatus     @default(DRAFT)
   lastReceiptMovementId      BigInt?                     @map("last_receipt_movement_id") @db.UnsignedBigInt
   lastReceiptMovementNumber  String?                     @map("last_receipt_movement_number") @db.VarChar(40)

@@ -5178,6 +5178,7 @@ export const localeDictionary = {
   "errors.EMPTY_IMPORT_FILE": "ملف الاستيراد فارغ.",
   "errors.EMPTY_SUBJECT": "معرّف الحساب لدى مزود الدخول فارغ.",
   "errors.EMPTY_WAREHOUSE": "المستودع فارغ ولا توجد أصناف لجردها.",
+  "errors.EMPTY_COUNT_SCOPE": "لا توجد أصناف نشطة في هذا الموقع أو الرف لجردها. تحقّق من المواقع الافتراضية للأصناف.",
   "errors.ENTRY_ALREADY_REVERSED": "القيد معكوس من قبل.",
   "errors.ENTRY_LIMIT_EXCEEDED": "تجاوز عدد القيود الحد المسموح.",
   "errors.EXTERNAL_IDENTITY_EXISTS": "الهوية الخارجية مرتبطة بحساب من قبل.",
