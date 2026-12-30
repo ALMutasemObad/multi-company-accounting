@@ -81,6 +81,12 @@ describe.runIf(enabled)("HR leave requests with MariaDB (ADR-050)", () => {
     foreignCompanyId = (await company("B")).id;
     [hrUserId, staffUserId, checkerUserId] = [await user("hr"), await user("staff"), await user("checker")];
     await db.userCompany.createMany({ data: [hrUserId, staffUserId, checkerUserId].map((userId) => ({ userId, companyId })) });
+    // ADR-052: the service itself verifies decision eligibility, so the
+    // checker needs approvals.decide in this company, not membership alone.
+    const deciderRole = await db.role.create({ data: { companyId, code: `IT-LVR-DECIDER-${run}`, nameAr: "معتمد إجازات الاختبار" } });
+    const decide = await db.permission.findUniqueOrThrow({ where: { code: "approvals.decide" } });
+    await db.rolePermission.create({ data: { roleId: deciderRole.id, permissionId: decide.id } });
+    await db.userCompanyRole.create({ data: { userId: checkerUserId, companyId, roleId: deciderRole.id } });
     leave = new HrLeaveService(db);
     hr = new HrService(db, new HrIdentityAdapter(db));
     requests = new HrLeaveRequestService(db, clock);
@@ -111,6 +117,9 @@ describe.runIf(enabled)("HR leave requests with MariaDB (ADR-050)", () => {
     await db.masterDataCodeSequence.deleteMany({ where: { companyId } });
     await db.idempotencyRecord.deleteMany({ where: { companyId } });
     await db.auditLog.deleteMany({ where: { companyId } });
+    await db.userCompanyRole.deleteMany({ where: { companyId } });
+    await db.rolePermission.deleteMany({ where: { role: { companyId } } });
+    await db.role.deleteMany({ where: { companyId } });
     await db.userCompany.deleteMany({ where: { companyId } });
     await db.company.deleteMany({ where: { id: { in: [companyId, foreignCompanyId] } } });
     await db.organization.deleteMany({ where: { id: organizationId } });

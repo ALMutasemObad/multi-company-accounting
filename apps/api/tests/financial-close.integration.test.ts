@@ -52,6 +52,10 @@ describe.runIf(enabled)("reviewed financial close workflow with MariaDB", () => 
     // Posting gives a company created without one its head office (ADR-035).
     await prisma!.branch.deleteMany({ where: { companyId: targetCompanyId } });
     await prisma!.masterDataCodeSequence.deleteMany({ where: { companyId: targetCompanyId } });
+    await prisma!.userCompanyRole.deleteMany({ where: { companyId: targetCompanyId } });
+    await prisma!.rolePermission.deleteMany({ where: { role: { companyId: targetCompanyId } } });
+    await prisma!.role.deleteMany({ where: { companyId: targetCompanyId } });
+    await prisma!.userCompany.deleteMany({ where: { companyId: targetCompanyId } });
     await prisma!.company.delete({ where: { id: targetCompanyId } });
   }
 
@@ -115,6 +119,13 @@ describe.runIf(enabled)("reviewed financial close workflow with MariaDB", () => 
       },
     });
     companyId = company.id;
+    // ADR-052: the service itself verifies decision eligibility, so the
+    // checker needs membership plus approvals.decide in this company.
+    await prisma!.userCompany.create({ data: { userId: checkerUserId, companyId } });
+    const deciderRole = await prisma!.role.create({ data: { companyId, code: `FC-IT-DECIDER-${Date.now()}`, nameAr: "معتمد إقفال الاختبار" } });
+    const decide = await prisma!.permission.findUniqueOrThrow({ where: { code: "approvals.decide" } });
+    await prisma!.rolePermission.create({ data: { roleId: deciderRole.id, permissionId: decide.id } });
+    await prisma!.userCompanyRole.create({ data: { userId: checkerUserId, companyId, roleId: deciderRole.id } });
     await prisma!.companyCurrency.create({ data: { companyId, currencyId: baseCurrencyId, isActive: true } });
     const [assetType, revenueType, expenseType, equityType] = await Promise.all([
       prisma!.accountType.findUniqueOrThrow({ where: { code: "ASSET" } }),
