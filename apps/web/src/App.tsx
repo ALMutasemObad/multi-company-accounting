@@ -82,6 +82,13 @@ const replaceHash = (view: string) => {
   history.replaceState(null, "", `${url.pathname}${url.search}#${view}`);
 };
 
+function dropSocialResult() {
+  const params = new URLSearchParams(location.search);
+  if (!params.has("social")) return;
+  params.delete("social");
+  history.replaceState(history.state, "", `${location.pathname}${params.size ? `?${params}` : ""}${location.hash}`);
+}
+
 export default function App() {
   const { dir, t } = useI18n();
   const brand = localizedBrand(t);
@@ -101,9 +108,6 @@ export default function App() {
     : sidebarScopeKey ? readSidebarMode(sidebarScopeKey) : "expanded";
   const [toast, setToast] = useState<{ message: string; tone: "success" | "error" } | null>(null);
   const [sessionExpired, setSessionExpired] = useState(false);
-  // Read once at boot and dropped from the address, so a later sign-out never
-  // shows a stale provider result.
-  const [socialResult, setSocialResult] = useState(() => new URLSearchParams(location.search).get("social"));
   const startup = useAuthAction();
   const runStartup = startup.run;
   const routeScope = useRef<string | null>(null);
@@ -125,7 +129,6 @@ export default function App() {
     setMobileNav(false);
     routeScope.current = null;
     authenticatedShell.current = false;
-    setSocialResult(null);
     if (!preserveRequestedRoute) {
       setRoute({ view: "home" });
       replaceHash("login");
@@ -277,23 +280,24 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    // A provider sign-in that reached the workspace leaves ?social= behind; drop
+    // it so a later sign-out does not show that result again. Account security
+    // reads and removes its own (it carries ?account=).
+    if ((state === "ready" || state === "company") && !new URLSearchParams(location.search).has("account")) dropSocialResult();
+  }, [state]);
+
+  useEffect(() => {
     if (state !== "ready" || activeHash === requestedHash) return;
     setRoute(parsePageRoute(activeHash));
     replaceHash(activeHash);
   }, [activeHash, requestedHash, state]);
 
   useEffect(() => {
-      const bootSocialResult = new URLSearchParams(location.search).get("social");
-      if (bootSocialResult === "onboarding_required" || location.hash === "#social-onboarding") {
+      const socialResult = new URLSearchParams(location.search).get("social");
+      if (socialResult === "onboarding_required" || location.hash === "#social-onboarding") {
         history.replaceState(null, "", `${location.pathname}#social-onboarding`);
-        setSocialResult(null);
         setState("social-register");
         return;
-      }
-      if (bootSocialResult) {
-        const address = new URL(location.href);
-        address.searchParams.delete("social");
-        history.replaceState(history.state, "", `${address.pathname}${address.search}${address.hash}`);
       }
       if (location.hash.startsWith("#reset-password")) {
         setState("password-reset");
@@ -345,7 +349,7 @@ export default function App() {
           {!startup.busy && <Button type="button" onClick={() => void runStartup((signal) => loadAuthenticatedShell(false, signal), {
             onError: (cause) => { if (cause instanceof ApiError && cause.status === 401) setState("login"); },
           })}>{t("authResilience.retryRead")}</Button>}
-          <Button type="button" variant="ghost" onClick={() => { startup.cancel(); setSocialResult(null); setState("login"); }}>{t("authResilience.back")}</Button>
+          <Button type="button" variant="ghost" onClick={() => { startup.cancel(); dropSocialResult(); setState("login"); }}>{t("authResilience.back")}</Button>
         </section>
       </main>
     );
@@ -355,14 +359,11 @@ export default function App() {
       <LoginScreen
         key={sessionExpired ? "expired-session" : "login"}
         sessionExpired={sessionExpired}
-        socialResult={socialResult}
         onForgotPassword={() => {
-          setSocialResult(null);
           location.hash = "reset-password";
           setState("password-reset");
         }}
         onRegister={() => {
-          setSocialResult(null);
           location.hash = subscriptionPlanHash("register", subscriptionPlanForRoute(location.hash));
           setState("register");
         }}

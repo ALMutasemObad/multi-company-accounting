@@ -10,10 +10,8 @@ import { Button } from "./ui";
 import { useAuthAction } from "./use-auth-action";
 import "./social-auth/social-auth.css";
 
-export function LoginScreen({ onLoggedIn, onRegister, onForgotPassword, sessionExpired = false, socialResult = null }: {
+export function LoginScreen({ onLoggedIn, onRegister, onForgotPassword, sessionExpired = false }: {
   sessionExpired?: boolean;
-  /** The provider result the callback returned with, read once by the shell. */
-  socialResult?: string | null;
   onLoggedIn: (signal: AbortSignal) => Promise<void>;
   onRegister: () => void;
   onForgotPassword: () => void;
@@ -24,6 +22,15 @@ export function LoginScreen({ onLoggedIn, onRegister, onForgotPassword, sessionE
   const [sessionReady, setSessionReady] = useState(false);
   const [sessionFound, setSessionFound] = useState(false);
   const [socialProviders, setSocialProviders] = useState<SocialAuthProviders>({ google: false, apple: false });
+  // The provider result is read once and then removed from the address, so
+  // coming back to this screen (or a reload) never shows it again.
+  const [socialResult] = useState(() => new URLSearchParams(location.search).get('social'));
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    if (!params.has('social')) return;
+    params.delete('social');
+    history.replaceState(history.state, '', `${location.pathname}${params.size ? `?${params}` : ''}${location.hash}`);
+  }, []);
   // ADR-073: the password (or provider) was accepted and a code is still due.
   const [secondFactor, setSecondFactor] = useState(socialResult === 'mfa_required');
   useEffect(() => { const controller = new AbortController(); void socialAuthProviders({ signal: controller.signal }).then(setSocialProviders).catch(() => setSocialProviders({ google: false, apple: false })); return () => controller.abort(); }, []);
