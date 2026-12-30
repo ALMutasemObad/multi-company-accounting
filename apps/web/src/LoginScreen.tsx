@@ -104,7 +104,7 @@ export function LoginScreen({ onLoggedIn, onRegister, onForgotPassword, sessionE
           <h2>{t("login.title")}</h2>
           <p>{t("login.description")}</p>
           {sessionExpired && <p role="alert">{t("authResilience.sessionExpired")}</p>}
-          {socialResult && socialResult !== 'success' && socialResult !== 'mfa_required' && <p role="alert">{t(socialResult === 'account_proof_required' ? "authResilience.socialAccountProof" : socialResult === 'cancelled' ? "authResilience.socialCancelled" : "authResilience.socialError")}</p>}
+          {socialResult && socialResult !== 'success' && socialResult !== 'mfa_required' && <p role="alert">{t(socialResult === 'account_proof_required' ? "authResilience.socialAccountProof" : socialResult === 'registration_closed' ? "authResilience.socialNotRegistered" : socialResult === 'contact_verification_required' ? "authResilience.socialEmailUnverified" : socialResult === 'cancelled' ? "authResilience.socialCancelled" : "authResilience.socialError")}</p>}
           {sessionReady && <p role="status">{t(action.busy ? "authResilience.workspace" : "authResilience.workspaceHint")}</p>}
           {sessionFound && <p role="status">{t("authResilience.sessionFound")}</p>}
           <AuthFeedback {...action} hint={uncertainAuthResult(action.error) ? (sessionReady ? "authResilience.workspaceHint" : "authResilience.loginUncertain") : undefined} />
