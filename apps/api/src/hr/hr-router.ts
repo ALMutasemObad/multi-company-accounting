@@ -2,6 +2,7 @@ import { Router, type ErrorRequestHandler, type Request } from "express";
 import { z, ZodError } from "zod";
 import type { AuthService } from "../auth/auth-service.js";
 import { openApiRequestBodySchemas as bodies } from "../generated/openapi-request-guards.js";
+import { createRateLimiter, sessionOrNetworkRateLimitIdentity } from "../operations/rate-limit.js";
 import { HrError, type HrService } from "./hr-service.js";
 import { leaveBalancesXlsx } from "./hr-leave-balance-report.js";
 import type { HrCompanyHolidayService } from "./hr-company-holiday-service.js";
@@ -49,6 +50,12 @@ function sid(request: Request) {
 
 export function createHrRouter(auth: AuthService, hr: HrService, leave: HrLeaveService, leaveRequests: HrLeaveRequestService, leaveYears: HrLeaveYearClosing, holidays: HrCompanyHolidayService, workSchedules: HrWorkScheduleService) {
   const router = Router();
+  const workSchedulesRateLimiter = createRateLimiter({
+    scope: "hr-work-schedules",
+    windowMs: 60_000,
+    max: 300,
+    identity: sessionOrNetworkRateLimitIdentity,
+  });
   const authorize = (request: Request, permission: string, requireCsrf: boolean) => auth.authorize({
     sid: sid(request),
     csrfToken: request.header("X-CSRF-Token") ?? undefined,
@@ -80,15 +87,15 @@ export function createHrRouter(auth: AuthService, hr: HrService, leave: HrLeaveS
     const context = await authorize(request, "hr.structure.manage", true);
     response.json(await hr.updatePosition(context, publicId.parse(request.params.positionId), bodies.updateHrPosition.parse(request.body)));
   });
-  router.get("/hr/work-schedules", async (request, response) => {
+  router.get("/hr/work-schedules", workSchedulesRateLimiter, async (request, response) => {
     const context = await authorize(request, "hr.structure.view", false);
     response.json(await workSchedules.list(context, structureQuery.parse(request.query)));
   });
-  router.post("/hr/work-schedules", async (request, response) => {
+  router.post("/hr/work-schedules", workSchedulesRateLimiter, async (request, response) => {
     const context = await authorize(request, "hr.structure.manage", true);
     response.status(201).json(await workSchedules.create(context, { ...bodies.createHrWorkSchedule.parse(request.body), idempotencyKey: idempotencyKey(request) }));
   });
-  router.patch("/hr/work-schedules/:workScheduleId", async (request, response) => {
+  router.patch("/hr/work-schedules/:workScheduleId", workSchedulesRateLimiter, async (request, response) => {
     const context = await authorize(request, "hr.structure.manage", true);
     response.json(await workSchedules.update(context, publicId.parse(request.params.workScheduleId), bodies.updateHrWorkSchedule.parse(request.body)));
   });
