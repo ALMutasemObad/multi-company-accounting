@@ -60,6 +60,7 @@ import { createInventoryMovementRouter } from '../src/inventory/inventory-moveme
 import { createInventoryAgingReportRouter } from '../src/inventory/inventory-aging-report/inventory-aging-report-router.js';
 import { createInventoryBinLocationRouter } from '../src/inventory/bin-locations/bin-location-router.js';
 import { createInventoryReorderLevelRouter } from '../src/inventory/reorder-levels/reorder-level-router.js';
+import { createAutoReorderSettingsRouter } from '../src/inventory/reorder-levels/auto-reorder-settings-router.js';
 import { createInventoryAbcReportRouter } from '../src/inventory/abc-report/abc-report-router.js';
 import { createInventoryStockCardRouter } from '../src/inventory/stock-card/stock-card-router.js';
 import { createProductImageRouter } from '../src/inventory/product-image-router.js';
@@ -86,6 +87,7 @@ import { createOrganizationOwnerRouter } from '../src/organizations/organization
 import { createIntercompanyRouter } from '../src/organizations/intercompany-router.js';
 import { createEInvoicingRouter } from '../src/e-invoicing/e-invoicing-router.js';
 import { createConsolidationRouter } from '../src/organizations/consolidation-router.js';
+import { createConsolidationOwnershipRouter } from '../src/organizations/consolidation-ownership-router.js';
 import { createAttendanceRouter } from '../src/attendance/attendance-router.js';
 import { createEmployeeAdvanceRouter } from '../src/employee-advances/employee-advance-router.js';
 import { createEmployeeExpenseRouter } from '../src/employee-expenses/employee-expense-router.js';
@@ -114,6 +116,7 @@ const routers = [
   { prefix: '', router: createIntercompanyRouter(stub, stub) },
   { prefix: '', router: createEInvoicingRouter(stub, stub) },
   { prefix: '', router: createConsolidationRouter(stub, stub) },
+  { prefix: '', router: createConsolidationOwnershipRouter(stub, stub) },
   { prefix: '', router: createCompanyRouter(stub, stub) },
   { prefix: '', router: createPrintRouter(stub, stub) },
   { prefix: '', router: createRetailReceiptRouter(stub, stub) },
@@ -151,6 +154,7 @@ const routers = [
   { prefix: '', router: createInventoryAgingReportRouter(stub, stub) },
   { prefix: '', router: createInventoryBinLocationRouter(stub, stub) },
   { prefix: '', router: createInventoryReorderLevelRouter(stub, stub) },
+  { prefix: '', router: createAutoReorderSettingsRouter(stub, stub) },
   { prefix: '', router: createInventoryAbcReportRouter(stub, stub) },
   { prefix: '', router: createInventoryStockCardRouter(stub, stub) },
   { prefix: '', router: createProductImageRouter(stub, stub, 1024) },

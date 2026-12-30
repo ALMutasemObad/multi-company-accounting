@@ -1,6 +1,6 @@
 import { Router, type ErrorRequestHandler, type Request } from "express";
 import { z, ZodError } from "zod";
-import type { AuthService } from "../auth/auth-service.js";
+import { AuthError, type AuthService } from "../auth/auth-service.js";
 import { openApiRequestBodySchemas as bodies } from "../generated/openapi-request-guards.js";
 import {
   InventoryMovementError,
@@ -200,10 +200,20 @@ export function createInventoryMovementRouter(
 
   router.post("/inventory-count-sessions/:sessionId/entries", async (request, response) => {
     const context = await authorize(request, "inventory_counts.enter", true);
+    // ADR-161: blind counting. Only a user who also manages counts sees the
+    // variance in the entry result; any other auth failure still propagates.
+    const revealVariance = await authorize(request, "inventory_counts.manage", false).then(
+      () => true,
+      (error: unknown) => {
+        if (error instanceof AuthError && error.reason === "FORBIDDEN") return false;
+        throw error;
+      },
+    );
     response.status(201).json(await service.inventoryCount.addEntry(
       context,
       id.parse(request.params.sessionId),
       stockCountEntryInput.parse(request.body),
+      { revealVariance },
     ));
   });
 

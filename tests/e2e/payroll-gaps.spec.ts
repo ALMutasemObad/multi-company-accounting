@@ -319,7 +319,8 @@ test("an approved run posts its accrual and a posted run reverses it", async ({ 
       await respond.json({ id: runId, version: 9 });
     } else if (path === `/payroll/runs/${runId}/bank-file` && method === "GET") {
       // The bank panel auto-loads on a posted run; stub readiness only, no bank-file action is exercised.
-      await respond.json({ runId, period: "2026-11", currencyCode: "SAR", employeeCount: 1, total: "5500.00", ready: false, missing: [] });
+      await respond.json({ runId, period: "2026-11", currencyCode: "SAR", employeeCount: 1, total: "5500.00", ready: false, missing: [],
+        wps: { settingsReady: false, currencyIsSar: true, ready: false, issues: [] } });
     } else if (path === `/payroll/runs/${runId}/reverse` && method === "POST") {
       writes.push({ path, body });
       run.status = "APPROVED";

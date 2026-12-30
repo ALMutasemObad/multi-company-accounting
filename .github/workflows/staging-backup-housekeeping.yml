@@ -1,0 +1,165 @@
+name: staging backup housekeeping (manual)
+
+# Every Staging deployment leaves an encrypted pre-deployment backup pair on the host, and nothing removes old
+# ones unless the manual offsite workflow runs, so they grow against the hosting disk quota (a deployment
+# failed with "Disk quota exceeded" on 2026-12-17).
+#
+# The default run only reports: disk use, how many pairs exist, and what the retention rule would remove.
+# Removal happens only when a person runs it again with apply=true. See deploy/scripts/prune-cpanel-backups.sh.
+# The log is public, so it prints counts, sizes and dates only, never file names or contents.
+
+on:
+  workflow_dispatch:
+    inputs:
+      apply:
+        description: Remove the pairs that the report lists (leave off to only report)
+        required: true
+        default: false
+        type: boolean
+      keep_count:
+        description: Always keep at least this many of the newest pairs
+        required: true
+        default: '10'
+        type: string
+      keep_days:
+        description: Always keep every pair younger than this many days
+        required: true
+        default: '14'
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  housekeeping:
+    name: Report and prune old Staging backup pairs
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    environment:
+      # Legacy secret scope only; the remote target is classified as Staging.
+      name: production
+      url: https://accounting.doralashab.com
+    env:
+      CPANEL_SSH_HOST: sv13.byethost13.org
+      CPANEL_SSH_PORT: '1394'
+      CPANEL_SSH_USER: doralash
+      CPANEL_DEPLOY_ROOT: /home/doralash/accounting-app
+      CPANEL_BACKUP_DIRECTORY: /home/doralash/backups/mcap
+      MODE: ${{ inputs.apply && 'apply' || 'list' }}
+      KEEP_COUNT: ${{ inputs.keep_count }}
+      KEEP_DAYS: ${{ inputs.keep_days }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Check the retention inputs
+        run: |
+          set -Eeuo pipefail
+          [[ "$KEEP_COUNT" =~ ^[1-9][0-9]*$ ]] && (( KEEP_COUNT >= 3 ))
+          [[ "$KEEP_DAYS" =~ ^[1-9][0-9]*$ ]] && (( KEEP_DAYS >= 3 ))
+          echo "Mode: $MODE, keep the newest $KEEP_COUNT pairs and every pair younger than $KEEP_DAYS days"
+
+      - name: Configure the pinned staging SSH identity
+        env:
+          CPANEL_SSH_PRIVATE_KEY: ${{ secrets.CPANEL_SSH_PRIVATE_KEY }}
+        run: |
+          set -Eeuo pipefail
+          test -n "$CPANEL_SSH_PRIVATE_KEY"
+          install -m 0700 -d "$HOME/.ssh"
+          printf '%s\n' "$CPANEL_SSH_PRIVATE_KEY" > "$HOME/.ssh/id_ed25519"
+          chmod 0600 "$HOME/.ssh/id_ed25519"
+          install -m 0600 deploy/ssh/ifastnet_known_hosts "$HOME/.ssh/known_hosts"
+
+      - name: Stage the audited helper on staging
+        id: stage
+        run: |
+          set -Eeuo pipefail
+          remote_dir="$CPANEL_DEPLOY_ROOT/incoming/housekeeping-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          printf 'remote_dir=%s\n' "$remote_dir" >> "$GITHUB_OUTPUT"
+          ssh -i "$HOME/.ssh/id_ed25519" -p "$CPANEL_SSH_PORT" -o IdentitiesOnly=yes \
+            "$CPANEL_SSH_USER@$CPANEL_SSH_HOST" bash -s -- "$remote_dir" <<'REMOTE'
+          set -Eeuo pipefail
+          umask 077
+          remote_dir=$1
+          case "$remote_dir" in
+            /home/doralash/accounting-app/incoming/housekeeping-[0-9]*) ;;
+            *) exit 1 ;;
+          esac
+          test ! -e "$remote_dir"
+          mkdir -p -- "$(dirname -- "$remote_dir")"
+          mkdir -m 0700 -- "$remote_dir" "$remote_dir/lib"
+          REMOTE
+          scp -i "$HOME/.ssh/id_ed25519" -P "$CPANEL_SSH_PORT" -o IdentitiesOnly=yes \
+            deploy/scripts/prune-cpanel-backups.sh \
+            "$CPANEL_SSH_USER@$CPANEL_SSH_HOST:$remote_dir/"
+          scp -i "$HOME/.ssh/id_ed25519" -P "$CPANEL_SSH_PORT" -o IdentitiesOnly=yes \
+            scripts/lib/backup-format.mjs scripts/lib/backup-pair-verifier.mjs \
+            "$CPANEL_SSH_USER@$CPANEL_SSH_HOST:$remote_dir/lib/"
+
+      - name: Report disk use and apply the retention rule
+        env:
+          REMOTE_DIR: ${{ steps.stage.outputs.remote_dir }}
+        run: |
+          set -Eeuo pipefail
+          ssh -i "$HOME/.ssh/id_ed25519" -p "$CPANEL_SSH_PORT" -o IdentitiesOnly=yes \
+            "$CPANEL_SSH_USER@$CPANEL_SSH_HOST" bash -s -- \
+              "$REMOTE_DIR" "$CPANEL_DEPLOY_ROOT" "$CPANEL_BACKUP_DIRECTORY" "$MODE" "$KEEP_COUNT" "$KEEP_DAYS" <<'REMOTE'
+          set -Eeuo pipefail
+          umask 077
+          remote_dir=$1 deploy_root=$2 backup_directory=$3 mode=$4 keep_count=$5 keep_days=$6
+          [[ "$deploy_root" == /home/doralash/accounting-app ]]
+          [[ "$backup_directory" == /home/doralash/backups/mcap ]]
+          node_bin=/opt/alt/alt-nodejs22/root/usr/bin/node
+
+          # The same lock as deployments and the offsite backup, so nothing is removed while a backup is written.
+          pipeline_lock="$deploy_root/.pipeline.lock"
+          [[ -f "$pipeline_lock" && ! -L "$pipeline_lock" ]]
+          exec 8>>"$pipeline_lock"
+          flock -w 900 8
+
+          echo "Hosting disk quota:"
+          if command -v uapi >/dev/null 2>&1; then
+            uapi --output=json Quota get_quota_info 2>/dev/null | "$node_bin" -e '
+              let input = ""; process.stdin.on("data", (c) => (input += c)).on("end", () => {
+                const data = JSON.parse(input).result?.data ?? {};
+                console.log(`  used ${data.megabytes_used ?? "?"} MB of ${data.megabytes_limit ?? "?"} MB`);
+              });' || echo "  not available"
+          else
+            echo "  not available"
+          fi
+          echo "Space by area (KiB):"
+          for area in "$deploy_root/releases" "$deploy_root/recovery-backups" "$backup_directory"; do
+            [[ -e "$area" ]] && printf '  %s %s\n' "$(du -sk -- "$area" | cut -f1)" "${area#/home/doralash/}"
+          done
+
+          echo "Largest folders in the hosting account (KiB):"
+          du -sk /home/doralash/* /home/doralash/.[!.]* 2>/dev/null | sort -rn | head -n 8 \
+            | while read -r size name; do printf '  %s %s\n' "$size" "${name#/home/doralash/}"; done || true
+
+          bash "$remote_dir/prune-cpanel-backups.sh" "$mode" "$backup_directory" "$keep_count" "$keep_days" \
+            "$remote_dir/lib/backup-pair-verifier.mjs" "$node_bin"
+          REMOTE
+
+      - name: Remove the temporary remote helper
+        if: always() && steps.stage.outputs.remote_dir != ''
+        continue-on-error: true
+        env:
+          REMOTE_DIR: ${{ steps.stage.outputs.remote_dir }}
+        run: |
+          set -Eeuo pipefail
+          ssh -i "$HOME/.ssh/id_ed25519" -p "$CPANEL_SSH_PORT" -o IdentitiesOnly=yes \
+            "$CPANEL_SSH_USER@$CPANEL_SSH_HOST" bash -s -- "$REMOTE_DIR" <<'REMOTE'
+          set -Eeuo pipefail
+          remote_dir=$1
+          case "$remote_dir" in
+            /home/doralash/accounting-app/incoming/housekeeping-[0-9]*) ;;
+            *) exit 1 ;;
+          esac
+          test -d "$remote_dir" && test ! -L "$remote_dir"
+          rm -f -- "$remote_dir/prune-cpanel-backups.sh" "$remote_dir/lib/backup-format.mjs" \
+            "$remote_dir/lib/backup-pair-verifier.mjs"
+          rmdir -- "$remote_dir/lib" "$remote_dir"
+          REMOTE

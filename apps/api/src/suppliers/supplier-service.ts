@@ -7,6 +7,7 @@ import { PrismaAccountingAccountQueryAdapter } from "../accounts/prisma-account-
 import type { AccountReferenceLockPort } from "../accounts/account-reference-lock-port.js";
 import {
   AccountingDefaultMappingError,
+  inspectAccountingDefaultMapping,
   resolveAccountingDefaultForCommand,
 } from "../core-accounting/default-mappings/accounting-default-mappings.js";
 import {
@@ -96,13 +97,16 @@ export class SupplierService implements SupplierImportPort {
   }
 
   async resolveImportedSupplier(tx: Prisma.TransactionClient, companyId: bigint, row: Record<string, string>): Promise<SupplierInput> {
-    const account = await this.accounts.findByCode(tx, companyId, row.payable_account_code!);
-    if (!account) throw new SupplierError("INVALID_ACCOUNT");
-    await this.validPostingAccount(tx, companyId, account.id);
+    // ADR-023 ADM-4: a row without an account code gets the company default.
+    // Commit validates again inside its own transaction and the create locks
+    // the account, so a default changed after the preview is read afresh.
+    const accountId = row.payable_account_code
+      ? await this.importedPayableAccount(tx, companyId, row.payable_account_code)
+      : await this.inspectDefaultPayableAccount(tx, companyId);
     const addressType = row.address_type || "PAYMENT";
     if (!["LEGAL", "PAYMENT", "OTHER"].includes(addressType)) throw new SupplierError("INVALID_ACCOUNT");
     return {
-      payableAccountId: account.id,
+      payableAccountId: accountId,
       nameAr: row.name_ar!, nameEn: row.name_en || null, phone: row.phone || null,
       email: row.email || null, taxNumber: row.tax_number || null,
       ...(row.address_line1 ? { addresses: [{ addressType: addressType as AddressInput["addressType"], line1: row.address_line1, line2: row.address_line2 || null, city: row.city || null, region: row.region || null, postalCode: row.postal_code || null, countryCode: row.country_code || null, isPrimary: (row.is_primary ?? "").toLowerCase() === "true" }] } : {}),
@@ -321,6 +325,19 @@ export class SupplierService implements SupplierImportPort {
    * broken row is an error, never a template or code fallback. Existing
    * suppliers keep their account when the default changes.
    */
+  private async importedPayableAccount(tx: Prisma.TransactionClient, companyId: bigint, code: string) {
+    const account = await this.accounts.findByCode(tx, companyId, code);
+    if (!account) throw new SupplierError("INVALID_ACCOUNT");
+    await this.validPostingAccount(tx, companyId, account.id);
+    return account.id;
+  }
+
+  private async inspectDefaultPayableAccount(tx: Prisma.TransactionClient, companyId: bigint) {
+    const state = await inspectAccountingDefaultMapping(tx, companyId, "SUPPLIER_PAYABLE_DEFAULT");
+    if (state.status !== "CONFIGURED") throw new SupplierError("ACCOUNTING_DEFAULT_MAPPING_REQUIRED");
+    return state.ref.accountId;
+  }
+
   private async defaultPayableAccount(tx: Prisma.TransactionClient, companyId: bigint) {
     try {
       return (await resolveAccountingDefaultForCommand(tx, companyId, "SUPPLIER_PAYABLE_DEFAULT")).accountId;

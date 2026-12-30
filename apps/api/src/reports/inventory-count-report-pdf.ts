@@ -1,4 +1,4 @@
-import type { InventoryCountReport } from "../inventory/inventory-count/inventory-count-report.js";
+import { countScopeText, type InventoryCountReport } from "../inventory/inventory-count/inventory-count-report.js";
 import { renderTabularReportPdf } from "../document-output-kernel/pdf-profile.js";
 import type { PdfTableProfile } from "../document-output-kernel/model.js";
 
@@ -46,7 +46,7 @@ export function inventoryCountPdfProfile(report: InventoryCountReport, companyNa
     metadataGroups: [
       [{ label: "الجلسة", value: session.id }, { label: "تاريخ الجرد", value: session.countDate }, { label: "المستودع", value: arabicTextDigits(session.warehouse.nameAr) }, { label: "الحالة", value: statusLabel[session.status] ?? session.status }],
       [{ label: "العناوين المجرودة", value: String(session.summary.counted) }, { label: "النسخ المجرودة", value: session.summary.countedCopies }, { label: "العناوين المتبقية", value: String(session.summary.remaining) }, { label: "إجمالي العناوين", value: String(session.summary.total) }],
-      [{ label: "آخر استلام قبل الجرد", value: session.cutoff.receiptNumber ?? "لا يوجد" }, { label: "آخر صرف قبل الجرد", value: session.cutoff.issueNumber ?? "لا يوجد" }, { label: "المعتمد", value: session.approvedByName ? arabicTextDigits(session.approvedByName) : "لم يعتمد بعد" }],
+      [{ label: "آخر استلام قبل الجرد", value: session.cutoff.receiptNumber ?? "لا يوجد" }, { label: "آخر صرف قبل الجرد", value: session.cutoff.issueNumber ?? "لا يوجد" }, { label: "المعتمد", value: session.approvedByName ? arabicTextDigits(session.approvedByName) : "لم يعتمد بعد" }, { label: "نطاق الجرد", value: arabicTextDigits(countScopeText(session.scope)) }],
     ],
     metadataLines: [`لجنة الجرد: ${committee}    |    التسوية: ${session.settlement?.date ?? "لم ترحّل"}`],
     headerRows: [["الصنف", "معرّف النشر", "الباركود", "الوحدة", "الدفتري", "الفعلي", "الفرق", "سبب الفرق", "الموقع", "ملاحظات العد"].map((value) => ({ value, style: 2 }))],
