@@ -12,6 +12,8 @@ const approvedActionPins = new Map([
   ["actions/setup-node", { sha: "820762786026740c76f36085b0efc47a31fe5020", version: "v7.0.0" }],
   ["actions/upload-artifact", { sha: "043fb46d1a93c77aae656e7c1c64a875d1fc6a0a", version: "v7.0.1" }],
   ["actions/download-artifact", { sha: "3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c", version: "v8.0.1" }],
+  ["github/codeql-action/init", { sha: "536ab0cf61cdc964bbc218ac93b5274e7c297b2c", version: "v4.39.7" }],
+  ["github/codeql-action/analyze", { sha: "536ab0cf61cdc964bbc218ac93b5274e7c297b2c", version: "v4.39.7" }],
 ]);
 
 test("GitHub Actions workflows are valid YAML without duplicate keys", async () => {
