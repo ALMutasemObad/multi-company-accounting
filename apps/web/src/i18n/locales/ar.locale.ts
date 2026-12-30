@@ -888,6 +888,7 @@ export const localeDictionary = {
   "errors.DUPLICATE_NUMBER": "أرقام القيود أو الأسطر يجب أن تكون فريدة.",
   "errors.UNBALANCED": "إجمالي المدين لا يساوي إجمالي الدائن.",
   "errors.MAKER_CHECKER_VIOLATION": "لا يجوز لمقدم الطلب اعتماد عمله؛ استخدم مراجعًا مستقلًا.",
+  "errors.DECISION_NOT_ALLOWED": "لست مؤهلًا لاتخاذ قرار في طلب الموافقة هذا.",
   "errors.INVALID_PARENT": "الحساب أو المركز الأب غير صالح أو غير نشط.",
   "errors.CYCLE_DETECTED": "لا يمكن نقل العنصر تحت أحد فروعه؛ سيؤدي ذلك إلى دورة شجرية.",
   "errors.LEVEL_EXCEEDED": "تجاوزت الشجرة الحد الأقصى المسموح للمستويات.",
