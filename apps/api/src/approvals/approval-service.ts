@@ -10,7 +10,9 @@ import { IdempotentCommandExecutor } from "../platform/idempotent-command-execut
 import { TransactionExecutor } from "../platform/transaction-executor.js";
 import type { ActorContext } from "../platform/actor-context.js";
 import type {
+  ApprovalSubjectPort,
   ApprovalSubjectPorts,
+  ApprovalSubjectReference,
   SupportedApprovalSubjectType,
 } from "./approval-subject-port.js";
 import { approvalWorkflow } from "./approval-workflow.js";
@@ -28,6 +30,7 @@ export type ApprovalFailureReason =
   | "MAKER_CHECKER_VIOLATION"
   | "REJECTION_REASON_REQUIRED"
   | "NOT_REQUESTER"
+  | "DECISION_NOT_ALLOWED"
   | "CANCEL_NOT_SUPPORTED"
   | "IDEMPOTENCY_MISMATCH"
   | "IDEMPOTENCY_IN_PROGRESS";
@@ -334,6 +337,15 @@ export class ApprovalService {
         subjectVersion: request.subjectVersion,
         subjectSnapshotHashSha256: request.subjectSnapshotHashSha256,
       };
+      // ADR-052: eligibility is verified here, inside the decision
+      // transaction and after the approval request row above is locked, so
+      // subject reads in canDecide follow the approved lock order
+      // (idempotency record, approval request, then subject locks in
+      // approve/reject). Either approvals.decide or the subject's own
+      // canDecide admits the actor; a subject without canDecide stays on
+      // approvals.decide alone. Throwing rolls the status change back.
+      const eligibilityBasis = await this.decisionEligibility(tx, context, port, subject);
+      if (!eligibilityBasis) throw new ApprovalError("DECISION_NOT_ALLOWED");
       if (input.decision === "APPROVE") await port.approve(tx, context, subject);
       else await port.reject(tx, context, { ...subject, reason: input.reason! });
 
@@ -350,6 +362,8 @@ export class ApprovalService {
         subjectType: request.subjectType,
         subjectId: request.subjectId,
         decision: input.decision,
+        // ADR-052: record in which capacity the actor decided.
+        eligibilityBasis,
         ...(input.reason ? { reason: input.reason } : {}),
       });
       await this.outbox?.append(tx, {
@@ -362,6 +376,45 @@ export class ApprovalService {
       });
       return this.loadResponse(tx, context.companyId, request.id);
     });
+  }
+
+  /**
+   * ADR-052 slice 1: `approvals.decide` in this company, or the subject's
+   * optional canDecide for an active company member. The permission query
+   * mirrors AuthService's hasPermission (active assignment, user, company
+   * and role) and names companyId, so a role in another company never
+   * counts. canDecide is only consulted when the permission is absent, so
+   * existing deciders take exactly the path they took before.
+   */
+  private async decisionEligibility(
+    tx: Prisma.TransactionClient,
+    context: ActorContext,
+    port: ApprovalSubjectPort,
+    subject: ApprovalSubjectReference,
+  ): Promise<"APPROVALS_DECIDE" | "MANAGER" | null> {
+    const assignment = await tx.userCompanyRole.findFirst({
+      where: {
+        userId: context.userId,
+        companyId: context.companyId,
+        assignment: { isActive: true, user: { isActive: true }, company: { isActive: true } },
+        role: { isActive: true, permissions: { some: { permission: { code: "approvals.decide" } } } },
+      },
+      select: { roleId: true },
+    });
+    if (assignment) return "APPROVALS_DECIDE";
+    if (!port.canDecide) return null;
+    const membership = await tx.userCompany.findFirst({
+      where: {
+        userId: context.userId,
+        companyId: context.companyId,
+        isActive: true,
+        user: { isActive: true },
+        company: { isActive: true },
+      },
+      select: { userId: true },
+    });
+    if (!membership) return null;
+    return (await port.canDecide(tx, context, subject)) ? "MANAGER" : null;
   }
 
   private executeCommand<T>(
