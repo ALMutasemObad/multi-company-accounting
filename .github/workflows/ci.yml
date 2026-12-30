@@ -767,6 +767,7 @@ jobs:
           fi
           echo "MCAP_DETECTED_CLOUDLINUX_VERSION=$detected_version" >> "$GITHUB_ENV"
       - name: Upload the immutable staging artifact
+        id: upload
         run: |
           test "${#GITHUB_SHA}" -eq 40
           remote_dir="$CPANEL_DEPLOY_ROOT/incoming/github-$GITHUB_SHA-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
@@ -792,6 +793,7 @@ jobs:
             deploy/scripts/switch-cloudlinux-registration.sh \
             "$CPANEL_SSH_USER@$CPANEL_SSH_HOST:$remote_dir/"
       - name: Back up, migrate, and activate staging atomically
+        id: deploy
         env:
           BACKUP_ENCRYPTION_PASSPHRASE: ${{ secrets.BACKUP_ENCRYPTION_PASSPHRASE }}
           METRICS_BEARER_TOKEN: ${{ secrets.METRICS_BEARER_TOKEN }}
@@ -906,6 +908,30 @@ jobs:
           rm -f -- "$registration_options" "$csrf_response" "$auth_cookies" "$forgot_response"
           rm -f -- "$metrics_output"
           trap - EXIT
+      - name: Remove the uploaded release files from the host
+        # The installer keeps its own copy under releases/, so the upload is not needed after this run.
+        # Before this step existed every deployment left its archive in incoming/, about 30 GB by Dec 2026.
+        # Runs after a successful deployment, or after an upload that failed part way. A failed deployment keeps its
+        # upload for inspection (housekeeping lists it after two days), and a cancelled run skips this step because
+        # the remote deployment may still be reading these files.
+        if: ${{ !cancelled() && (steps.deploy.outcome == 'success' || steps.upload.outcome == 'failure') }}
+        continue-on-error: true
+        run: |
+          remote_dir="$CPANEL_DEPLOY_ROOT/incoming/github-$GITHUB_SHA-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          ssh -i "$HOME/.ssh/id_ed25519" -p "$CPANEL_SSH_PORT" -o IdentitiesOnly=yes \
+            "$CPANEL_SSH_USER@$CPANEL_SSH_HOST" bash -s -- "$remote_dir" <<'REMOTE'
+          set -Eeuo pipefail
+          remote_dir=$1
+          case "$remote_dir" in
+            /home/doralash/accounting-app/incoming/github-[0-9a-f]*) ;;
+            *) exit 1 ;;
+          esac
+          [[ -d "$remote_dir" && ! -L "$remote_dir" ]] || exit 0
+          rm -f -- "$remote_dir/mcap-finance-linux-x64.tgz" "$remote_dir/mcap-finance-linux-x64.tgz.sha256" \
+            "$remote_dir/install-cpanel-release.sh" "$remote_dir/prune-cpanel-releases.sh" \
+            "$remote_dir/deploy-cpanel-release.sh" "$remote_dir/switch-cloudlinux-registration.sh"
+          rmdir -- "$remote_dir" 2>/dev/null || printf 'kept %s because it holds other files\n' "${remote_dir##*/}"
+          REMOTE
 
   # Intentionally no production deployment job. A future live target must use a
   # separate workflow_dispatch-only workflow and a reviewer-protected production environment.
