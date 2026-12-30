@@ -2,7 +2,7 @@ openapi: 3.1.0
 jsonSchemaDialect: https://json-schema.org/draft/2020-12/schema
 info:
   title: Core Accounting MVP API
-  version: 1.113.0
+  version: 1.115.0
   description: 'مواصفات REST API للنواة المحاسبية القابلة للتوسع.
 
 
@@ -17835,6 +17835,19 @@ paths:
         '422': { $ref: '#/components/responses/BusinessRuleViolation' }
       x-permission: sales_orders.manage
       security: [{ SessionCookie: [], CsrfToken: [] }]
+  /sales-orders/{orderId}/availability:
+    get:
+      tags: [Sales Invoices]
+      summary: توفر المخزون لبنود أمر البيع بعد ما تحجزه أوامر البيع المؤكدة الأخرى (ADR-180)
+      description: محسوب عند القراءة، لا يخزن ولا يمنع شيئًا. الكمية المطلوبة هي المطلوب ناقص المرحّل على فواتير، والمتاح هو الرصيد في مستودع الأمر ناقص ما تحجزه الأوامر المؤكدة الأخرى وما سبقه من بنود الأمر نفسه.
+      operationId: getSalesOrderAvailability
+      parameters:
+      - { name: orderId, in: path, required: true, schema: { type: string, pattern: '^[1-9][0-9]*$' } }
+      responses:
+        '200': { description: نجاح, content: { application/json: { schema: { $ref: '#/components/schemas/SalesOrderAvailability' } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+      x-permission: sales_orders.view
+      security: [{ SessionCookie: [] }]
   /sales-orders/{orderId}:
     get:
       tags: [Sales Invoices]
@@ -32365,6 +32378,30 @@ components:
             properties:
               lineNumber: { type: integer, minimum: 1, maximum: 65535 }
               quantity: { type: string, pattern: '^(0|[1-9][0-9]{0,12})(\.[0-9]{1,6})?$' }
+    SalesOrderAvailability:
+      type: object
+      additionalProperties: false
+      required: [orderId, orderStatus, warehouseId, hasShortage, lines]
+      properties:
+        orderId: { type: string, pattern: '^[1-9][0-9]*$' }
+        orderStatus: { type: string, enum: [DRAFT, SENT, CONFIRMED, CLOSED, CANCELLED] }
+        warehouseId: { type: [string, 'null'], pattern: '^[1-9][0-9]*$' }
+        hasShortage: { type: boolean }
+        lines:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [lineNumber, inventoryItemId, requiredQuantity, onHandQuantity, reservedByOtherOrders, availableQuantity, shortageQuantity, status]
+            properties:
+              lineNumber: { type: integer, minimum: 1 }
+              inventoryItemId: { type: [string, 'null'], pattern: '^[1-9][0-9]*$' }
+              requiredQuantity: { type: string }
+              onHandQuantity: { type: [string, 'null'] }
+              reservedByOtherOrders: { type: [string, 'null'] }
+              availableQuantity: { type: [string, 'null'] }
+              shortageQuantity: { type: string }
+              status: { type: string, enum: [NOT_STOCKED, AVAILABLE, SHORT] }
     SalesOrder:
       type: object
       required: [id, quotationCode, orderCode, status, customerId, customerName, warehouse, currency, quotationDate, validUntil, total, notes, sentAt, confirmedAt, closedAt, cancelledAt, cancelReason, version, lines, invoices, deliveries]

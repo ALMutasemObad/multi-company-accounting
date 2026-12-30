@@ -1,4 +1,5 @@
 import { Prisma, type PrismaClient } from "@prisma/client";
+import { salesOrderAvailability, SalesOrderAvailabilityError, type SalesOrderStockPort } from "./sales-order-availability.js";
 import { appendAudit } from "../audit/prisma-audit-append-adapter.js";
 import { IdempotentCommandExecutor } from "../platform/idempotent-command-executor.js";
 import type { ActorContext } from "../platform/actor-context.js";
@@ -120,6 +121,7 @@ export class SalesOrderService {
     private readonly prisma: PrismaClient,
     private readonly invoices: SalesInvoiceImportPort,
     private readonly clock: () => Date = () => new Date(),
+    private readonly stock: SalesOrderStockPort | null = null,
   ) {
     this.commands = new IdempotentCommandExecutor(prisma);
   }
@@ -153,6 +155,12 @@ export class SalesOrderService {
 
   exportBacklog(context: ActorContext, query: SalesOrderBacklogQuery, format: "csv" | "xlsx" | "pdf") {
     return exportSalesOrderBacklog(this.prisma, context, query, format);
+  }
+
+  /** ADR-180: stock availability for the order's stocked lines, computed on read. */
+  availability(context: ActorContext, id: bigint) {
+    if (!this.stock) throw new SalesOrderAvailabilityError("NOT_FOUND");
+    return salesOrderAvailability(this.prisma, this.stock, context, id);
   }
 
   async get(context: ActorContext, id: bigint) {

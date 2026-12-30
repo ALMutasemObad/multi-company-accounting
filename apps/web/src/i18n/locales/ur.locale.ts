@@ -5895,6 +5895,15 @@ export const localeDictionary = {
   "errors.IBAN_NOT_SAUDI": "اکاؤنٹ سعودی نہیں",
   "errors.BANK_UNKNOWN": "اکاؤنٹ کا بینک SARIE کو معلوم نہیں",
   "errors.NAME_LANGUAGE": "مستفید کا نام باقی ناموں کی زبان میں لکھیں؛ فائل ایک زبان میں ہوتی ہے",
+  "salesOrders.availability.title": "اسٹاک کی دستیابی",
+  "salesOrders.availability.hint": "کھولنے پر آرڈر کے گودام کے بیلنس میں سے دیگر تصدیق شدہ سیلز آرڈرز کی بکنگ گھٹا کر حساب ہوتا ہے۔ یہ کچھ بھی روکتا یا محفوظ نہیں کرتا؛ اسٹاک سیلز انوائس پوسٹ ہونے پر نکلتا ہے۔",
+  "salesOrders.availability.loadError": "اسٹاک کی دستیابی لوڈ نہیں ہو سکی۔",
+  "salesOrders.availability.shortage": "کچھ سطروں کے لیے گودام میں کافی اسٹاک نہیں۔",
+  "salesOrders.availability.required": "درکار",
+  "salesOrders.availability.onHand": "بیلنس",
+  "salesOrders.availability.reserved": "دیگر آرڈرز کے لیے محفوظ",
+  "salesOrders.availability.available": "دستیاب",
+  "salesOrders.availability.short": "کمی",
 } as const;
 
 const locale = { metadata: localeMetadata, dictionary: localeDictionary } satisfies LocaleDefinition;

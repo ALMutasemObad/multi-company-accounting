@@ -5895,6 +5895,15 @@ export const localeDictionary = {
   "errors.IBAN_NOT_SAUDI": "The account is not Saudi",
   "errors.BANK_UNKNOWN": "The account's bank is not known to SARIE",
   "errors.NAME_LANGUAGE": "Write the beneficiary name in the same language as the other names; the file uses one language",
+  "salesOrders.availability.title": "Stock availability",
+  "salesOrders.availability.hint": "Worked out on opening from the order's warehouse balance minus what other confirmed sales orders reserve. It holds and blocks nothing; stock leaves when the sales invoice is posted.",
+  "salesOrders.availability.loadError": "Stock availability could not be loaded.",
+  "salesOrders.availability.shortage": "The warehouse does not have enough for some lines.",
+  "salesOrders.availability.required": "Needed",
+  "salesOrders.availability.onHand": "On hand",
+  "salesOrders.availability.reserved": "Reserved for other orders",
+  "salesOrders.availability.available": "Available",
+  "salesOrders.availability.short": "Short by",
 } as const;
 
 const locale = { metadata: localeMetadata, dictionary: localeDictionary } satisfies LocaleDefinition;

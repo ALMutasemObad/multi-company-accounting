@@ -4,6 +4,7 @@ import { z, ZodError } from "zod";
 import type { AuthService } from "../auth/auth-service.js";
 import { openApiRequestBodySchemas as bodies } from "../generated/openapi-request-guards.js";
 import { SalesInvoiceError } from "./sales-invoice-ports.js";
+import { SalesOrderAvailabilityError } from "./sales-order-availability.js";
 import { SalesOrderBacklogError } from "./sales-order-backlog.js";
 import { SalesOrderError, type SalesOrderService } from "./sales-order-service.js";
 
@@ -56,6 +57,11 @@ export function createSalesOrderRouter(auth: AuthService, service: SalesOrderSer
     response.setHeader("Content-Type", format === "csv" ? "text/csv; charset=utf-8" : format === "xlsx" ? "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" : "application/pdf");
     response.setHeader("Content-Disposition", `attachment; filename="${exported.filename}"`);
     response.send(exported.content);
+  });
+
+  router.get("/sales-orders/:orderId/availability", async (request, response) => {
+    const context = await authorize(request, "sales_orders.view", false);
+    response.json(await service.availability(context, orderId(request)));
   });
 
   router.get("/sales-orders/:orderId", async (request, response) => {
@@ -113,6 +119,10 @@ export function createSalesOrderRouter(auth: AuthService, service: SalesOrderSer
   const errors: ErrorRequestHandler = (error, _request, response, next) => {
     if (error instanceof ZodError) {
       response.status(400).json({ status: 400, code: "VALIDATION_ERROR", errors: error.issues });
+      return;
+    }
+    if (error instanceof SalesOrderAvailabilityError) {
+      response.status(404).json({ status: 404, code: error.reason });
       return;
     }
     if (error instanceof SalesOrderBacklogError) {

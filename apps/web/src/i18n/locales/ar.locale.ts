@@ -5895,6 +5895,15 @@ export const localeDictionary = {
   "errors.IBAN_NOT_SAUDI": "الحساب ليس سعوديًا",
   "errors.BANK_UNKNOWN": "بنك الحساب غير معروف لنظام سريع",
   "errors.NAME_LANGUAGE": "اكتب اسم المستفيد بلغة بقية الأسماء نفسها، فالملف بلغة واحدة",
+  "salesOrders.availability.title": "توفر المخزون",
+  "salesOrders.availability.hint": "محسوب عند الفتح من رصيد مستودع الأمر ناقص ما تحجزه أوامر البيع المؤكدة الأخرى. لا يحجز ولا يمنع شيئًا؛ يخرج المخزون عند ترحيل فاتورة المبيعات.",
+  "salesOrders.availability.loadError": "تعذر تحميل توفر المخزون.",
+  "salesOrders.availability.shortage": "المتاح في المستودع لا يكفي بعض البنود.",
+  "salesOrders.availability.required": "المطلوب",
+  "salesOrders.availability.onHand": "الرصيد",
+  "salesOrders.availability.reserved": "محجوز لأوامر أخرى",
+  "salesOrders.availability.available": "المتاح",
+  "salesOrders.availability.short": "النقص",
 } as const;
 
 const locale = { metadata: localeMetadata, dictionary: localeDictionary } satisfies LocaleDefinition;

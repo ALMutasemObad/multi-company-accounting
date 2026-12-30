@@ -102,6 +102,7 @@ import { PurchaseOrderService } from "./purchases/purchase-order-service.js";
 import { PurchaseRequestService } from "./purchases/purchase-request-service.js";
 import { PurchaseRequestApprovalAdapter } from "./purchases/purchase-request-approval-adapter.js";
 import { SalesOrderService } from "./sales/sales-order-service.js";
+import { SalesOrderStockInventoryAdapter } from "./inventory/sales-order-stock-adapter.js";
 import { BranchService } from "./branches/branch-service.js";
 import { BranchAccessService } from "./branches/branch-access-service.js";
 import { ApprovalService } from './approvals/approval-service.js';
@@ -394,7 +395,7 @@ const purchaseOrders = new PurchaseOrderService(database, purchaseInvoices);
 const purchaseRequests = new PurchaseRequestService(database, purchaseOrders, new InventoryPurchaseReplenishmentAdapter());
 // ADR-123: the worker reads its handler map on each claim, so registering here is in time.
 outboxHandlers.set(INVENTORY_REORDER_POINT_REACHED, new AutoReorderHandler(purchaseRequests).handle);
-const salesOrders = new SalesOrderService(database, salesInvoices);
+const salesOrders = new SalesOrderService(database, salesInvoices, undefined, new SalesOrderStockInventoryAdapter());
 const branches = new BranchService(database);
 const branchAccess = new BranchAccessService(database);
 const posTerminals = new PosTerminalService(database, new PrismaPosTerminalReferenceAdapter());
