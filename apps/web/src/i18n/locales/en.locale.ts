@@ -729,6 +729,8 @@ export const localeDictionary = {
   "authResilience.socialCancelled": "Sign-in was cancelled. You can try again.",
   "authResilience.socialError": "Secure sign-in could not be completed. Try again.",
   "authResilience.socialAccountProof": "Sign in to your existing account first, then link the provider from account settings.",
+  "authResilience.socialNotRegistered": "No account is linked to this sign-in account. Sign in with your password and link it from account security, or ask your company admin to invite you.",
+  "authResilience.socialEmailUnverified": "This sign-in account has no verified email. Use an account with a verified email, or sign in with your password.",
   "socialOnboarding.title": "Finish creating your workspace",
   "socialOnboarding.description": "Confirm your details to create a social account, group, and company. No password or provider identity details are requested.",
   "socialOnboarding.consent": "I agree to create a new account and workspace with these details and understand that sign-in will use my social provider.",

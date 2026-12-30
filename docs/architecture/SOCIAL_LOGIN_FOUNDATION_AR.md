@@ -123,6 +123,19 @@ Google: مشروع/شاشة موافقة وOAuth Web Client، origins وredirect
 للـPrivate Relay مع SPF/DKIM. تحفظ المفاتيح في Secret Manager/بيئة النشر وتدور؛ لا
 ترسل في التذاكر أو المحادثة. غياب أي إعداد يجعل المزود `disabled` ولا يعرض الزر.
 
+### تفعيل Google على النطاق الحالي (2026-12-30)
+
+- Authorized redirect URI في عميل Google:
+  `https://accounting.doralashab.com/api/v1/auth/social/google/callback`
+  (يجب أن يطابق `GOOGLE_OIDC_REDIRECT_URI` حرفيًا وأن يكون من أصل `WEB_ORIGIN` نفسه).
+- القيم في بيئة الخادم فقط: `GOOGLE_OIDC_ENABLED=true` و`GOOGLE_OIDC_CLIENT_ID`
+  و`GOOGLE_OIDC_CLIENT_SECRET` و`GOOGLE_OIDC_REDIRECT_URI`، و`SOCIAL_AUTH_TRANSACTION_SECRET`
+  (32 حرفًا عشوائيًا على الأقل، ثابت بين إعادات التشغيل).
+- المستخدم الحالي يربط Google من «أمان الحساب» بعد الدخول بكلمة المرور؛ البريد وحده لا يربط.
+  ومن فعّل المصادقة الثنائية يُطلب منه رمزها بعد Google أيضًا.
+- إذا كان `SELF_REGISTRATION_ENABLED=false` فحساب Google غير المرتبط لا يفتح إنشاء شركة جديدة؛
+  يعود إلى صفحة الدخول بالنتيجة `registration_closed` ورسالة تشرح الربط أو طلب دعوة.
+
 ## المصادر الأصلية المراجعة في 2026-09-06
 
 - Google OpenID Connect: https://developers.google.com/identity/openid-connect/openid-connect
