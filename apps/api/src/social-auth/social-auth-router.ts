@@ -1,5 +1,5 @@
 import express, { Router, type ErrorRequestHandler, type Request } from 'express';
-import { z } from 'zod';
+import { z, ZodError } from 'zod';
 import { completeSocialOnboardingRequestSchema, startSocialAuthRequestSchema, unlinkCurrentSocialAccountRequestSchema } from '../generated/openapi-request-guards.js';
 import { logEvent } from '../operations/logger.js';
 import { SocialAuthError, type SocialAuthService } from './social-auth-service.js';
@@ -78,14 +78,14 @@ export function createSocialAuthRouter(service: SocialAuthService, secureSession
     const resultMarker = body.error ? 'cancelled' : 'error';
     const browserBinding = cookies(request.headers.cookie)[bindingName(providerSlug)];
     if (body.error || !body.state || !body.code) {
-      // Info level: anyone can call this URL without a code, so it must not flood error alerts.
-      if (body.error) logEvent('info', 'social_callback_cancelled', { provider: providerSlug, reason: providerError(body.error) });
-      else logEvent('info', 'social_callback_incomplete', { provider: providerSlug });
       const returnPath = await service.cancelAuthorization({
         provider: providerOf(providerSlug),
         ...(body.state ? { state: body.state } : {}),
         ...(browserBinding ? { browserBinding } : {}),
       });
+      // Info level: anyone can call this URL without a code, so it must not flood error alerts.
+      if (body.error) logEvent('info', 'social_callback_cancelled', { requestId: response.locals.requestId, provider: providerSlug, reason: providerError(body.error) });
+      else logEvent('info', 'social_callback_incomplete', { requestId: response.locals.requestId, provider: providerSlug });
       response.setHeader('Set-Cookie', clearBinding(providerSlug));
       const separator = returnPath.includes('?') ? '&' : '?';
       response.redirect(303, `${returnPath}${separator}social=${resultMarker}`);
@@ -105,13 +105,18 @@ export function createSocialAuthRouter(service: SocialAuthService, secureSession
     const status = result.kind === 'signed_in' ? 'success' : result.kind === 'linked' ? 'linked' : result.kind;
     const separator = result.returnPath.includes('?') ? '&' : '?';
     const location = `${result.returnPath}${separator}social=${status}`;
-    logEvent('info', 'social_callback_completed', { provider: providerSlug, result: status });
+    logEvent('info', 'social_callback_completed', { requestId: response.locals.requestId, provider: providerSlug, result: status });
     response.redirect(303, location);
   };
   const safeFinish = async (provider: 'google' | 'apple', request: Request, response: express.Response) => {
     try { await finish(provider, request, response); }
     catch (cause) {
-      logEvent('error', 'social_callback_failed', { provider, reason: failureReason(cause) });
+      // A made-up or replayed state, or a malformed query, is the caller's doing
+      // and anyone can send one: keep error level for provider, network and
+      // database failures so alerts stay meaningful.
+      const reason = failureReason(cause);
+      const callerCaused = cause instanceof ZodError || (cause instanceof SocialAuthError && (cause.code === 'TRANSACTION_INVALID' || cause.code === 'INVALID_REQUEST'));
+      logEvent(callerCaused ? 'info' : 'error', callerCaused ? 'social_callback_rejected' : 'social_callback_failed', { requestId: response.locals.requestId, provider, reason });
       response.setHeader('Set-Cookie', clearBinding(provider));
       const raw = provider === 'apple' ? request.body : request.query;
       const state = typeof raw?.state === 'string' ? raw.state : undefined;

@@ -48,26 +48,30 @@ describe('social onboarding HTTP boundary', () => {
     expect((response.headers['set-cookie'] as unknown as string[])[0]).toContain('social_google_binding=;');
   });
 
-  it('logs only a stable reason when a callback fails, never the provider message', async () => {
-    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  it('logs only known reasons for a callback, never the provider message, code, state or binding', async () => {
+    const info = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    const failed = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const lines = () => [...info.mock.calls, ...failed.mock.calls].map(([line]) => JSON.parse(String(line)) as Record<string, unknown>).filter((entry) => String(entry.event).startsWith('social_callback_'));
     try {
       const providerFailure = Object.assign(new Error('invalid_grant for code secret-provider-code'), { code: 'OAUTH_RESPONSE_BODY_ERROR', error: 'invalid_grant' });
-      for (const [failure, reason] of [
-        [new SocialAuthError('TRANSACTION_INVALID'), 'TRANSACTION_INVALID'],
-        [providerFailure, 'OAUTH_RESPONSE_BODY_ERROR:invalid_grant:Error'],
+      const signedIn = { kind: 'signed_in' as const, sid: 'rotated-session-token-with-enough-entropy', expiresAt: new Date('2026-12-31T00:00:00.000Z'), returnPath: '/login' };
+      for (const [outcome, expected] of [
+        [async () => { throw new SocialAuthError('TRANSACTION_INVALID'); }, { level: 'info', event: 'social_callback_rejected', reason: 'TRANSACTION_INVALID' }],
+        [async () => { throw providerFailure; }, { level: 'error', event: 'social_callback_failed', reason: 'OAUTH_RESPONSE_BODY_ERROR:invalid_grant:Error' }],
+        [async () => signedIn, { level: 'info', event: 'social_callback_completed', result: 'success' }],
       ] as const) {
-        logged.mockClear();
-        await request(appFor({ callback: vi.fn(async () => { throw failure; }), cancelAuthorization: vi.fn(async () => '/login') }))
+        info.mockClear();
+        failed.mockClear();
+        await request(appFor({ callback: vi.fn(outcome), cancelAuthorization: vi.fn(async () => '/login') }))
           .get('/api/v1/auth/social/google/callback?code=secret-provider-code&state=opaque-state')
           .set('Cookie', 'social_google_binding=opaque-browser')
           .expect(303);
-        const entries = logged.mock.calls.map(([line]) => JSON.parse(String(line)) as Record<string, unknown>).filter((entry) => entry.event === 'social_callback_failed');
-        expect(entries).toHaveLength(1);
-        expect(entries[0]).toMatchObject({ level: 'error', provider: 'google', reason });
-        expect(JSON.stringify(logged.mock.calls)).not.toMatch(/secret-provider-code|opaque-state|opaque-browser/u);
+        expect(lines()).toEqual([expect.objectContaining({ provider: 'google', ...expected })]);
+        expect(JSON.stringify([...info.mock.calls, ...failed.mock.calls])).not.toMatch(/secret-provider-code|opaque-state|opaque-browser|rotated-session-token/u);
       }
     } finally {
-      logged.mockRestore();
+      info.mockRestore();
+      failed.mockRestore();
     }
   });
 
