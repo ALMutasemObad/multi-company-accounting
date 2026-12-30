@@ -34,7 +34,7 @@ import { createCompanyProvisioningService } from './composition/create-company-p
 import { createRegistrationOwnerPorts } from './composition/create-registration-owner-ports.js';
 import { RegistrationService } from './registration/registration-service.js';
 import { DevelopmentRegistrationMailer, ResendRegistrationMailer } from './registration/registration-mailer.js';
-import { PASSWORD_RESET_REQUESTED, PrismaOutboxAppender, REGISTRATION_VERIFICATION_REQUESTED, type OutboxHandler } from './outbox/outbox.js';
+import { INVENTORY_REORDER_POINT_REACHED, PASSWORD_RESET_REQUESTED, PrismaOutboxAppender, REGISTRATION_VERIFICATION_REQUESTED, type OutboxHandler } from './outbox/outbox.js';
 import { OutboxWorker } from './outbox/outbox-worker.js';
 import { RegistrationVerificationHandler } from './registration/registration-verification-handler.js';
 import { PasswordResetService } from './auth/password-reset-service.js';
@@ -67,11 +67,14 @@ import { PrismaInventoryAgingReportPort } from './inventory/inventory-aging-repo
 import { InventoryBinLocationService } from './inventory/bin-locations/bin-location-service.js';
 import { InventoryReorderLevelService } from './inventory/reorder-levels/reorder-level-service.js';
 import { InventoryPurchaseReplenishmentAdapter } from './inventory/reorder-levels/purchase-replenishment-adapter.js';
+import { AutoReorderSettingsService } from './inventory/reorder-levels/auto-reorder-settings-service.js';
+import { AutoReorderHandler } from './purchases/auto-reorder-handler.js';
 import { InventoryAbcReportService } from './inventory/abc-report/abc-report-service.js';
 import { InventoryStockCardService } from './inventory/stock-card/stock-card-service.js';
 import { BankStatementParser } from './treasury/reconciliation/bank-statement-parser.js';
 import { PrismaReconciliationLedgerQueryAdapter } from './treasury/reconciliation/adapters/prisma-reconciliation-ledger-query-adapter.js';
 import { BankReconciliationService } from './treasury/reconciliation/reconciliation-service.js';
+import { BankReconciliationSettingsService } from './treasury/reconciliation/reconciliation-settings-service.js';
 import { FinancialCloseService } from './fiscal/financial-close-service.js';
 import { TreasuryFinancialCloseReadinessAdapter } from './treasury/financial-close-readiness-adapter.js';
 import { InventoryFinancialCloseReadinessAdapter } from './inventory/financial-close-readiness-adapter.js';
@@ -187,6 +190,7 @@ import { CrmCurrencyAdapter } from './companies/crm-currency-adapter.js';
 import { createOrganizationMembershipService } from './composition/create-organization-membership-service.js';
 import { createIntercompanyService } from './composition/create-intercompany-service.js';
 import { createConsolidationService } from './composition/create-consolidation-service.js';
+import { createConsolidationOwnershipService } from './composition/create-consolidation-ownership-service.js';
 import { createGroupCompanyOnboardingService } from './composition/create-group-company-onboarding-service.js';
 import { AttendanceService } from './attendance/attendance-service.js';
 import { AttendanceWorkforceAdapter } from './hr/attendance-workforce-adapter.js';
@@ -250,13 +254,14 @@ const accountUsageGuard = new AccountUsageGuard([
 const accountUsageComposition = accountUsageGuard.completeness();
 const taxes = new TaxService(database, accountReferenceLocks, accountQueries);
 const treasury = new TreasuryService(database, accountReferenceLocks, accountQueries);
-const bankReconciliation = config.BANK_RECONCILIATION_ENABLED
-  ? new BankReconciliationService(
-      database,
-      new BankStatementParser(),
-      new PrismaReconciliationLedgerQueryAdapter(),
-    )
-  : undefined;
+// ADR-122: always constructed, so a company can turn reconciliation on in its own settings.
+// The rollout policy still answers FEATURE_NOT_AVAILABLE while the effective stage is OFF.
+const bankReconciliation = new BankReconciliationService(
+  database,
+  new BankStatementParser(),
+  new PrismaReconciliationLedgerQueryAdapter(),
+);
+const bankReconciliationSettings = new BankReconciliationSettingsService(database);
 // ADR-073: outside production a fixed development key keeps local setup simple;
 // production enables two-step sign-in only once MFA_TOTP_ENCRYPTION_KEY is set.
 const mfaKeyMaterial = config.MFA_TOTP_ENCRYPTION_KEY
@@ -387,6 +392,8 @@ const posSettings = new PosSettingsService(database, posShiftTreasury);
 const pos = new PosService(database, salesInvoices, receipts, posSaleQueries, { credits: salesInvoices, refunds: receipts, detail: posSaleQueries }, posSettings);
 const purchaseOrders = new PurchaseOrderService(database, purchaseInvoices);
 const purchaseRequests = new PurchaseRequestService(database, purchaseOrders, new InventoryPurchaseReplenishmentAdapter());
+// ADR-123: the worker reads its handler map on each claim, so registering here is in time.
+outboxHandlers.set(INVENTORY_REORDER_POINT_REACHED, new AutoReorderHandler(purchaseRequests).handle);
 const salesOrders = new SalesOrderService(database, salesInvoices);
 const branches = new BranchService(database);
 const branchAccess = new BranchAccessService(database);
@@ -532,6 +539,7 @@ async function startServer() {
     groupCompanyOnboarding: createGroupCompanyOnboardingService(database),
     intercompany: createIntercompanyService(database),
     consolidation: createConsolidationService(database),
+    consolidationOwnership: createConsolidationOwnershipService(database),
     workforceAccess,
     platformOperations,
     platformBilling,
@@ -572,7 +580,8 @@ async function startServer() {
     recurringJournals: new RecurringJournalService(database, manualJournals),
     customers,
     treasury,
-    ...(bankReconciliation ? { bankReconciliation } : {}),
+    bankReconciliation,
+    bankReconciliationSettings,
     inventory: new InventoryService(database),
     inventoryCatalog,
     inventoryCatalogImport: new InventoryCatalogImportService(database),
@@ -582,6 +591,7 @@ async function startServer() {
     inventoryAgingReport,
     inventoryBinLocations: new InventoryBinLocationService(database),
     inventoryReorderLevels: new InventoryReorderLevelService(database),
+    inventoryAutoReorderSettings: new AutoReorderSettingsService(database, outboxAppender),
     inventoryAbcReport: new InventoryAbcReportService(database, userBranchScope),
     inventoryStockCard: new InventoryStockCardService(database),
     receipts,

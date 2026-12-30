@@ -5,10 +5,13 @@ import { Button, Spinner, TableRegion } from "./ui";
 
 type AccountRow = {
   employeeId: string; employeeNumber: string; nameAr: string;
-  account: null | { id: string; ibanLast4: string; bankCode: string; beneficiaryName: string; version: number; updatedAt: string };
+  account: null | { id: string; ibanLast4: string; bankCode: string; beneficiaryName: string; nationalIdSet: boolean; version: number; updatedAt: string };
 };
 type Readiness = { runId: string; period: string; currencyCode: string; employeeCount: number; total: string; ready: boolean;
-  missing: Array<{ employeeId: string; employeeNumber: string; nameAr: string }> };
+  missing: Array<{ employeeId: string; employeeNumber: string; nameAr: string }>;
+  wps: { settingsReady: boolean; currencyIsSar: boolean; ready: boolean;
+    issues: Array<{ employeeId: string; employeeNumber: string; nameAr: string; reason: "NATIONAL_ID_MISSING" | "IBAN_NOT_SAUDI" | "BANK_UNKNOWN" | "NAME_LANGUAGE" }> } };
+type WpsSettings = { debitIban: string; bankId: string | null; establishmentBankId: string; molEstablishmentId: string; version: number; updatedAt: string };
 type Notify = (message: string, tone?: "success" | "error") => void;
 
 function useLoad<T>(path: string, refresh: number) {
@@ -48,7 +51,7 @@ export function PayrollBankAccounts({ notify }: { notify: Notify }) {
             : <>
               <td dir="ltr">{row.account ? masked(row.account.ibanLast4) : t("payroll.bank.none")}</td>
               <td dir="ltr">{row.account?.bankCode ?? "—"}</td>
-              <td>{row.account?.beneficiaryName ?? "—"}</td>
+              <td>{row.account?.beneficiaryName ?? "—"}{row.account && <small className="muted"> · {t(row.account.nationalIdSet ? "payroll.bank.idSet" : "payroll.bank.idMissing")}</small>}</td>
               <td><Button variant="secondary" onClick={() => setEditing(row.employeeId)}>{row.account ? t("payroll.bank.change") : t("payroll.bank.add")}</Button></td>
             </>}
         </tr>)}</tbody>
@@ -60,6 +63,7 @@ function AccountForm({ row, notify, onDone }: { row: AccountRow; notify: Notify;
   const { t } = useI18n();
   const [iban, setIban] = useState("");
   const [beneficiaryName, setBeneficiaryName] = useState(row.account?.beneficiaryName ?? row.nameAr);
+  const [nationalId, setNationalId] = useState("");
   const [busy, setBusy] = useState(false);
   async function run(path: string, method: "PUT" | "POST", body: unknown, message: string) {
     setBusy(true);
@@ -76,12 +80,16 @@ function AccountForm({ row, notify, onDone }: { row: AccountRow; notify: Notify;
   function save(event: FormEvent) {
     event.preventDefault();
     void run(`/payroll/bank-accounts/${row.employeeId}`, "PUT",
-      { iban, beneficiaryName, ...(row.account ? { expectedVersion: row.account.version } : {}) }, t("payroll.bank.saved"));
+      { iban, beneficiaryName, ...(nationalId.trim() ? { nationalId: nationalId.trim() } : {}),
+        ...(row.account ? { expectedVersion: row.account.version } : {}) }, t("payroll.bank.saved"));
   }
   return <form className="payroll-bank-form" onSubmit={save}><fieldset disabled={busy}>
     <label>{t("payroll.bank.iban")}<input required dir="ltr" autoComplete="off" spellCheck={false} maxLength={42}
       value={iban} onChange={(event) => setIban(event.target.value)} /></label>
     <label>{t("payroll.bank.beneficiary")}<input required maxLength={140} value={beneficiaryName} onChange={(event) => setBeneficiaryName(event.target.value)} /></label>
+    <label>{t("payroll.bank.nationalId")}<input dir="ltr" inputMode="numeric" autoComplete="off" maxLength={12} value={nationalId}
+      onChange={(event) => setNationalId(event.target.value)} aria-describedby={`national-id-hint-${row.employeeId}`} />
+      <small id={`national-id-hint-${row.employeeId}`}>{t(row.account?.nationalIdSet ? "payroll.bank.nationalIdKeep" : "payroll.bank.nationalIdHint")}</small></label>
     <div className="toolbar">
       <Button type="submit">{t("payroll.save")}</Button>
       {row.account && <Button type="button" variant="secondary" onClick={() => void run(`/payroll/bank-accounts/${row.employeeId}/remove`, "POST",
@@ -105,11 +113,59 @@ export function PayrollBankFile({ runId, money }: { runId: string; money: (value
         <p>{t("payroll.bankFile.summary", { count: readiness.employeeCount, total: money(readiness.total, readiness.currencyCode) })}</p>
         {readiness.missing.length > 0 && <div role="status"><p>{t("payroll.bankFile.missing")}</p>
           <ul>{readiness.missing.map((row) => <li key={row.employeeId}>{row.employeeNumber} — {row.nameAr}</li>)}</ul></div>}
+        {readiness.wps.issues.length > 0 && <div role="status"><p>{t("payroll.wps.issues")}</p>
+          <ul>{readiness.wps.issues.map((issue) => <li key={`${issue.employeeId}-${issue.reason}`}>{issue.employeeNumber} — {issue.nameAr}: {t(`payroll.wps.issue.${issue.reason}`)}</li>)}</ul></div>}
+        {!readiness.wps.settingsReady && <p role="status">{t("payroll.wps.settingsMissing")}</p>}
+        {!readiness.wps.currencyIsSar && <p role="status">{t("payroll.wps.notSar")}</p>}
         <div className="toolbar">
+          <Button icon="arrowDown" variant="secondary" disabled={!readiness.wps.ready}
+            onClick={() => void downloadFile(`/payroll/runs/${runId}/bank-file/export/wps`, `wps-wages-${readiness.period}.txt`)}>{t("payroll.wps.download")}</Button>
           {(["xlsx", "csv"] as const).map((format) => <Button key={format} icon="arrowDown" variant="secondary" disabled={!readiness.ready}
             onClick={() => void downloadFile(`/payroll/runs/${runId}/bank-file/export/${format}`, `payroll-bank-transfer-${readiness.period}.${format}`)}>
             {t(format === "xlsx" ? "payroll.bankFile.excel" : "payroll.bankFile.csv")}</Button>)}
         </div>
       </>}
+  </section>;
+}
+
+/** ADR-112: the establishment details the Wages Protection System file header needs. */
+export function PayrollWpsSettings({ notify }: { notify: Notify }) {
+  const { t } = useI18n();
+  const [refresh, setRefresh] = useState(0);
+  const loaded = useLoad<{ data: WpsSettings | null }>("/payroll/wps-settings", refresh);
+  const current = loaded?.data?.data ?? null;
+  const [form, setForm] = useState<{ debitIban: string; establishmentBankId: string; molEstablishmentId: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const values = form ?? { debitIban: current?.debitIban ?? "", establishmentBankId: current?.establishmentBankId ?? "", molEstablishmentId: current?.molEstablishmentId ?? "" };
+  const change = (field: keyof typeof values, value: string) => setForm({ ...values, [field]: value });
+  async function save(event: FormEvent) {
+    event.preventDefault();
+    setBusy(true);
+    try {
+      await api("/payroll/wps-settings", { method: "PUT", idempotencyKey: idempotencyKey("payroll-wps", "settings"),
+        body: JSON.stringify({ ...values, ...(current ? { expectedVersion: current.version } : {}) }) });
+      notify(t("payroll.wps.saved"));
+      setForm(null);
+      setRefresh((value) => value + 1);
+    } catch (cause) {
+      notify(cause instanceof Error ? cause.message : t("payroll.error"), "error");
+    } finally {
+      setBusy(false);
+    }
+  }
+  return <section className="card" aria-labelledby="payroll-wps-title">
+    <header className="payroll-card-header"><h2 id="payroll-wps-title">{t("payroll.wps.title")}</h2></header>
+    <p>{t("payroll.wps.description")}</p>
+    {!loaded ? <Spinner /> : loaded.error !== undefined ? <p role="alert">{loaded.error || t("payroll.error")} <Button variant="ghost" onClick={() => setRefresh((value) => value + 1)}>{t("payroll.retry")}</Button></p>
+      : <form className="payroll-bank-form" onSubmit={save}><fieldset disabled={busy}>
+        <label>{t("payroll.wps.debitIban")}<input required dir="ltr" autoComplete="off" spellCheck={false} maxLength={42}
+          value={values.debitIban} onChange={(event) => change("debitIban", event.target.value)} /></label>
+        <label>{t("payroll.wps.establishmentBankId")}<input required dir="ltr" inputMode="numeric" maxLength={10}
+          value={values.establishmentBankId} onChange={(event) => change("establishmentBankId", event.target.value)} /></label>
+        <label>{t("payroll.wps.molEstablishmentId")}<input required dir="ltr" maxLength={20}
+          value={values.molEstablishmentId} onChange={(event) => change("molEstablishmentId", event.target.value)} /></label>
+        {current?.bankId && <p className="muted">{t("payroll.wps.bank", { bank: current.bankId })}</p>}
+        <div className="toolbar"><Button type="submit">{t("payroll.save")}</Button></div>
+      </fieldset></form>}
   </section>;
 }

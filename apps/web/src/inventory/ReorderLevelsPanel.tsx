@@ -5,6 +5,7 @@ import { activeIntlLocale, localizedCopyFor, localizedReferenceName, useI18n } f
 import type { InventoryItem, ListResponse, Warehouse } from "../types";
 import { Button, EmptyState, Spinner } from "../ui";
 import { inventoryReorderLevelsCopy } from "../i18n/locales/inventory-reorder-levels";
+import { AutoReorderSettings } from "./AutoReorderSettings";
 
 type Reference = { id: string; code: string; nameAr: string; nameEn: string | null };
 type ReportRow = {
@@ -198,6 +199,7 @@ export function ReorderLevelsPanel({ notify }: { notify: (message: string, tone?
       </div>
     </div>
     {canRequest && !loading && Boolean(report?.rows.length) && !requestable && <p>{copy.createRequestHint}</p>}
+    <AutoReorderSettings notify={notify} />
     <div className="toolbar treasury-filters inventory-catalog-toolbar">
       <input aria-label={copy.search} placeholder={copy.search} value={search} onChange={(event) => setSearch(event.target.value)} />
       <select aria-label={copy.warehouse} value={warehouseId} onChange={(event) => setWarehouseId(event.target.value)}>
