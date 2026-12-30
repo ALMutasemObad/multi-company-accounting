@@ -150,6 +150,7 @@ jobs:
             | while read -r size name; do printf '  %s %s\n' "$size" "${name#/home/doralash/}"; done || true
 
           # Release uploads that earlier deployments left behind. The installed copy lives under releases/.
+          # Age is the upload folder's own modification time. Errors here never stop the backup prune below.
           incoming="$deploy_root/incoming"
           old_uploads=()
           while IFS= read -r upload; do old_uploads+=("$upload"); done <<<"$(find "$incoming" -mindepth 1 -maxdepth 1 -type d \
@@ -157,12 +158,14 @@ jobs:
           [[ -n "${old_uploads[0]:-}" ]] || old_uploads=()
           if (( ${#old_uploads[@]} )); then
             printf 'Old release uploads in incoming/: %s folder(s), %s KiB\n' "${#old_uploads[@]}" \
-              "$(du -sck -- "${old_uploads[@]}" | tail -n 1 | cut -f1)"
+              "$(du -sck -- "${old_uploads[@]}" 2>/dev/null | tail -n 1 | cut -f1 || echo '?')"
             if [[ "$clean_incoming" == yes ]]; then
               for upload in "${old_uploads[@]}"; do
-                [[ "$upload" == "$incoming"/github-* && ! -L "$upload" ]] && rm -rf -- "$upload"
+                if [[ "$upload" == "$incoming"/github-* && ! -L "$upload" ]]; then
+                  rm -rf -- "$upload" || printf 'could not remove %s\n' "${upload##*/}"
+                fi
               done
-              printf 'Removed them; incoming/ now holds %s KiB\n' "$(du -sk -- "$incoming" | cut -f1)"
+              printf 'Removed them; incoming/ now holds %s KiB\n' "$(du -sk -- "$incoming" 2>/dev/null | cut -f1 || echo '?')"
             fi
           else
             echo "Old release uploads in incoming/: none"
