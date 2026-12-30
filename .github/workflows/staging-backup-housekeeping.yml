@@ -154,7 +154,7 @@ jobs:
           incoming="$deploy_root/incoming"
           old_uploads=()
           while IFS= read -r upload; do old_uploads+=("$upload"); done <<<"$(find "$incoming" -mindepth 1 -maxdepth 1 -type d \
-            -name 'github-[0-9a-f]*' -mtime +2 2>/dev/null)"
+            -name 'github-[0-9a-f]*' -mmin +2880 2>/dev/null)"
           [[ -n "${old_uploads[0]:-}" ]] || old_uploads=()
           if (( ${#old_uploads[@]} )); then
             printf 'Old release uploads in incoming/: %s folder(s), %s KiB\n' "${#old_uploads[@]}" \
