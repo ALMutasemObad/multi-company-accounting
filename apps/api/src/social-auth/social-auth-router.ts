@@ -6,8 +6,9 @@ import type { SocialProvider } from './social-auth-policy.js';
 
 const providerSchema = z.enum(['google', 'apple']);
 // Providers add their own parameters to the callback (Google sends scope, authuser,
-// prompt and sometimes hd and iss). Only the fields below are read; the rest is
-// dropped, so an extra parameter can never turn a valid sign-in into an error.
+// prompt and sometimes hd and iss). Only the fields below are read and the rest is
+// dropped. iss stays strictly checked here and again by openid-client against the
+// issuer, so a malformed or repeated iss still ends the attempt.
 const callbackSchema = z.object({ code: z.string().min(1).max(4096).optional(), state: z.string().min(1).max(1024).optional(), error: z.string().max(200).optional(), user: z.string().max(4096).optional(), iss: z.string().url().max(500).optional() });
 const cookies = (header?: string) => Object.fromEntries((header ?? '').split(';').map((part) => part.trim().split('=', 2)).filter(([key, value]) => key && value));
 const metadata = (request: Request) => ({ ipAddress: request.ip?.slice(0, 64), userAgent: request.get('user-agent')?.slice(0, 500) });
