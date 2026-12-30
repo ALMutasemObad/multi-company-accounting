@@ -185,7 +185,7 @@ export class HrWorkScheduleService {
       select: { publicId: true, nameAr: true },
     });
     for (const row of cleared) {
-      await this.audit(tx, context, "HR_WORK_SCHEDULE_UPDATED", row.publicId, { nameAr: row.nameAr, isDefault: false, reason: "DEFAULT_REPLACED" });
+      await this.audit(tx, context, "HR_WORK_SCHEDULE_UPDATED", row.publicId, { nameAr: row.nameAr, isDefault: false, defaultReplaced: true });
     }
     await tx.hrWorkSchedule.updateMany({
       where: {
