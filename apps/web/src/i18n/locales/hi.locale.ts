@@ -5895,6 +5895,9 @@ export const localeDictionary = {
   "errors.IBAN_NOT_SAUDI": "खाता सऊदी नहीं है",
   "errors.BANK_UNKNOWN": "खाते का बैंक SARIE को ज्ञात नहीं",
   "errors.NAME_LANGUAGE": "लाभार्थी का नाम बाकी नामों की भाषा में लिखें; फ़ाइल एक ही भाषा में होती है",
+  "errors.INVALID_AGREEMENT_TERMS": "वेतन समझौते की शर्तें अमान्य हैं और पढ़ी नहीं जा सकतीं।",
+  "errors.INVALID_AS_OF": "गणना की तारीख अमान्य है।",
+  "errors.UNCLASSIFIED_COMPONENT": "वेतन में ऐसा घटक है जिसे सेवा-समाप्ति नीति वर्गीकृत नहीं करती।",
 } as const;
 
 const locale = { metadata: localeMetadata, dictionary: localeDictionary } satisfies LocaleDefinition;
