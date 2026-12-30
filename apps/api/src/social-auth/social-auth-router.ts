@@ -1,6 +1,7 @@
 import express, { Router, type ErrorRequestHandler, type Request } from 'express';
 import { z } from 'zod';
 import { completeSocialOnboardingRequestSchema, startSocialAuthRequestSchema, unlinkCurrentSocialAccountRequestSchema } from '../generated/openapi-request-guards.js';
+import { logEvent } from '../operations/logger.js';
 import { SocialAuthError, type SocialAuthService } from './social-auth-service.js';
 import type { SocialProvider } from './social-auth-policy.js';
 
@@ -13,6 +14,15 @@ const callbackSchema = z.object({ code: z.string().min(1).max(4096).optional(), 
 const cookies = (header?: string) => Object.fromEntries((header ?? '').split(';').map((part) => part.trim().split('=', 2)).filter(([key, value]) => key && value));
 const metadata = (request: Request) => ({ ipAddress: request.ip?.slice(0, 64), userAgent: request.get('user-agent')?.slice(0, 500) });
 const providerOf = (value: string): SocialProvider => value === 'google' ? 'GOOGLE' : 'APPLE';
+// Only stable codes go to the log: never the provider's message, tokens or claims.
+const failureReason = (cause: unknown) => {
+  if (cause instanceof SocialAuthError) return cause.code;
+  if (cause && typeof cause === 'object') {
+    const { code, error, name } = cause as { code?: unknown; error?: unknown; name?: unknown };
+    return [code, error, name].filter((part): part is string => typeof part === 'string' && /^[A-Za-z0-9_.-]{1,80}$/u.test(part)).join(':') || 'UNKNOWN';
+  }
+  return 'UNKNOWN';
+};
 
 export function createSocialAuthRouter(service: SocialAuthService, secureSessionCookie: boolean) {
   const router = Router();
@@ -63,6 +73,7 @@ export function createSocialAuthRouter(service: SocialAuthService, secureSession
     const resultMarker = body.error ? 'cancelled' : 'error';
     const browserBinding = cookies(request.headers.cookie)[bindingName(providerSlug)];
     if (body.error || !body.state || !body.code) {
+      logEvent('info', 'social_callback_cancelled', { provider: providerSlug, reason: body.error && /^[A-Za-z0-9_.-]{1,80}$/u.test(body.error) ? body.error : body.error ? 'OTHER' : 'MISSING_CODE_OR_STATE' });
       const returnPath = await service.cancelAuthorization({
         provider: providerOf(providerSlug),
         ...(body.state ? { state: body.state } : {}),
@@ -86,11 +97,14 @@ export function createSocialAuthRouter(service: SocialAuthService, secureSession
     response.setHeader('Set-Cookie', headers);
     const status = result.kind === 'signed_in' ? 'success' : result.kind === 'linked' ? 'linked' : result.kind;
     const separator = result.returnPath.includes('?') ? '&' : '?';
-    response.redirect(303, `${result.returnPath}${separator}social=${status}`);
+    const location = `${result.returnPath}${separator}social=${status}`;
+    logEvent('info', 'social_callback_completed', { provider: providerSlug, result: status });
+    response.redirect(303, location);
   };
   const safeFinish = async (provider: 'google' | 'apple', request: Request, response: express.Response) => {
     try { await finish(provider, request, response); }
-    catch {
+    catch (cause) {
+      logEvent('error', 'social_callback_failed', { provider, reason: failureReason(cause) });
       response.setHeader('Set-Cookie', clearBinding(provider));
       const raw = provider === 'apple' ? request.body : request.query;
       const state = typeof raw?.state === 'string' ? raw.state : undefined;

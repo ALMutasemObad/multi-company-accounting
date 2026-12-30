@@ -101,6 +101,9 @@ export default function App() {
     : sidebarScopeKey ? readSidebarMode(sidebarScopeKey) : "expanded";
   const [toast, setToast] = useState<{ message: string; tone: "success" | "error" } | null>(null);
   const [sessionExpired, setSessionExpired] = useState(false);
+  // Read once at boot and dropped from the address, so a later sign-out never
+  // shows a stale provider result.
+  const [socialResult, setSocialResult] = useState(() => new URLSearchParams(location.search).get("social"));
   const startup = useAuthAction();
   const runStartup = startup.run;
   const routeScope = useRef<string | null>(null);
@@ -122,6 +125,7 @@ export default function App() {
     setMobileNav(false);
     routeScope.current = null;
     authenticatedShell.current = false;
+    setSocialResult(null);
     if (!preserveRequestedRoute) {
       setRoute({ view: "home" });
       replaceHash("login");
@@ -279,11 +283,16 @@ export default function App() {
   }, [activeHash, requestedHash, state]);
 
   useEffect(() => {
-      const socialResult = new URLSearchParams(location.search).get("social");
-      if (socialResult === "onboarding_required" || location.hash === "#social-onboarding") {
+      const bootSocialResult = new URLSearchParams(location.search).get("social");
+      if (bootSocialResult === "onboarding_required" || location.hash === "#social-onboarding") {
         history.replaceState(null, "", `${location.pathname}#social-onboarding`);
         setState("social-register");
         return;
+      }
+      if (bootSocialResult) {
+        const address = new URL(location.href);
+        address.searchParams.delete("social");
+        history.replaceState(history.state, "", `${address.pathname}${address.search}${address.hash}`);
       }
       if (location.hash.startsWith("#reset-password")) {
         setState("password-reset");
@@ -345,6 +354,7 @@ export default function App() {
       <LoginScreen
         key={sessionExpired ? "expired-session" : "login"}
         sessionExpired={sessionExpired}
+        socialResult={socialResult}
         onForgotPassword={() => {
           location.hash = "reset-password";
           setState("password-reset");

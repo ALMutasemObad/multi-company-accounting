@@ -1,6 +1,7 @@
 import request from 'supertest';
 import { describe, expect, it, vi } from 'vitest';
 import { createApp } from '../src/app.js';
+import { SocialAuthError } from '../src/social-auth/social-auth-service.js';
 
 const body = {
   displayName: 'Owner',
@@ -45,6 +46,29 @@ describe('social onboarding HTTP boundary', () => {
     expect(callbackReturnPath).not.toHaveBeenCalled();
     expect(response.headers.location).toBe('/?account=security&social=error');
     expect((response.headers['set-cookie'] as unknown as string[])[0]).toContain('social_google_binding=;');
+  });
+
+  it('logs only a stable reason when a callback fails, never the provider message', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    try {
+      const providerFailure = Object.assign(new Error('invalid_grant for code secret-provider-code'), { code: 'OAUTH_RESPONSE_BODY_ERROR', error: 'invalid_grant' });
+      for (const [failure, reason] of [
+        [new SocialAuthError('TRANSACTION_INVALID'), 'TRANSACTION_INVALID'],
+        [providerFailure, 'OAUTH_RESPONSE_BODY_ERROR:invalid_grant:Error'],
+      ] as const) {
+        logged.mockClear();
+        await request(appFor({ callback: vi.fn(async () => { throw failure; }), cancelAuthorization: vi.fn(async () => '/login') }))
+          .get('/api/v1/auth/social/google/callback?code=secret-provider-code&state=opaque-state')
+          .set('Cookie', 'social_google_binding=opaque-browser')
+          .expect(303);
+        const entries = logged.mock.calls.map(([line]) => JSON.parse(String(line)) as Record<string, unknown>).filter((entry) => entry.event === 'social_callback_failed');
+        expect(entries).toHaveLength(1);
+        expect(entries[0]).toMatchObject({ level: 'error', provider: 'google', reason });
+        expect(JSON.stringify(logged.mock.calls)).not.toMatch(/secret-provider-code|opaque-state|opaque-browser/u);
+      }
+    } finally {
+      logged.mockRestore();
+    }
   });
 
   it('accepts the extra parameters Google adds to its callback and signs the user in', async () => {
