@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import {
+  ApiError,
+  refreshAuthenticatedCsrf,
   socialAccounts,
   startSocialAccountLink,
   unlinkSocialAccount,
@@ -15,6 +17,19 @@ type ProviderSlug = "google" | "apple";
 
 const providerSlug = (provider: SocialAccount["provider"]): ProviderSlug =>
   provider === "GOOGLE" ? "google" : "apple";
+
+// The signed CSRF token lives 15 minutes. If it ran out while this page sat
+// open, get a fresh one and try once more rather than telling the person to
+// sign in again.
+async function withFreshCsrf<T>(run: () => Promise<T>): Promise<T> {
+  try {
+    return await run();
+  } catch (error) {
+    if (!(error instanceof ApiError && error.code === "INVALID_CSRF")) throw error;
+    await refreshAuthenticatedCsrf();
+    return run();
+  }
+}
 
 export function AccountSecurityPage({ notify }: {
   notify: (message: string, tone?: "success" | "error") => void;
@@ -57,7 +72,7 @@ export function AccountSecurityPage({ notify }: {
     if (confirmed !== account.provider) return;
     setBusy(account.provider);
     try {
-      const result = await startSocialAccountLink(providerSlug(account.provider));
+      const result = await withFreshCsrf(() => startSocialAccountLink(providerSlug(account.provider)));
       location.assign(result.authorizationUrl);
     } catch (error) {
       notify(error instanceof Error ? error.message : t("accountSecurity.failed"), "error");
@@ -69,7 +84,7 @@ export function AccountSecurityPage({ notify }: {
     if (confirmed !== account.provider) return;
     setBusy(account.provider);
     try {
-      await unlinkSocialAccount(providerSlug(account.provider));
+      await withFreshCsrf(() => unlinkSocialAccount(providerSlug(account.provider)));
       await refresh();
       setConfirmed(null);
       notify(t("accountSecurity.unlinked"));

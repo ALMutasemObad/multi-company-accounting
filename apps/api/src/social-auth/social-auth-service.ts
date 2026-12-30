@@ -111,10 +111,10 @@ export class SocialAuthService {
   }) {
     if (!this.options.providers[input.provider]) throw new SocialAuthError('PROVIDER_DISABLED');
     if (!input.consent) throw new SocialAuthError('INVALID_REQUEST');
-    // Checked before the user row is locked below, so a request without a
-    // valid CSRF token never takes that lock.
-    if (!input.csrfToken) throw new SocialAuthError('INVALID_CSRF');
-    const session = await this.authenticatedSession(input.sid, input.csrfToken);
+    // CSRF is checked (after the session, so an expired session still reads as
+    // one) before the user row is locked below, so a request without a valid
+    // token never takes that lock.
+    const session = await this.authenticatedSession(input.sid, input.csrfToken ?? '');
     if (!session.authenticatedAt || this.now().getTime() - session.authenticatedAt.getTime() > 10 * 60_000) {
       throw new SocialAuthError('RECENT_AUTHENTICATION_REQUIRED');
     }
@@ -203,6 +203,7 @@ export class SocialAuthService {
     const provider = this.options.providers[input.provider];
     if (!provider) throw new SocialAuthError('PROVIDER_DISABLED');
     if (!input.sid) throw new SocialAuthError('AUTHENTICATION_REQUIRED');
+    if (!input.csrfToken) throw new SocialAuthError('INVALID_CSRF');
     const session = await this.prisma.session.findUnique({ where: { tokenHash: hashToken(input.sid) } });
     if (!session || session.revokedAt || session.expiresAt <= this.now()) {
       throw new SocialAuthError('AUTHENTICATION_REQUIRED');

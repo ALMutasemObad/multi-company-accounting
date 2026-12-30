@@ -124,12 +124,13 @@ describe.runIf(enabled)('social authentication persistence and races', () => {
     // A session that is not signed in only takes its raw token, never a signed one.
     const pending = await preAuth();
     const pendingSession = await prisma!.session.findUniqueOrThrow({ where: { tokenHash: hashToken(pending.sid) } });
-    await request(app)
+    const pendingRefused = await request(app)
       .post('/api/v1/auth/social/google/start')
       .set('Cookie', `sid=${pending.sid}`)
       .set('X-CSRF-Token', signed(pending.sid, pendingSession.id))
       .send({ purpose: 'SIGN_IN', consent: false, returnPath: '/login' })
       .expect(403);
+    expect(pendingRefused.body.code).toBe('INVALID_CSRF');
 
     // Unlink gets past the CSRF check with the signed token and stops at the next rule.
     await expect(service().unlink({ provider: 'GOOGLE', sid: current.sid, csrfToken: signed(current.sid, current.session.id), consent: true }))
