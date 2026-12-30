@@ -75,3 +75,25 @@ export function authenticatedCsrfTokenMatches(token: string, input: {
   const expectedBytes = Buffer.from(expected, 'utf8');
   return actual.length === expectedBytes.length && timingSafeEqual(actual, expectedBytes);
 }
+
+/**
+ * The one CSRF rule for a session: the raw token issued with the session, or,
+ * once it is AUTHENTICATED, a short-lived token signed for that session with a
+ * key derived from its own sid. Auth and social-auth both use this, so the two
+ * modules cannot drift apart.
+ */
+export function csrfTokenAccepted(token: string | undefined, sid: string, session: {
+  id: bigint;
+  state: string;
+  csrfHash: Uint8Array<ArrayBuffer>;
+  expiresAt: Date;
+}, now: Date) {
+  if (!token) return false;
+  if (tokenMatches(token, session.csrfHash)) return true;
+  return session.state === 'AUTHENTICATED' && authenticatedCsrfTokenMatches(token, {
+    sessionId: session.id,
+    sessionExpiresAt: session.expiresAt,
+    sessionSigningKey: authenticatedCsrfSigningKey(sid),
+    now,
+  });
+}

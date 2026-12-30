@@ -62,6 +62,18 @@ export function companySettingsSectionAccess(permissionSet: ReadonlySet<string>)
   };
 }
 
+/**
+ * Unsaved currency ticks after a reload: start from what the server now has
+ * enabled and replay only the user's own changes since the last save (ticks
+ * added and unticks), so a currency another admin disabled meanwhile is not
+ * quietly turned back on.
+ */
+export function keepCurrencyDraft(current: readonly string[], enabled: readonly string[], previouslySaved: readonly string[], known: ReadonlySet<string>) {
+  const added = current.filter((id) => !previouslySaved.includes(id) && known.has(id));
+  const removed = new Set(previouslySaved.filter((id) => !current.includes(id)));
+  return [...new Set([...enabled.filter((id) => !removed.has(id)), ...added])];
+}
+
 export function CompanySettingsPage({ notify }: { notify: Notice }) {
   const { formatDateTime, formatNumber, locale, t } = useI18n();
   const { permissionSet } = useAuthorization();
@@ -107,14 +119,22 @@ export function CompanySettingsPage({ notify }: { notify: Notice }) {
     [currencies],
   );
 
-  async function loadCurrencyData(page = 1) {
+  /**
+   * Reloads currencies and rates. With keepDraft, unsaved currency ticks
+   * survive the reload (creating a currency or saving a rate reloads too);
+   * a currency that became enabled on the server since the last save, such
+   * as one just created, is added to them.
+   */
+  async function loadCurrencyData(page = 1, keepDraft = false) {
+    const previouslySaved = savedCurrencyIds ?? [];
     const [currencyResponse, rateResponse] = await Promise.all([
       api<{ data: CompanyCurrencySetting[] }>("/company-currencies"),
       api<{ data: CompanyExchangeRate[]; meta: PageMeta }>(`/exchange-rates?page=${page}&pageSize=20`),
     ]);
     setCurrencies(currencyResponse.data);
     const enabledIds = currencyResponse.data.filter((currency) => currency.isEnabled).map((currency) => currency.id);
-    setSelectedCurrencyIds(enabledIds);
+    const known = new Set(currencyResponse.data.map((currency) => currency.id));
+    setSelectedCurrencyIds((current) => keepDraft ? keepCurrencyDraft(current, enabledIds, previouslySaved, known) : enabledIds);
     setSavedCurrencyIds(enabledIds);
     setRates(rateResponse.data);
     setRateMeta(rateResponse.meta);
@@ -200,7 +220,7 @@ export function CompanySettingsPage({ notify }: { notify: Notice }) {
         method: "PUT",
         body: JSON.stringify({ currencyIds: selectedCurrencyIds }),
       });
-      await loadCurrencyData(rateMeta.page);
+      await loadCurrencyData(rateMeta.page, true);
       notify(t("settings.currenciesSuccess"));
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : t("settings.currenciesError"));
@@ -229,7 +249,7 @@ export function CompanySettingsPage({ notify }: { notify: Notice }) {
           decimals: currencyDecimals,
         }),
       });
-      await loadCurrencyData(rateMeta.page);
+      await loadCurrencyData(rateMeta.page, true);
       closeCurrencyForm();
       notify(t("settings.createCurrencySuccess"));
     } catch (cause) {
@@ -262,7 +282,7 @@ export function CompanySettingsPage({ notify }: { notify: Notice }) {
           source: rateSource.trim() || null,
         }),
       });
-      await loadCurrencyData(1);
+      await loadCurrencyData(1, true);
       setRate("");
       setRateSource("");
       setSavedRateForm({ currencyId: rateCurrencyId, rateDate });
@@ -475,9 +495,9 @@ export function CompanySettingsPage({ notify }: { notify: Notice }) {
         </div>
         {rateMeta.totalPages > 1 && (
           <div className="currency-rate-pagination">
-            <Button type="button" variant="secondary" disabled={rateMeta.page <= 1} onClick={() => void loadCurrencyData(rateMeta.page - 1)}>{t("common.previous")}</Button>
+            <Button type="button" variant="secondary" disabled={rateMeta.page <= 1} onClick={() => void loadCurrencyData(rateMeta.page - 1, true)}>{t("common.previous")}</Button>
             <span>{t("settings.pageOf", { page: formatNumber(rateMeta.page), totalPages: formatNumber(rateMeta.totalPages) })}</span>
-            <Button type="button" variant="secondary" disabled={rateMeta.page >= rateMeta.totalPages} onClick={() => void loadCurrencyData(rateMeta.page + 1)}>{t("common.next")}</Button>
+            <Button type="button" variant="secondary" disabled={rateMeta.page >= rateMeta.totalPages} onClick={() => void loadCurrencyData(rateMeta.page + 1, true)}>{t("common.next")}</Button>
           </div>
         )}
       </section>}

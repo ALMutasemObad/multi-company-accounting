@@ -184,6 +184,7 @@ export function createSocialAuthRouter(service: SocialAuthService, secureSession
     if (!(error instanceof SocialAuthError)) { next(error); return; }
     const status = error.code === 'PROVIDER_DISABLED' ? 404
       : error.code === 'AUTHENTICATION_REQUIRED' ? 401
+      : error.code === 'INVALID_CSRF' ? 403
       : error.code === 'ONBOARDING_INVALID' ? 410
       : error.code === 'IDENTITY_NOT_LINKED' ? 404
       : error.code === 'IDENTITY_CONFLICT' || error.code === 'ACCOUNT_PROOF_REQUIRED' || error.code === 'LAST_SIGN_IN_METHOD' ? 409
