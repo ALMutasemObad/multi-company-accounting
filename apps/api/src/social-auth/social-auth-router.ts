@@ -5,7 +5,11 @@ import { SocialAuthError, type SocialAuthService } from './social-auth-service.j
 import type { SocialProvider } from './social-auth-policy.js';
 
 const providerSchema = z.enum(['google', 'apple']);
-const callbackSchema = z.object({ code: z.string().min(1).max(4096).optional(), state: z.string().min(1).max(1024).optional(), error: z.string().max(200).optional(), user: z.string().max(4096).optional() }).strict();
+// Providers add their own parameters to the callback (Google sends scope, authuser,
+// prompt and sometimes hd and iss). Only the fields below are read and the rest is
+// dropped. iss stays strictly checked here and again by openid-client against the
+// issuer, so a malformed or repeated iss still ends the attempt.
+const callbackSchema = z.object({ code: z.string().min(1).max(4096).optional(), state: z.string().min(1).max(1024).optional(), error: z.string().max(200).optional(), user: z.string().max(4096).optional(), iss: z.string().url().max(500).optional() });
 const cookies = (header?: string) => Object.fromEntries((header ?? '').split(';').map((part) => part.trim().split('=', 2)).filter(([key, value]) => key && value));
 const metadata = (request: Request) => ({ ipAddress: request.ip?.slice(0, 64), userAgent: request.get('user-agent')?.slice(0, 500) });
 const providerOf = (value: string): SocialProvider => value === 'google' ? 'GOOGLE' : 'APPLE';
@@ -70,8 +74,8 @@ export function createSocialAuthRouter(service: SocialAuthService, secureSession
       return;
     }
     const callback = providerSlug === 'apple'
-      ? new Request('https://callback.invalid/', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ code: body.code, state: body.state }) })
-      : new URL(`https://callback.invalid/?code=${encodeURIComponent(body.code)}&state=${encodeURIComponent(body.state)}`);
+      ? new Request('https://callback.invalid/', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ code: body.code, state: body.state, ...(body.iss ? { iss: body.iss } : {}) }) })
+      : new URL(`https://callback.invalid/?${new URLSearchParams({ code: body.code, state: body.state, ...(body.iss ? { iss: body.iss } : {}) }).toString()}`);
     const result = await service.callback({ provider: providerOf(providerSlug), state: body.state, ...(browserBinding ? { browserBinding } : {}), callback, ...(body.user ? { appleUser: body.user } : {}), metadata: metadata(request) });
     const headers = [clearBinding(providerSlug)];
     if (result.kind === 'signed_in' || result.kind === 'linked' || result.kind === 'mfa_required') headers.push(sidCookie(result.sid, result.expiresAt));

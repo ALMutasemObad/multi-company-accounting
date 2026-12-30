@@ -2,7 +2,7 @@ openapi: 3.1.0
 jsonSchemaDialect: https://json-schema.org/draft/2020-12/schema
 info:
   title: Core Accounting MVP API
-  version: 1.113.0
+  version: 1.115.0
   description: 'مواصفات REST API للنواة المحاسبية القابلة للتوسع.
 
 
@@ -6227,6 +6227,63 @@ paths:
         content: { application/json: { schema: { $ref: '#/components/schemas/UpdateHrStructureReferenceRequest' } } }
       responses:
         '200': { description: المنصب المحدث, content: { application/json: { schema: { $ref: '#/components/schemas/HrPositionResponse' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+      x-permission: hr.structure.manage
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+  /hr/work-schedules:
+    get:
+      tags: [Human Resources]
+      summary: عرض جداول دوام الشركة
+      operationId: listHrWorkSchedules
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/Search'
+      - { name: active, in: query, schema: { type: boolean } }
+      responses:
+        '200': { description: جداول الدوام المعزولة حسب الشركة, content: { application/json: { schema: { $ref: '#/components/schemas/HrWorkScheduleListResponse' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+      x-permission: hr.structure.view
+      security: [{ SessionCookie: [] }]
+    post:
+      tags: [Human Resources]
+      summary: إنشاء جدول دوام للشركة
+      operationId: createHrWorkSchedule
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/CreateHrWorkScheduleRequest' } } }
+      responses:
+        '201': { description: جدول الدوام المنشأ, content: { application/json: { schema: { $ref: '#/components/schemas/HrWorkScheduleResponse' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+      x-permission: hr.structure.manage
+      security: [{ SessionCookie: [], CsrfToken: [] }]
+      x-idempotency-scope: user + company + operation + key
+  /hr/work-schedules/{workScheduleId}:
+    patch:
+      tags: [Human Resources]
+      summary: تعديل أو تعطيل جدول دوام
+      operationId: updateHrWorkSchedule
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - { name: workScheduleId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/UpdateHrWorkScheduleRequest' } } }
+      responses:
+        '200': { description: جدول الدوام المحدث, content: { application/json: { schema: { $ref: '#/components/schemas/HrWorkScheduleResponse' } } } }
         '400': { $ref: '#/components/responses/ValidationError' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -17835,6 +17892,20 @@ paths:
         '422': { $ref: '#/components/responses/BusinessRuleViolation' }
       x-permission: sales_orders.manage
       security: [{ SessionCookie: [], CsrfToken: [] }]
+  /sales-orders/{orderId}/availability:
+    get:
+      tags: [Sales Invoices]
+      summary: توفر المخزون لبنود أمر البيع بعد ما تحجزه أوامر البيع المؤكدة الأخرى (ADR-180)
+      description: محسوب عند القراءة، لا يخزن ولا يمنع شيئًا. الكمية المطلوبة هي المطلوب ناقص المرحّل على فواتير، والمتاح هو الرصيد في مستودع الأمر ناقص ما تحجزه الأوامر المؤكدة الأخرى ومسودات فواتير الأوامر المقفلة وما سبقه من بنود الأمر نفسه. من لا يملك inventory_movements.view يرى الحالة والنقص دون أرقام الرصيد والحجز والمتاح.
+      operationId: getSalesOrderAvailability
+      parameters:
+      - { name: orderId, in: path, required: true, schema: { type: string, pattern: '^[1-9][0-9]*$' } }
+      responses:
+        '200': { description: نجاح, content: { application/json: { schema: { $ref: '#/components/schemas/SalesOrderAvailability' } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+      x-permission: sales_orders.view
+      security: [{ SessionCookie: [] }]
   /sales-orders/{orderId}:
     get:
       tags: [Sales Invoices]
@@ -32365,6 +32436,30 @@ components:
             properties:
               lineNumber: { type: integer, minimum: 1, maximum: 65535 }
               quantity: { type: string, pattern: '^(0|[1-9][0-9]{0,12})(\.[0-9]{1,6})?$' }
+    SalesOrderAvailability:
+      type: object
+      additionalProperties: false
+      required: [orderId, orderStatus, warehouseId, hasShortage, lines]
+      properties:
+        orderId: { type: string, pattern: '^[1-9][0-9]*$' }
+        orderStatus: { type: string, enum: [DRAFT, SENT, CONFIRMED, CLOSED, CANCELLED] }
+        warehouseId: { type: [string, 'null'], pattern: '^[1-9][0-9]*$' }
+        hasShortage: { type: boolean }
+        lines:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [lineNumber, inventoryItemId, requiredQuantity, onHandQuantity, reservedByOtherOrders, availableQuantity, shortageQuantity, status]
+            properties:
+              lineNumber: { type: integer, minimum: 1 }
+              inventoryItemId: { type: [string, 'null'], pattern: '^[1-9][0-9]*$' }
+              requiredQuantity: { type: string }
+              onHandQuantity: { type: [string, 'null'] }
+              reservedByOtherOrders: { type: [string, 'null'] }
+              availableQuantity: { type: [string, 'null'] }
+              shortageQuantity: { type: string }
+              status: { type: string, enum: [NOT_STOCKED, NO_WAREHOUSE, AVAILABLE, SHORT] }
     SalesOrder:
       type: object
       required: [id, quotationCode, orderCode, status, customerId, customerName, warehouse, currency, quotationDate, validUntil, total, notes, sentAt, confirmedAt, closedAt, cancelledAt, cancelReason, version, lines, invoices, deliveries]
@@ -38315,6 +38410,65 @@ components:
         nameAr: { type: string, x-trim: true, minLength: 1, maxLength: 160 }
         nameEn: { type: [string, 'null'], x-trim: true, maxLength: 160 }
         description: { type: [string, 'null'], x-trim: true, maxLength: 500 }
+        isActive: { type: boolean }
+        reason: { type: string, x-trim: true, minLength: 3, maxLength: 500 }
+    HrWorkSchedule:
+      type: object
+      additionalProperties: false
+      required: [id, nameAr, nameEn, startTime, endTime, crossesMidnight, durationMinutes, workDays, lateGraceMinutes, isDefault, isActive, version, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        nameAr: { type: string, maxLength: 160 }
+        nameEn: { type: [string, 'null'], maxLength: 160 }
+        startTime: { type: string, pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$', description: 'HH:MM in the company timezone.' }
+        endTime: { type: string, pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$', description: 'HH:MM in the company timezone; at or before startTime the shift ends the next day.' }
+        crossesMidnight: { type: boolean, description: 'True when endTime is at or before startTime (ADR-053).' }
+        durationMinutes: { type: integer, minimum: 1, maximum: 1440 }
+        workDays: { type: array, minItems: 1, maxItems: 7, uniqueItems: true, items: { type: integer, minimum: 0, maximum: 6 }, description: 'JS weekday numbers, 0=Sunday to 6=Saturday.' }
+        lateGraceMinutes: { type: integer, minimum: 0, maximum: 720 }
+        isDefault: { type: boolean, description: 'At most one active default schedule per company.' }
+        isActive: { type: boolean }
+        version: { type: integer, minimum: 0 }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    HrWorkScheduleListResponse:
+      type: object
+      additionalProperties: false
+      required: [data]
+      properties:
+        data: { type: array, items: { $ref: '#/components/schemas/HrWorkSchedule' } }
+    HrWorkScheduleResponse:
+      type: object
+      additionalProperties: false
+      required: [schedule]
+      properties:
+        schedule: { $ref: '#/components/schemas/HrWorkSchedule' }
+    CreateHrWorkScheduleRequest:
+      type: object
+      additionalProperties: false
+      required: [nameAr, startTime, endTime, workDays]
+      properties:
+        nameAr: { type: string, x-trim: true, minLength: 1, maxLength: 160 }
+        nameEn: { type: [string, 'null'], x-trim: true, maxLength: 160 }
+        startTime: { type: string, pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$' }
+        endTime: { type: string, pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$' }
+        workDays: { type: array, minItems: 1, maxItems: 7, uniqueItems: true, items: { type: integer, minimum: 0, maximum: 6 } }
+        lateGraceMinutes: { type: integer, minimum: 0, maximum: 720, default: 0 }
+        isDefault: { type: boolean, default: false }
+    UpdateHrWorkScheduleRequest:
+      type: object
+      additionalProperties: false
+      required: [version]
+      minProperties: 2
+      properties:
+        version: { type: integer, minimum: 0 }
+        nameAr: { type: string, x-trim: true, minLength: 1, maxLength: 160 }
+        nameEn: { type: [string, 'null'], x-trim: true, maxLength: 160 }
+        startTime: { type: string, pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$' }
+        endTime: { type: string, pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$' }
+        workDays: { type: array, minItems: 1, maxItems: 7, uniqueItems: true, items: { type: integer, minimum: 0, maximum: 6 } }
+        lateGraceMinutes: { type: integer, minimum: 0, maximum: 720 }
+        isDefault: { type: boolean }
         isActive: { type: boolean }
         reason: { type: string, x-trim: true, minLength: 3, maxLength: 500 }
     HrIdentityReference:
