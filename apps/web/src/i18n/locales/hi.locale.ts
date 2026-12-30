@@ -729,6 +729,8 @@ export const localeDictionary = {
   "authResilience.socialCancelled": "साइन-इन रद्द कर दिया गया। आप फिर कोशिश कर सकते हैं।",
   "authResilience.socialError": "सुरक्षित साइन-इन पूरा नहीं हो सका। फिर कोशिश करें।",
   "authResilience.socialAccountProof": "पहले अपने मौजूदा खाते में साइन इन करें, फिर खाता सेटिंग से प्रदाता लिंक करें।",
+  "authResilience.socialNotRegistered": "इस साइन-इन खाते से कोई खाता जुड़ा नहीं है। पासवर्ड से साइन इन करके खाता सुरक्षा से इसे जोड़ें, या कंपनी व्यवस्थापक से आमंत्रण मांगें।",
+  "authResilience.socialEmailUnverified": "इस साइन-इन खाते में सत्यापित ईमेल नहीं है। सत्यापित ईमेल वाला खाता उपयोग करें, या पासवर्ड से साइन इन करें।",
   "socialOnboarding.title": "अपना कार्यक्षेत्र बनाना पूरा करें",
   "socialOnboarding.description": "सोशल खाता, समूह और कंपनी बनाने के लिए विवरण की पुष्टि करें। पासवर्ड या प्रदाता पहचान विवरण नहीं माँगा जाएगा।",
   "socialOnboarding.consent": "मैं इन विवरणों से नया खाता और कार्यक्षेत्र बनाने की सहमति देता/देती हूँ और समझता/समझती हूँ कि साइन-इन सोशल प्रदाता से होगा।",
@@ -1369,6 +1371,7 @@ export const localeDictionary = {
   "approvals.rejectSuccess": "अनुरोध अस्वीकार कर उसके स्वामी को लौटा दिया गया।",
   "approvals.actionError": "अनुमोदन निर्णय दर्ज नहीं हो सका।",
   "errors.MAKER_CHECKER_VIOLATION": "जर्नल निर्माता इसे पोस्ट नहीं कर सकता; कर्तव्यों के पृथक्करण के लिए एक अलग उपयोगकर्ता की आवश्यकता होती है।",
+  "errors.DECISION_NOT_ALLOWED": "आप इस अनुमोदन अनुरोध पर निर्णय लेने के लिए पात्र नहीं हैं।",
   "errors.SUBJECT_CHANGED": "भेजने के बाद विषय बदल गया। अनुरोध अस्वीकार कर दोबारा समीक्षा और प्रेषण करें।",
   "errors.SUBJECT_NOT_READY": "अनुमोदन विषय अब तैयार नहीं है।",
   "errors.SUBJECT_INVALID_STATE": "अनुमोदन विषय इस निर्णय के लिए आवश्यक स्थिति में नहीं है।",
@@ -5895,6 +5898,11 @@ export const localeDictionary = {
   "errors.IBAN_NOT_SAUDI": "खाता सऊदी नहीं है",
   "errors.BANK_UNKNOWN": "खाते का बैंक SARIE को ज्ञात नहीं",
   "errors.NAME_LANGUAGE": "लाभार्थी का नाम बाकी नामों की भाषा में लिखें; फ़ाइल एक ही भाषा में होती है",
+  "errors.INVALID_AGREEMENT_TERMS": "वेतन समझौते की शर्तें अमान्य हैं और पढ़ी नहीं जा सकतीं।",
+  "errors.INVALID_AS_OF": "गणना की तारीख अमान्य है।",
+  "errors.UNCLASSIFIED_COMPONENT": "वेतन में ऐसा घटक है जिसे सेवा-समाप्ति नीति वर्गीकृत नहीं करती।",
+  "errors.WORK_SCHEDULE_DEFAULT_INACTIVE": "निष्क्रिय कार्य-सूची डिफ़ॉल्ट नहीं हो सकती; पहले उसे सक्रिय करें।",
+  "errors.WORK_SCHEDULE_INVALID": "कार्य-सूची अमान्य है: नाम, समय, कार्य-दिवस और देरी की छूट जाँचें।",
 } as const;
 
 const locale = { metadata: localeMetadata, dictionary: localeDictionary } satisfies LocaleDefinition;

@@ -729,6 +729,8 @@ export const localeDictionary = {
   "authResilience.socialCancelled": "Sign-in was cancelled. You can try again.",
   "authResilience.socialError": "Secure sign-in could not be completed. Try again.",
   "authResilience.socialAccountProof": "Sign in to your existing account first, then link the provider from account settings.",
+  "authResilience.socialNotRegistered": "No account is linked to this sign-in account. Sign in with your password and link it from account security, or ask your company admin to invite you.",
+  "authResilience.socialEmailUnverified": "This sign-in account has no verified email. Use an account with a verified email, or sign in with your password.",
   "socialOnboarding.title": "Finish creating your workspace",
   "socialOnboarding.description": "Confirm your details to create a social account, group, and company. No password or provider identity details are requested.",
   "socialOnboarding.consent": "I agree to create a new account and workspace with these details and understand that sign-in will use my social provider.",
@@ -888,6 +890,7 @@ export const localeDictionary = {
   "errors.DUPLICATE_NUMBER": "Journal and line numbers must be unique.",
   "errors.UNBALANCED": "Total debits do not equal total credits.",
   "errors.MAKER_CHECKER_VIOLATION": "Requesters cannot approve their own work; use an independent checker.",
+  "errors.DECISION_NOT_ALLOWED": "You are not eligible to decide this approval request.",
   "errors.INVALID_PARENT": "The parent account or cost centre is invalid or inactive.",
   "errors.CYCLE_DETECTED": "The item cannot be moved below one of its descendants because that would create a cycle.",
   "errors.LEVEL_EXCEEDED": "The tree exceeds the maximum allowed depth.",
@@ -5895,6 +5898,11 @@ export const localeDictionary = {
   "errors.IBAN_NOT_SAUDI": "The account is not Saudi",
   "errors.BANK_UNKNOWN": "The account's bank is not known to SARIE",
   "errors.NAME_LANGUAGE": "Write the beneficiary name in the same language as the other names; the file uses one language",
+  "errors.INVALID_AGREEMENT_TERMS": "The pay agreement terms are invalid and can't be read.",
+  "errors.INVALID_AS_OF": "The as-of date is invalid.",
+  "errors.UNCLASSIFIED_COMPONENT": "The wage has a component the end-of-service policy doesn't classify.",
+  "errors.WORK_SCHEDULE_DEFAULT_INACTIVE": "An inactive schedule can't be the default; activate it first.",
+  "errors.WORK_SCHEDULE_INVALID": "The work schedule is invalid: check the name, times, work days and late grace.",
 } as const;
 
 const locale = { metadata: localeMetadata, dictionary: localeDictionary } satisfies LocaleDefinition;

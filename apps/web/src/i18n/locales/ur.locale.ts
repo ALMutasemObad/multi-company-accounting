@@ -729,6 +729,8 @@ export const localeDictionary = {
   "authResilience.socialCancelled": "لاگ اِن منسوخ ہوگیا۔ آپ دوبارہ کوشش کر سکتے ہیں۔",
   "authResilience.socialError": "محفوظ لاگ اِن مکمل نہیں ہوسکا۔ دوبارہ کوشش کریں۔",
   "authResilience.socialAccountProof": "پہلے اپنے موجودہ اکاؤنٹ میں لاگ اِن کریں، پھر اکاؤنٹ سیٹنگز سے فراہم کنندہ منسلک کریں۔",
+  "authResilience.socialNotRegistered": "اس سائن اِن اکاؤنٹ سے کوئی اکاؤنٹ منسلک نہیں۔ پاس ورڈ سے لاگ اِن کر کے اکاؤنٹ سیکیورٹی سے اسے منسلک کریں، یا کمپنی کے منتظم سے دعوت مانگیں۔",
+  "authResilience.socialEmailUnverified": "اس سائن اِن اکاؤنٹ میں تصدیق شدہ ای میل نہیں۔ تصدیق شدہ ای میل والا اکاؤنٹ استعمال کریں، یا پاس ورڈ سے لاگ اِن کریں۔",
   "socialOnboarding.title": "اپنی کام کی جگہ بنانا مکمل کریں",
   "socialOnboarding.description": "سوشل اکاؤنٹ، گروپ اور کمپنی بنانے کے لیے تفصیلات کی تصدیق کریں۔ پاس ورڈ یا فراہم کنندہ کی شناختی تفصیل نہیں مانگی جائے گی۔",
   "socialOnboarding.consent": "میں ان تفصیلات کے ساتھ نیا اکاؤنٹ اور کام کی جگہ بنانے سے متفق ہوں اور سمجھتا ہوں کہ لاگ اِن سوشل فراہم کنندہ سے ہوگا۔",
@@ -1369,6 +1371,7 @@ export const localeDictionary = {
   "approvals.rejectSuccess": "درخواست مسترد کر کے مالک کو واپس کر دی گئی۔",
   "approvals.actionError": "منظوری کا فیصلہ درج نہیں ہو سکا۔",
   "errors.MAKER_CHECKER_VIOLATION": "جرنل بنانے والا اسے پوسٹ نہیں کر سکتا؛ فرائض کی علیحدگی کے لیے ایک مختلف صارف کی ضرورت ہوتی ہے۔",
+  "errors.DECISION_NOT_ALLOWED": "آپ اس منظوری کی درخواست پر فیصلہ کرنے کے اہل نہیں ہیں۔",
   "errors.SUBJECT_CHANGED": "جمع کرانے کے بعد موضوع بدل گیا۔ درخواست مسترد کر کے دوبارہ جائزہ لے کر بھیجیں۔",
   "errors.SUBJECT_NOT_READY": "منظوری کا موضوع اب تیار نہیں ہے۔",
   "errors.SUBJECT_INVALID_STATE": "منظوری کا موضوع اس فیصلے کے لیے مطلوبہ حالت میں نہیں ہے۔",
@@ -5895,6 +5898,11 @@ export const localeDictionary = {
   "errors.IBAN_NOT_SAUDI": "اکاؤنٹ سعودی نہیں",
   "errors.BANK_UNKNOWN": "اکاؤنٹ کا بینک SARIE کو معلوم نہیں",
   "errors.NAME_LANGUAGE": "مستفید کا نام باقی ناموں کی زبان میں لکھیں؛ فائل ایک زبان میں ہوتی ہے",
+  "errors.INVALID_AGREEMENT_TERMS": "تنخواہ کے معاہدے کی شرائط غلط ہیں اور پڑھی نہیں جا سکتیں۔",
+  "errors.INVALID_AS_OF": "حساب کی تاریخ غلط ہے۔",
+  "errors.UNCLASSIFIED_COMPONENT": "تنخواہ میں ایسا جزو ہے جسے خدمت کے اختتام کی پالیسی درجہ بند نہیں کرتی۔",
+  "errors.WORK_SCHEDULE_DEFAULT_INACTIVE": "غیر فعال اوقاتِ کار ڈیفالٹ نہیں ہو سکتے؛ پہلے انہیں فعال کریں۔",
+  "errors.WORK_SCHEDULE_INVALID": "اوقاتِ کار درست نہیں: نام، اوقات، کام کے دن اور تاخیر کی رعایت دیکھیں۔",
 } as const;
 
 const locale = { metadata: localeMetadata, dictionary: localeDictionary } satisfies LocaleDefinition;
