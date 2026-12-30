@@ -90,8 +90,8 @@ describe.runIf(enabled)('social authentication persistence and races', () => {
     // treats as an expired session and signs the person out.
     const current = await authenticated();
     const other = await authenticated();
-    const signed = (sid: string, sessionId: bigint) => createAuthenticatedCsrfToken({
-      sessionId, expiresAt: new Date(Date.now() + 5 * 60_000), sessionSigningKey: authenticatedCsrfSigningKey(sid),
+    const signed = (sid: string, sessionId: bigint, expiresAt = new Date(Date.now() + 5 * 60_000)) => createAuthenticatedCsrfToken({
+      sessionId, expiresAt, sessionSigningKey: authenticatedCsrfSigningKey(sid),
     });
     const app = createApp({ NODE_ENV: 'test', PORT: 3000, WEB_ORIGIN: 'http://localhost:5173', SESSION_COOKIE_SECURE: false, PRE_AUTH_TTL_MINUTES: 10, SESSION_TTL_HOURS: 12, DATABASE_URL: process.env.DATABASE_URL }, { socialAuth: service() });
 
@@ -103,21 +103,39 @@ describe.runIf(enabled)('social authentication persistence and races', () => {
       .expect(200);
     expect(started.body.authorizationUrl).toContain('state=');
 
-    // A signed token for another session, or signed with another session's key, is still refused.
-    for (const token of [signed(other.sid, other.session.id), signed(other.sid, current.session.id)]) {
-      await request(app)
+    // Refused: another session's token, a token signed with another key or for
+    // another session id, and an expired one. A CSRF failure answers 403
+    // INVALID_CSRF, never 401, so the web app does not sign the person out.
+    for (const token of [
+      signed(other.sid, other.session.id),
+      signed(other.sid, current.session.id),
+      signed(current.sid, other.session.id),
+      signed(current.sid, current.session.id, new Date(Date.now() - 1_000)),
+    ]) {
+      const refused = await request(app)
         .post('/api/v1/auth/social/google/start')
         .set('Cookie', `sid=${current.sid}`)
         .set('X-CSRF-Token', token)
         .send({ purpose: 'LINK', consent: true, returnPath: '/?account=security' })
-        .expect(401);
+        .expect(403);
+      expect(refused.body.code).toBe('INVALID_CSRF');
     }
+
+    // A session that is not signed in only takes its raw token, never a signed one.
+    const pending = await preAuth();
+    const pendingSession = await prisma!.session.findUniqueOrThrow({ where: { tokenHash: hashToken(pending.sid) } });
+    await request(app)
+      .post('/api/v1/auth/social/google/start')
+      .set('Cookie', `sid=${pending.sid}`)
+      .set('X-CSRF-Token', signed(pending.sid, pendingSession.id))
+      .send({ purpose: 'SIGN_IN', consent: false, returnPath: '/login' })
+      .expect(403);
 
     // Unlink gets past the CSRF check with the signed token and stops at the next rule.
     await expect(service().unlink({ provider: 'GOOGLE', sid: current.sid, csrfToken: signed(current.sid, current.session.id), consent: true }))
       .rejects.toMatchObject({ code: 'IDENTITY_NOT_LINKED' });
     await expect(service().unlink({ provider: 'GOOGLE', sid: current.sid, csrfToken: signed(other.sid, other.session.id), consent: true }))
-      .rejects.toMatchObject({ code: 'AUTHENTICATION_REQUIRED' });
+      .rejects.toMatchObject({ code: 'INVALID_CSRF' });
   });
 
   it('requires recent authentication, CSRF, and another factor before unlinking', async () => {
@@ -134,7 +152,9 @@ describe.runIf(enabled)('social authentication persistence and races', () => {
       await expect(service().unlink({ provider: 'GOOGLE', sid: stale.sid, csrfToken: stale.csrf, consent: true }))
         .rejects.toMatchObject({ code: 'RECENT_AUTHENTICATION_REQUIRED' });
       await expect(service().unlink({ provider: 'GOOGLE', sid: current.sid, csrfToken: 'wrong', consent: true }))
-        .rejects.toMatchObject({ code: 'AUTHENTICATION_REQUIRED' });
+        .rejects.toMatchObject({ code: 'INVALID_CSRF' });
+      await expect(service().unlink({ provider: 'GOOGLE', sid: current.sid, consent: true }))
+        .rejects.toMatchObject({ code: 'INVALID_CSRF' });
       await expect(service().unlink({ provider: 'GOOGLE', sid: current.sid, csrfToken: current.csrf, consent: true }))
         .rejects.toMatchObject({ code: 'LAST_SIGN_IN_METHOD' });
       expect(await prisma!.externalIdentity.count({ where: { userId: current.user.id } })).toBe(1);
