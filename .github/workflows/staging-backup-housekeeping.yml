@@ -135,6 +135,10 @@ jobs:
             [[ -e "$area" ]] && printf '  %s %s\n' "$(du -sk -- "$area" | cut -f1)" "${area#/home/doralash/}"
           done
 
+          echo "Largest folders in the hosting account (KiB):"
+          du -sk /home/doralash/* /home/doralash/.[!.]* 2>/dev/null | sort -rn | head -n 8 \
+            | while read -r size name; do printf '  %s %s\n' "$size" "${name#/home/doralash/}"; done || true
+
           bash "$remote_dir/prune-cpanel-backups.sh" "$mode" "$backup_directory" "$keep_count" "$keep_days" \
             "$remote_dir/lib/backup-pair-verifier.mjs" "$node_bin"
           REMOTE
