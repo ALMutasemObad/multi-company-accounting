@@ -4,7 +4,7 @@ import type { PayrollTerms } from "./payroll-deductions.js";
 import type { PayrollVault } from "./payroll-vault.js";
 
 /**
- * ADR-054 slice 2 (task 181): read-only port for the latest pay agreement in
+ * ADR-054 slice 1, wage port (task 181): read-only port for the latest pay agreement in
  * effect at a date, for end-of-service wage determination.
  *
  * Decision 1: the approved wage is the basic salary plus the fixed allowance
@@ -61,7 +61,12 @@ export interface PayrollWageQueryPort {
   latestApprovedWage(tx: Prisma.TransactionClient, input: {
     companyId: bigint;
     employeeId: bigint;
-    asOf: Date;
+    /**
+     * The calendar day to read at. Pass the company-local day as YYYY-MM-DD
+     * (decision 6: "today" is today in the company's time zone). A Date is
+     * read as its UTC calendar day.
+     */
+    asOf: Date | string;
   }): Promise<PayrollApprovedWage | null>;
 }
 
@@ -110,9 +115,12 @@ const iso = (date: Date) => date.toISOString().slice(0, 10);
 export class PayrollWageQueryAdapter implements PayrollWageQueryPort {
   constructor(private readonly vault: PayrollVault) {}
 
-  async latestApprovedWage(tx: Prisma.TransactionClient, input: { companyId: bigint; employeeId: bigint; asOf: Date }) {
-    if (Number.isNaN(input.asOf.getTime())) throw new PayrollWageQueryError("INVALID_AS_OF");
-    const asOf = new Date(`${iso(input.asOf)}T00:00:00.000Z`);
+  async latestApprovedWage(tx: Prisma.TransactionClient, input: { companyId: bigint; employeeId: bigint; asOf: Date | string }) {
+    const day = typeof input.asOf === "string" ? input.asOf : Number.isNaN(input.asOf.getTime()) ? "" : iso(input.asOf);
+    const asOf = new Date(`${day}T00:00:00.000Z`);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || Number.isNaN(asOf.getTime()) || iso(asOf) !== day) {
+      throw new PayrollWageQueryError("INVALID_AS_OF");
+    }
     const agreement = await tx.payrollPayAgreement.findFirst({
       where: { companyId: input.companyId, employeeId: input.employeeId,
         startsOn: { lte: asOf }, OR: [{ endsBefore: null }, { endsBefore: { gt: asOf } }] },

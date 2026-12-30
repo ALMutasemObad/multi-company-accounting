@@ -198,4 +198,15 @@ describe("Saudi end-of-service policy pack (ADR-054 slice 1)", () => {
     expect(result.excludedComponentCodes).toEqual(["FIXED_DEDUCTION"]);
     expect(result.amount).toBe("25000.00");
   });
+
+  it("does not move a resignation up a tier the day before a leap-year anniversary", () => {
+    const beforeTwo = estimate({ hireDate: "2023-01-01", endDate: "2024-12-30" });
+    expect(beforeTwo.wholeServiceYears).toBe(1);
+    expect(beforeTwo.entitlementFraction).toBe("0");
+    expect(beforeTwo.amount).toBe("0.00");
+    expect(estimate({ hireDate: "2023-01-01", endDate: "2024-12-31" }).entitlementFraction).toBe(new Prisma.Decimal(1).dividedBy(3).toString());
+    const beforeFive = estimate({ hireDate: "2019-03-01", endDate: "2024-02-28" });
+    expect(beforeFive.wholeServiceYears).toBe(4);
+    expect(beforeFive.entitlementFraction).toBe(new Prisma.Decimal(1).dividedBy(3).toString());
+  });
 });

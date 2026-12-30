@@ -180,6 +180,13 @@ export class HrWorkScheduleService {
   }
 
   private async clearDefault(tx: Prisma.TransactionClient, context: ActorContext, exceptId?: bigint) {
+    const cleared = await tx.hrWorkSchedule.findMany({
+      where: { companyId: context.companyId, isDefault: true, ...(exceptId === undefined ? {} : { id: { not: exceptId } }) },
+      select: { publicId: true, nameAr: true },
+    });
+    for (const row of cleared) {
+      await this.audit(tx, context, "HR_WORK_SCHEDULE_UPDATED", row.publicId, { nameAr: row.nameAr, isDefault: false, reason: "DEFAULT_REPLACED" });
+    }
     await tx.hrWorkSchedule.updateMany({
       where: {
         companyId: context.companyId,

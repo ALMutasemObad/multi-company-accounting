@@ -34,6 +34,9 @@ describe("ADR-053 work schedule times", () => {
     expect(normalizeWorkDays([1.5])).toBeNull();
     expect(formatWorkDays([4, 0, 1])).toBe("0,1,4");
     expect(parseWorkDays("0,1,4")).toEqual([0, 1, 4]);
+    // Malformed stored values read as no days, so validation rejects them.
+    expect(parseWorkDays("")).toEqual([]);
+    expect(parseWorkDays("1,9")).toEqual([]);
   });
 
   it("validates the whole schedule beyond the contract guards", () => {

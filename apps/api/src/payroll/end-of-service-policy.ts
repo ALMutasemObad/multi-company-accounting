@@ -9,10 +9,7 @@ import { Prisma } from "@prisma/client";
  * owner-only server-side gating and the "as of a chosen date" assumption
  * label for employees still in service.
  *
- * Owner decisions recorded here because the ADR-054 file itself is still in
- * unmerged PR #375 (approved by the owner, relayed by Claude in #114,
- * comment 8125281431). When ADR-054 lands, these six decisions belong in its
- * "what is left to the owner" section as settled:
+ * Owner decisions, recorded in docs/architecture/ADR-054-end-of-service-estimate.md:
  *
  * 1. Reference wage = basic salary + fixed allowances (housing/transport)
  *    from the pay agreement in force; commissions, overtime, and variable
@@ -239,8 +236,11 @@ export function estimateEndOfServiceAward(input: EndOfServiceEstimateInput): End
   const remainderDays = Math.round(
     (endExclusive.getTime() - addYearsClamped(hire, wholeServiceYears).getTime()) / DAY_MS,
   );
-  const serviceYears = new Prisma.Decimal(wholeServiceYears)
-    .plus(new Prisma.Decimal(remainderDays).dividedBy(365));
+  // Decision 3 counts a partial year as days/365. A partial year that holds
+  // 29 Feb can reach 365 days without completing the anniversary; it is
+  // capped just below a whole year so it never counts as one.
+  const partialYear = Prisma.Decimal.min(new Prisma.Decimal(remainderDays).dividedBy(365), new Prisma.Decimal(364).dividedBy(365));
+  const serviceYears = new Prisma.Decimal(wholeServiceYears).plus(partialYear);
 
   // Decision 1: only pack-marked components count. An unclassified code
   // fails closed so a new component is classified in the pack, not silently
@@ -287,9 +287,12 @@ export function estimateEndOfServiceAward(input: EndOfServiceEstimateInput): End
   } else if (entitlementKind === "NONE") {
     entitlementFraction = new Prisma.Decimal(0);
   } else {
+    // Tiers are crossed on anniversaries, not by the days/365 fraction: in a
+    // span holding 29 Feb the fraction reaches 1 the day before the
+    // anniversary, which must not move the employee up a tier early.
     const tier = [...pack.resignationTiers]
       .reverse()
-      .find((candidate) => serviceYears.greaterThanOrEqualTo(candidate.minServiceYears));
+      .find((candidate) => new Prisma.Decimal(wholeServiceYears).greaterThanOrEqualTo(candidate.minServiceYears));
     assert(tier, "NO_RESIGNATION_TIER");
     entitlementFraction = new Prisma.Decimal(tier.numerator).dividedBy(tier.denominator);
   }

@@ -35,10 +35,16 @@ export function normalizeWorkDays(days: readonly number[]): number[] | null {
 export const formatWorkDays = (days: readonly number[]) =>
   [...days].sort((a, b) => a - b).join(",");
 
-export const parseWorkDays = (value: string): number[] =>
-  value.split(",").map((part) => Number(part.trim()))
-    .filter((day) => Number.isInteger(day) && day >= 0 && day <= 6)
-    .sort((a, b) => a - b);
+/**
+ * Reads stored work days. Anything malformed (an empty value or a part that is
+ * not a day 0-6) reads as no days, so validation rejects it instead of a
+ * guessed day being written back.
+ */
+export const parseWorkDays = (value: string): number[] => {
+  const parts = value.split(",").map((part) => part.trim());
+  if (parts.some((part) => !/^[0-6]$/.test(part))) return [];
+  return parts.map(Number).sort((a, b) => a - b);
+};
 
 export type WorkScheduleValues = {
   nameAr: string;
