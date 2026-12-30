@@ -55,6 +55,20 @@ export interface ApprovalSubjectPort {
     context: ActorContext,
     input: ApprovalSubjectReference,
   ): Promise<void>;
+  /**
+   * ADR-052: subject-specific decision eligibility beyond `approvals.decide`
+   * (the direct manager of a leave request). Optional and deny-by-default: a
+   * subject without it stays on `approvals.decide` alone. The engine calls it
+   * inside the decision transaction, after the approval request row is locked
+   * and before approve/reject, so subject reads follow the approved lock
+   * order (idempotency, approval request, then subject locks). Eligibility is
+   * evaluated at decision time, never snapshotted at submission.
+   */
+  canDecide?(
+    tx: Prisma.TransactionClient,
+    context: ActorContext,
+    input: ApprovalSubjectReference,
+  ): Promise<boolean>;
 }
 
 type OptionalApprovalSubjectType = "PAYROLL_RUN" | "STOCK_COUNT_SESSION" | "FIXED_ASSET_DISPOSAL" | "PURCHASE_REQUEST" | "LEAVE_REQUEST";
