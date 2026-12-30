@@ -2,7 +2,7 @@ import { Router, type ErrorRequestHandler, type Request } from "express";
 import { z, ZodError } from "zod";
 import type { AuthService } from "../auth/auth-service.js";
 import { openApiRequestBodySchemas as bodies } from "../generated/openapi-request-guards.js";
-import { createRateLimiter, sessionOrNetworkRateLimitIdentity } from "../operations/rate-limit.js";
+import { rateLimit } from "express-rate-limit";
 import { HrError, type HrService } from "./hr-service.js";
 import { leaveBalancesXlsx } from "./hr-leave-balance-report.js";
 import type { HrCompanyHolidayService } from "./hr-company-holiday-service.js";
@@ -50,11 +50,11 @@ function sid(request: Request) {
 
 export function createHrRouter(auth: AuthService, hr: HrService, leave: HrLeaveService, leaveRequests: HrLeaveRequestService, leaveYears: HrLeaveYearClosing, holidays: HrCompanyHolidayService, workSchedules: HrWorkScheduleService) {
   const router = Router();
-  const workSchedulesRateLimiter = createRateLimiter({
-    scope: "hr-work-schedules",
+  const workSchedulesRateLimiter = rateLimit({
     windowMs: 60_000,
-    max: 300,
-    identity: sessionOrNetworkRateLimitIdentity,
+    limit: 300,
+    standardHeaders: "draft-8",
+    legacyHeaders: false,
   });
   const authorize = (request: Request, permission: string, requireCsrf: boolean) => auth.authorize({
     sid: sid(request),
