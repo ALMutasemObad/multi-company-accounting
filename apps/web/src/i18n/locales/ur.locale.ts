@@ -5902,6 +5902,16 @@ export const localeDictionary = {
   "errors.UNCLASSIFIED_COMPONENT": "تنخواہ میں ایسا جزو ہے جسے خدمت کے اختتام کی پالیسی درجہ بند نہیں کرتی۔",
   "errors.WORK_SCHEDULE_DEFAULT_INACTIVE": "غیر فعال اوقاتِ کار ڈیفالٹ نہیں ہو سکتے؛ پہلے انہیں فعال کریں۔",
   "errors.WORK_SCHEDULE_INVALID": "اوقاتِ کار درست نہیں: نام، اوقات، کام کے دن اور تاخیر کی رعایت دیکھیں۔",
+  "salesOrders.availability.title": "اسٹاک کی دستیابی",
+  "salesOrders.availability.hint": "کھولنے پر آرڈر کے گودام کے بیلنس میں سے دیگر تصدیق شدہ سیلز آرڈرز کی بکنگ گھٹا کر حساب ہوتا ہے۔ یہ کچھ بھی روکتا یا محفوظ نہیں کرتا؛ اسٹاک سیلز انوائس پوسٹ ہونے پر نکلتا ہے۔",
+  "salesOrders.availability.loadError": "اسٹاک کی دستیابی لوڈ نہیں ہو سکی۔",
+  "salesOrders.availability.shortage": "کچھ سطروں کے لیے گودام میں کافی اسٹاک نہیں۔",
+  "salesOrders.availability.required": "درکار",
+  "salesOrders.availability.onHand": "بیلنس",
+  "salesOrders.availability.reserved": "دیگر آرڈرز کے لیے محفوظ",
+  "salesOrders.availability.available": "دستیاب",
+  "salesOrders.availability.short": "کمی",
+  "salesOrders.availability.noWarehouse": "کچھ سطریں اسٹاک والی ہیں مگر آرڈر میں گودام نہیں، اس لیے ان کی دستیابی نہیں نکالی جا سکتی۔ آرڈر کے لیے گودام چنیں۔",
 } as const;
 
 const locale = { metadata: localeMetadata, dictionary: localeDictionary } satisfies LocaleDefinition;

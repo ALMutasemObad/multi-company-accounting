@@ -5902,6 +5902,16 @@ export const localeDictionary = {
   "errors.UNCLASSIFIED_COMPONENT": "वेतन में ऐसा घटक है जिसे सेवा-समाप्ति नीति वर्गीकृत नहीं करती।",
   "errors.WORK_SCHEDULE_DEFAULT_INACTIVE": "निष्क्रिय कार्य-सूची डिफ़ॉल्ट नहीं हो सकती; पहले उसे सक्रिय करें।",
   "errors.WORK_SCHEDULE_INVALID": "कार्य-सूची अमान्य है: नाम, समय, कार्य-दिवस और देरी की छूट जाँचें।",
+  "salesOrders.availability.title": "स्टॉक उपलब्धता",
+  "salesOrders.availability.hint": "खोलने पर ऑर्डर के गोदाम के शेष में से अन्य पुष्ट बिक्री ऑर्डरों के आरक्षण को घटाकर गणना होती है। यह कुछ भी रोकता या आरक्षित नहीं करता; स्टॉक बिक्री चालान पोस्ट होने पर निकलता है।",
+  "salesOrders.availability.loadError": "स्टॉक उपलब्धता लोड नहीं हो सकी।",
+  "salesOrders.availability.shortage": "कुछ पंक्तियों के लिए गोदाम में पर्याप्त स्टॉक नहीं है।",
+  "salesOrders.availability.required": "आवश्यक",
+  "salesOrders.availability.onHand": "शेष",
+  "salesOrders.availability.reserved": "अन्य ऑर्डरों के लिए आरक्षित",
+  "salesOrders.availability.available": "उपलब्ध",
+  "salesOrders.availability.short": "कमी",
+  "salesOrders.availability.noWarehouse": "कुछ पंक्तियाँ स्टॉक वाली हैं पर ऑर्डर में गोदाम नहीं है, इसलिए उनकी उपलब्धता नहीं निकाली जा सकती। ऑर्डर के लिए गोदाम चुनें।",
 } as const;
 
 const locale = { metadata: localeMetadata, dictionary: localeDictionary } satisfies LocaleDefinition;

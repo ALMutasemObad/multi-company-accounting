@@ -5902,6 +5902,16 @@ export const localeDictionary = {
   "errors.UNCLASSIFIED_COMPONENT": "The wage has a component the end-of-service policy doesn't classify.",
   "errors.WORK_SCHEDULE_DEFAULT_INACTIVE": "An inactive schedule can't be the default; activate it first.",
   "errors.WORK_SCHEDULE_INVALID": "The work schedule is invalid: check the name, times, work days and late grace.",
+  "salesOrders.availability.title": "Stock availability",
+  "salesOrders.availability.hint": "Worked out on opening from the order's warehouse balance minus what other confirmed sales orders reserve. It holds and blocks nothing; stock leaves when the sales invoice is posted.",
+  "salesOrders.availability.loadError": "Stock availability could not be loaded.",
+  "salesOrders.availability.shortage": "The warehouse does not have enough for some lines.",
+  "salesOrders.availability.required": "Needed",
+  "salesOrders.availability.onHand": "On hand",
+  "salesOrders.availability.reserved": "Reserved for other orders",
+  "salesOrders.availability.available": "Available",
+  "salesOrders.availability.short": "Short by",
+  "salesOrders.availability.noWarehouse": "Some lines are stocked but the order has no warehouse, so their availability can't be worked out. Choose a warehouse for the order.",
 } as const;
 
 const locale = { metadata: localeMetadata, dictionary: localeDictionary } satisfies LocaleDefinition;
