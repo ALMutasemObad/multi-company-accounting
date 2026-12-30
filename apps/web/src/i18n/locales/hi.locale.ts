@@ -1371,6 +1371,7 @@ export const localeDictionary = {
   "approvals.rejectSuccess": "अनुरोध अस्वीकार कर उसके स्वामी को लौटा दिया गया।",
   "approvals.actionError": "अनुमोदन निर्णय दर्ज नहीं हो सका।",
   "errors.MAKER_CHECKER_VIOLATION": "जर्नल निर्माता इसे पोस्ट नहीं कर सकता; कर्तव्यों के पृथक्करण के लिए एक अलग उपयोगकर्ता की आवश्यकता होती है।",
+  "errors.DECISION_NOT_ALLOWED": "आप इस अनुमोदन अनुरोध पर निर्णय लेने के लिए पात्र नहीं हैं।",
   "errors.SUBJECT_CHANGED": "भेजने के बाद विषय बदल गया। अनुरोध अस्वीकार कर दोबारा समीक्षा और प्रेषण करें।",
   "errors.SUBJECT_NOT_READY": "अनुमोदन विषय अब तैयार नहीं है।",
   "errors.SUBJECT_INVALID_STATE": "अनुमोदन विषय इस निर्णय के लिए आवश्यक स्थिति में नहीं है।",
