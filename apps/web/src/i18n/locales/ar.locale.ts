@@ -729,6 +729,7 @@ export const localeDictionary = {
   "authResilience.socialCancelled": "أُلغيت محاولة الدخول. يمكنك المحاولة مرة أخرى.",
   "authResilience.socialError": "تعذر إكمال الدخول الآمن. حاول مرة أخرى.",
   "authResilience.socialAccountProof": "سجّل الدخول إلى حسابك الحالي أولًا، ثم اربط المزود من إعدادات الحساب.",
+  "authResilience.socialNotRegistered": "لا يوجد حساب مرتبط بحساب Google هذا. ادخل بكلمة المرور ثم اربط Google من أمان الحساب، أو اطلب من مدير الشركة دعوتك.",
   "socialOnboarding.title": "أكمل إنشاء مساحة عملك",
   "socialOnboarding.description": "أكد بياناتك لإنشاء حساب اجتماعي ومجموعة وشركة. لن نطلب كلمة مرور ولن نعرض بيانات هوية المزود.",
   "socialOnboarding.consent": "أوافق على إنشاء حساب جديد ومساحة عمل بهذه البيانات، وأفهم أن الدخول سيكون عبر المزود الاجتماعي.",

@@ -729,6 +729,7 @@ export const localeDictionary = {
   "authResilience.socialCancelled": "साइन-इन रद्द कर दिया गया। आप फिर कोशिश कर सकते हैं।",
   "authResilience.socialError": "सुरक्षित साइन-इन पूरा नहीं हो सका। फिर कोशिश करें।",
   "authResilience.socialAccountProof": "पहले अपने मौजूदा खाते में साइन इन करें, फिर खाता सेटिंग से प्रदाता लिंक करें।",
+  "authResilience.socialNotRegistered": "इस Google खाते से कोई खाता जुड़ा नहीं है। पासवर्ड से साइन इन करके खाता सुरक्षा से Google जोड़ें, या कंपनी व्यवस्थापक से आमंत्रण मांगें।",
   "socialOnboarding.title": "अपना कार्यक्षेत्र बनाना पूरा करें",
   "socialOnboarding.description": "सोशल खाता, समूह और कंपनी बनाने के लिए विवरण की पुष्टि करें। पासवर्ड या प्रदाता पहचान विवरण नहीं माँगा जाएगा।",
   "socialOnboarding.consent": "मैं इन विवरणों से नया खाता और कार्यक्षेत्र बनाने की सहमति देता/देती हूँ और समझता/समझती हूँ कि साइन-इन सोशल प्रदाता से होगा।",
