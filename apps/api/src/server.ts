@@ -126,6 +126,7 @@ import { ProfessionalPeopleAdapter } from './users/professional-people-adapter.j
 import { HrService } from './hr/hr-service.js';
 import { HrLeaveApprovalAdapter } from './hr/hr-leave-approval-adapter.js';
 import { HrCompanyHolidayService } from './hr/hr-company-holiday-service.js';
+import { HrWorkScheduleService } from './hr/hr-work-schedule-service.js';
 import { HrLeaveRequestService } from './hr/hr-leave-request-service.js';
 import { HrLeaveYearClosing } from './hr/hr-leave-year-closing.js';
 import { HrLeaveService } from './hr/hr-leave-service.js';
@@ -292,11 +293,12 @@ const socialAuth = new SocialAuthService(database, {
   sessionTtlHours: config.SESSION_TTL_HOURS,
   secondFactorChallengeTtlMinutes: config.PRE_AUTH_TTL_MINUTES,
   providers: socialProviders,
-  onboarding: {
+  // A new company through Google follows the same switch as the password registration.
+  ...(config.SELF_REGISTRATION_ENABLED ? { onboarding: {
     continuationTtlMinutes: config.SOCIAL_ONBOARDING_CONTINUATION_TTL_MINUTES,
     provisioning: companyProvisioning,
     owners: registrationOwners,
-  },
+  } } : {}),
 });
 const registrationMailer = config.REGISTRATION_EMAIL_MODE === 'resend'
   ? new ResendRegistrationMailer(config.RESEND_API_KEY!, config.REGISTRATION_EMAIL_FROM!)
@@ -461,6 +463,7 @@ const fixedAssetDisposals = new FixedAssetDisposalService(database, accountRefer
 const hrLeaveRequests = new HrLeaveRequestService(database);
 const hrLeaveYears = new HrLeaveYearClosing(database);
 const hrHolidays = new HrCompanyHolidayService(database);
+const hrWorkSchedules = new HrWorkScheduleService(database);
 const hrLeaveStatusSync = config.HR_LEAVE_STATUS_SYNC_ENABLED ? new HrLeaveStatusSync(database) : undefined;
 const approvals = new ApprovalService(database, {
   ...(payroll ? { PAYROLL_RUN: new PayrollApprovalAdapter(payroll) } : {}),
@@ -568,7 +571,7 @@ async function startServer() {
     professionalBilling,
     hr,
     hrLeave,
-    hrLeaveRequests, hrLeaveYears, hrHolidays,
+    hrLeaveRequests, hrLeaveYears, hrHolidays, hrWorkSchedules,
     serviceCatalog,
     ...(payroll ? { payroll } : {}),
     ...(payrollBank ? { payrollBank } : {}),

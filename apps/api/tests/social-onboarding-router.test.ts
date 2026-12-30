@@ -47,6 +47,49 @@ describe('social onboarding HTTP boundary', () => {
     expect((response.headers['set-cookie'] as unknown as string[])[0]).toContain('social_google_binding=;');
   });
 
+  it('accepts the extra parameters Google adds to its callback and signs the user in', async () => {
+    const callback = vi.fn(async () => ({
+      kind: 'signed_in' as const,
+      sid: 'rotated-session-token-with-enough-entropy',
+      expiresAt: new Date('2026-12-31T00:00:00.000Z'),
+      returnPath: '/login',
+    }));
+    const cancelAuthorization = vi.fn(async () => '/login');
+    const response = await request(appFor({ callback, cancelAuthorization }))
+      .get('/api/v1/auth/social/google/callback?state=opaque-state&iss=https%3A%2F%2Faccounts.google.com&code=provider-code&scope=email+profile+openid+https%3A%2F%2Fwww.googleapis.com%2Fauth%2Fuserinfo.email&authuser=0&prompt=none')
+      .set('Cookie', 'social_google_binding=opaque-browser')
+      .expect(303);
+
+    expect(cancelAuthorization).not.toHaveBeenCalled();
+    expect(response.headers.location).toBe('/login?social=success');
+    const [[input]] = callback.mock.calls as unknown as [[{ callback: URL; state: string }]];
+    expect(input.state).toBe('opaque-state');
+    expect(input.callback.searchParams.get('code')).toBe('provider-code');
+    expect(input.callback.searchParams.get('iss')).toBe('https://accounts.google.com');
+    expect(input.callback.searchParams.has('scope')).toBe(false);
+  });
+
+  it('passes only code, state and iss of an Apple form_post to the adapter, with the user object', async () => {
+    const callback = vi.fn(async () => ({
+      kind: 'signed_in' as const,
+      sid: 'rotated-session-token-with-enough-entropy',
+      expiresAt: new Date('2026-12-31T00:00:00.000Z'),
+      returnPath: '/login',
+    }));
+    const response = await request(appFor({ callback, cancelAuthorization: vi.fn() }))
+      .post('/api/v1/auth/social/apple/callback')
+      .set('Cookie', 'social_apple_binding=opaque-browser')
+      .type('form')
+      .send({ code: 'apple-code', state: 'apple-state', id_token: 'not-read', iss: 'https://appleid.apple.com', user: '{"name":{"firstName":"A"}}' })
+      .expect(303);
+
+    expect(response.headers.location).toBe('/login?social=success');
+    const [[input]] = callback.mock.calls as unknown as [[{ callback: Request; appleUser?: string }]];
+    const form = new URLSearchParams(await input.callback.text());
+    expect(Object.fromEntries(form)).toEqual({ code: 'apple-code', state: 'apple-state', iss: 'https://appleid.apple.com' });
+    expect(input.appleUser).toBe('{"name":{"firstName":"A"}}');
+  });
+
   it('takes opaque credentials only from HttpOnly cookies and rotates the session', async () => {
     const completeOnboarding = vi.fn(async () => ({
       kind: 'completed' as const,

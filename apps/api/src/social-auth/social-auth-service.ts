@@ -471,6 +471,11 @@ export class SocialAuthService {
           explicitConsent: Boolean(record.consentedAt),
         } : { kind: 'not_requested' },
       });
+      if (decision.kind === 'continue_registration' && !this.options.onboarding) {
+        // Self-registration is closed: a Google account that matches no user
+        // gets a plain answer and never a way to create a new company.
+        return { kind: 'registration_closed' as const, returnPath: record.returnPath };
+      }
       if (decision.kind === 'continue_registration') {
         const onboarding = this.requireOnboarding();
         const continuationToken = createOpaqueToken();
