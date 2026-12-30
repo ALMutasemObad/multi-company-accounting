@@ -82,13 +82,6 @@ const replaceHash = (view: string) => {
   history.replaceState(null, "", `${url.pathname}${url.search}#${view}`);
 };
 
-function dropSocialResult() {
-  const params = new URLSearchParams(location.search);
-  if (!params.has("social")) return;
-  params.delete("social");
-  history.replaceState(history.state, "", `${location.pathname}${params.size ? `?${params}` : ""}${location.hash}`);
-}
-
 export default function App() {
   const { dir, t } = useI18n();
   const brand = localizedBrand(t);
@@ -280,13 +273,6 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    // A provider sign-in that reached the workspace leaves ?social= behind; drop
-    // it so a later sign-out does not show that result again. Account security
-    // reads and removes its own (it carries ?account=).
-    if ((state === "ready" || state === "company") && !new URLSearchParams(location.search).has("account")) dropSocialResult();
-  }, [state]);
-
-  useEffect(() => {
     if (state !== "ready" || activeHash === requestedHash) return;
     setRoute(parsePageRoute(activeHash));
     replaceHash(activeHash);
@@ -349,7 +335,7 @@ export default function App() {
           {!startup.busy && <Button type="button" onClick={() => void runStartup((signal) => loadAuthenticatedShell(false, signal), {
             onError: (cause) => { if (cause instanceof ApiError && cause.status === 401) setState("login"); },
           })}>{t("authResilience.retryRead")}</Button>}
-          <Button type="button" variant="ghost" onClick={() => { startup.cancel(); dropSocialResult(); setState("login"); }}>{t("authResilience.back")}</Button>
+          <Button type="button" variant="ghost" onClick={() => { startup.cancel(); setState("login"); }}>{t("authResilience.back")}</Button>
         </section>
       </main>
     );

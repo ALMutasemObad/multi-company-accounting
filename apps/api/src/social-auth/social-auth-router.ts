@@ -17,7 +17,8 @@ const providerOf = (value: string): SocialProvider => value === 'google' ? 'GOOG
 // Only known codes go to the log: never the provider's message, tokens, claims
 // or any other value a caller or a library could put there.
 const oauthErrors = new Set(['access_denied', 'invalid_request', 'invalid_grant', 'invalid_client', 'invalid_scope', 'unauthorized_client', 'unsupported_grant_type', 'unsupported_response_type', 'server_error', 'temporarily_unavailable', 'interaction_required', 'login_required', 'consent_required', 'account_selection_required', 'user_cancelled_authorize']);
-const knownCode = (value: unknown) => typeof value === 'string' && /^(?:OAUTH_[A-Z_]{1,60}|(?:UND_)?ERR_[A-Z0-9_]{1,60}|E[A-Z]{2,20}|P\d{4})$/u.test(value);
+const networkCodes = new Set(['ECONNREFUSED', 'ECONNRESET', 'ETIMEDOUT', 'ENOTFOUND', 'EAI_AGAIN', 'EHOSTUNREACH', 'ENETUNREACH', 'EPIPE', 'ECONNABORTED']);
+const knownCode = (value: unknown) => typeof value === 'string' && (networkCodes.has(value) || /^(?:OAUTH_[A-Z_]{1,60}|(?:UND_)?ERR_[A-Z0-9_]{1,60}|P\d{4})$/u.test(value));
 const knownName = (value: unknown) => typeof value === 'string' && /^(?:[A-Z][A-Za-z]{0,40})?Error$/u.test(value);
 const providerError = (value: unknown) => typeof value === 'string' && oauthErrors.has(value) ? value : 'OTHER';
 const failureReason = (cause: unknown) => {
@@ -77,13 +78,14 @@ export function createSocialAuthRouter(service: SocialAuthService, secureSession
     const resultMarker = body.error ? 'cancelled' : 'error';
     const browserBinding = cookies(request.headers.cookie)[bindingName(providerSlug)];
     if (body.error || !body.state || !body.code) {
+      // Info level: anyone can call this URL without a code, so it must not flood error alerts.
+      if (body.error) logEvent('info', 'social_callback_cancelled', { provider: providerSlug, reason: providerError(body.error) });
+      else logEvent('info', 'social_callback_incomplete', { provider: providerSlug });
       const returnPath = await service.cancelAuthorization({
         provider: providerOf(providerSlug),
         ...(body.state ? { state: body.state } : {}),
         ...(browserBinding ? { browserBinding } : {}),
       });
-      if (body.error) logEvent('info', 'social_callback_cancelled', { provider: providerSlug, reason: providerError(body.error) });
-      else logEvent('error', 'social_callback_failed', { provider: providerSlug, reason: 'missing_code_or_state' });
       response.setHeader('Set-Cookie', clearBinding(providerSlug));
       const separator = returnPath.includes('?') ? '&' : '?';
       response.redirect(303, `${returnPath}${separator}social=${resultMarker}`);

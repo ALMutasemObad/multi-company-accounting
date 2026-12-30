@@ -22,15 +22,7 @@ export function LoginScreen({ onLoggedIn, onRegister, onForgotPassword, sessionE
   const [sessionReady, setSessionReady] = useState(false);
   const [sessionFound, setSessionFound] = useState(false);
   const [socialProviders, setSocialProviders] = useState<SocialAuthProviders>({ google: false, apple: false });
-  // The provider result is read once and then removed from the address, so
-  // coming back to this screen (or a reload) never shows it again.
-  const [socialResult] = useState(() => new URLSearchParams(location.search).get('social'));
-  useEffect(() => {
-    const params = new URLSearchParams(location.search);
-    if (!params.has('social')) return;
-    params.delete('social');
-    history.replaceState(history.state, '', `${location.pathname}${params.size ? `?${params}` : ''}${location.hash}`);
-  }, []);
+  const socialResult = new URLSearchParams(location.search).get('social');
   // ADR-073: the password (or provider) was accepted and a code is still due.
   const [secondFactor, setSecondFactor] = useState(socialResult === 'mfa_required');
   useEffect(() => { const controller = new AbortController(); void socialAuthProviders({ signal: controller.signal }).then(setSocialProviders).catch(() => setSocialProviders({ google: false, apple: false })); return () => controller.abort(); }, []);
@@ -112,7 +104,7 @@ export function LoginScreen({ onLoggedIn, onRegister, onForgotPassword, sessionE
           <h2>{t("login.title")}</h2>
           <p>{t("login.description")}</p>
           {sessionExpired && <p role="alert">{t("authResilience.sessionExpired")}</p>}
-          {socialResult && socialResult !== 'mfa_required' && <p role="alert">{t(socialResult === 'success' || socialResult === 'linked' ? "authResilience.socialSessionLost" : socialResult === 'account_proof_required' ? "authResilience.socialAccountProof" : socialResult === 'registration_closed' ? "authResilience.socialNotRegistered" : socialResult === 'contact_verification_required' ? "authResilience.socialEmailUnverified" : socialResult === 'cancelled' ? "authResilience.socialCancelled" : "authResilience.socialError")}</p>}
+          {socialResult && socialResult !== 'success' && socialResult !== 'mfa_required' && <p role="alert">{t(socialResult === 'account_proof_required' ? "authResilience.socialAccountProof" : socialResult === 'registration_closed' ? "authResilience.socialNotRegistered" : socialResult === 'contact_verification_required' ? "authResilience.socialEmailUnverified" : socialResult === 'cancelled' ? "authResilience.socialCancelled" : "authResilience.socialError")}</p>}
           {sessionReady && <p role="status">{t(action.busy ? "authResilience.workspace" : "authResilience.workspaceHint")}</p>}
           {sessionFound && <p role="status">{t("authResilience.sessionFound")}</p>}
           <AuthFeedback {...action} hint={uncertainAuthResult(action.error) ? (sessionReady ? "authResilience.workspaceHint" : "authResilience.loginUncertain") : undefined} />
