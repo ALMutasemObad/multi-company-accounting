@@ -69,6 +69,11 @@ test("backup pruning keeps young pairs even beyond the newest count", async (con
   assert.equal((await readdir(root)).length, 15);
 });
 
+test("backup pruning works inside CageFS without /dev/fd", async () => {
+  const { readFile } = await import("node:fs/promises");
+  assert.doesNotMatch(await readFile(script, "utf8"), /<\s*<\s*\(/u);
+});
+
 test("backup pruning refuses an unknown mode or a relative directory", () => {
   assert.throws(() => run("delete", "/tmp", 1, 1));
   assert.throws(() => run("list", "relative", 1, 1));

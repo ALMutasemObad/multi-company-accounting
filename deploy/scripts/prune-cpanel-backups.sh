@@ -33,13 +33,17 @@ kib() { du -sk -- "$@" 2>/dev/null | awk '{s+=$1} END {print s+0}'; }
 day() { date -u --date="@$1" +%F; }
 
 shopt -s nullglob
+# No process substitution: CageFS on the host has no /dev/fd. Here-strings use a temporary file instead.
 pairs=()
-while IFS= read -r line; do pairs+=("${line#* }"); done < <(
+pair_lines=$(
   for pair_file in "$backup_directory"/mcap-backup-pair-*.json; do
     [[ -f "$pair_file" && ! -L "$pair_file" ]] || continue
     printf '%s %s\n' "$(stat -c '%Y' -- "$pair_file")" "$pair_file"
   done | sort -rn
 )
+if [[ -n "$pair_lines" ]]; then
+  while IFS= read -r line; do pairs+=("${line#* }"); done <<<"$pair_lines"
+fi
 
 log "backup directory holds $(kib "$backup_directory") KiB in $(find "$backup_directory" -maxdepth 1 -type f | wc -l) files"
 payroll=("$backup_directory"/payroll-keys-*.jwb)
@@ -56,12 +60,14 @@ for index in "${!pairs[@]}"; do
   modified_epoch=$(stat -c '%Y' -- "$pair_file")
   (( modified_epoch < cutoff_epoch )) || continue
   members=()
-  if ! mapfile -t members < <("$node_bin" -e '
+  member_lines=$("$node_bin" -e '
       import(process.argv[1]).then(async (m) => {
         const result = await m.verifyBackupPair(process.argv[2]);
         for (const file of result.files) process.stdout.write(`${file}\n`);
       }).catch(() => process.exit(2));
-    ' "file://$verifier" "$pair_file") || [[ ${#members[@]} -ne 4 ]]; then
+    ' "file://$verifier" "$pair_file") || member_lines=''
+  [[ -z "$member_lines" ]] || mapfile -t members <<<"$member_lines"
+  if [[ ${#members[@]} -ne 4 ]]; then
     kept_unverified=$((kept_unverified + 1))
     continue
   fi
