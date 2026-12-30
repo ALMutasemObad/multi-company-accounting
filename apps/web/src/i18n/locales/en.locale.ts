@@ -890,6 +890,7 @@ export const localeDictionary = {
   "errors.DUPLICATE_NUMBER": "Journal and line numbers must be unique.",
   "errors.UNBALANCED": "Total debits do not equal total credits.",
   "errors.MAKER_CHECKER_VIOLATION": "Requesters cannot approve their own work; use an independent checker.",
+  "errors.DECISION_NOT_ALLOWED": "You are not eligible to decide this approval request.",
   "errors.INVALID_PARENT": "The parent account or cost centre is invalid or inactive.",
   "errors.CYCLE_DETECTED": "The item cannot be moved below one of its descendants because that would create a cycle.",
   "errors.LEVEL_EXCEEDED": "The tree exceeds the maximum allowed depth.",
