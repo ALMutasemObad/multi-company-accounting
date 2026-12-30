@@ -595,6 +595,9 @@ export function createApp(config: AppConfig, services: AppServices = {}) {
   if (services.auth && services.professionalProjectPlanning) app.use('/api/v1', createProfessionalProjectPlanningRouter(services.auth, services.professionalProjectPlanning));
   if (services.auth && services.professionalBilling) app.use('/api/v1', createProfessionalBillingRouter(services.auth, services.professionalBilling));
   if (services.auth && services.professionalProjectAccess) app.use('/api/v1', createProfessionalProjectAccessRouter(services.auth, services.professionalProjectAccess));
+  app.get('/api/v1/hr/work-schedules', sensitiveLimiter('hr-work-schedules-read', generalMax * networkMultiplier));
+  app.post('/api/v1/hr/work-schedules', ...sensitivePair('hr-work-schedules-create', generalMax));
+  app.patch('/api/v1/hr/work-schedules/:workScheduleId', ...sensitivePair('hr-work-schedules-update', generalMax));
   if (services.auth && services.hr && services.hrLeave && services.hrLeaveRequests && services.hrLeaveYears && services.hrHolidays && services.hrWorkSchedules) app.use('/api/v1', createHrRouter(services.auth, services.hr, services.hrLeave, services.hrLeaveRequests, services.hrLeaveYears, services.hrHolidays, services.hrWorkSchedules));
   if (services.auth && services.serviceCatalog) app.use('/api/v1', createServiceCatalogRouter(services.auth, services.serviceCatalog));
   if (services.auth && services.payroll) app.use('/api/v1', createPayrollRouter(services.auth, services.payroll, services.payrollBank));

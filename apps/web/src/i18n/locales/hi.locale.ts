@@ -5895,6 +5895,8 @@ export const localeDictionary = {
   "errors.IBAN_NOT_SAUDI": "खाता सऊदी नहीं है",
   "errors.BANK_UNKNOWN": "खाते का बैंक SARIE को ज्ञात नहीं",
   "errors.NAME_LANGUAGE": "लाभार्थी का नाम बाकी नामों की भाषा में लिखें; फ़ाइल एक ही भाषा में होती है",
+  "errors.WORK_SCHEDULE_INVALID": "कार्य अनुसूची का विवरण अमान्य है; नाम, आरंभ और समाप्ति समय, कार्य दिवस और छूट मिनट जाँचें।",
+  "errors.WORK_SCHEDULE_DEFAULT_INACTIVE": "निष्क्रिय कार्य अनुसूची डिफ़ॉल्ट नहीं हो सकती; पहले उसे सक्रिय करें।"
 } as const;
 
 const locale = { metadata: localeMetadata, dictionary: localeDictionary } satisfies LocaleDefinition;

@@ -5895,6 +5895,8 @@ export const localeDictionary = {
   "errors.IBAN_NOT_SAUDI": "الحساب ليس سعوديًا",
   "errors.BANK_UNKNOWN": "بنك الحساب غير معروف لنظام سريع",
   "errors.NAME_LANGUAGE": "اكتب اسم المستفيد بلغة بقية الأسماء نفسها، فالملف بلغة واحدة",
+  "errors.WORK_SCHEDULE_INVALID": "بيانات جدول الدوام غير صالحة؛ تحقق من الاسم ووقتي البدء والانتهاء وأيام العمل ودقائق السماح.",
+  "errors.WORK_SCHEDULE_DEFAULT_INACTIVE": "لا يمكن جعل جدول دوام معطّل هو الافتراضي؛ فعّله أولًا."
 } as const;
 
 const locale = { metadata: localeMetadata, dictionary: localeDictionary } satisfies LocaleDefinition;
