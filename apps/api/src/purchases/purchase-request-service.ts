@@ -3,7 +3,7 @@ import { Prisma, type PrismaClient } from "@prisma/client";
 import { appendAudit } from "../audit/prisma-audit-append-adapter.js";
 import { IdempotentCommandExecutor } from "../platform/idempotent-command-executor.js";
 import type { ActorContext } from "../platform/actor-context.js";
-import { reserveMasterDataCode } from "../platform/master-data-code-service.js";
+import { lockMasterDataCodeSequence, reserveMasterDataCode } from "../platform/master-data-code-service.js";
 import type { PurchaseOrderService } from "./purchase-order-service.js";
 import type { PurchaseReplenishmentPort } from "./purchase-replenishment-port.js";
 
@@ -77,6 +77,22 @@ export type PurchaseReplenishmentInput = {
 
 /** The line limit of one purchase request; a longer replenishment is split over several. */
 const MAX_REQUEST_LINES = 200;
+
+/** ADR-123: the purpose written on a draft the system makes. */
+export const AUTO_REORDER_PURPOSE = "إعادة طلب تلقائية: أصناف بلغت حدها الأدنى";
+
+export type AutoReorderResult =
+  | { outcome: "DISABLED" | "INVALID_WAREHOUSE" | "NOTHING_TO_REORDER" }
+  | { outcome: "CREATED" | "UPDATED"; requestId: bigint; addedItemCount: number; remainingItemCount: number };
+
+/** The calendar day in the company's own time zone, as YYYY-MM-DD. */
+function companyToday(timezone: string, now: Date) {
+  try {
+    return new Intl.DateTimeFormat("en-CA", { timeZone: timezone, year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
+  } catch {
+    return now.toISOString().slice(0, 10);
+  }
+}
 
 const decimal = (value: Prisma.Decimal.Value) => new Prisma.Decimal(value);
 const money = (value: Prisma.Decimal.Value) => decimal(value).toDecimalPlaces(4, Prisma.Decimal.ROUND_HALF_UP);
@@ -196,7 +212,7 @@ export class PurchaseRequestService {
           })),
         });
         return {
-          request: await this.insertDraft(tx, context, code, prepared, { source: "REORDER_REPORT" }),
+          request: await this.insertDraft(tx, context, code, prepared, "REORDER_REPORT"),
           coveredItemCount: short.coveredItemCount,
           remainingItemCount: short.items.length - prepared.lines.length,
         };
@@ -245,13 +261,96 @@ export class PurchaseRequestService {
     return incoming;
   }
 
-  private async insertDraft(tx: Prisma.TransactionClient, context: ActorContext, code: string, prepared: Awaited<ReturnType<PurchaseRequestService["prepare"]>>, details: Prisma.InputJsonObject = {}) {
+  private async insertDraft(tx: Prisma.TransactionClient, context: ActorContext, code: string, prepared: Awaited<ReturnType<PurchaseRequestService["prepare"]>>, source: RequestRecord["source"] = "MANUAL") {
     const created = await tx.purchaseRequest.create({
-      data: { companyId: context.companyId, code, ...prepared.header, requestedById: context.userId },
+      data: { companyId: context.companyId, code, ...prepared.header, source, requestedById: context.userId },
     });
     await tx.purchaseRequestLine.createMany({ data: prepared.lines.map((line) => ({ ...line, companyId: context.companyId, purchaseRequestId: created.id })) });
-    await this.audit(tx, context, "PURCHASE_REQUEST_CREATED", created.id, { code, estimatedTotal: prepared.header.estimatedTotal.toFixed(4), ...details });
+    await this.audit(tx, context, "PURCHASE_REQUEST_CREATED", created.id, {
+      code,
+      estimatedTotal: prepared.header.estimatedTotal.toFixed(4),
+      ...(source === "MANUAL" ? {} : { source }),
+    });
     return PurchaseRequestService.json(await this.load(tx, context.companyId, created.id));
+  }
+
+  /**
+   * ADR-123: the system's own run for one warehouse of a company that opted in. It
+   * keeps one open DRAFT request made by the system per warehouse: it creates it, or
+   * appends to it the items that fell short since. An item already on any open request
+   * (the system's own draft included) or open order is left alone, so a retry or a
+   * second event finds nothing to add. Never an order, never money.
+   *
+   * Lock order: the PURCHASE_REQUEST code sequence row (the same lock ADR-106 takes
+   * before reading, so a person pressing the button and the system never both ask for
+   * an item), then the system's open draft.
+   */
+  runAutoReorder(companyId: bigint, warehouseId: bigint, now = new Date()): Promise<AutoReorderResult> {
+    const { replenishment } = this;
+    if (!replenishment) throw new Error("PURCHASE_REPLENISHMENT_NOT_CONFIGURED");
+    return this.prisma.$transaction(async (tx) => {
+      await lockMasterDataCodeSequence(tx, companyId, "PURCHASE_REQUEST");
+      const requesterId = await replenishment.autoReorderRequester(tx, companyId);
+      if (requesterId === null) return { outcome: "DISABLED" } as const;
+      const incoming = await this.incomingQuantities(tx, companyId, warehouseId);
+      const short = await replenishment.companyShortItems(tx, companyId, warehouseId, incoming);
+      if (!short) return { outcome: "INVALID_WAREHOUSE" } as const;
+      // Stricter than ADR-106: an item with anything already on its way is a person's call.
+      const needed = short.items.filter((item) => !(incoming.get(item.inventoryItemId)?.gt(0) ?? false));
+      if (needed.length === 0) return { outcome: "NOTHING_TO_REORDER" } as const;
+      const context: ActorContext = { companyId, userId: requesterId };
+      const open = await tx.$queryRaw<Array<{ id: bigint }>>(Prisma.sql`
+        SELECT id FROM purchase_requests
+        WHERE company_id=${companyId} AND warehouse_id=${warehouseId} AND source='AUTO_REORDER' AND status='DRAFT'
+        ORDER BY id ASC LIMIT 1 FOR UPDATE`);
+      const lines = (items: typeof needed) => items.map((item) => ({
+        inventoryItemId: item.inventoryItemId,
+        description: item.description,
+        quantity: item.quantity.toFixed(6),
+        estimatedUnitPrice: "0",
+      }));
+      const draftId = open[0]?.id;
+      if (draftId === undefined) {
+        const taken = needed.slice(0, MAX_REQUEST_LINES);
+        const company = await tx.company.findUniqueOrThrow({ where: { id: companyId }, select: { timezone: true } });
+        const prepared = await this.prepare(tx, companyId, {
+          requestDate: companyToday(company.timezone, now),
+          warehouseId,
+          purpose: AUTO_REORDER_PURPOSE,
+          lines: lines(taken),
+        });
+        const code = await reserveMasterDataCode(tx, companyId, "PURCHASE_REQUEST");
+        const created = await this.insertDraft(tx, context, code, prepared, "AUTO_REORDER");
+        return { outcome: "CREATED", requestId: BigInt(created.id), addedItemCount: taken.length, remainingItemCount: needed.length - taken.length } as const;
+      }
+      const existing = await this.load(tx, companyId, draftId);
+      const room = Math.max(0, MAX_REQUEST_LINES - existing.lines.length);
+      const taken = needed.slice(0, room);
+      if (taken.length === 0) return { outcome: "NOTHING_TO_REORDER" } as const;
+      // Lines a person may have edited stay as they are; only new items are appended.
+      const prepared = await this.prepare(tx, companyId, {
+        requestDate: day(existing.requestDate)!,
+        neededBy: day(existing.neededBy),
+        warehouseId,
+        purpose: existing.purpose,
+        lines: lines(taken),
+      });
+      const first = existing.lines.reduce((max, line) => Math.max(max, line.lineNumber), 0);
+      await tx.purchaseRequestLine.createMany({
+        data: prepared.lines.map((line, index) => ({ ...line, lineNumber: first + index + 1, companyId, purchaseRequestId: draftId })),
+      });
+      const added = prepared.lines.reduce((sum, line) => sum.add(line.estimatedAmount), decimal(0));
+      await tx.purchaseRequest.update({
+        where: { id_companyId: { id: draftId, companyId } },
+        data: { estimatedTotal: existing.estimatedTotal.add(added), version: { increment: 1 } },
+      });
+      await this.audit(tx, context, "PURCHASE_REQUEST_UPDATED", draftId, {
+        source: "AUTO_REORDER",
+        addedItemCount: taken.length,
+        estimatedTotal: existing.estimatedTotal.add(added).toFixed(4),
+      });
+      return { outcome: "UPDATED", requestId: draftId, addedItemCount: taken.length, remainingItemCount: needed.length - taken.length } as const;
+    }, { maxWait: 5_000, timeout: 20_000 });
   }
 
   async update(context: ActorContext, id: bigint, version: number, input: PurchaseRequestInput) {
@@ -471,6 +570,7 @@ export class PurchaseRequestService {
       publicId: request.publicId,
       code: request.code,
       status: request.status,
+      source: request.source,
       requestDate: day(request.requestDate)!,
       neededBy: day(request.neededBy),
       warehouse: request.warehouse ? { id: request.warehouse.id.toString(), code: request.warehouse.code, nameAr: request.warehouse.nameAr } : null,

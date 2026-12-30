@@ -457,6 +457,14 @@ export type CashBankAccount = {
 };
 
 export type BankReconciliationRolloutStage = "OFF" | "SHADOW" | "REVIEW" | "CLOSE";
+/** ADR-122: the company's own stage, and the higher of it and the environment stage. */
+export type BankReconciliationSettings = {
+  stage: BankReconciliationRolloutStage;
+  version: number;
+  updatedAt: string | null;
+  environmentStage: BankReconciliationRolloutStage;
+  effectiveStage: BankReconciliationRolloutStage;
+};
 export type BankReconciliationCapabilities = {
   enabled: boolean;
   stage: BankReconciliationRolloutStage;
