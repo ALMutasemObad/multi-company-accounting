@@ -291,11 +291,12 @@ const socialAuth = new SocialAuthService(database, {
   sessionTtlHours: config.SESSION_TTL_HOURS,
   secondFactorChallengeTtlMinutes: config.PRE_AUTH_TTL_MINUTES,
   providers: socialProviders,
-  onboarding: {
+  // A new company through Google follows the same switch as the password registration.
+  ...(config.SELF_REGISTRATION_ENABLED ? { onboarding: {
     continuationTtlMinutes: config.SOCIAL_ONBOARDING_CONTINUATION_TTL_MINUTES,
     provisioning: companyProvisioning,
     owners: registrationOwners,
-  },
+  } } : {}),
 });
 const registrationMailer = config.REGISTRATION_EMAIL_MODE === 'resend'
   ? new ResendRegistrationMailer(config.RESEND_API_KEY!, config.REGISTRATION_EMAIL_FROM!)
