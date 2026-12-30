@@ -63,11 +63,15 @@ export function companySettingsSectionAccess(permissionSet: ReadonlySet<string>)
 }
 
 /**
- * Unsaved currency ticks after a reload: keep the user's ticks that still
- * exist, and add any currency the server newly enabled since the last save.
+ * Unsaved currency ticks after a reload: start from what the server now has
+ * enabled and replay only the user's own changes since the last save (ticks
+ * added and unticks), so a currency another admin disabled meanwhile is not
+ * quietly turned back on.
  */
 export function keepCurrencyDraft(current: readonly string[], enabled: readonly string[], previouslySaved: readonly string[], known: ReadonlySet<string>) {
-  return [...new Set([...current.filter((id) => known.has(id)), ...enabled.filter((id) => !previouslySaved.includes(id))])];
+  const added = current.filter((id) => !previouslySaved.includes(id) && known.has(id));
+  const removed = new Set(previouslySaved.filter((id) => !current.includes(id)));
+  return [...new Set([...enabled.filter((id) => !removed.has(id)), ...added])];
 }
 
 export function CompanySettingsPage({ notify }: { notify: Notice }) {
@@ -216,7 +220,7 @@ export function CompanySettingsPage({ notify }: { notify: Notice }) {
         method: "PUT",
         body: JSON.stringify({ currencyIds: selectedCurrencyIds }),
       });
-      await loadCurrencyData(rateMeta.page);
+      await loadCurrencyData(rateMeta.page, true);
       notify(t("settings.currenciesSuccess"));
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : t("settings.currenciesError"));

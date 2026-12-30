@@ -24,9 +24,13 @@ describe("formatExchangeRateForDisplay", () => {
 describe("keepCurrencyDraft", () => {
   it("keeps unsaved ticks and adds a currency the server just enabled", () => {
     const known = new Set(["SAR", "USD", "EUR", "XYE"]);
-    expect(keepCurrencyDraft(["SAR", "USD"], ["SAR", "XYE"], ["SAR"], known)).toEqual(["SAR", "USD", "XYE"]);
+    expect(keepCurrencyDraft(["SAR", "USD"], ["SAR", "XYE"], ["SAR"], known).sort()).toEqual(["SAR", "USD", "XYE"]);
   });
   it("keeps an unsaved untick and drops ids the server no longer lists", () => {
     expect(keepCurrencyDraft(["SAR", "GONE"], ["SAR", "EUR"], ["SAR", "EUR"], new Set(["SAR", "EUR"]))).toEqual(["SAR"]);
+  });
+  it("does not turn back on a currency another admin disabled meanwhile", () => {
+    // Saved SAR, USD, EUR; someone else disables EUR; this user only ticked GBP.
+    expect(keepCurrencyDraft(["SAR", "USD", "EUR", "GBP"], ["SAR", "USD"], ["SAR", "USD", "EUR"], new Set(["SAR", "USD", "EUR", "GBP"]))).toEqual(["SAR", "USD", "GBP"]);
   });
 });
