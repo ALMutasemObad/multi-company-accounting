@@ -62,6 +62,14 @@ export function companySettingsSectionAccess(permissionSet: ReadonlySet<string>)
   };
 }
 
+/**
+ * Unsaved currency ticks after a reload: keep the user's ticks that still
+ * exist, and add any currency the server newly enabled since the last save.
+ */
+export function keepCurrencyDraft(current: readonly string[], enabled: readonly string[], previouslySaved: readonly string[], known: ReadonlySet<string>) {
+  return [...new Set([...current.filter((id) => known.has(id)), ...enabled.filter((id) => !previouslySaved.includes(id))])];
+}
+
 export function CompanySettingsPage({ notify }: { notify: Notice }) {
   const { formatDateTime, formatNumber, locale, t } = useI18n();
   const { permissionSet } = useAuthorization();
@@ -107,14 +115,22 @@ export function CompanySettingsPage({ notify }: { notify: Notice }) {
     [currencies],
   );
 
-  async function loadCurrencyData(page = 1) {
+  /**
+   * Reloads currencies and rates. With keepDraft, unsaved currency ticks
+   * survive the reload (creating a currency or saving a rate reloads too);
+   * a currency that became enabled on the server since the last save, such
+   * as one just created, is added to them.
+   */
+  async function loadCurrencyData(page = 1, keepDraft = false) {
+    const previouslySaved = savedCurrencyIds ?? [];
     const [currencyResponse, rateResponse] = await Promise.all([
       api<{ data: CompanyCurrencySetting[] }>("/company-currencies"),
       api<{ data: CompanyExchangeRate[]; meta: PageMeta }>(`/exchange-rates?page=${page}&pageSize=20`),
     ]);
     setCurrencies(currencyResponse.data);
     const enabledIds = currencyResponse.data.filter((currency) => currency.isEnabled).map((currency) => currency.id);
-    setSelectedCurrencyIds(enabledIds);
+    const known = new Set(currencyResponse.data.map((currency) => currency.id));
+    setSelectedCurrencyIds((current) => keepDraft ? keepCurrencyDraft(current, enabledIds, previouslySaved, known) : enabledIds);
     setSavedCurrencyIds(enabledIds);
     setRates(rateResponse.data);
     setRateMeta(rateResponse.meta);
@@ -229,7 +245,7 @@ export function CompanySettingsPage({ notify }: { notify: Notice }) {
           decimals: currencyDecimals,
         }),
       });
-      await loadCurrencyData(rateMeta.page);
+      await loadCurrencyData(rateMeta.page, true);
       closeCurrencyForm();
       notify(t("settings.createCurrencySuccess"));
     } catch (cause) {
@@ -262,7 +278,7 @@ export function CompanySettingsPage({ notify }: { notify: Notice }) {
           source: rateSource.trim() || null,
         }),
       });
-      await loadCurrencyData(1);
+      await loadCurrencyData(1, true);
       setRate("");
       setRateSource("");
       setSavedRateForm({ currencyId: rateCurrencyId, rateDate });
@@ -475,9 +491,9 @@ export function CompanySettingsPage({ notify }: { notify: Notice }) {
         </div>
         {rateMeta.totalPages > 1 && (
           <div className="currency-rate-pagination">
-            <Button type="button" variant="secondary" disabled={rateMeta.page <= 1} onClick={() => void loadCurrencyData(rateMeta.page - 1)}>{t("common.previous")}</Button>
+            <Button type="button" variant="secondary" disabled={rateMeta.page <= 1} onClick={() => void loadCurrencyData(rateMeta.page - 1, true)}>{t("common.previous")}</Button>
             <span>{t("settings.pageOf", { page: formatNumber(rateMeta.page), totalPages: formatNumber(rateMeta.totalPages) })}</span>
-            <Button type="button" variant="secondary" disabled={rateMeta.page >= rateMeta.totalPages} onClick={() => void loadCurrencyData(rateMeta.page + 1)}>{t("common.next")}</Button>
+            <Button type="button" variant="secondary" disabled={rateMeta.page >= rateMeta.totalPages} onClick={() => void loadCurrencyData(rateMeta.page + 1, true)}>{t("common.next")}</Button>
           </div>
         )}
       </section>}
