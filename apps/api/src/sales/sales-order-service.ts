@@ -1,5 +1,5 @@
 import { Prisma, type PrismaClient } from "@prisma/client";
-import { salesOrderAvailability, SalesOrderAvailabilityError, type SalesOrderStockPort } from "./sales-order-availability.js";
+import { salesOrderAvailability, type SalesOrderStockPort } from "./sales-order-availability.js";
 import { appendAudit } from "../audit/prisma-audit-append-adapter.js";
 import { IdempotentCommandExecutor } from "../platform/idempotent-command-executor.js";
 import type { ActorContext } from "../platform/actor-context.js";
@@ -159,7 +159,7 @@ export class SalesOrderService {
 
   /** ADR-180: stock availability for the order's stocked lines, computed on read. */
   availability(context: ActorContext, id: bigint) {
-    if (!this.stock) throw new SalesOrderAvailabilityError("NOT_FOUND");
+    if (!this.stock) throw new Error("SalesOrderService was built without a stock port (ADR-180)");
     return salesOrderAvailability(this.prisma, this.stock, context, id);
   }
 

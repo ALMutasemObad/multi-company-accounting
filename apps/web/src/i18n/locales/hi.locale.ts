@@ -5904,6 +5904,7 @@ export const localeDictionary = {
   "salesOrders.availability.reserved": "अन्य ऑर्डरों के लिए आरक्षित",
   "salesOrders.availability.available": "उपलब्ध",
   "salesOrders.availability.short": "कमी",
+  "salesOrders.availability.noWarehouse": "कुछ पंक्तियाँ स्टॉक वाली हैं पर ऑर्डर में गोदाम नहीं है, इसलिए उनकी उपलब्धता नहीं निकाली जा सकती। ऑर्डर के लिए गोदाम चुनें।",
 } as const;
 
 const locale = { metadata: localeMetadata, dictionary: localeDictionary } satisfies LocaleDefinition;

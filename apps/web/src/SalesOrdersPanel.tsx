@@ -234,7 +234,7 @@ function OrderDetails({ order, periods, today, canManage, canInvoice, canDeliver
     <div className="form-actions"><Button variant="secondary" icon="print" onClick={() => setPrintingQuotation(true)}>{t("salesOrders.print.action")}</Button></div>
     {printingQuotation && <SalesQuotationPrint order={order} onDone={stopPrintingQuotation} />}
     {order.invoices.length > 0 && <section aria-labelledby="so-invoices"><h3 id="so-invoices">{t("salesOrders.invoices")}</h3><ul>{order.invoices.map((invoice) => <li key={invoice.salesInvoiceId}><bdi>{invoice.documentNumber}</bdi> · {statusLabel(invoice.status as Parameters<typeof statusLabel>[0])} · <bdi>{formatMoney(invoice.total)}</bdi></li>)}</ul></section>}
-    <SalesOrderAvailabilitySection order={order} />
+    <SalesOrderAvailabilitySection key={order.id} order={order} />
     <DeliveriesSection order={order} today={today} canDeliver={canDeliver} onDelivered={onDelivered} notifyError={notifyError} />
     {canDraft && <form className="form-grid" onSubmit={(event) => void draftInvoice(event)}>
       <h3 className="full">{t("salesOrders.draftInvoice")}</h3>

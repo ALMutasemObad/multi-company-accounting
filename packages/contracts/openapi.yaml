@@ -17839,12 +17839,13 @@ paths:
     get:
       tags: [Sales Invoices]
       summary: توفر المخزون لبنود أمر البيع بعد ما تحجزه أوامر البيع المؤكدة الأخرى (ADR-180)
-      description: محسوب عند القراءة، لا يخزن ولا يمنع شيئًا. الكمية المطلوبة هي المطلوب ناقص المرحّل على فواتير، والمتاح هو الرصيد في مستودع الأمر ناقص ما تحجزه الأوامر المؤكدة الأخرى وما سبقه من بنود الأمر نفسه.
+      description: محسوب عند القراءة، لا يخزن ولا يمنع شيئًا. الكمية المطلوبة هي المطلوب ناقص المرحّل على فواتير، والمتاح هو الرصيد في مستودع الأمر ناقص ما تحجزه الأوامر المؤكدة الأخرى ومسودات فواتير الأوامر المقفلة وما سبقه من بنود الأمر نفسه. من لا يملك inventory_movements.view يرى الحالة والنقص دون أرقام الرصيد والحجز والمتاح.
       operationId: getSalesOrderAvailability
       parameters:
       - { name: orderId, in: path, required: true, schema: { type: string, pattern: '^[1-9][0-9]*$' } }
       responses:
         '200': { description: نجاح, content: { application/json: { schema: { $ref: '#/components/schemas/SalesOrderAvailability' } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
       x-permission: sales_orders.view
       security: [{ SessionCookie: [] }]
@@ -32401,7 +32402,7 @@ components:
               reservedByOtherOrders: { type: [string, 'null'] }
               availableQuantity: { type: [string, 'null'] }
               shortageQuantity: { type: string }
-              status: { type: string, enum: [NOT_STOCKED, AVAILABLE, SHORT] }
+              status: { type: string, enum: [NOT_STOCKED, NO_WAREHOUSE, AVAILABLE, SHORT] }
     SalesOrder:
       type: object
       required: [id, quotationCode, orderCode, status, customerId, customerName, warehouse, currency, quotationDate, validUntil, total, notes, sentAt, confirmedAt, closedAt, cancelledAt, cancelReason, version, lines, invoices, deliveries]

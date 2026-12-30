@@ -1,10 +1,10 @@
 import { Prisma } from "@prisma/client";
 import { Router, type ErrorRequestHandler, type Request } from "express";
 import { z, ZodError } from "zod";
-import type { AuthService } from "../auth/auth-service.js";
+import { AuthError, type AuthService } from "../auth/auth-service.js";
 import { openApiRequestBodySchemas as bodies } from "../generated/openapi-request-guards.js";
 import { SalesInvoiceError } from "./sales-invoice-ports.js";
-import { SalesOrderAvailabilityError } from "./sales-order-availability.js";
+import { SalesOrderAvailabilityError, withoutStockFigures } from "./sales-order-availability.js";
 import { SalesOrderBacklogError } from "./sales-order-backlog.js";
 import { SalesOrderError, type SalesOrderService } from "./sales-order-service.js";
 
@@ -61,7 +61,13 @@ export function createSalesOrderRouter(auth: AuthService, service: SalesOrderSer
 
   router.get("/sales-orders/:orderId/availability", async (request, response) => {
     const context = await authorize(request, "sales_orders.view", false);
-    response.json(await service.availability(context, orderId(request)));
+    const result = await service.availability(context, orderId(request));
+    // Stock figures need the inventory read right; without it only the shortage shows.
+    const seesStock = await authorize(request, "inventory_movements.view", false).then(() => true, (error: unknown) => {
+      if (error instanceof AuthError && error.reason === "FORBIDDEN") return false;
+      throw error;
+    });
+    response.json(seesStock ? result : withoutStockFigures(result));
   });
 
   router.get("/sales-orders/:orderId", async (request, response) => {
@@ -122,7 +128,8 @@ export function createSalesOrderRouter(auth: AuthService, service: SalesOrderSer
       return;
     }
     if (error instanceof SalesOrderAvailabilityError) {
-      response.status(404).json({ status: 404, code: error.reason });
+      const status = error.reason === "BRANCH_ACCESS_DENIED" ? 403 : 404;
+      response.status(status).json({ status, code: status === 403 ? "FORBIDDEN" : error.reason, ...(status === 403 ? { reason: error.reason } : {}) });
       return;
     }
     if (error instanceof SalesOrderBacklogError) {

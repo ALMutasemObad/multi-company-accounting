@@ -11,7 +11,7 @@ type AvailabilityLine = {
   reservedByOtherOrders: string | null;
   availableQuantity: string | null;
   shortageQuantity: string;
-  status: "NOT_STOCKED" | "AVAILABLE" | "SHORT";
+  status: "NOT_STOCKED" | "NO_WAREHOUSE" | "AVAILABLE" | "SHORT";
 };
 type Availability = { warehouseId: string | null; hasShortage: boolean; lines: AvailabilityLine[] };
 
@@ -32,18 +32,19 @@ export function SalesOrderAvailabilitySection({ order }: { order: SalesOrder }) 
 
   if (!relevant) return null;
   const descriptions = new Map(order.lines.map((line) => [line.lineNumber, line.description]));
-  const stocked = (Array.isArray(data?.lines) ? data.lines : []).filter((line) => line.status !== "NOT_STOCKED") ?? [];
+  const stocked = (Array.isArray(data?.lines) ? data.lines : []).filter((line) => line.status === "AVAILABLE" || line.status === "SHORT") ?? [];
   return <section aria-labelledby="so-availability">
     <h3 id="so-availability">{t("salesOrders.availability.title")}</h3>
     <p className="inline-notice neutral">{t("salesOrders.availability.hint")}</p>
     {failed && <p role="alert" className="inline-notice">{t("salesOrders.availability.loadError")}</p>}
     {data && data.hasShortage && <p role="alert" className="inline-notice">{t("salesOrders.availability.shortage")}</p>}
+    {data && Array.isArray(data.lines) && data.lines.some((line) => line.status === "NO_WAREHOUSE") && <p role="alert" className="inline-notice">{t("salesOrders.availability.noWarehouse")}</p>}
     {data && stocked.length > 0 && <ul>{stocked.map((line) => <li key={line.lineNumber}>
       <strong>{line.lineNumber}. {descriptions.get(line.lineNumber)}</strong>
       {" · "}{t("salesOrders.availability.required")}: <bdi>{line.requiredQuantity}</bdi>
-      {" · "}{t("salesOrders.availability.onHand")}: <bdi>{line.onHandQuantity}</bdi>
-      {" · "}{t("salesOrders.availability.reserved")}: <bdi>{line.reservedByOtherOrders}</bdi>
-      {" · "}{t("salesOrders.availability.available")}: <bdi>{line.availableQuantity}</bdi>
+      {line.onHandQuantity !== null && <>{" · "}{t("salesOrders.availability.onHand")}: <bdi>{line.onHandQuantity}</bdi></>}
+      {line.reservedByOtherOrders !== null && <>{" · "}{t("salesOrders.availability.reserved")}: <bdi>{line.reservedByOtherOrders}</bdi></>}
+      {line.availableQuantity !== null && <>{" · "}{t("salesOrders.availability.available")}: <bdi>{line.availableQuantity}</bdi></>}
       {line.status === "SHORT" && <> {" · "}<strong>{t("salesOrders.availability.short")}: <bdi>{line.shortageQuantity}</bdi></strong></>}
     </li>)}</ul>}
   </section>;

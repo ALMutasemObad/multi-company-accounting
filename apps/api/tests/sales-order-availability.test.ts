@@ -1,6 +1,6 @@
 import { Prisma } from "@prisma/client";
 import { describe, expect, it } from "vitest";
-import { allocateAvailability } from "../src/sales/sales-order-availability.js";
+import { allocateAvailability, withoutStockFigures } from "../src/sales/sales-order-availability.js";
 
 const d = (value: string) => new Prisma.Decimal(value);
 
@@ -44,5 +44,11 @@ describe("sales order availability allocation (ADR-180)", () => {
     );
     expect(lines[0]).toMatchObject({ requiredQuantity: "0.000000", status: "AVAILABLE" });
     expect(lines[1]).toMatchObject({ onHandQuantity: "0.000000", shortageQuantity: "1.000000", status: "SHORT" });
+  });
+
+  it("hides stock figures from a user without inventory read rights, keeping the shortage", () => {
+    const lines = allocateAvailability([{ lineNumber: 1, inventoryItemId: 1n, quantity: "5", postedInvoicedQuantity: "0" }], new Map([[1n, d("2")]]), new Map());
+    const [line] = withoutStockFigures({ hasShortage: true, lines }).lines;
+    expect(line).toMatchObject({ onHandQuantity: null, reservedByOtherOrders: null, availableQuantity: null, shortageQuantity: "3.000000", status: "SHORT" });
   });
 });

@@ -5904,6 +5904,7 @@ export const localeDictionary = {
   "salesOrders.availability.reserved": "محجوز لأوامر أخرى",
   "salesOrders.availability.available": "المتاح",
   "salesOrders.availability.short": "النقص",
+  "salesOrders.availability.noWarehouse": "بعض البنود مخزنية والأمر بلا مستودع، فلا يمكن حساب توفرها. اختر مستودعًا للأمر.",
 } as const;
 
 const locale = { metadata: localeMetadata, dictionary: localeDictionary } satisfies LocaleDefinition;

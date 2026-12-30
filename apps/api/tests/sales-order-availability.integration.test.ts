@@ -21,13 +21,26 @@ const prisma = enabled ? createDatabase(databaseUrl) : null;
 // ADR-180: stock availability of a sales order against other confirmed orders.
 describe.runIf(enabled)("sales order stock availability (ADR-180) with MariaDB", () => {
   let app: ReturnType<typeof createApp>;
-  let companyId: bigint, userId: bigint, currencyId: bigint;
+  let companyId: bigint, userId: bigint, currencyId: bigint, yearId: bigint, periodId: bigint;
   let arId: bigint, revenueId: bigint, customerId: bigint, warehouseId: bigint, unitOfMeasureId: bigint, itemId: bigint;
 
   async function removeOrders() {
     const where = { companyId, salesOrder: { customer: { code: "IT-SOA-CUST" } } };
+    await prisma!.salesOrderInvoiceLine.deleteMany({ where: { companyId, salesOrderInvoice: where } });
+    await prisma!.salesOrderInvoice.deleteMany({ where });
     await prisma!.salesOrderLine.deleteMany({ where });
     await prisma!.salesOrder.deleteMany({ where: { companyId, customer: { code: "IT-SOA-CUST" } } });
+  }
+
+  async function removeYear(id: bigint) {
+    const inYear = { companyId, accountingDocument: { fiscalPeriod: { fiscalYearId: id } } };
+    await prisma!.salesInvoiceLine.deleteMany({ where: { companyId, salesInvoice: inYear } });
+    await prisma!.salesInvoice.deleteMany({ where: inYear });
+    await prisma!.documentPrintArchive.deleteMany({ where: inYear });
+    await prisma!.accountingDocument.deleteMany({ where: { companyId, fiscalPeriod: { fiscalYearId: id } } });
+    await prisma!.documentSequence.deleteMany({ where: { companyId, fiscalYearId: id } });
+    await prisma!.fiscalPeriod.deleteMany({ where: { companyId, fiscalYearId: id } });
+    await prisma!.fiscalYear.deleteMany({ where: { id, companyId } });
   }
 
   beforeAll(async () => {
@@ -35,6 +48,9 @@ describe.runIf(enabled)("sales order stock availability (ADR-180) with MariaDB",
     companyId = (await prisma!.userCompany.findFirstOrThrow({ where: { userId, isActive: true } })).companyId;
     currencyId = (await prisma!.company.findUniqueOrThrow({ where: { id: companyId } })).baseCurrencyId;
     await removeOrders();
+    const stale = await prisma!.fiscalYear.findFirst({ where: { companyId, name: "IT-SOA-2049" } });
+    if (stale) await removeYear(stale.id);
+    await prisma!.idempotencyRecord.deleteMany({ where: { companyId, operation: "CREATE_SALES_ORDER_INVOICE" } });
     await prisma!.inventoryBalance.deleteMany({ where: { companyId, inventoryItem: { code: "IT-SOA-ITEM" } } });
     await prisma!.customer.deleteMany({ where: { companyId, code: "IT-SOA-CUST" } });
     await prisma!.inventoryItem.deleteMany({ where: { companyId, code: "IT-SOA-ITEM" } });
@@ -48,10 +64,12 @@ describe.runIf(enabled)("sales order stock availability (ADR-180) with MariaDB",
     warehouseId = (await prisma!.warehouse.create({ data: { companyId, branchId: await prisma!.$transaction((tx) => ensureHeadOfficeBranch(tx, companyId)), code: "IT-SOA-WH", nameAr: "مستودع توفر المخزون" } })).id;
     unitOfMeasureId = (await prisma!.unitOfMeasure.create({ data: { companyId, code: "ITSOA", nameAr: "وحدة توفر المخزون", decimalPlaces: 3 } })).id;
     itemId = (await prisma!.inventoryItem.create({ data: { companyId, unitOfMeasureId, code: "IT-SOA-ITEM", nameAr: "صنف توفر المخزون" } })).id;
+    const year = await prisma!.fiscalYear.create({ data: { companyId, name: "IT-SOA-2049", startDate: new Date("2049-01-01T00:00:00.000Z"), endDate: new Date("2049-12-31T00:00:00.000Z"), periods: { create: { periodNumber: 1, name: "سنة توفر المخزون", startDate: new Date("2049-01-01T00:00:00.000Z"), endDate: new Date("2049-12-31T00:00:00.000Z") } } }, include: { periods: true } });
+    yearId = year.id; periodId = year.periods[0]!.id;
     await prisma!.inventoryBalance.create({ data: { companyId, warehouseId, inventoryItemId: itemId, onHand: "10" } });
     const auth = new AuthService(new PrismaAuthStore(prisma!), { verify }, testAuthOptions(prisma!));
     const salesInvoices = createSalesInvoiceService(prisma!, { taxes: new TaxService(prisma!, new PrismaAccountReferenceLockAdapter()) });
-    const clock = () => new Date("2047-03-05T09:00:00.000Z");
+    const clock = () => new Date("2049-03-05T09:00:00.000Z");
     app = createApp({ NODE_ENV: "test", PORT: 3000, WEB_ORIGIN: "http://localhost:5173", SESSION_COOKIE_SECURE: false, PRE_AUTH_TTL_MINUTES: 10, SESSION_TTL_HOURS: 12, DATABASE_URL: databaseUrl },
       { auth, salesInvoices, salesOrders: new SalesOrderService(prisma!, salesInvoices, clock, new SalesOrderStockInventoryAdapter()) });
   });
@@ -59,7 +77,10 @@ describe.runIf(enabled)("sales order stock availability (ADR-180) with MariaDB",
   afterAll(async () => {
     if (!prisma) return;
     await prisma.auditLog.deleteMany({ where: { companyId, entityType: "SALES_ORDER" } });
+    await prisma.idempotencyRecord.deleteMany({ where: { companyId, operation: "CREATE_SALES_ORDER_INVOICE" } });
+    await prisma.auditLog.deleteMany({ where: { companyId, entityType: "SALES_INVOICE" } });
     await removeOrders();
+    if (yearId) await removeYear(yearId);
     if (itemId) await prisma.inventoryBalance.deleteMany({ where: { companyId, inventoryItemId: itemId } });
     if (customerId) await prisma.customer.deleteMany({ where: { id: customerId } });
     if (itemId) await prisma.inventoryItem.deleteMany({ where: { id: itemId, companyId } });
@@ -81,8 +102,8 @@ describe.runIf(enabled)("sales order stock availability (ADR-180) with MariaDB",
     customerId: customerId.toString(),
     warehouseId: withWarehouse ? warehouseId.toString() : null,
     currencyId: currencyId.toString(),
-    quotationDate: "2047-03-05",
-    validUntil: "2047-03-31",
+    quotationDate: "2049-03-05",
+    validUntil: "2049-03-31",
     notes: null,
     lines: quantities.map((quantity) => ({ ...(withWarehouse ? { inventoryItemId: itemId.toString() } : {}), description: "صنف مخزني", quantity, unitPrice: "8", discountAmount: "0", revenueAccountId: revenueId.toString() })),
   });
@@ -115,5 +136,21 @@ describe.runIf(enabled)("sales order stock availability (ADR-180) with MariaDB",
     const result = await agent.get(`/api/v1/sales-orders/${created.body.id}/availability`).expect(200);
     expect(result.body).toMatchObject({ warehouseId: null, hasShortage: false, lines: [{ status: "NOT_STOCKED" }] });
     await agent.get("/api/v1/sales-orders/999999999999/availability").expect(404);
+  });
+
+  it("keeps reserving what a closed order's live draft invoice will still take", async () => {
+    const { agent, headers } = await signIn();
+    const closing = await agent.post("/api/v1/sales-orders").set(headers).send(order(["8"])).expect(201);
+    await agent.post(`/api/v1/sales-orders/${closing.body.id}/confirm`).set(headers).send({ version: 1 }).expect(200);
+    await agent.post(`/api/v1/sales-orders/${closing.body.id}/invoices`).set(headers).set("Idempotency-Key", "it-soa-closed-draft")
+      .send({ fiscalPeriodId: periodId.toString(), documentDate: "2049-03-10", dueDate: "2049-04-10", exchangeRate: "1.00000000", lines: [{ lineNumber: 1, quantity: "2" }] })
+      .expect(201);
+    const current = await agent.get(`/api/v1/sales-orders/${closing.body.id}`).expect(200);
+    await agent.post(`/api/v1/sales-orders/${closing.body.id}/close`).set(headers).send({ version: current.body.version }).expect(200);
+
+    const candidate = await agent.post("/api/v1/sales-orders").set(headers).send(order(["1"])).expect(201);
+    const result = await agent.get(`/api/v1/sales-orders/${candidate.body.id}/availability`).expect(200);
+    // 10 on hand, 6 for the confirmed order from the first test, 2 for the closed order's draft.
+    expect(result.body.lines[0]).toMatchObject({ reservedByOtherOrders: "8.000000", availableQuantity: "2.000000", status: "AVAILABLE" });
   });
 });
