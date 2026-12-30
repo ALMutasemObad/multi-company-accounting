@@ -1,0 +1,50 @@
+name: staging uptime watch
+
+# Checks every 30 minutes, from GitHub's runners, that the deployed app answers /live and /ready.
+# The hosting provider turns away many outside monitors, but these runners already reach it on every deployment.
+# A problem must last through five tries, 30 seconds apart, so a deployment's short restart or one network hiccup
+# is not reported. A failed run is the alert: GitHub emails the owner about failed workflow runs.
+# No secrets, no artifacts, read-only.
+
+on:
+  schedule:
+    - cron: '7,37 * * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: staging-uptime-watch
+  cancel-in-progress: false
+
+jobs:
+  watch:
+    name: Check that the app answers
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      APP_URL: https://accounting.doralashab.com
+      ATTEMPTS: '5'
+      PAUSE_SECONDS: '30'
+    steps:
+      - name: Check /live and /ready
+        run: |
+          set -Euo pipefail
+          check() {
+            local path problem=''
+            for path in /live /ready; do
+              status=$(curl --silent --show-error --max-time 20 --proto '=https' \
+                --output /dev/null --write-out '%{http_code}' "$APP_URL$path" 2>&1) || status="no answer ($status)"
+              [[ "$status" == 200 ]] || problem+="$path: $status; "
+            done
+            printf '%s' "$problem"
+          }
+          for attempt in $(seq 1 "$ATTEMPTS"); do
+            problem=$(check)
+            if [[ -z "$problem" ]]; then echo "The app answers on attempt $attempt"; exit 0; fi
+            echo "Attempt $attempt: $problem"
+            (( attempt < ATTEMPTS )) && sleep "$PAUSE_SECONDS"
+          done
+          echo "::error title=Accounting app is not answering::$problem"
+          exit 1
