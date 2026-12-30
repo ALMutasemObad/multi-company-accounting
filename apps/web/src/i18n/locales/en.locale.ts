@@ -5898,6 +5898,8 @@ export const localeDictionary = {
   "errors.INVALID_AGREEMENT_TERMS": "The pay agreement terms are invalid and can't be read.",
   "errors.INVALID_AS_OF": "The as-of date is invalid.",
   "errors.UNCLASSIFIED_COMPONENT": "The wage has a component the end-of-service policy doesn't classify.",
+  "errors.WORK_SCHEDULE_DEFAULT_INACTIVE": "An inactive schedule can't be the default; activate it first.",
+  "errors.WORK_SCHEDULE_INVALID": "The work schedule is invalid: check the name, times, work days and late grace.",
 } as const;
 
 const locale = { metadata: localeMetadata, dictionary: localeDictionary } satisfies LocaleDefinition;
