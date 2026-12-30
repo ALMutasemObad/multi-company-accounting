@@ -1,6 +1,6 @@
 import { describe, expect, it, beforeEach, afterAll } from 'vitest';
 import { createDatabase } from '../src/database.js';
-import { createOpaqueToken, hashToken } from '../src/auth/session-tokens.js';
+import { authenticatedCsrfSigningKey, createAuthenticatedCsrfToken, createOpaqueToken, hashToken } from '../src/auth/session-tokens.js';
 import { SocialAuthError, SocialAuthService } from '../src/social-auth/social-auth-service.js';
 import type { SocialOidcProvider } from '../src/social-auth/oidc-provider-adapter.js';
 import { createApp } from '../src/app.js';
@@ -82,6 +82,42 @@ describe.runIf(enabled)('social authentication persistence and races', () => {
     const response = await request(app).get('/api/v1/auth/social/accounts').set('Cookie', `sid=${current.sid}`).expect(200);
     expect(response.body).toMatchObject({ recentAuthenticationRequired: true, data: [{ provider: 'GOOGLE', status: 'LINKED' }] });
     expect(JSON.stringify(response.body)).not.toMatch(/issuer|subject|email|token/iu);
+  });
+
+  it('starts a link and checks unlink with the signed CSRF token a signed-in browser holds', async () => {
+    // Regression: the web app sends the token from /auth/csrf?mode=authenticated
+    // once signed in. Refusing it made "link Google" return 401, which the app
+    // treats as an expired session and signs the person out.
+    const current = await authenticated();
+    const other = await authenticated();
+    const signed = (sid: string, sessionId: bigint) => createAuthenticatedCsrfToken({
+      sessionId, expiresAt: new Date(Date.now() + 5 * 60_000), sessionSigningKey: authenticatedCsrfSigningKey(sid),
+    });
+    const app = createApp({ NODE_ENV: 'test', PORT: 3000, WEB_ORIGIN: 'http://localhost:5173', SESSION_COOKIE_SECURE: false, PRE_AUTH_TTL_MINUTES: 10, SESSION_TTL_HOURS: 12, DATABASE_URL: process.env.DATABASE_URL }, { socialAuth: service() });
+
+    const started = await request(app)
+      .post('/api/v1/auth/social/google/start')
+      .set('Cookie', `sid=${current.sid}`)
+      .set('X-CSRF-Token', signed(current.sid, current.session.id))
+      .send({ purpose: 'LINK', consent: true, returnPath: '/?account=security' })
+      .expect(200);
+    expect(started.body.authorizationUrl).toContain('state=');
+
+    // A signed token for another session, or signed with another session's key, is still refused.
+    for (const token of [signed(other.sid, other.session.id), signed(other.sid, current.session.id)]) {
+      await request(app)
+        .post('/api/v1/auth/social/google/start')
+        .set('Cookie', `sid=${current.sid}`)
+        .set('X-CSRF-Token', token)
+        .send({ purpose: 'LINK', consent: true, returnPath: '/?account=security' })
+        .expect(401);
+    }
+
+    // Unlink gets past the CSRF check with the signed token and stops at the next rule.
+    await expect(service().unlink({ provider: 'GOOGLE', sid: current.sid, csrfToken: signed(current.sid, current.session.id), consent: true }))
+      .rejects.toMatchObject({ code: 'IDENTITY_NOT_LINKED' });
+    await expect(service().unlink({ provider: 'GOOGLE', sid: current.sid, csrfToken: signed(other.sid, other.session.id), consent: true }))
+      .rejects.toMatchObject({ code: 'AUTHENTICATION_REQUIRED' });
   });
 
   it('requires recent authentication, CSRF, and another factor before unlinking', async () => {

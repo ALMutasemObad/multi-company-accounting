@@ -1,6 +1,6 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto';
 import { Prisma, type PrismaClient, type SocialAuthorizationPurpose } from '@prisma/client';
-import { createOpaqueToken, hashToken, tokenMatches } from '../auth/session-tokens.js';
+import { authenticatedCsrfSigningKey, authenticatedCsrfTokenMatches, createOpaqueToken, hashToken, tokenMatches } from '../auth/session-tokens.js';
 import type { ClientMetadata } from '../auth/auth-store.js';
 import { CompanyProvisioningError, type CompanyProvisioningPort } from '../platform/company-provisioning-ports.js';
 import type { SecurityEventAppendPort } from '../platform/security-event-append-port.js';
@@ -126,7 +126,7 @@ export class SocialAuthService {
       const currentSession = await tx.session.findUnique({ where: { id: session.id } });
       if (!currentSession || currentSession.revokedAt || currentSession.expiresAt <= now
         || currentSession.state !== 'AUTHENTICATED' || currentSession.userId !== session.userId
-        || !tokenMatches(input.csrfToken!, currentSession.csrfHash)) {
+        || !this.csrfAccepted(input.csrfToken, input.sid!, currentSession)) {
         throw new SocialAuthError('AUTHENTICATION_REQUIRED');
       }
       const user = await tx.user.findUniqueOrThrow({
@@ -200,7 +200,7 @@ export class SocialAuthService {
     if (!provider) throw new SocialAuthError('PROVIDER_DISABLED');
     if (!input.sid || !input.csrfToken) throw new SocialAuthError('AUTHENTICATION_REQUIRED');
     const session = await this.prisma.session.findUnique({ where: { tokenHash: hashToken(input.sid) } });
-    if (!session || session.revokedAt || session.expiresAt <= this.now() || !tokenMatches(input.csrfToken, session.csrfHash)) {
+    if (!session || session.revokedAt || session.expiresAt <= this.now() || !this.csrfAccepted(input.csrfToken, input.sid, session)) {
       throw new SocialAuthError('AUTHENTICATION_REQUIRED');
     }
     if (input.purpose === 'SIGN_IN' && session.state !== 'PRE_AUTH') throw new SocialAuthError('INVALID_REQUEST');
@@ -619,10 +619,26 @@ export class SocialAuthService {
     const session = await this.prisma.session.findUnique({ where: { tokenHash: hashToken(sid) } });
     if (!session || session.state !== 'AUTHENTICATED' || !session.userId
       || session.revokedAt || session.expiresAt <= this.now()
-      || (csrfToken !== undefined && !tokenMatches(csrfToken, session.csrfHash))) {
+      || (csrfToken !== undefined && !this.csrfAccepted(csrfToken, sid, session))) {
       throw new SocialAuthError('AUTHENTICATION_REQUIRED');
     }
     return session;
+  }
+
+  // A signed-in browser holds the short-lived signed CSRF token that
+  // /auth/csrf?mode=authenticated issues, not the raw token from before sign-in
+  // (the auth module accepts both the same way). Accepting only the raw token
+  // turned "link Google" in account security into a 401, which the web app
+  // reads as an expired session and signs the person out.
+  private csrfAccepted(token: string | undefined, sid: string, session: { id: bigint; state: string; csrfHash: Uint8Array<ArrayBuffer>; expiresAt: Date }) {
+    if (!token) return false;
+    if (tokenMatches(token, session.csrfHash)) return true;
+    return session.state === 'AUTHENTICATED' && authenticatedCsrfTokenMatches(token, {
+      sessionId: session.id,
+      sessionExpiresAt: session.expiresAt,
+      sessionSigningKey: authenticatedCsrfSigningKey(sid),
+      now: this.now(),
+    });
   }
 
   private async validContinuation(input: { sid?: string; continuation?: string; browserBinding?: string }) {
