@@ -1,0 +1,213 @@
+name: staging nightly backup
+
+# Makes one encrypted database + media backup pair on the Staging host every night and checks it, so it can be
+# copied off the host by the owner's own tooling. Nothing is uploaded to GitHub: this repository is
+# public, and its artifacts could be downloaded by any GitHub account. The pair stays on the host, encrypted with
+# the backup passphrase, next to the pre-deployment pairs. A failed run is the alert.
+#
+# The manual "staging backup and restore drill" workflow keeps its restore drill; this one only makes and checks.
+
+on:
+  schedule:
+    # 22:23 UTC is 01:23 in Riyadh, outside working hours.
+    - cron: '23 22 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backup:
+    name: Create and check the nightly encrypted Staging backup
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment:
+      # Legacy secret scope only; the remote target is classified as Staging.
+      name: production
+      url: https://accounting.doralashab.com
+    env:
+      CPANEL_SSH_HOST: sv13.byethost13.org
+      CPANEL_SSH_PORT: '1394'
+      CPANEL_SSH_USER: doralash
+      CPANEL_DEPLOY_ROOT: /home/doralash/accounting-app
+      CPANEL_BACKUP_DIRECTORY: /home/doralash/backups/mcap
+      CPANEL_PASSENGER_CONFIG_FILE: /home/doralash/accounting.doralashab.com/.htaccess
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 22.23.2
+
+      - name: Verify this is the current main revision
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -Eeuo pipefail
+          current_main=$(gh api \
+            -H 'Accept: application/vnd.github+json' \
+            -H 'X-GitHub-Api-Version: 2022-11-28' \
+            "/repos/$GITHUB_REPOSITORY/git/ref/heads/main" \
+            --jq '.object.sha')
+          test "$GITHUB_REF" = refs/heads/main
+          test "$current_main" = "$GITHUB_SHA"
+
+      - name: Configure the pinned staging SSH identity
+        env:
+          CPANEL_SSH_PRIVATE_KEY: ${{ secrets.CPANEL_SSH_PRIVATE_KEY }}
+        run: |
+          set -Eeuo pipefail
+          test -n "$CPANEL_SSH_PRIVATE_KEY"
+          install -m 0700 -d "$HOME/.ssh"
+          printf '%s\n' "$CPANEL_SSH_PRIVATE_KEY" > "$HOME/.ssh/id_ed25519"
+          chmod 0600 "$HOME/.ssh/id_ed25519"
+          install -m 0600 deploy/ssh/ifastnet_known_hosts "$HOME/.ssh/known_hosts"
+
+      - name: Stage the audited backup helper on staging
+        id: stage
+        run: |
+          set -Eeuo pipefail
+          remote_dir="$CPANEL_DEPLOY_ROOT/incoming/nightly-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          local_dir="$RUNNER_TEMP/mcap-nightly-backup"
+          case "$remote_dir" in
+            /home/doralash/accounting-app/incoming/nightly-[0-9]*) ;;
+            *) exit 1 ;;
+          esac
+          install -m 0700 -d "$local_dir"
+          printf 'remote_dir=%s\nlocal_dir=%s\n' "$remote_dir" "$local_dir" >> "$GITHUB_OUTPUT"
+          ssh -i "$HOME/.ssh/id_ed25519" -p "$CPANEL_SSH_PORT" -o IdentitiesOnly=yes \
+            "$CPANEL_SSH_USER@$CPANEL_SSH_HOST" bash -s -- "$remote_dir" <<'REMOTE'
+          set -Eeuo pipefail
+          umask 077
+          remote_dir=$1
+          case "$remote_dir" in
+            /home/doralash/accounting-app/incoming/nightly-[0-9]*) ;;
+            *) exit 1 ;;
+          esac
+          test ! -e "$remote_dir"
+          mkdir -p -- "$(dirname -- "$remote_dir")"
+          mkdir -m 0700 -- "$remote_dir"
+          mkdir -m 0700 -- "$remote_dir/lib"
+          REMOTE
+          scp -i "$HOME/.ssh/id_ed25519" -P "$CPANEL_SSH_PORT" -o IdentitiesOnly=yes \
+            deploy/scripts/create-cpanel-offsite-backup.sh \
+            deploy/scripts/normalize-cpanel-backup.mjs \
+            "$CPANEL_SSH_USER@$CPANEL_SSH_HOST:$remote_dir/"
+          scp -i "$HOME/.ssh/id_ed25519" -P "$CPANEL_SSH_PORT" -o IdentitiesOnly=yes \
+            scripts/media-backup.mjs \
+            "$CPANEL_SSH_USER@$CPANEL_SSH_HOST:$remote_dir/"
+          scp -i "$HOME/.ssh/id_ed25519" -P "$CPANEL_SSH_PORT" -o IdentitiesOnly=yes \
+            scripts/lib/backup-format.mjs \
+            scripts/lib/backup-pair-verifier.mjs \
+            "$CPANEL_SSH_USER@$CPANEL_SSH_HOST:$remote_dir/lib/"
+
+      - name: Create and download the encrypted staging backup
+        id: create
+        env:
+          BACKUP_ENCRYPTION_PASSPHRASE: ${{ secrets.BACKUP_ENCRYPTION_PASSPHRASE }}
+          MIGRATION_DATABASE_URL: ${{ secrets.MIGRATION_DATABASE_URL }}
+          REMOTE_DIR: ${{ steps.stage.outputs.remote_dir }}
+          LOCAL_DIR: ${{ steps.stage.outputs.local_dir }}
+        run: |
+          set -Eeuo pipefail
+          test "${#BACKUP_ENCRYPTION_PASSPHRASE}" -ge 32
+          case "$MIGRATION_DATABASE_URL" in mysql://*) ;; *) exit 1 ;; esac
+          remote_result=$(
+            { printf '%s\n' "$BACKUP_ENCRYPTION_PASSPHRASE"; printf '%s\n' "$MIGRATION_DATABASE_URL"; } | \
+              ssh -i "$HOME/.ssh/id_ed25519" -p "$CPANEL_SSH_PORT" -o IdentitiesOnly=yes \
+                "$CPANEL_SSH_USER@$CPANEL_SSH_HOST" \
+                env \
+                  MCAP_DEPLOY_ROOT="$CPANEL_DEPLOY_ROOT" \
+                  MCAP_BACKUP_DIRECTORY="$CPANEL_BACKUP_DIRECTORY" \
+                  MCAP_PASSENGER_CONFIG_FILE="$CPANEL_PASSENGER_CONFIG_FILE" \
+                  MCAP_NODE_BIN=/opt/alt/alt-nodejs22/root/usr/bin/node \
+                  MCAP_MYSQL_BIN=/usr/bin/mysql \
+                  MCAP_MYSQLDUMP_BIN=/usr/bin/mysqldump \
+                  MCAP_PIPELINE_LOCK_WAIT_SECONDS=900 \
+                  bash "$REMOTE_DIR/create-cpanel-offsite-backup.sh"
+          )
+          # shellcheck disable=SC2016
+          mapfile -t names < <(node -e '
+            const result = JSON.parse(process.argv[1]);
+            if (
+              result.status !== "created" ||
+              !/^mcap-[A-Za-z0-9_.-]+\.sql\.gz\.jwb$/.test(result.file) ||
+              result.manifest !== `${result.file}.json` ||
+              !/^mcap-product-media-[A-Za-z0-9_.-]+\.tar\.gz\.jwb$/.test(result.mediaFile) ||
+              result.mediaManifest !== `${result.mediaFile}.json` ||
+              !/^mcap-backup-pair-[A-Za-z0-9_.-]+\.json$/.test(result.pairManifest)
+            ) process.exit(2);
+            process.stdout.write(`${result.file}\n${result.manifest}\n${result.mediaFile}\n${result.mediaManifest}\n${result.pairManifest}\n`);
+          ' "$remote_result")
+          test "${#names[@]}" -eq 5
+          backup_file=${names[0]}
+          manifest_file=${names[1]}
+          media_file=${names[2]}
+          media_manifest=${names[3]}
+          pair_manifest=${names[4]}
+          scp -i "$HOME/.ssh/id_ed25519" -P "$CPANEL_SSH_PORT" -o IdentitiesOnly=yes \
+            "$CPANEL_SSH_USER@$CPANEL_SSH_HOST:$CPANEL_BACKUP_DIRECTORY/$backup_file" \
+            "$CPANEL_SSH_USER@$CPANEL_SSH_HOST:$CPANEL_BACKUP_DIRECTORY/$manifest_file" \
+            "$CPANEL_SSH_USER@$CPANEL_SSH_HOST:$CPANEL_BACKUP_DIRECTORY/$media_file" \
+            "$CPANEL_SSH_USER@$CPANEL_SSH_HOST:$CPANEL_BACKUP_DIRECTORY/$media_manifest" \
+            "$CPANEL_SSH_USER@$CPANEL_SSH_HOST:$CPANEL_BACKUP_DIRECTORY/$pair_manifest" \
+            "$LOCAL_DIR/"
+          printf 'backup_file=%s\nmanifest_file=%s\npair_manifest=%s\n' "$backup_file" "$manifest_file" "$pair_manifest" >> "$GITHUB_OUTPUT"
+
+      - name: Verify the downloaded recovery point
+        id: verify
+        env:
+          LOCAL_DIR: ${{ steps.stage.outputs.local_dir }}
+          BACKUP_FILE: ${{ steps.create.outputs.backup_file }}
+          BACKUP_MAX_AGE_SECONDS: '3600'
+        run: |
+          set -Eeuo pipefail
+          verification=$(node scripts/verify-backup-artifact.mjs "$LOCAL_DIR/$BACKUP_FILE")
+          node -e 'import("./scripts/lib/backup-pair-verifier.mjs").then(m=>m.verifyBackupPair(process.argv[1])).catch(()=>process.exit(2))' "$LOCAL_DIR/${{ steps.create.outputs.pair_manifest }}"
+          printf '%s\n' "$verification"
+          node - "$verification" "$GITHUB_OUTPUT" <<'NODE'
+          const fs = require('node:fs');
+          const [text, outputFile] = process.argv.slice(2);
+          const result = JSON.parse(text);
+          if (result.status !== 'verified') process.exit(2);
+          fs.appendFileSync(outputFile,
+            `created_at=${result.createdAt}\nrecovery_point_at=${result.recoveryPointAt}\n` +
+            `age_seconds=${result.ageSeconds}\nbytes=${result.bytes}\n` +
+            `sha256=${result.sha256}\nschema_migration_count=${result.schemaMigrationCount}\n`);
+          NODE
+
+      - name: Remove the downloaded copy from the runner
+        if: always() && steps.stage.outputs.local_dir != ''
+        env:
+          LOCAL_DIR: ${{ steps.stage.outputs.local_dir }}
+        run: rm -rf -- "$LOCAL_DIR"
+
+      - name: Remove the temporary remote helper
+        if: always() && steps.stage.outputs.remote_dir != ''
+        continue-on-error: true
+        env:
+          REMOTE_DIR: ${{ steps.stage.outputs.remote_dir }}
+        run: |
+          set -Eeuo pipefail
+          ssh -i "$HOME/.ssh/id_ed25519" -p "$CPANEL_SSH_PORT" -o IdentitiesOnly=yes \
+            "$CPANEL_SSH_USER@$CPANEL_SSH_HOST" bash -s -- "$REMOTE_DIR" <<'REMOTE'
+          set -Eeuo pipefail
+          remote_dir=$1
+          case "$remote_dir" in
+            /home/doralash/accounting-app/incoming/nightly-[0-9]*) ;;
+            *) exit 1 ;;
+          esac
+          test -d "$remote_dir" && test ! -L "$remote_dir"
+          rm -f -- \
+            "$remote_dir/create-cpanel-offsite-backup.sh" \
+            "$remote_dir/normalize-cpanel-backup.mjs" \
+            "$remote_dir/media-backup.mjs" \
+            "$remote_dir/lib/backup-format.mjs" \
+            "$remote_dir/lib/backup-pair-verifier.mjs"
+          rmdir -- "$remote_dir/lib"
+          rmdir -- "$remote_dir"
+          REMOTE
+
