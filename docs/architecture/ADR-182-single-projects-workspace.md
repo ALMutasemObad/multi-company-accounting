@@ -1,6 +1,6 @@
 ---
 title: "ADR-182 — One projects workspace for internal and client projects"
-status: "proposed; waiting for the owner's approval"
+status: "accepted for implementation (owner approved 2026-12-30)"
 date: "2026-12-30"
 decision_owner: "Product"
 related:
@@ -61,7 +61,7 @@ related:
 - **إلغاء أحد النوعين:** الشركات المهنية تحتاج العميل والوقت والفوترة، والبقية لا تحتاجها.
 - **إبقاء البندين بتسمية أوضح:** لا يحل شكوى المالك، فالقائمتان تبقيان منفصلتين.
 
-## التنفيذ (بعد موافقة المالك)
+## التنفيذ (وافق المالك في 2026-12-30)
 
 مهام صغيرة في #114:
 1. مسار `#projects` وبند تنقل واحد، وتحويل الرابطين القديمين.
