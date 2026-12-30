@@ -5895,6 +5895,7 @@ export const localeDictionary = {
   "errors.IBAN_NOT_SAUDI": "الحساب ليس سعوديًا",
   "errors.BANK_UNKNOWN": "بنك الحساب غير معروف لنظام سريع",
   "errors.NAME_LANGUAGE": "اكتب اسم المستفيد بلغة بقية الأسماء نفسها، فالملف بلغة واحدة",
+  "errors.UNCLASSIFIED_COMPONENT": "مكوّن أجر غير مصنّف في حزمة سياسة مكافأة نهاية الخدمة؛ صنّفه ضمن المكوّنات المشمولة أو المستبعدة قبل التقدير."
 } as const;
 
 const locale = { metadata: localeMetadata, dictionary: localeDictionary } satisfies LocaleDefinition;
