@@ -4,11 +4,10 @@ import type { LoginSecondFactorPort, SecondFactorUser } from './second-factor-po
 import {
   AUTHENTICATED_CSRF_TTL_MS,
   authenticatedCsrfSigningKey,
-  authenticatedCsrfTokenMatches,
   createAuthenticatedCsrfToken,
   createOpaqueToken,
+  csrfTokenAccepted,
   hashToken,
-  tokenMatches,
 } from './session-tokens.js';
 
 // A fixed, valid Argon2id hash keeps unknown and social-only accounts on the
@@ -220,14 +219,7 @@ export class AuthService {
     if (!sid) throw new AuthError('UNAUTHENTICATED');
     const session = await this.store.findSession(hashToken(sid));
     if (!session || session.state !== state || session.revokedAt || session.expiresAt <= this.now()) throw new AuthError('UNAUTHENTICATED');
-    const validCsrf = csrfToken && (tokenMatches(csrfToken, session.csrfHash)
-      || state === 'AUTHENTICATED' && authenticatedCsrfTokenMatches(csrfToken, {
-        sessionId: session.id,
-        sessionExpiresAt: session.expiresAt,
-        sessionSigningKey: authenticatedCsrfSigningKey(sid),
-        now: this.now(),
-      }));
-    if (!validCsrf) throw new AuthError('INVALID_CSRF');
+    if (!csrfTokenAccepted(csrfToken, sid, session, this.now())) throw new AuthError('INVALID_CSRF');
     return session;
   }
 }
