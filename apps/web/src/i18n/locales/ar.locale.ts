@@ -5903,6 +5903,16 @@ export const localeDictionary = {
   "errors.UNCLASSIFIED_COMPONENT": "في الأجر مكوّن غير مصنّف في سياسة مكافأة نهاية الخدمة.",
   "errors.WORK_SCHEDULE_DEFAULT_INACTIVE": "لا يكون الجدول الموقوف هو الافتراضي؛ فعّله أولًا.",
   "errors.WORK_SCHEDULE_INVALID": "بيانات جدول الدوام غير صالحة: راجع الاسم والوقتين وأيام العمل ومهلة التأخير.",
+  "salesOrders.availability.title": "توفر المخزون",
+  "salesOrders.availability.hint": "محسوب عند الفتح من رصيد مستودع الأمر ناقص ما تحجزه أوامر البيع المؤكدة الأخرى. لا يحجز ولا يمنع شيئًا؛ يخرج المخزون عند ترحيل فاتورة المبيعات.",
+  "salesOrders.availability.loadError": "تعذر تحميل توفر المخزون.",
+  "salesOrders.availability.shortage": "المتاح في المستودع لا يكفي بعض البنود.",
+  "salesOrders.availability.required": "المطلوب",
+  "salesOrders.availability.onHand": "الرصيد",
+  "salesOrders.availability.reserved": "محجوز لأوامر أخرى",
+  "salesOrders.availability.available": "المتاح",
+  "salesOrders.availability.short": "النقص",
+  "salesOrders.availability.noWarehouse": "بعض البنود مخزنية والأمر بلا مستودع، فلا يمكن حساب توفرها. اختر مستودعًا للأمر.",
 } as const;
 
 const locale = { metadata: localeMetadata, dictionary: localeDictionary } satisfies LocaleDefinition;
