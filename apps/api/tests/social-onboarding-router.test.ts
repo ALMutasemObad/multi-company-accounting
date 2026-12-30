@@ -71,6 +71,27 @@ describe('social onboarding HTTP boundary', () => {
     }
   });
 
+  it('logs a provider cancellation once, with an unknown error value reduced to OTHER', async () => {
+    const info = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    const failed = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    try {
+      for (const [error, reason] of [['access_denied', 'access_denied'], ['attacker-chosen-marker_123', 'OTHER']] as const) {
+        info.mockClear();
+        await request(appFor({ cancelAuthorization: vi.fn(async () => '/login') }))
+          .get(`/api/v1/auth/social/google/callback?error=${error}&state=opaque-state`)
+          .set('Cookie', 'social_google_binding=opaque-browser')
+          .expect(303);
+        const entries = info.mock.calls.map(([line]) => JSON.parse(String(line)) as Record<string, unknown>).filter((entry) => entry.event === 'social_callback_cancelled');
+        expect(entries).toEqual([expect.objectContaining({ provider: 'google', reason })]);
+        expect(JSON.stringify(info.mock.calls)).not.toContain('attacker-chosen-marker');
+      }
+      expect(failed).not.toHaveBeenCalled();
+    } finally {
+      info.mockRestore();
+      failed.mockRestore();
+    }
+  });
+
   it('accepts the extra parameters Google adds to its callback and signs the user in', async () => {
     const callback = vi.fn(async () => ({
       kind: 'signed_in' as const,

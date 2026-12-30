@@ -730,7 +730,7 @@ export const localeDictionary = {
   "authResilience.socialError": "Secure sign-in could not be completed. Try again.",
   "authResilience.socialAccountProof": "Sign in to your existing account first, then link the provider from account settings.",
   "authResilience.socialNotRegistered": "No account is linked to this sign-in account. Sign in with your password and link it from account security, or ask your company admin to invite you.",
-  "authResilience.socialSessionLost": "Google accepted your sign-in, but this browser did not keep the session. Try again, and if it happens again open the site directly in Safari or Chrome rather than inside another app.",
+  "authResilience.socialSessionLost": "Your sign-in was accepted, but this browser did not keep the session. Try again, and if it happens again open the site directly in Safari or Chrome rather than inside another app.",
   "authResilience.socialEmailUnverified": "This sign-in account has no verified email. Use an account with a verified email, or sign in with your password.",
   "socialOnboarding.title": "Finish creating your workspace",
   "socialOnboarding.description": "Confirm your details to create a social account, group, and company. No password or provider identity details are requested.",

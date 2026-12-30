@@ -286,6 +286,7 @@ export default function App() {
       const bootSocialResult = new URLSearchParams(location.search).get("social");
       if (bootSocialResult === "onboarding_required" || location.hash === "#social-onboarding") {
         history.replaceState(null, "", `${location.pathname}#social-onboarding`);
+        setSocialResult(null);
         setState("social-register");
         return;
       }
@@ -344,7 +345,7 @@ export default function App() {
           {!startup.busy && <Button type="button" onClick={() => void runStartup((signal) => loadAuthenticatedShell(false, signal), {
             onError: (cause) => { if (cause instanceof ApiError && cause.status === 401) setState("login"); },
           })}>{t("authResilience.retryRead")}</Button>}
-          <Button type="button" variant="ghost" onClick={() => { startup.cancel(); setState("login"); }}>{t("authResilience.back")}</Button>
+          <Button type="button" variant="ghost" onClick={() => { startup.cancel(); setSocialResult(null); setState("login"); }}>{t("authResilience.back")}</Button>
         </section>
       </main>
     );
@@ -356,10 +357,12 @@ export default function App() {
         sessionExpired={sessionExpired}
         socialResult={socialResult}
         onForgotPassword={() => {
+          setSocialResult(null);
           location.hash = "reset-password";
           setState("password-reset");
         }}
         onRegister={() => {
+          setSocialResult(null);
           location.hash = subscriptionPlanHash("register", subscriptionPlanForRoute(location.hash));
           setState("register");
         }}

@@ -730,7 +730,7 @@ export const localeDictionary = {
   "authResilience.socialError": "تعذر إكمال الدخول الآمن. حاول مرة أخرى.",
   "authResilience.socialAccountProof": "سجّل الدخول إلى حسابك الحالي أولًا، ثم اربط المزود من إعدادات الحساب.",
   "authResilience.socialNotRegistered": "لا يوجد حساب مرتبط بحساب الدخول هذا. ادخل بكلمة المرور ثم اربطه من أمان الحساب، أو اطلب من مدير الشركة دعوتك.",
-  "authResilience.socialSessionLost": "قبل Google دخولك، لكن المتصفح لم يحفظ الجلسة. حاول مرة أخرى، وإن تكرر ذلك فافتح الموقع في Safari أو Chrome مباشرة وليس من داخل تطبيق آخر.",
+  "authResilience.socialSessionLost": "قُبل دخولك، لكن المتصفح لم يحفظ الجلسة. حاول مرة أخرى، وإن تكرر ذلك فافتح الموقع في Safari أو Chrome مباشرة وليس من داخل تطبيق آخر.",
   "authResilience.socialEmailUnverified": "حساب الدخول هذا ليس فيه بريد مؤكد. استخدم حسابًا بريده مؤكد، أو ادخل بكلمة المرور.",
   "socialOnboarding.title": "أكمل إنشاء مساحة عملك",
   "socialOnboarding.description": "أكد بياناتك لإنشاء حساب اجتماعي ومجموعة وشركة. لن نطلب كلمة مرور ولن نعرض بيانات هوية المزود.",

@@ -14,14 +14,18 @@ const callbackSchema = z.object({ code: z.string().min(1).max(4096).optional(), 
 const cookies = (header?: string) => Object.fromEntries((header ?? '').split(';').map((part) => part.trim().split('=', 2)).filter(([key, value]) => key && value));
 const metadata = (request: Request) => ({ ipAddress: request.ip?.slice(0, 64), userAgent: request.get('user-agent')?.slice(0, 500) });
 const providerOf = (value: string): SocialProvider => value === 'google' ? 'GOOGLE' : 'APPLE';
-// Only stable codes go to the log: never the provider's message, tokens or claims.
+// Only known codes go to the log: never the provider's message, tokens, claims
+// or any other value a caller or a library could put there.
+const oauthErrors = new Set(['access_denied', 'invalid_request', 'invalid_grant', 'invalid_client', 'invalid_scope', 'unauthorized_client', 'unsupported_grant_type', 'unsupported_response_type', 'server_error', 'temporarily_unavailable', 'interaction_required', 'login_required', 'consent_required', 'account_selection_required', 'user_cancelled_authorize']);
+const knownCode = (value: unknown) => typeof value === 'string' && /^(?:OAUTH_[A-Z_]{1,60}|ERR_[A-Z_]{1,60}|P\d{4})$/u.test(value);
+const knownName = (value: unknown) => typeof value === 'string' && /^(?:[A-Z][A-Za-z]{0,40})?Error$/u.test(value);
+const providerError = (value: unknown) => typeof value === 'string' && oauthErrors.has(value) ? value : 'OTHER';
 const failureReason = (cause: unknown) => {
   if (cause instanceof SocialAuthError) return cause.code;
-  if (cause && typeof cause === 'object') {
-    const { code, error, name } = cause as { code?: unknown; error?: unknown; name?: unknown };
-    return [code, error, name].filter((part): part is string => typeof part === 'string' && /^[A-Za-z0-9_.-]{1,80}$/u.test(part)).join(':') || 'UNKNOWN';
-  }
-  return 'UNKNOWN';
+  if (!cause || typeof cause !== 'object') return 'UNKNOWN';
+  const { code, error, name } = cause as { code?: unknown; error?: unknown; name?: unknown };
+  return [knownCode(code) ? code : null, typeof error === 'string' ? providerError(error) : null, knownName(name) ? name : null]
+    .filter((part): part is string => typeof part === 'string').join(':') || 'UNKNOWN';
 };
 
 export function createSocialAuthRouter(service: SocialAuthService, secureSessionCookie: boolean) {
@@ -73,12 +77,12 @@ export function createSocialAuthRouter(service: SocialAuthService, secureSession
     const resultMarker = body.error ? 'cancelled' : 'error';
     const browserBinding = cookies(request.headers.cookie)[bindingName(providerSlug)];
     if (body.error || !body.state || !body.code) {
-      logEvent('info', 'social_callback_cancelled', { provider: providerSlug, reason: body.error && /^[A-Za-z0-9_.-]{1,80}$/u.test(body.error) ? body.error : body.error ? 'OTHER' : 'MISSING_CODE_OR_STATE' });
       const returnPath = await service.cancelAuthorization({
         provider: providerOf(providerSlug),
         ...(body.state ? { state: body.state } : {}),
         ...(browserBinding ? { browserBinding } : {}),
       });
+      logEvent('info', 'social_callback_cancelled', { provider: providerSlug, reason: body.error ? providerError(body.error) : 'MISSING_CODE_OR_STATE' });
       response.setHeader('Set-Cookie', clearBinding(providerSlug));
       const separator = returnPath.includes('?') ? '&' : '?';
       response.redirect(303, `${returnPath}${separator}social=${resultMarker}`);
