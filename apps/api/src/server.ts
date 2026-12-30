@@ -129,6 +129,7 @@ import { HrCompanyHolidayService } from './hr/hr-company-holiday-service.js';
 import { HrWorkScheduleService } from './hr/hr-work-schedule-service.js';
 import { HrEndOfServiceEstimateService } from './hr/hr-end-of-service-estimate-service.js';
 import { PayrollWageQueryAdapter } from './payroll/payroll-wage-query-port.js';
+import { HrEndOfServiceAdapter } from './payroll/hr-end-of-service-adapter.js';
 import { HrLeaveRequestService } from './hr/hr-leave-request-service.js';
 import { HrLeaveYearClosing } from './hr/hr-leave-year-closing.js';
 import { HrLeaveService } from './hr/hr-leave-service.js';
@@ -466,7 +467,7 @@ const hrLeaveRequests = new HrLeaveRequestService(database);
 const hrLeaveYears = new HrLeaveYearClosing(database);
 const hrHolidays = new HrCompanyHolidayService(database);
 const hrWorkSchedules = new HrWorkScheduleService(database);
-const hrEndOfServiceEstimate = new HrEndOfServiceEstimateService(database, new PayrollOwnerAdapter(), payrollVault ? new PayrollWageQueryAdapter(payrollVault) : null);
+const hrEndOfServiceEstimate = new HrEndOfServiceEstimateService(database, new HrEndOfServiceAdapter(new PayrollOwnerAdapter(), payrollVault ? new PayrollWageQueryAdapter(payrollVault) : null));
 const hrLeaveStatusSync = config.HR_LEAVE_STATUS_SYNC_ENABLED ? new HrLeaveStatusSync(database) : undefined;
 const approvals = new ApprovalService(database, {
   ...(payroll ? { PAYROLL_RUN: new PayrollApprovalAdapter(payroll) } : {}),
