@@ -1371,6 +1371,7 @@ export const localeDictionary = {
   "approvals.rejectSuccess": "درخواست مسترد کر کے مالک کو واپس کر دی گئی۔",
   "approvals.actionError": "منظوری کا فیصلہ درج نہیں ہو سکا۔",
   "errors.MAKER_CHECKER_VIOLATION": "جرنل بنانے والا اسے پوسٹ نہیں کر سکتا؛ فرائض کی علیحدگی کے لیے ایک مختلف صارف کی ضرورت ہوتی ہے۔",
+  "errors.DECISION_NOT_ALLOWED": "آپ اس منظوری کی درخواست پر فیصلہ کرنے کے اہل نہیں ہیں۔",
   "errors.SUBJECT_CHANGED": "جمع کرانے کے بعد موضوع بدل گیا۔ درخواست مسترد کر کے دوبارہ جائزہ لے کر بھیجیں۔",
   "errors.SUBJECT_NOT_READY": "منظوری کا موضوع اب تیار نہیں ہے۔",
   "errors.SUBJECT_INVALID_STATE": "منظوری کا موضوع اس فیصلے کے لیے مطلوبہ حالت میں نہیں ہے۔",
