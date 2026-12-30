@@ -89,7 +89,11 @@ export const SAUDI_END_OF_SERVICE_POLICY_PACK: EndOfServicePolicyPack = Object.f
   id: "SA-END-OF-SERVICE-2026-12-27",
   country: "SA",
   version: 1,
-  effectiveFrom: "2026-12-27",
+  // The pack id carries the adoption date (2026-12-27). effectiveFrom is the
+  // first service END date it covers: employees who left before adoption
+  // still need an estimate, and Articles 84-85 did not change for the dates
+  // this system holds. Counsel confirms the pack together with decisions 1-2.
+  effectiveFrom: "2000-01-01",
   includedComponentCodes: Object.freeze([
     "BASIC",
     "HOUSING_ALLOWANCE",
@@ -97,11 +101,16 @@ export const SAUDI_END_OF_SERVICE_POLICY_PACK: EndOfServicePolicyPack = Object.f
     // The current pay agreement carries one combined fixed allowance; it is
     // the housing/transport class of decision 1 until agreements split it.
     "FIXED_ALLOWANCE",
+    // Code used by the payroll wage query port (task 181) for the same
+    // single fixed allowance.
+    "ALLOWANCE",
   ]),
   excludedComponentCodes: Object.freeze([
     "COMMISSION",
     "OVERTIME",
     "VARIABLE_BONUS",
+    // The agreement's fixed deduction is not wage (task 181 port marks it so).
+    "FIXED_DEDUCTION",
   ]),
   accrualBands: Object.freeze([
     Object.freeze({ upToYears: "5", monthsPerYear: "0.5" }),

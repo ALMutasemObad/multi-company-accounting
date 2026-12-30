@@ -1,4 +1,6 @@
+import { Prisma } from "@prisma/client";
 import { describe, expect, it } from "vitest";
+import { payrollWageComponents } from "../src/payroll/payroll-wage-query-port.js";
 import {
   SAUDI_END_OF_SERVICE_POLICY_PACK,
   EndOfServicePolicyError,
@@ -26,11 +28,13 @@ describe("Saudi end-of-service policy pack (ADR-054 slice 1)", () => {
   it("is a dated pack that fails closed before its effective date", () => {
     expect(SAUDI_END_OF_SERVICE_POLICY_PACK).toMatchObject({
       country: "SA",
-      effectiveFrom: "2026-12-27",
+      effectiveFrom: "2000-01-01",
       legalCounselConfirmationRequired: true,
     });
-    expect(endOfServicePolicyPackFor("2026-12-27")).toBe(SAUDI_END_OF_SERVICE_POLICY_PACK);
-    expect(() => endOfServicePolicyPackFor("2026-12-26")).toThrowError(
+    // Employees who left before the pack was adopted still get an estimate.
+    expect(endOfServicePolicyPackFor("2026-12-26")).toBe(SAUDI_END_OF_SERVICE_POLICY_PACK);
+    expect(endOfServicePolicyPackFor("2000-01-01")).toBe(SAUDI_END_OF_SERVICE_POLICY_PACK);
+    expect(() => endOfServicePolicyPackFor("1999-12-31")).toThrowError(
       expect.objectContaining({ code: "NO_POLICY_PACK_FOR_DATE" }),
     );
   });
@@ -179,5 +183,19 @@ describe("Saudi end-of-service policy pack (ADR-054 slice 1)", () => {
     expect(code({ ...base, wageComponents: [{ code: "COMMISSION", amount: "5000" }] })).toBe("REFERENCE_WAGE_REQUIRED");
     expect(code({ ...base, hireDate: "2027-01-01", wageComponents: wage })).toBe("END_BEFORE_HIRE");
     expect(code({ ...base, endDate: "2026-02-30", wageComponents: wage })).toBe("INVALID_END_DATE");
+  });
+
+  it("classifies every component the payroll wage port returns (task 181)", () => {
+    const fromPort = payrollWageComponents({ basicSalary: "8000", fixedAllowance: "2000", fixedDeduction: "300" });
+    const result = estimateEndOfServiceAward({
+      hireDate: "2020-01-01",
+      endDate: "2024-12-31",
+      reason: "CONTRACT_EXPIRY",
+      wageComponents: fromPort.components.map(({ code, amount }) => ({ code, amount })),
+    });
+    expect(result.referenceWage).toBe("10000.00");
+    expect(result.referenceWage).toBe(new Prisma.Decimal(fromPort.approvedWage).toFixed(2));
+    expect(result.excludedComponentCodes).toEqual(["FIXED_DEDUCTION"]);
+    expect(result.amount).toBe("25000.00");
   });
 });
