@@ -26,6 +26,11 @@ on:
         required: true
         default: '14'
         type: string
+      clean_incoming:
+        description: Remove release uploads older than two days from incoming/ (leave off to only report)
+        required: true
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -49,6 +54,7 @@ jobs:
       MODE: ${{ inputs.apply && 'apply' || 'list' }}
       KEEP_COUNT: ${{ inputs.keep_count }}
       KEEP_DAYS: ${{ inputs.keep_days }}
+      CLEAN_INCOMING: ${{ inputs.clean_incoming && 'yes' || 'no' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -106,10 +112,11 @@ jobs:
           set -Eeuo pipefail
           ssh -i "$HOME/.ssh/id_ed25519" -p "$CPANEL_SSH_PORT" -o IdentitiesOnly=yes \
             "$CPANEL_SSH_USER@$CPANEL_SSH_HOST" bash -s -- \
-              "$REMOTE_DIR" "$CPANEL_DEPLOY_ROOT" "$CPANEL_BACKUP_DIRECTORY" "$MODE" "$KEEP_COUNT" "$KEEP_DAYS" <<'REMOTE'
+              "$REMOTE_DIR" "$CPANEL_DEPLOY_ROOT" "$CPANEL_BACKUP_DIRECTORY" "$MODE" "$KEEP_COUNT" "$KEEP_DAYS" \
+              "$CLEAN_INCOMING" <<'REMOTE'
           set -Eeuo pipefail
           umask 077
-          remote_dir=$1 deploy_root=$2 backup_directory=$3 mode=$4 keep_count=$5 keep_days=$6
+          remote_dir=$1 deploy_root=$2 backup_directory=$3 mode=$4 keep_count=$5 keep_days=$6 clean_incoming=$7
           [[ "$deploy_root" == /home/doralash/accounting-app ]]
           [[ "$backup_directory" == /home/doralash/backups/mcap ]]
           node_bin=/opt/alt/alt-nodejs22/root/usr/bin/node
@@ -141,6 +148,25 @@ jobs:
           echo "Largest folders inside the deployment root (KiB):"
           du -sk "$deploy_root"/* "$deploy_root"/.[!.]* 2>/dev/null | sort -rn | head -n 8 \
             | while read -r size name; do printf '  %s %s\n' "$size" "${name#/home/doralash/}"; done || true
+
+          # Release uploads that earlier deployments left behind. The installed copy lives under releases/.
+          incoming="$deploy_root/incoming"
+          old_uploads=()
+          while IFS= read -r upload; do old_uploads+=("$upload"); done <<<"$(find "$incoming" -mindepth 1 -maxdepth 1 -type d \
+            -name 'github-[0-9a-f]*' -mtime +2 2>/dev/null)"
+          [[ -n "${old_uploads[0]:-}" ]] || old_uploads=()
+          if (( ${#old_uploads[@]} )); then
+            printf 'Old release uploads in incoming/: %s folder(s), %s KiB\n' "${#old_uploads[@]}" \
+              "$(du -sck -- "${old_uploads[@]}" | tail -n 1 | cut -f1)"
+            if [[ "$clean_incoming" == yes ]]; then
+              for upload in "${old_uploads[@]}"; do
+                [[ "$upload" == "$incoming"/github-* && ! -L "$upload" ]] && rm -rf -- "$upload"
+              done
+              printf 'Removed them; incoming/ now holds %s KiB\n' "$(du -sk -- "$incoming" | cut -f1)"
+            fi
+          else
+            echo "Old release uploads in incoming/: none"
+          fi
 
           bash "$remote_dir/prune-cpanel-backups.sh" "$mode" "$backup_directory" "$keep_count" "$keep_days" \
             "$remote_dir/lib/backup-pair-verifier.mjs" "$node_bin"
