@@ -905,6 +905,7 @@ model Company {
   hrLeaveBalanceMovements           HrLeaveBalanceMovement[]
   hrLeaveRequests                   HrLeaveRequest[]
   hrCompanyHolidays                 HrCompanyHoliday[]
+  hrWorkSchedules                   HrWorkSchedule[]
   hrPositions                       HrPosition[]
   employees                         Employee[]
   employmentContracts               EmploymentContract[]
@@ -1182,6 +1183,8 @@ model User {
   hrLeaveBalancesUpdated               HrLeaveBalance[]                   @relation("HrLeaveBalanceUpdatedBy")
   hrLeaveMovementsCreated              HrLeaveBalanceMovement[]           @relation("HrLeaveMovementCreatedBy")
   hrCompanyHolidaysCreated              HrCompanyHoliday[]
+  hrWorkSchedulesCreated                HrWorkSchedule[]                   @relation("HrWorkScheduleCreatedBy")
+  hrWorkSchedulesUpdated                HrWorkSchedule[]                   @relation("HrWorkScheduleUpdatedBy")
   hrLeaveRequestsCreated                HrLeaveRequest[]                   @relation("HrLeaveRequestCreatedBy")
   hrLeaveRequestsUpdated                HrLeaveRequest[]                   @relation("HrLeaveRequestUpdatedBy")
   hrLeaveRequestsSubmitted              HrLeaveRequest[]                   @relation("HrLeaveRequestSubmittedBy")
@@ -3383,6 +3386,40 @@ model HrCompanyHoliday {
 
   @@unique([companyId, holidayDate])
   @@map("hr_company_holidays")
+}
+
+
+/// ADR-053 slice 1: a work schedule owned by HR for one company. An end time
+/// at or before the start time means the shift crosses midnight and ends the
+/// next day. defaultCompanyId mirrors companyId only on the default row, so
+/// its unique index enforces at most one default per company in the database
+/// (the primary-barcode marker pattern); the service keeps it in step.
+model HrWorkSchedule {
+  id               BigInt   @id @default(autoincrement()) @db.UnsignedBigInt
+  publicId         String   @unique @default(uuid()) @map("public_id") @db.Char(36)
+  companyId        BigInt   @map("company_id") @db.UnsignedBigInt
+  nameAr           String   @map("name_ar") @db.VarChar(160)
+  nameEn           String?  @map("name_en") @db.VarChar(160)
+  startTime        String   @map("start_time") @db.Char(5)
+  endTime          String   @map("end_time") @db.Char(5)
+  workDays         String   @map("work_days") @db.VarChar(20)
+  lateGraceMinutes Int      @default(0) @map("late_grace_minutes") @db.UnsignedSmallInt
+  isDefault        Boolean  @default(false) @map("is_default")
+  defaultCompanyId BigInt?  @map("default_company_id") @db.UnsignedBigInt
+  isActive         Boolean  @default(true) @map("is_active")
+  version          Int      @default(0) @db.UnsignedInt
+  createdById      BigInt   @map("created_by_id") @db.UnsignedBigInt
+  updatedById      BigInt   @map("updated_by_id") @db.UnsignedBigInt
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
+  company          Company  @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  createdBy        User     @relation("HrWorkScheduleCreatedBy", fields: [createdById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  updatedBy        User     @relation("HrWorkScheduleUpdatedBy", fields: [updatedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([id, companyId])
+  @@unique([defaultCompanyId], map: "hr_work_schedules_default_company_key")
+  @@index([companyId, isActive, nameAr])
+  @@map("hr_work_schedules")
 }
 
 enum AttendanceStatus {

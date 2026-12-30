@@ -729,6 +729,8 @@ export const localeDictionary = {
   "authResilience.socialCancelled": "أُلغيت محاولة الدخول. يمكنك المحاولة مرة أخرى.",
   "authResilience.socialError": "تعذر إكمال الدخول الآمن. حاول مرة أخرى.",
   "authResilience.socialAccountProof": "سجّل الدخول إلى حسابك الحالي أولًا، ثم اربط المزود من إعدادات الحساب.",
+  "authResilience.socialNotRegistered": "لا يوجد حساب مرتبط بحساب الدخول هذا. ادخل بكلمة المرور ثم اربطه من أمان الحساب، أو اطلب من مدير الشركة دعوتك.",
+  "authResilience.socialEmailUnverified": "حساب الدخول هذا ليس فيه بريد مؤكد. استخدم حسابًا بريده مؤكد، أو ادخل بكلمة المرور.",
   "socialOnboarding.title": "أكمل إنشاء مساحة عملك",
   "socialOnboarding.description": "أكد بياناتك لإنشاء حساب اجتماعي ومجموعة وشركة. لن نطلب كلمة مرور ولن نعرض بيانات هوية المزود.",
   "socialOnboarding.consent": "أوافق على إنشاء حساب جديد ومساحة عمل بهذه البيانات، وأفهم أن الدخول سيكون عبر المزود الاجتماعي.",
@@ -5896,6 +5898,11 @@ export const localeDictionary = {
   "errors.IBAN_NOT_SAUDI": "الحساب ليس سعوديًا",
   "errors.BANK_UNKNOWN": "بنك الحساب غير معروف لنظام سريع",
   "errors.NAME_LANGUAGE": "اكتب اسم المستفيد بلغة بقية الأسماء نفسها، فالملف بلغة واحدة",
+  "errors.INVALID_AGREEMENT_TERMS": "شروط اتفاق الأجر غير صالحة ولا يمكن قراءتها.",
+  "errors.INVALID_AS_OF": "تاريخ الاحتساب غير صالح.",
+  "errors.UNCLASSIFIED_COMPONENT": "في الأجر مكوّن غير مصنّف في سياسة مكافأة نهاية الخدمة.",
+  "errors.WORK_SCHEDULE_DEFAULT_INACTIVE": "لا يكون الجدول الموقوف هو الافتراضي؛ فعّله أولًا.",
+  "errors.WORK_SCHEDULE_INVALID": "بيانات جدول الدوام غير صالحة: راجع الاسم والوقتين وأيام العمل ومهلة التأخير.",
 } as const;
 
 const locale = { metadata: localeMetadata, dictionary: localeDictionary } satisfies LocaleDefinition;
