@@ -6,16 +6,19 @@ does not happen, so that no effect is assumed where none exists.
 
 ## 1. Setting a reorder level for an item in a warehouse
 
-- **Screen:** "Inventory Management", Reorder levels tab.
-- **Permission:** `inventory_catalog.view` to see the tab, the list, and the
-  report, and `inventory_catalog.manage` to set or clear a level.
-- **What happens:** For each item in each warehouse you set a minimum
+- **Screen:** "Inventory management", Reorder levels tab.
+- **Permission:** `warehouses.view` to open the Inventory management
+  screen at all, then `inventory_catalog.view` to see the tab, the list, and
+  the report, and `inventory_catalog.manage` to set or clear a level.
+- **What happens:** For an item in a warehouse you set a minimum
   quantity and an optional reorder quantity, the quantity suggested for
   ordering once stock falls to the minimum. There is one level row per
   (warehouse, item); setting it again updates the same row. The item and
   the warehouse must both be active, and a user restricted to certain
   branches cannot set a level in a warehouse of a branch outside their
   scope. Every setting or clearing is recorded in the audit log.
+  The item and warehouse pickers list only the first 100 active items and
+  warehouses, so a larger catalog cannot reach the rest from this tab yet.
 - **What does not happen:** Setting the level by itself does not create a
   purchase order or a request to anyone, does not reserve quantity, and
   does not change the inventory balance or any journal entry. It is a
@@ -86,7 +89,9 @@ does not happen, so that no effect is assumed where none exists.
 ## 3. Clearing a reorder level
 
 - **Screen:** Reorder levels tab, the "Clear level" action on the level's
-  row in the report.
+  row in the report. The report lists only items at or below their
+  minimum, so a level on an item above its minimum cannot be seen or
+  cleared from this screen today.
 - **Permission:** `inventory_catalog.manage`.
 - **What happens:** The level is deleted, so the item leaves the
   below-minimum report for that warehouse and is no longer watched by
@@ -97,7 +102,7 @@ does not happen, so that no effect is assumed where none exists.
 
 ## 4. Setting the default bin location and shelf
 
-- **Screen:** "Inventory Management", Bin locations tab.
+- **Screen:** "Inventory management", Bin locations tab.
 - **Permission:** `warehouses.view` to see the tab and the list, and
   `warehouses.manage` to set or clear a location.
 - **What happens:** For each item in each warehouse you set a default
@@ -112,15 +117,18 @@ does not happen, so that no effect is assumed where none exists.
   in the audit log.
 - **What does not happen:** Setting a location does not move any quantity,
   change any balance, or post an inventory movement; it is the item's
-  default address in the warehouse, not a physical move of goods. Actual
+  default address in the warehouse, not a physical move of goods. It does
+  decide which items a count limited to a location or shelf includes (see
+  section 5), so changing or clearing it changes those counts. Actual
   transfers between warehouses are done with an inventory movement from
-  the inventory movements tab.
+  the Stock movements tab.
 
 ## 5. Effect of the default location on the inventory count
 
-- **Screen:** "Inventory Management", Inventory Count tab, when creating a
+- **Screen:** "Inventory management", Inventory Count tab, when creating a
   new session.
-- **Permission:** `inventory_counts.manage` to create the session.
+- **Permission:** `inventory_movements.view` to see the Inventory Count
+  tab, and `inventory_counts.manage` to create the session.
 - **What happens:** Each line in the new session takes its missing
   location and shelf from the item's default bin location in the
   session's warehouse, field by field, and the session lines and its
