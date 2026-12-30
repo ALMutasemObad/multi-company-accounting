@@ -5897,6 +5897,11 @@ export const localeDictionary = {
   "errors.IBAN_NOT_SAUDI": "الحساب ليس سعوديًا",
   "errors.BANK_UNKNOWN": "بنك الحساب غير معروف لنظام سريع",
   "errors.NAME_LANGUAGE": "اكتب اسم المستفيد بلغة بقية الأسماء نفسها، فالملف بلغة واحدة",
+  "errors.INVALID_AGREEMENT_TERMS": "شروط اتفاق الأجر غير صالحة ولا يمكن قراءتها.",
+  "errors.INVALID_AS_OF": "تاريخ الاحتساب غير صالح.",
+  "errors.UNCLASSIFIED_COMPONENT": "في الأجر مكوّن غير مصنّف في سياسة مكافأة نهاية الخدمة.",
+  "errors.WORK_SCHEDULE_DEFAULT_INACTIVE": "لا يكون الجدول الموقوف هو الافتراضي؛ فعّله أولًا.",
+  "errors.WORK_SCHEDULE_INVALID": "بيانات جدول الدوام غير صالحة: راجع الاسم والوقتين وأيام العمل ومهلة التأخير.",
 } as const;
 
 const locale = { metadata: localeMetadata, dictionary: localeDictionary } satisfies LocaleDefinition;

@@ -5897,6 +5897,11 @@ export const localeDictionary = {
   "errors.IBAN_NOT_SAUDI": "اکاؤنٹ سعودی نہیں",
   "errors.BANK_UNKNOWN": "اکاؤنٹ کا بینک SARIE کو معلوم نہیں",
   "errors.NAME_LANGUAGE": "مستفید کا نام باقی ناموں کی زبان میں لکھیں؛ فائل ایک زبان میں ہوتی ہے",
+  "errors.INVALID_AGREEMENT_TERMS": "تنخواہ کے معاہدے کی شرائط غلط ہیں اور پڑھی نہیں جا سکتیں۔",
+  "errors.INVALID_AS_OF": "حساب کی تاریخ غلط ہے۔",
+  "errors.UNCLASSIFIED_COMPONENT": "تنخواہ میں ایسا جزو ہے جسے خدمت کے اختتام کی پالیسی درجہ بند نہیں کرتی۔",
+  "errors.WORK_SCHEDULE_DEFAULT_INACTIVE": "غیر فعال اوقاتِ کار ڈیفالٹ نہیں ہو سکتے؛ پہلے انہیں فعال کریں۔",
+  "errors.WORK_SCHEDULE_INVALID": "اوقاتِ کار درست نہیں: نام، اوقات، کام کے دن اور تاخیر کی رعایت دیکھیں۔",
 } as const;
 
 const locale = { metadata: localeMetadata, dictionary: localeDictionary } satisfies LocaleDefinition;
