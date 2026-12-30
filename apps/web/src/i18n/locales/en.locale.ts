@@ -5895,6 +5895,8 @@ export const localeDictionary = {
   "errors.IBAN_NOT_SAUDI": "The account is not Saudi",
   "errors.BANK_UNKNOWN": "The account's bank is not known to SARIE",
   "errors.NAME_LANGUAGE": "Write the beneficiary name in the same language as the other names; the file uses one language",
+  "errors.INVALID_AGREEMENT_TERMS": "The salary agreement terms are invalid; check the wage amount.",
+  "errors.INVALID_AS_OF": "The as-of date is invalid."
 } as const;
 
 const locale = { metadata: localeMetadata, dictionary: localeDictionary } satisfies LocaleDefinition;
