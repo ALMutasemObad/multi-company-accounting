@@ -43,6 +43,12 @@ describe.runIf(enabled)("ADR-109 advances recovered through payroll", () => {
     companyId = (await db!.company.create({ data: { organizationId, baseCurrencyId: sar.id, name: `${NAME}-${key()}`, timezone: "Asia/Riyadh" } })).id;
     await db!.companyCurrency.create({ data: { companyId, currencyId: sar.id, isActive: true } });
     await db!.userCompany.createMany({ data: [ownerId, preparerId].map((userId) => ({ companyId, userId })) });
+    // ADR-052: the service verifies decision eligibility, so the decider
+    // needs approvals.decide in this company, not membership alone.
+    const deciderRole = await db!.role.create({ data: { companyId: companyId, code: `IT-ADR109-DECIDER-${key()}`, nameAr: "معتمد اختبار" } });
+    const decidePermission = await db!.permission.findUniqueOrThrow({ where: { code: "approvals.decide" } });
+    await db!.rolePermission.create({ data: { roleId: deciderRole.id, permissionId: decidePermission.id } });
+    await db!.userCompanyRole.create({ data: { userId: ownerId, companyId: companyId, roleId: deciderRole.id } });
     const branchId = await db!.$transaction((tx) => ensureHeadOfficeBranch(tx, companyId));
     const types = Object.fromEntries((await db!.accountType.findMany()).map((type) => [type.code, type.id]));
     for (const [code, type, name, mappingKey] of [

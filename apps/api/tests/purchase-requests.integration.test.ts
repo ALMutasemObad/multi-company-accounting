@@ -67,6 +67,13 @@ describe.runIf(enabled)("purchase requests approved before a purchase order (ADR
     unitOfMeasureId = (await prisma!.unitOfMeasure.create({ data: { companyId, code: "ITPRQ", nameAr: "وحدة طلبات الشراء", decimalPlaces: 3 } })).id;
     itemId = (await prisma!.inventoryItem.create({ data: { companyId, unitOfMeasureId, code: "IT-PRQ-ITEM", nameAr: "صنف طلبات الشراء" } })).id;
     checkerUserId = (await prisma!.user.create({ data: { emailNormalized: `purchase-request-checker-${Date.now()}@example.test`, passwordHash: "integration-test-only", displayName: "معتمد طلبات الشراء" } })).id;
+    await prisma!.userCompany.create({ data: { userId: checkerUserId, companyId } });
+    // ADR-052: the service verifies decision eligibility, so the decider
+    // needs approvals.decide in this company, not membership alone.
+    const deciderRole = await prisma!.role.create({ data: { companyId: companyId, code: `IT-PRQ-DECIDER-${Date.now()}`, nameAr: "معتمد اختبار" } });
+    const decidePermission = await prisma!.permission.findUniqueOrThrow({ where: { code: "approvals.decide" } });
+    await prisma!.rolePermission.create({ data: { roleId: deciderRole.id, permissionId: decidePermission.id } });
+    await prisma!.userCompanyRole.create({ data: { userId: checkerUserId, companyId: companyId, roleId: deciderRole.id } });
     const auth = new AuthService(new PrismaAuthStore(prisma!), { verify }, testAuthOptions(prisma!));
     const purchaseInvoices = createPurchaseInvoiceService(prisma!, { taxes: new TaxService(prisma!, new PrismaAccountReferenceLockAdapter()) });
     const purchaseOrders = new PurchaseOrderService(prisma!, purchaseInvoices);
@@ -87,6 +94,10 @@ describe.runIf(enabled)("purchase requests approved before a purchase order (ADR
     await prisma.auditLog.deleteMany({ where: { companyId, entityType: { in: ["PURCHASE_REQUEST", "PURCHASE_ORDER"] }, actorUserId: { in: [userId, checkerUserId] } } });
     await removeRequests();
     await prisma.auditLog.deleteMany({ where: { actorUserId: checkerUserId } });
+    await prisma.userCompanyRole.deleteMany({ where: { companyId, userId: checkerUserId } });
+    await prisma.rolePermission.deleteMany({ where: { role: { companyId, code: { startsWith: "IT-PRQ-DECIDER" } } } });
+    await prisma.role.deleteMany({ where: { companyId, code: { startsWith: "IT-PRQ-DECIDER" } } });
+    await prisma.userCompany.deleteMany({ where: { companyId, userId: checkerUserId } });
     if (checkerUserId) await prisma.user.deleteMany({ where: { id: checkerUserId } });
     if (supplierId) await prisma.supplier.deleteMany({ where: { id: supplierId } });
     if (itemId) await prisma.inventoryItem.deleteMany({ where: { id: itemId, companyId } });

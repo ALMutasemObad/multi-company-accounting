@@ -46,6 +46,12 @@ describe.runIf(enabled)("ADR-035 phase 3b-3 payroll and expense branches", () =>
     await db!.companyCurrency.create({ data: { companyId, currencyId: sar.id, isActive: true } });
     preparerId = (await db!.user.create({ data: { emailNormalized: `b3b3-prep-${key()}@example.test`, displayName: "preparer" } })).id;
     await db!.userCompany.createMany({ data: [ownerId, preparerId].map((userId) => ({ companyId, userId })) });
+    // ADR-052: the service verifies decision eligibility, so the decider
+    // needs approvals.decide in this company, not membership alone.
+    const deciderRole = await db!.role.create({ data: { companyId: companyId, code: `IT-B3B3-DECIDER-${key()}`, nameAr: "معتمد اختبار" } });
+    const decidePermission = await db!.permission.findUniqueOrThrow({ where: { code: "approvals.decide" } });
+    await db!.rolePermission.create({ data: { roleId: deciderRole.id, permissionId: decidePermission.id } });
+    await db!.userCompanyRole.create({ data: { userId: ownerId, companyId: companyId, roleId: deciderRole.id } });
     headOfficeId = (await db!.branch.create({ data: { companyId, code: "BR-1", nameAr: "الرئيسي", isHeadOffice: true, headOfficeKey: true } })).id;
     branchId = (await db!.branch.create({ data: { companyId, code: "BR-2", nameAr: "فرع جدة" } })).id;
 

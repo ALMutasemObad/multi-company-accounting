@@ -62,6 +62,12 @@ describe.runIf(enabled)("ADR-090 payroll deductions and adjustments", () => {
     preparerId = (await db!.user.create({ data: { emailNormalized: `adr090-prep-${key()}@example.test`, displayName: "ADR-030 preparer" } })).id;
     employeeUserId = (await db!.user.create({ data: { emailNormalized: `adr090-emp-${key()}@example.test`, displayName: "ADR-030 employee" } })).id;
     await db!.userCompany.createMany({ data: [ownerId, preparerId, employeeUserId].map((userId) => ({ companyId, userId })) });
+    // ADR-052: the service verifies decision eligibility, so the decider
+    // needs approvals.decide in this company, not membership alone.
+    const deciderRole = await db!.role.create({ data: { companyId: companyId, code: `IT-ADR090-DECIDER-${key()}`, nameAr: "معتمد اختبار" } });
+    const decidePermission = await db!.permission.findUniqueOrThrow({ where: { code: "approvals.decide" } });
+    await db!.rolePermission.create({ data: { roleId: deciderRole.id, permissionId: decidePermission.id } });
+    await db!.userCompanyRole.create({ data: { userId: ownerId, companyId: companyId, roleId: deciderRole.id } });
 
     const types = Object.fromEntries((await db!.accountType.findMany()).map((type) => [type.code, type.id]));
     const create = async (code: string, type: string, name: string) => {

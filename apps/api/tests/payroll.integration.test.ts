@@ -33,6 +33,12 @@ describe.runIf(enabled)("private payroll persistence", () => {
       const company = await db!.company.create({ data: { organizationId, baseCurrencyId: currency.id, name: `IT-PAYROLL-${index}-${key()}`, timezone: "Asia/Riyadh" } });
       companies.push(company.id);
       await db!.userCompany.createMany({ data: [{ companyId: company.id, userId: ownerId }, { companyId: company.id, userId: preparerId }] });
+    // ADR-052: the service verifies decision eligibility, so the decider
+    // needs approvals.decide in this company, not membership alone.
+    const deciderRole = await db!.role.create({ data: { companyId: company.id, code: `IT-PAYROLL-DECIDER-${key()}`, nameAr: "معتمد اختبار" } });
+    const decidePermission = await db!.permission.findUniqueOrThrow({ where: { code: "approvals.decide" } });
+    await db!.rolePermission.create({ data: { roleId: deciderRole.id, permissionId: decidePermission.id } });
+    await db!.userCompanyRole.create({ data: { userId: ownerId, companyId: company.id, roleId: deciderRole.id } });
     }
     employeeId = (await db!.employee.create({ data: { companyId: companies[0]!, employeeNumber: "EMP-TEST", nameAr: "موظف اختبار رواتب",
       employmentType: "FULL_TIME", hireDate: new Date("2026-01-01"), createdById: ownerId, updatedById: ownerId } })).publicId;
@@ -55,6 +61,9 @@ describe.runIf(enabled)("private payroll persistence", () => {
       await db.payrollPayAgreement.deleteMany({ where: { companyId } });
       await db.payrollCompanyScope.deleteMany({ where: { companyId } });
       await db.employee.deleteMany({ where: { companyId } });
+      await db.userCompanyRole.deleteMany({ where: { companyId } });
+      await db.rolePermission.deleteMany({ where: { role: { companyId } } });
+      await db.role.deleteMany({ where: { companyId } });
       await db.userCompany.deleteMany({ where: { companyId } });
       await db.company.deleteMany({ where: { id: companyId } });
     }

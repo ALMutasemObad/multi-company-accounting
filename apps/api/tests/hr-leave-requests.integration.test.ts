@@ -148,7 +148,7 @@ describe.runIf(enabled)("HR leave requests with MariaDB (ADR-050)", () => {
     await expect(approve(own, staffUserId)).rejects.toMatchObject({ reason: "MAKER_CHECKER_VIOLATION" });
     const byHr = await draft("2027-01-04", "2027-01-04", { employeeId }, hrUserId);
     const sent = await submit(byHr, hrUserId);
-    await expect(approve(sent, staffUserId)).rejects.toMatchObject({ reason: "MAKER_CHECKER_VIOLATION" });
+    await expect(approve(sent, staffUserId)).rejects.toMatchObject({ reason: "DECISION_NOT_ALLOWED" });
     const other = await draft("2027-01-05", "2027-01-05", { employeeId }, hrUserId);
     await expect(submit(other, checkerUserId)).rejects.toMatchObject({ reason: "SUBJECT_NOT_FOUND" });
     await expect(draft("2027-01-05", "2027-01-05", {}, checkerUserId)).rejects.toMatchObject({ reason: "LEAVE_EMPLOYEE_NOT_LINKED" });
