@@ -1,15 +1,6 @@
 import type { PrismaClient } from "@prisma/client";
 import type { ActorContext } from "../platform/actor-context.js";
-import {
-  estimateEndOfServiceAward,
-  EndOfServicePolicyError,
-  type EndOfServiceReason,
-} from "../payroll/end-of-service-policy.js";
-import type { PayrollOwnerPort } from "../payroll/payroll-reference-ports.js";
-import {
-  PayrollWageQueryError,
-  type PayrollWageQueryPort,
-} from "../payroll/payroll-wage-query-port.js";
+import type { HrEndOfServicePort, HrEndOfServiceReason } from "./hr-end-of-service-port.js";
 import { todayInTimezone } from "./hr-leave-policy.js";
 
 /**
@@ -42,15 +33,13 @@ const iso = (value: Date) => value.toISOString().slice(0, 10);
 export class HrEndOfServiceEstimateService {
   constructor(
     private readonly prisma: PrismaClient,
-    private readonly owners: PayrollOwnerPort,
-    /** Null when payroll encryption is not configured: wage reads as absent. */
-    private readonly wages: PayrollWageQueryPort | null,
+    private readonly port: HrEndOfServicePort,
   ) {}
 
   async estimate(
     context: ActorContext,
     employeePublicId: string,
-    input: { reason: EndOfServiceReason; endDate?: string | undefined },
+    input: { reason: HrEndOfServiceReason; endDate?: string | undefined },
   ) {
     return this.prisma.$transaction(async (tx) => {
       const company = await tx.company.findFirst({
@@ -60,7 +49,7 @@ export class HrEndOfServiceEstimateService {
       if (!company) throw new HrEndOfServiceEstimateError("NOT_FOUND");
       // Decision 5: owner only, checked before the employee or any wage is
       // read so a non-owner learns neither the amount nor its inputs.
-      if (!(await this.owners.isOwner(tx, context, company.organizationId))) {
+      if (!(await this.port.isOwner(tx, context, company.organizationId))) {
         throw new HrEndOfServiceEstimateError("OWNER_REQUIRED");
       }
       const employee = await tx.employee.findFirst({
@@ -103,19 +92,16 @@ export class HrEndOfServiceEstimateService {
       ];
 
       let wage = null;
-      if (this.wages) {
-        try {
-          wage = await this.wages.latestApprovedWage(tx, {
-            companyId: context.companyId, employeeId: employee.id, asOf: endDate,
-          });
-        } catch (error) {
-          if (error instanceof PayrollWageQueryError) {
-            throw new HrEndOfServiceEstimateError(
-              error.reason === "INVALID_AS_OF" ? "INVALID_AS_OF" : "INVALID_AGREEMENT_TERMS",
-            );
-          }
-          throw error;
+      try {
+        wage = await this.port.latestWage(tx, {
+          companyId: context.companyId, employeeId: employee.id, asOf: endDate,
+        });
+      } catch (error) {
+        const code = (error as { code?: string }).code;
+        if (code === "INVALID_AS_OF" || code === "INVALID_AGREEMENT_TERMS") {
+          throw new HrEndOfServiceEstimateError(code);
         }
+        throw error;
       }
       if (!wage) {
         // ADR-054: no wage agreement in force means no numeric estimate;
@@ -132,19 +118,20 @@ export class HrEndOfServiceEstimateService {
       });
       let estimate;
       try {
-        estimate = estimateEndOfServiceAward({
+        estimate = this.port.calculate({
           hireDate, endDate, reason: input.reason,
           wageComponents: wage.components.map(({ code, amount }) => ({ code, amount })),
         });
       } catch (error) {
-        if (error instanceof EndOfServicePolicyError) {
+        const code = (error as { code?: string }).code;
+        if (code) {
           const known: HrEndOfServiceEstimateFailure[] = [
             "END_BEFORE_HIRE", "NO_POLICY_PACK_FOR_DATE",
             "UNCLASSIFIED_COMPONENT", "REFERENCE_WAGE_REQUIRED",
           ];
           throw new HrEndOfServiceEstimateError(
-            known.includes(error.code as HrEndOfServiceEstimateFailure)
-              ? (error.code as HrEndOfServiceEstimateFailure)
+            known.includes(code as HrEndOfServiceEstimateFailure)
+              ? (code as HrEndOfServiceEstimateFailure)
               : "INVALID_END_DATE",
           );
         }
