@@ -212,6 +212,13 @@ export type EndOfServiceEstimate = Readonly<{
   excludedComponentCodes: readonly string[];
   /** Article 84 accrued months of wage before the Article 85 fraction. */
   accruedMonths: string;
+  /** Per-band Article 84 breakdown, unrounded, in pack order. */
+  bands: readonly Readonly<{
+    upToYears: string | null;
+    yearsInBand: string;
+    monthsPerYear: string;
+    accruedMonths: string;
+  }>[];
   /** Fraction of the accrued award actually estimated, unrounded. */
   entitlementFraction: string;
   /** Final estimate, ROUND_HALF_UP to the halala (decision 4). */
@@ -273,10 +280,16 @@ export function estimateEndOfServiceAward(input: EndOfServiceEstimateInput): End
   // Article 84 accrual across the pack's bands, unrounded.
   let accruedMonths = new Prisma.Decimal(0);
   let bandFloor = new Prisma.Decimal(0);
+  const bands: { upToYears: string | null; yearsInBand: string; monthsPerYear: string; accruedMonths: string }[] = [];
   for (const band of pack.accrualBands) {
     const bandCap = band.upToYears === null ? serviceYears : Prisma.Decimal.min(serviceYears, band.upToYears);
     const yearsInBand = Prisma.Decimal.max(bandCap.minus(bandFloor), 0);
-    accruedMonths = accruedMonths.plus(yearsInBand.times(band.monthsPerYear));
+    const bandMonths = yearsInBand.times(band.monthsPerYear);
+    accruedMonths = accruedMonths.plus(bandMonths);
+    bands.push(Object.freeze({
+      upToYears: band.upToYears, yearsInBand: yearsInBand.toString(),
+      monthsPerYear: band.monthsPerYear, accruedMonths: bandMonths.toString(),
+    }));
     if (band.upToYears !== null) bandFloor = new Prisma.Decimal(band.upToYears);
   }
 
@@ -319,6 +332,7 @@ export function estimateEndOfServiceAward(input: EndOfServiceEstimateInput): End
     includedComponentCodes: Object.freeze(included),
     excludedComponentCodes: Object.freeze(excluded),
     accruedMonths: accruedMonths.toString(),
+    bands: Object.freeze(bands),
     entitlementFraction: entitlementFraction.toString(),
     amount: amount.toFixed(2),
   });

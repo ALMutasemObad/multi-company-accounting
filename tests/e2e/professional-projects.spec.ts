@@ -369,10 +369,10 @@ test("creates a legal matter, approves time, configures rates, and posts profess
   });
 
   await page.goto("/#professionalProjects");
-  await expect(page.getByRole("heading", { name: "Professional projects and matters" })).toBeVisible();
-  await page.getByRole("button", { name: "New project or matter" }).first().click();
+  await expect(page.getByRole("heading", { name: "Project management" })).toBeVisible();
+  await page.getByRole("button", { name: "New project", exact: true }).click();
 
-  const dialog = page.getByRole("dialog", { name: "Create professional project" });
+  const dialog = page.getByRole("dialog", { name: "Create client project" });
   await dialog.getByLabel("Customer").selectOption(customer.id);
   await dialog.getByLabel("Arabic name").fill("مسألة قانونية تجريبية");
   await dialog.getByLabel("English name").fill("Legal advisory matter");

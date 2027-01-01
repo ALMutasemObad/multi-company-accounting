@@ -20,7 +20,7 @@ export function presetRange(preset: Exclude<RangePreset, "CUSTOM">) {
 
 export const moduleLabels: Record<PlatformAnalyticsDashboard["modules"][number]["code"], TranslationKey> = {
   SALES: "nav.sales", PURCHASES: "nav.purchases", TREASURY: "nav.treasury", POS: "nav.pos",
-  INVENTORY: "nav.inventory", PROJECTS: "nav.professionalProjects", HR: "nav.humanResources",
+  INVENTORY: "nav.inventory", PROJECTS: "nav.projects", HR: "nav.humanResources",
   APPROVALS: "nav.approvals", IMPORTS: "nav.imports",
 };
 
