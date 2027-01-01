@@ -36,6 +36,24 @@ const items = [
 const reference = (value: { id: string; code: string; nameAr: string; nameEn: string | null }) =>
   ({ id: value.id, code: value.code, nameAr: value.nameAr, nameEn: value.nameEn });
 
+/** Name or code search with pages, as the server answers. */
+function searched<T extends { code: string; nameEn: string | null }>(values: T[], url: URL) {
+  const term = (url.searchParams.get("search") ?? "").toLowerCase();
+  const pageNumber = Number(url.searchParams.get("page"));
+  const pageSize = Number(url.searchParams.get("pageSize"));
+  const found = values.filter((value) => `${value.code} ${value.nameEn ?? ""}`.toLowerCase().includes(term));
+  return {
+    data: found.slice((pageNumber - 1) * pageSize, pageNumber * pageSize),
+    meta: { page: pageNumber, pageSize, total: found.length, totalPages: Math.ceil(found.length / pageSize) },
+  };
+}
+
+/** Types in a search picker and takes the one option that matches. */
+async function pick(page: Page, label: string, text: string) {
+  await page.getByRole("combobox", { name: label, exact: true }).fill(text);
+  await page.getByRole("option", { name: text }).click();
+}
+
 type Bin = { location: string | null; shelf: string | null };
 
 async function mockApi(page: Page) {
@@ -47,7 +65,14 @@ async function mockApi(page: Page) {
     mutations: [] as string[],
     bodies: {} as Record<string, unknown>,
     binBodies: [] as unknown[],
+    /** Item ids the server refuses, and a wait before it answers. */
+    binRefused: [] as string[],
+    binAnswer: Promise.resolve(),
     requestKeys: [] as string[],
+    levels: [] as Array<Record<string, unknown> & { id: string }>,
+    levelQueries: [] as string[],
+    items,
+    warehouses: [warehouse],
   };
   const onHand = "3.000000";
   const report = () => {
@@ -74,7 +99,7 @@ async function mockApi(page: Page) {
     .map(([inventoryItemId, bin], index) => ({
       id: String(60 + index),
       warehouse: reference(warehouse),
-      inventoryItem: { ...reference(items.find((value) => value.id === inventoryItemId)!), primaryBarcode: null },
+      inventoryItem: { ...reference(state.items.find((value) => value.id === inventoryItemId)!), primaryBarcode: null },
       location: bin.location,
       shelf: bin.shelf,
       version: 0,
@@ -139,11 +164,26 @@ async function mockApi(page: Page) {
     if (path === "/auth/companies") return json({ data: [e2eCompany] });
     if (path === "/auth/me") return json(authMeResponse(permissions, ["CORE_ACCOUNTING", "INVENTORY", "PURCHASES"]));
     if (path === "/auth/context") return route.fulfill({ status: 204, body: "" });
-    if (path === "/warehouses") return json({ data: [warehouse], meta: meta(1) });
+    if (path === "/warehouses") return json(searched(state.warehouses, url));
     if (path === "/branches") return json({ data: [], meta: meta(0) });
-    if (path === "/inventory-items") return json({ data: items, meta: meta(items.length) });
+    if (path === "/inventory-items") return json(searched(state.items, url));
 
     if (path === "/inventory-reorder-report") return json(report());
+    if (path === "/inventory-reorder-levels" && method === "GET") {
+      state.levelQueries.push(url.search);
+      const pageNumber = Number(url.searchParams.get("page"));
+      const pageSize = Number(url.searchParams.get("pageSize"));
+      const term = url.searchParams.get("search") ?? "";
+      const found = state.levels.filter((value) => JSON.stringify(value).includes(term));
+      return json({
+        data: found.slice((pageNumber - 1) * pageSize, pageNumber * pageSize),
+        meta: { page: pageNumber, pageSize, total: found.length, totalPages: Math.ceil(found.length / pageSize) },
+      });
+    }
+    if (path.startsWith("/inventory-reorder-levels/42/") && method === "DELETE") {
+      state.levels = state.levels.filter((value) => value.id !== path.split("/").at(-1));
+      return route.fulfill({ status: 204, body: "" });
+    }
     if (path === "/inventory-reorder-levels/42/43" && method === "PUT") {
       state.bodies.level = request.postDataJSON();
       state.level = state.bodies.level as typeof state.level;
@@ -165,10 +205,12 @@ async function mockApi(page: Page) {
     if (path === "/inventory-bin-locations" && method === "POST") {
       const body = request.postDataJSON() as { rows: Array<{ warehouseId: string; inventoryItemId: string; location: string | null; shelf: string | null }> };
       state.binBodies.push(body);
-      for (const row of body.rows) state.bins.set(row.inventoryItemId, { location: row.location, shelf: row.shelf });
+      await state.binAnswer;
+      const refused = body.rows.filter((row) => state.binRefused.includes(row.inventoryItemId));
+      for (const row of body.rows) if (!refused.includes(row)) state.bins.set(row.inventoryItemId, { location: row.location, shelf: row.shelf });
       return json({
-        results: body.rows.map(() => ({ status: "SET", reason: null })),
-        totals: { total: body.rows.length, succeeded: body.rows.length, failed: 0 },
+        results: body.rows.map((row) => refused.includes(row) ? { status: "ERROR", reason: "INVENTORY_ITEM_INACTIVE" } : { status: "SET", reason: null }),
+        totals: { total: body.rows.length, succeeded: body.rows.length - refused.length, failed: refused.length },
       });
     }
     if (path === "/inventory-bin-locations") {
@@ -217,10 +259,8 @@ test("sets a reorder level and sees the item in the below-minimum report", async
   await expect(page.getByRole("heading", { name: "Items at or below their minimum" })).toBeVisible();
   await expect(page.getByText("No items are at or below their minimum.")).toBeVisible();
 
-  // The form's warehouse select is the second one with that label; the
-  // first filters the report.
-  await page.getByLabel("Warehouse", { exact: true }).nth(1).selectOption(warehouse.id);
-  await page.getByLabel("Item", { exact: true }).selectOption(items[0]!.id);
+  await pick(page, "Warehouse", warehouse.code);
+  await pick(page, "Item", items[0]!.code);
   await page.getByLabel("Minimum", { exact: true }).fill("10");
   await page.getByLabel("Reorder quantity (optional)").fill("20");
   await page.getByRole("button", { name: "Set level" }).click();
@@ -257,6 +297,78 @@ test("sets a reorder level and sees the item in the below-minimum report", async
   expect(state.requestKeys[1]).toBe(state.requestKeys[0]);
 });
 
+test("lists every configured level and clears one whose stock is above it", async ({ page }) => {
+  const state = await mockApi(page);
+  // 26 levels fill one page of 25 and leave one on the second. The below-minimum report stays empty.
+  state.levels = Array.from({ length: 26 }, (_, index) => {
+    const value = item(String(200 + index), `LEVEL-${String(index + 1).padStart(2, "0")}`, `Stocked item ${index + 1}`);
+    return {
+      id: value.id, warehouse: reference(warehouse),
+      inventoryItem: { ...reference(value), primaryBarcode: null, unitOfMeasure: unit },
+      minimumQuantity: "2.000000", reorderQuantity: index === 25 ? "12.000000" : null,
+      version: 0, createdAt: "2026-02-10T08:00:00.000Z", updatedAt: "2026-02-10T08:00:00.000Z",
+    };
+  });
+  await page.goto("/#inventory");
+  await page.getByRole("button", { name: "More", exact: true }).click();
+  await page.getByRole("tab", { name: "Reorder levels" }).click();
+  await expect(page.getByText("No items are at or below their minimum.")).toBeVisible();
+  const levels = page.getByRole("region", { name: "Configured levels" });
+  await expect(levels.locator("tbody tr")).toHaveCount(25);
+
+  await page.getByRole("button", { name: "Next" }).click();
+  const last = levels.getByRole("row").filter({ hasText: "Stocked item 26" });
+  await expect(last).toContainText("E2E-IP Warehouse");
+  await expect(last.locator("td").nth(3)).toHaveText("2");
+  await expect(last.locator("td").nth(4)).toHaveText("12");
+  await last.getByRole("button", { name: "Clear level" }).click();
+
+  await expect(page.getByRole("status").filter({ hasText: "Reorder level cleared." })).toBeVisible();
+  expect(state.mutations).toEqual(["DELETE /inventory-reorder-levels/42/225"]);
+  // The second page is gone, so the list returns to the first one.
+  await expect(levels.locator("tbody tr")).toHaveCount(25);
+  await expect(levels).not.toContainText("Stocked item 26");
+
+  // Typing asks once, when it pauses.
+  const search = page.getByLabel("Search by item or warehouse");
+  const asked = state.levelQueries.length;
+  await search.pressSequentially("LEVEL", { delay: 20 });
+  await expect.poll(() => state.levelQueries.slice(asked)).toEqual(["?page=1&pageSize=25&search=LEVEL"]);
+  await expect(search).toHaveAttribute("maxlength", "200");
+
+  // An empty result under a filter does not claim that nothing is configured.
+  await search.fill("NOTHING");
+  await expect(page.getByText("No levels match the search or warehouse filter.")).toBeVisible();
+  await expect(page.getByText("No levels are configured.")).toHaveCount(0);
+  state.levels = [];
+  await search.fill("");
+  await expect(page.getByText("No levels are configured.")).toBeVisible();
+});
+
+test("keeps refused items and items chosen while a bin location is being saved", async ({ page }) => {
+  const state = await mockApi(page);
+  let answer = () => {};
+  state.binAnswer = new Promise<void>((resolve) => { answer = resolve; });
+  state.binRefused = [items[1]!.id];
+  await page.goto("/#inventory");
+  await page.getByRole("button", { name: "More", exact: true }).click();
+  await page.getByRole("tab", { name: "Bin locations" }).click();
+  await pick(page, "Warehouse", warehouse.code);
+  await pick(page, "Items (choose one or more)", items[0]!.code);
+  await pick(page, "Items (choose one or more)", items[1]!.code);
+  await page.getByLabel("Location (optional)").fill("Aisle 3");
+  await page.getByRole("button", { name: "Apply to selected items" }).click();
+  await expect.poll(() => state.binBodies.length).toBe(1);
+
+  await pick(page, "Items (choose one or more)", items[2]!.code);
+  answer();
+  await expect(page.getByText("1 succeeded and 1 failed of 2.")).toBeVisible();
+  const chosen = page.getByRole("list", { name: "Chosen items" }).getByRole("listitem");
+  await expect(chosen).toHaveCount(2);
+  await expect(chosen.nth(0)).toContainText(items[1]!.code);
+  await expect(chosen.nth(1)).toContainText(items[2]!.code);
+});
+
 test("sets bin locations and sees a new count session order its lines by location and shelf", async ({ page }) => {
   const state = await mockApi(page);
 
@@ -271,13 +383,13 @@ test("sets bin locations and sees a new count session order its lines by locatio
   // The count lines must still come out Gamma (Aisle 1, S1), Alpha
   // (Aisle 1, S2), Beta (Aisle 2, S1).
   const assignments = [
-    { itemId: items[1]!.id, location: "E2E-IP Aisle 2", shelf: "S1" },
-    { itemId: items[0]!.id, location: "E2E-IP Aisle 1", shelf: "S2" },
-    { itemId: items[2]!.id, location: "E2E-IP Aisle 1", shelf: "S1" },
+    { itemId: items[1]!.id, code: items[1]!.code, location: "E2E-IP Aisle 2", shelf: "S1" },
+    { itemId: items[0]!.id, code: items[0]!.code, location: "E2E-IP Aisle 1", shelf: "S2" },
+    { itemId: items[2]!.id, code: items[2]!.code, location: "E2E-IP Aisle 1", shelf: "S1" },
   ];
+  await pick(page, "Warehouse", warehouse.code);
   for (const assignment of assignments) {
-    await page.getByLabel("Warehouse", { exact: true }).nth(1).selectOption(warehouse.id);
-    await page.getByLabel("Items (choose one or more)").selectOption(assignment.itemId);
+    await pick(page, "Items (choose one or more)", assignment.code);
     await page.getByLabel("Location (optional)").fill(assignment.location);
     await page.getByLabel("Shelf (optional)").fill(assignment.shelf);
     await page.getByRole("button", { name: "Apply to selected items" }).click();
@@ -317,4 +429,43 @@ test("sets bin locations and sees a new count session order its lines by locatio
     "POST /inventory-bin-locations",
     "POST /inventory-count-sessions",
   ]);
+});
+
+test("item and warehouse pickers reach records beyond the first hundred", async ({ page }) => {
+  const state = await mockApi(page);
+  state.items = Array.from({ length: 300 }, (_, index) =>
+    item(String(1001 + index), `BULK-${String(index + 1).padStart(3, "0")}`, `Bulk title ${index + 1}`));
+  state.warehouses = Array.from({ length: 120 }, (_, index) =>
+    ({ ...warehouse, id: String(501 + index), code: `STORE-${String(index + 1).padStart(3, "0")}`, nameEn: `Store ${index + 1}` }));
+  await page.goto("/#inventory");
+  await page.getByRole("button", { name: "More", exact: true }).click();
+  await page.getByRole("tab", { name: "Reorder levels" }).click();
+
+  // By code, then by name.
+  await pick(page, "Warehouse", "STORE-120");
+  await pick(page, "Item", "Bulk title 250");
+  await page.getByLabel("Minimum", { exact: true }).fill("4");
+  await page.getByRole("button", { name: "Set level" }).click();
+  await expect.poll(() => state.mutations).toEqual(["PUT /inventory-reorder-levels/620/1250"]);
+
+  // Without a search, the list grows page by page.
+  await page.getByRole("button", { name: "More", exact: true }).click();
+  await page.getByRole("tab", { name: "Bin locations" }).click();
+  await pick(page, "Warehouse", "Store 120");
+  const itemPicker = page.getByRole("combobox", { name: "Items (choose one or more)" });
+  await itemPicker.click();
+  const itemOptions = page.getByRole("listbox", { name: "Items (choose one or more)" }).getByRole("option");
+  await expect(itemOptions).toHaveCount(20);
+  await page.getByRole("button", { name: "Load more results" }).click();
+  await expect(itemOptions).toHaveCount(40);
+  await itemOptions.filter({ hasText: "BULK-033" }).click();
+  await pick(page, "Items (choose one or more)", "BULK-250");
+  await pick(page, "Items (choose one or more)", "BULK-299");
+  await page.getByRole("button", { name: /^Remove BULK-033/ }).click();
+  await page.getByLabel("Location (optional)").fill("Aisle 9");
+  await page.getByRole("button", { name: "Apply to selected items" }).click();
+  await expect.poll(() => state.binBodies).toEqual([{
+    rows: ["1250", "1299"].map((inventoryItemId) => ({ warehouseId: "620", inventoryItemId, location: "Aisle 9", shelf: null })),
+  }]);
+  await expect(page.getByRole("list", { name: "Chosen items" })).toHaveCount(0);
 });
