@@ -153,4 +153,22 @@ describe.runIf(enabled)("sales order stock availability (ADR-180) with MariaDB",
     // 10 on hand, 6 for the confirmed order from the first test, 2 for the closed order's draft.
     expect(result.body.lines[0]).toMatchObject({ reservedByOtherOrders: "8.000000", availableQuantity: "2.000000", status: "AVAILABLE" });
   });
+
+  it("blocks a short confirmation over HTTP once the company turns it on, without figures (ADR-181)", async () => {
+    const { agent, headers } = await signIn();
+    try {
+      await agent.get("/api/v1/sales-order-settings").expect(200).expect(({ body }) => expect(body).toMatchObject({ blockConfirmOnShortage: false, version: 0 }));
+      await agent.put("/api/v1/sales-order-settings").set(headers).send({ blockConfirmOnShortage: true, version: 0 }).expect(200)
+        .expect(({ body }) => expect(body).toMatchObject({ blockConfirmOnShortage: true, version: 1 }));
+      await agent.put("/api/v1/sales-order-settings").set(headers).send({ blockConfirmOnShortage: false, version: 0 }).expect(409);
+      const short = await agent.post("/api/v1/sales-orders").set(headers).send(order(["99"])).expect(201);
+      const refused = await agent.post(`/api/v1/sales-orders/${short.body.id}/confirm`).set(headers).send({ version: 1 }).expect(422);
+      expect(refused.body).toEqual({ status: 422, code: "BUSINESS_RULE_VIOLATION", reason: "STOCK_SHORTAGE" });
+      await agent.post(`/api/v1/sales-orders/${short.body.id}/confirm`).set(headers).send({ version: 1, shortageOverrideReason: "التوريد يصل غدًا من المورد" })
+        .expect(200).expect(({ body }) => expect(body.status).toBe("CONFIRMED"));
+    } finally {
+      await prisma!.salesOrderSettings.deleteMany({ where: { companyId } });
+      await prisma!.auditLog.deleteMany({ where: { companyId, entityType: "SALES_ORDER_SETTINGS" } });
+    }
+  });
 });

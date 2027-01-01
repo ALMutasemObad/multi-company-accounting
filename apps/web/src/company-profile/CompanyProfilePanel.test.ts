@@ -77,12 +77,19 @@ describe("company profile settings permissions", () => {
       canCreateCurrencies: false,
       canManageCurrencies: false,
       canManageBankReconciliation: false,
+      canManageSalesShortage: false,
     });
   });
 
   it("shows the bank reconciliation stage only to settings managers (ADR-122)", () => {
     expect(companySettingsSectionAccess(new Set(["settings.manage"])).canManageBankReconciliation).toBe(true);
     expect(companySettingsSectionAccess(new Set(["bank_reconciliation.view", "companies.view"])).canManageBankReconciliation).toBe(false);
+  });
+
+  it("shows the sales shortage block to settings managers who see sales orders (ADR-181)", () => {
+    expect(companySettingsSectionAccess(new Set(["settings.manage", "sales_orders.view"])).canManageSalesShortage).toBe(true);
+    expect(companySettingsSectionAccess(new Set(["settings.manage"])).canManageSalesShortage).toBe(false);
+    expect(companySettingsSectionAccess(new Set(["sales_orders.view", "sales_orders.manage"])).canManageSalesShortage).toBe(false);
   });
 });
 

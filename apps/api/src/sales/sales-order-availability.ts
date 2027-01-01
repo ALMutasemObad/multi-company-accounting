@@ -5,7 +5,8 @@ import type { ActorContext } from "../platform/actor-context.js";
 /**
  * ADR-180: stock availability for a sales order, computed on read.
  *
- * Nothing is stored and nothing is blocked. A confirmed order reserves, in its
+ * Nothing is stored. Whether a shortage blocks the confirmation is the company's
+ * choice (ADR-181). A confirmed order reserves, in its
  * warehouse, the part of each stocked line that is not yet on a POSTED sales
  * invoice, because stock leaves at invoice posting (ADR-080 keeps delivery notes
  * operational only). Draft invoices still reserve; cancelled and reversed ones
@@ -127,6 +128,18 @@ const invoiceInclude = {
   salesInvoice: { select: { accountingDocument: { select: { status: true } } } },
 } as const;
 
+const orderSelect = {
+  id: true, status: true, warehouseId: true,
+  lines: { select: { id: true, lineNumber: true, inventoryItemId: true, quantity: true } },
+  invoices: { include: invoiceInclude },
+} satisfies Prisma.SalesOrderSelect;
+
+/** Loads what the computation needs; null when the order is not this company's. */
+export function loadOrderForAvailability(tx: Prisma.TransactionClient, companyId: bigint, orderId: bigint) {
+  return tx.salesOrder.findFirst({ where: { id: orderId, companyId }, select: orderSelect });
+}
+
+/** The read route: loads the order and keeps a branch-limited user to their warehouses. */
 export async function salesOrderAvailability(
   prisma: PrismaClient,
   stock: SalesOrderStockPort,
@@ -134,82 +147,91 @@ export async function salesOrderAvailability(
   orderId: bigint,
 ) {
   return prisma.$transaction(async (tx) => {
-    const order = await tx.salesOrder.findFirst({
-      where: { id: orderId, companyId: context.companyId },
-      select: {
-        id: true, status: true, warehouseId: true,
-        lines: { select: { id: true, lineNumber: true, inventoryItemId: true, quantity: true } },
-        invoices: { include: invoiceInclude },
-      },
-    });
+    const order = await loadOrderForAvailability(tx, context.companyId, orderId);
     if (!order) throw new SalesOrderAvailabilityError("NOT_FOUND");
-    const posted = postedQuantities(order.invoices);
-    const inputs = [...order.lines].sort((left, right) => left.lineNumber - right.lineNumber).map((line) => ({
-      lineNumber: line.lineNumber,
-      inventoryItemId: line.inventoryItemId,
-      quantity: line.quantity,
-      postedInvoicedQuantity: posted.get(line.id) ?? zero(),
-    }));
-    // Without a warehouse there is no pool to measure against.
-    if (order.warehouseId === null) {
-      return {
-        orderId: order.id.toString(),
-        orderStatus: order.status,
-        warehouseId: null,
-        hasShortage: false,
-        lines: allocateAvailability(inputs.map((line) => ({ ...line, inventoryItemId: null })), new Map(), new Map())
-          .map((line, index) => (inputs[index]!.inventoryItemId === null ? line : Object.freeze({ ...line, inventoryItemId: inputs[index]!.inventoryItemId!.toString(), status: "NO_WAREHOUSE" as const }))),
-      };
-    }
     // A user limited to some branches only reads warehouses of those branches (ADR-035).
-    const scope = await userBranchScope(prisma, context.companyId, context.userId);
-    if (scope !== null) {
-      const warehouse = await tx.warehouse.findFirst({ where: { id: order.warehouseId, companyId: context.companyId }, select: { branchId: true } });
-      if (!warehouse || warehouse.branchId === null || !scope.includes(warehouse.branchId)) throw new SalesOrderAvailabilityError("BRANCH_ACCESS_DENIED");
-    }
-    const itemIds = [...new Set(order.lines.flatMap((line) => (line.inventoryItemId === null ? [] : [line.inventoryItemId])))];
-    const reserved = new Map<bigint, Prisma.Decimal>();
-    if (itemIds.length > 0) {
-      const others = await tx.salesOrder.findMany({
-        where: {
-          companyId: context.companyId,
-          warehouseId: order.warehouseId,
-          status: { in: ["CONFIRMED", "CLOSED"] },
-          id: { not: order.id },
-          lines: { some: { inventoryItemId: { in: itemIds } } },
-        },
-        select: {
-          status: true,
-          lines: { where: { inventoryItemId: { in: itemIds } }, select: { id: true, inventoryItemId: true, quantity: true } },
-          invoices: { include: invoiceInclude },
-        },
-      });
-      for (const other of others) {
-        const otherPosted = postedQuantities(other.invoices);
-        const otherDrafted = draftedQuantities(other.invoices);
-        for (const line of other.lines) {
-          // A confirmed order holds what is not yet posted; a closed one only
-          // what its live draft invoices will still take when they post.
-          const open = other.status === "CLOSED"
-            ? otherDrafted.get(line.id) ?? zero()
-            : Prisma.Decimal.max(line.quantity.minus(otherPosted.get(line.id) ?? zero()), 0);
-          const item = line.inventoryItemId!;
-          reserved.set(item, (reserved.get(item) ?? zero()).plus(open));
-        }
+    if (order.warehouseId !== null) {
+      const scope = await userBranchScope(prisma, context.companyId, context.userId);
+      if (scope !== null) {
+        const warehouse = await tx.warehouse.findFirst({ where: { id: order.warehouseId, companyId: context.companyId }, select: { branchId: true } });
+        if (!warehouse || warehouse.branchId === null || !scope.includes(warehouse.branchId)) throw new SalesOrderAvailabilityError("BRANCH_ACCESS_DENIED");
       }
     }
-    const onHand = itemIds.length > 0
-      ? await stock.onHand(tx, context.companyId, order.warehouseId, itemIds)
-      : new Map<bigint, Prisma.Decimal>();
-    const lines = allocateAvailability(inputs, onHand, reserved);
+    return computeOrderAvailability(tx, stock, context.companyId, order);
+  });
+}
+
+/**
+ * The one computation behind the read route (ADR-180) and the check at confirmation
+ * (ADR-181). It runs in the caller's transaction and checks no access: a route that
+ * returns its figures must do that first.
+ */
+export async function computeOrderAvailability(
+  tx: Prisma.TransactionClient,
+  stock: SalesOrderStockPort,
+  companyId: bigint,
+  order: NonNullable<Awaited<ReturnType<typeof loadOrderForAvailability>>>,
+) {
+  const posted = postedQuantities(order.invoices);
+  const inputs = [...order.lines].sort((left, right) => left.lineNumber - right.lineNumber).map((line) => ({
+    lineNumber: line.lineNumber,
+    inventoryItemId: line.inventoryItemId,
+    quantity: line.quantity,
+    postedInvoicedQuantity: posted.get(line.id) ?? zero(),
+  }));
+  // Without a warehouse there is no pool to measure against.
+  if (order.warehouseId === null) {
     return {
       orderId: order.id.toString(),
       orderStatus: order.status,
-      warehouseId: order.warehouseId.toString(),
-      hasShortage: lines.some((line) => line.status === "SHORT"),
-      lines,
+      warehouseId: null,
+      hasShortage: false,
+      lines: allocateAvailability(inputs.map((line) => ({ ...line, inventoryItemId: null })), new Map(), new Map())
+        .map((line, index) => (inputs[index]!.inventoryItemId === null ? line : Object.freeze({ ...line, inventoryItemId: inputs[index]!.inventoryItemId!.toString(), status: "NO_WAREHOUSE" as const }))),
     };
-  });
+  }
+  const itemIds = [...new Set(order.lines.flatMap((line) => (line.inventoryItemId === null ? [] : [line.inventoryItemId])))];
+  const reserved = new Map<bigint, Prisma.Decimal>();
+  if (itemIds.length > 0) {
+    const others = await tx.salesOrder.findMany({
+      where: {
+        companyId,
+        warehouseId: order.warehouseId,
+        status: { in: ["CONFIRMED", "CLOSED"] },
+        id: { not: order.id },
+        lines: { some: { inventoryItemId: { in: itemIds } } },
+      },
+      select: {
+        status: true,
+        lines: { where: { inventoryItemId: { in: itemIds } }, select: { id: true, inventoryItemId: true, quantity: true } },
+        invoices: { include: invoiceInclude },
+      },
+    });
+    for (const other of others) {
+      const otherPosted = postedQuantities(other.invoices);
+      const otherDrafted = draftedQuantities(other.invoices);
+      for (const line of other.lines) {
+        // A confirmed order holds what is not yet posted; a closed one only
+        // what its live draft invoices will still take when they post.
+        const open = other.status === "CLOSED"
+          ? otherDrafted.get(line.id) ?? zero()
+          : Prisma.Decimal.max(line.quantity.minus(otherPosted.get(line.id) ?? zero()), 0);
+        const item = line.inventoryItemId!;
+        reserved.set(item, (reserved.get(item) ?? zero()).plus(open));
+      }
+    }
+  }
+  const onHand = itemIds.length > 0
+    ? await stock.onHand(tx, companyId, order.warehouseId, itemIds)
+    : new Map<bigint, Prisma.Decimal>();
+  const lines = allocateAvailability(inputs, onHand, reserved);
+  return {
+    orderId: order.id.toString(),
+    orderStatus: order.status,
+    warehouseId: order.warehouseId.toString(),
+    hasShortage: lines.some((line) => line.status === "SHORT"),
+    lines,
+  };
 }
 
 /** Without inventory read rights a user sees only whether each line is short. */

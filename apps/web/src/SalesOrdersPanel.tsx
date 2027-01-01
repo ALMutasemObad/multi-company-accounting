@@ -1,6 +1,6 @@
 import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { documentCommandDialog, useActionDialog } from "./ActionDialog";
-import { api, idempotencyKey } from "./api";
+import { api, ApiError, idempotencyKey } from "./api";
 import { companyCalendarDate } from "./company-calendar-date";
 import { useAuthorization } from "./authorization-context";
 import { formatMoney, statusLabel } from "./domain";
@@ -70,6 +70,8 @@ export function quotationExpired(order: Pick<SalesOrder, "status" | "validUntil"
 }
 
 const orderStatus = (status: OrderStatus) => t(`salesOrders.status.${status}` as TranslationKey);
+const blockedByShortage = (cause: unknown): cause is ApiError =>
+  cause instanceof ApiError && (cause.reason === "STOCK_SHORTAGE" || cause.reason === "WAREHOUSE_REQUIRED");
 const reasonMessage = (cause: unknown) => cause instanceof Error ? cause.message : t("salesOrders.error");
 
 type Props = { periods: FiscalPeriod[]; currencies: Currency[]; today: string; notify: (message: string, tone?: "error") => void; onInvoiceCreated: () => void };
@@ -81,6 +83,7 @@ export function SalesOrdersPanel({ periods, currencies, today, notify, onInvoice
   const canManage = permissionSet.has("sales_orders.manage");
   const canInvoice = permissionSet.has("sales_invoices.create");
   const canDeliver = permissionSet.has("sales_orders.deliver");
+  const canOverrideShortage = permissionSet.has("sales_orders.override_shortage");
   const [orders, setOrders] = useState<SalesOrder[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [revision, setRevision] = useState(0);
@@ -104,8 +107,24 @@ export function SalesOrdersPanel({ periods, currencies, today, notify, onInvoice
       if (!answer) return;
       reason = answer.reason;
     }
+    const send = (extra: object) => api<SalesOrder>(`/sales-orders/${order.id}/${action}`, { method: "POST", body: JSON.stringify({ version: order.version, ...extra }) });
     try {
-      const updated = await api<SalesOrder>(`/sales-orders/${order.id}/${action}`, { method: "POST", body: JSON.stringify({ version: order.version, ...(reason ? { reason: reason.trim() } : {}) }) });
+      let updated: SalesOrder;
+      try {
+        updated = await send(reason ? { reason: reason.trim() } : {});
+      } catch (cause) {
+        // ADR-181: the refused order is unchanged; whoever holds the right may confirm it with a reason.
+        if (action !== "confirm" || !canOverrideShortage || !blockedByShortage(cause)) throw cause;
+        const answer = await askAction({
+          title: t("salesOrders.shortageOverride.title", { value1: salesOrderLabel(order) }),
+          message: `${cause.message} ${t("salesOrders.shortageOverride.message")}`,
+          confirmLabel: t("salesOrders.shortageOverride.confirm"),
+          danger: true,
+          reason: { label: t("actionDialog.reason"), minLength: 10, maxLength: 500 },
+        });
+        if (!answer) return;
+        updated = await send({ shortageOverrideReason: answer.reason });
+      }
       setSelected(updated); refresh(); notify(t(action === "confirm" ? "salesOrders.confirmed" : "salesOrders.saved"));
     } catch (cause) { notify(reasonMessage(cause), "error"); }
   }

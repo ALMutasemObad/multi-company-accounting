@@ -766,6 +766,7 @@ model Company {
   inventoryCountSettings            InventoryCountSettings?
   bankReconciliationSetting         BankReconciliationCompanySetting?
   inventoryAutoReorderSettings      InventoryAutoReorderSettings?
+  salesOrderSettings                SalesOrderSettings?
   payrollScope                      PayrollCompanyScope?
   payrollAgreements                 PayrollPayAgreement[]
   payrollRuns                       PayrollRun[]
@@ -1059,6 +1060,7 @@ model User {
   inventoryCountSettingsUpdated        InventoryCountSettings[]           @relation("InventoryCountSettingsUpdatedBy")
   bankReconciliationSettingsUpdated    BankReconciliationCompanySetting[] @relation("BankReconciliationSettingUpdatedBy")
   inventoryAutoReorderSettingsUpdated  InventoryAutoReorderSettings[]     @relation("InventoryAutoReorderSettingsUpdatedBy")
+  salesOrderSettingsUpdated            SalesOrderSettings[]               @relation("SalesOrderSettingsUpdatedBy")
   payrollAgreementsCreated             PayrollPayAgreement[]              @relation("PayrollAgreementCreator")
   payrollRunsPrepared                  PayrollRun[]                       @relation("PayrollRunMaker")
   payrollRunsApproved                  PayrollRun[]                       @relation("PayrollRunApprover")
@@ -4109,6 +4111,22 @@ model InventoryAutoReorderSettings {
 
   @@index([updatedById])
   @@map("inventory_auto_reorder_settings")
+}
+
+/// ADR-181: a company opts in to refusing a sales order confirmation that is short
+/// of stock. Off by default (no row means off).
+model SalesOrderSettings {
+  companyId              BigInt   @id @map("company_id") @db.UnsignedBigInt
+  blockConfirmOnShortage Boolean  @default(false) @map("block_confirm_on_shortage")
+  version                Int      @default(0) @db.UnsignedInt
+  updatedById            BigInt   @map("updated_by_id") @db.UnsignedBigInt
+  createdAt              DateTime @default(now()) @map("created_at")
+  updatedAt              DateTime @updatedAt @map("updated_at")
+  company                Company  @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  updatedBy              User     @relation("SalesOrderSettingsUpdatedBy", fields: [updatedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([updatedById])
+  @@map("sales_order_settings")
 }
 
 // ADR-063: an item's default bin location and shelf in a warehouse. Master

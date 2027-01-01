@@ -11,7 +11,7 @@ export type ActionDialogOptions = {
   message: string;
   confirmLabel: string;
   danger?: boolean;
-  reason?: { label: string; minLength?: number; placeholder?: string; initial?: string };
+  reason?: { label: string; minLength?: number; maxLength?: number; placeholder?: string; initial?: string };
   date?: { label: string; initial: string; min?: string; max?: string };
 };
 
@@ -71,7 +71,7 @@ export function ActionDialog({ options, onDone }: { options: ActionDialogOptions
     <form className="form-grid action-dialog-form" onSubmit={submit} noValidate>
       {options.reason && <label className="full" htmlFor={reasonId}>
         <span>{options.reason.label}</span>
-        <textarea id={reasonId} value={reason} rows={3} autoFocus placeholder={options.reason.placeholder}
+        <textarea id={reasonId} value={reason} rows={3} autoFocus maxLength={options.reason.maxLength} placeholder={options.reason.placeholder}
           aria-invalid={problem?.field === "reason"} aria-describedby={problem?.field === "reason" ? errorId : undefined}
           onChange={(event) => setReason(event.target.value)} />
       </label>}
