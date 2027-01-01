@@ -33,6 +33,7 @@ vi.mock('./cashier-context-controller', () => ({ createCashierContextController:
 vi.mock('./pos-experience-preferences', () => ({
   readPosDisplayMode: () => 'cards', savePosDisplayMode: vi.fn(),
   readPosContextPanelMode: () => 'expanded', savePosContextPanelMode: vi.fn(),
+  readPosAdvancedMode: () => 'collapsed', savePosAdvancedMode: vi.fn(),
 }));
 vi.mock('./retail-receipt-transport', () => ({ createRetailReceiptTransport: () => ({
   readPreview: ports.readPreview, downloadA4: ports.downloadA4,

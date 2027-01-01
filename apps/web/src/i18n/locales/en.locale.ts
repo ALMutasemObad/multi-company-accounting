@@ -1455,6 +1455,8 @@ export const localeDictionary = {
   "pos.increase": "Increase quantity",
   "pos.beforeTax": "Subtotal before tax",
   "pos.accountingDetails": "Account, tax and discount",
+  "pos.advancedOptions": "Advanced options",
+  "pos.advancedOptionsHint": "Terminal and drawer settings, the shift policy, and each basket line's revenue account, tax and discount details. Your choice is saved in this browser for your account, and folding these away changes no configured setting.",
   "pos.noTax": "No tax",
   "pos.totalDisclaimer": "Display subtotal before tax, not the final amount to collect. The server calculates tax and total at checkout.",
   "pos.operatingContext": "Sale and payment context",

@@ -2,6 +2,7 @@ import { storageKey } from "./branding";
 
 export type PosDisplayMode = "retail" | "tiles";
 export type PosContextPanelMode = "expanded" | "collapsed";
+export type PosAdvancedMode = "expanded" | "collapsed";
 export const posPreferenceKey = (userId: string, companyId: string) =>
   storageKey(`pos-display.v1.${encodeURIComponent(userId)}.${encodeURIComponent(companyId)}`);
 export const posContextPanelPreferenceKey = (userId: string, companyId: string) =>
@@ -36,4 +37,17 @@ export function readPosTerminal(userId: string, companyId: string) {
 
 export function savePosTerminal(userId: string, companyId: string, terminalId: string) {
   try { localStorage.setItem(posTerminalPreferenceKey(userId, companyId), terminalId); } catch { /* Optional device preference only. */ }
+}
+
+/** Task 269: advanced POS settings stay folded until this user opens them on this browser. */
+export const posAdvancedPreferenceKey = (userId: string, companyId: string) =>
+  storageKey(`pos-advanced.v1.${encodeURIComponent(userId)}.${encodeURIComponent(companyId)}`);
+
+export function readPosAdvancedMode(userId: string, companyId: string): PosAdvancedMode {
+  try { return localStorage.getItem(posAdvancedPreferenceKey(userId, companyId)) === "expanded" ? "expanded" : "collapsed"; }
+  catch { return "collapsed"; }
+}
+
+export function savePosAdvancedMode(userId: string, companyId: string, mode: PosAdvancedMode) {
+  try { localStorage.setItem(posAdvancedPreferenceKey(userId, companyId), mode); } catch { /* Optional presentation preference only. */ }
 }
