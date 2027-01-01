@@ -248,4 +248,32 @@ describe.runIf(enabled)('users and roles with MariaDB', () => {
     await admin.agent.put('/api/v1/settings').set('X-CSRF-Token', admin.csrfToken).send({ settings: [{ key: 'accounting.manual_journal_maker_checker_enabled', value: before.body.manualJournalMakerCheckerEnabled }] }).expect(200);
     expect(await prisma!.auditLog.count({ where: { companyId: BigInt(companyId), action: 'COMPANY_SETTING_UPDATED' } })).toBeGreaterThan(0);
   });
+
+  it('saves the company form whole or not at all, with one audit entry', async () => {
+    const admin = await authenticatedAgent(app, 'admin@mcap.local', adminPassword);
+    const companies = await admin.agent.get('/api/v1/auth/companies').expect(200);
+    const id = BigInt(companies.body.data[0].id as string);
+    await admin.agent.put('/api/v1/auth/context').set('X-CSRF-Token', admin.csrfToken).send({ companyId: id.toString() }).expect(204);
+    const read = () => prisma!.company.findUniqueOrThrow({ where: { id }, select: { name: true, timezone: true, manualJournalMakerCheckerEnabled: true } });
+    const before = await read();
+    const next = { name: 'شركة الحفظ الواحد', timezone: 'Asia/Aden', manualJournalMakerCheckerEnabled: !before.manualJournalMakerCheckerEnabled };
+    const lastAudit = (await prisma!.auditLog.findFirst({ where: { companyId: id }, orderBy: { id: 'desc' }, select: { id: true } }))?.id ?? 0n;
+    const audits = () => prisma!.auditLog.findMany({
+      where: { companyId: id, id: { gt: lastAudit }, action: { in: ['COMPANY_UPDATED', 'COMPANY_SETTING_UPDATED'] } },
+      select: { action: true, details: true },
+    });
+    try {
+      // The audit entry is the last write. An unknown actor makes it fail, and the company row must go back with it.
+      await expect(createCompanyService(prisma!).update({ companyId: id, userId: 999_999_999n }, next)).rejects.toThrow();
+      expect(await read()).toEqual(before);
+      expect(await audits()).toEqual([]);
+
+      const saved = await admin.agent.patch('/api/v1/companies/current').set('X-CSRF-Token', admin.csrfToken).send(next).expect(200);
+      expect(saved.body).toMatchObject(next);
+      expect(await read()).toEqual(next);
+      expect(await audits()).toEqual([{ action: 'COMPANY_UPDATED', details: next }]);
+    } finally {
+      await prisma!.company.update({ where: { id }, data: before });
+    }
+  });
 });

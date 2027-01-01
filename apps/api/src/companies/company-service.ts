@@ -39,8 +39,13 @@ export class CompanyService {
     return this.prisma.company.findUniqueOrThrow({ where: { id: context.companyId }, include: { baseCurrency: true } });
   }
 
-  async update(context: ActorContext, input: { name?: string | undefined; timezone?: string | undefined }) {
-    const data = { ...(input.name !== undefined ? { name: input.name } : {}), ...(input.timezone !== undefined ? { timezone: input.timezone } : {}) };
+  /** One transaction and one audit entry for everything the company form saves. */
+  async update(context: ActorContext, input: { name?: string | undefined; timezone?: string | undefined; manualJournalMakerCheckerEnabled?: boolean | undefined }) {
+    const data = {
+      ...(input.name !== undefined ? { name: input.name } : {}),
+      ...(input.timezone !== undefined ? { timezone: input.timezone } : {}),
+      ...(input.manualJournalMakerCheckerEnabled !== undefined ? { manualJournalMakerCheckerEnabled: input.manualJournalMakerCheckerEnabled } : {}),
+    };
     const company = await this.prisma.$transaction(async (tx) => {
       const updated = await tx.company.update({ where: { id: context.companyId }, data, include: { baseCurrency: true } });
       await appendAudit(tx, { data: { companyId: context.companyId, actorUserId: context.userId, action: 'COMPANY_UPDATED', entityType: 'COMPANY', entityId: context.companyId.toString(), details: input } });
