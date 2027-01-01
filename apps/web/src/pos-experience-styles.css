@@ -293,6 +293,8 @@
 .pos-experience-document-links { display: flex; flex-wrap: wrap; gap: 16px; margin-block: 10px; }
 .pos-experience-document-links a { display: inline-flex; min-height: 48px; align-items: center; }
 .pos-experience-history > summary { min-height: 48px; font-weight: 700; cursor: pointer; }
+.pos-advanced-options > summary { min-height: 48px; font-weight: 700; cursor: pointer; }
+.pos-advanced-options > .panel { margin-block-start: 12px; }
 .pos-experience-empty { display: grid; min-height: 160px; place-items: center; padding: 20px; text-align: center; }
 [dir="rtl"] .pos-experience-product-price, [dir="rtl"] .pos-experience-summary strong { font-variant-numeric: tabular-nums; }
 

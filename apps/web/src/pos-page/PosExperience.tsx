@@ -17,7 +17,7 @@ import { posCatalogPolicy, createPosCatalogReader, type PosCatalogItem } from ".
 import { createBrowserPosRecovery } from "../pos-recovery-browser";
 import { PosRecoveryPanel } from "../PosRecoveryPanel";
 import { posDecimal, posSubtotal } from "../pos-experience-money";
-import { readPosDisplayMode, savePosDisplayMode } from "../pos-experience-preferences";
+import { readPosAdvancedMode, readPosDisplayMode, savePosAdvancedMode, savePosDisplayMode } from "../pos-experience-preferences";
 import { createPosScopeController } from "../pos-scope-controller";
 import { PosScopePanel } from "../PosScopePanel";
 import { createCashierContextController, type CashierContextReviewed } from "../cashier-context-controller";
@@ -36,6 +36,7 @@ import { PosShiftPanel } from "../PosShiftPanel";
 import { PosShiftSummary } from "../PosShiftSummary";
 import { PosTerminalAdmin } from "../PosTerminalAdmin";
 import { PosTerminalPicker, type PosTerminal } from "../PosTerminalPicker";
+import { PosAdvancedOptions } from "../PosAdvancedOptions";
 import { hasPosContext, reapplyPosProfilesForCurrency, today, type Notice } from "./pos-page-shared";
 import { posHistoryPanel, posReturnPanel } from "./pos-history-panel";
 import { posSessionSummary } from "./pos-session-summary";
@@ -82,6 +83,7 @@ export function PosExperience({ notify, onOpenSetupTarget }: { notify: Notice; o
   const [lines, setLines] = useState<PosDraftLine[]>([]);
   const linesRef = useRef(lines);
   const [mode, setMode] = useState(() => readPosDisplayMode(user.id, selectedCompany?.id ?? ""));
+  const [advancedOpen, setAdvancedOpen] = useState(() => readPosAdvancedMode(user.id, selectedCompany?.id ?? "") === "expanded");
   const [sessionWizardOpen, setSessionWizardOpen] = useState(true);
   const scanner = useRef<InventoryBarcodeScannerHandle>(null);
   const [barcodePending, setBarcodePending] = useState(0);
@@ -380,7 +382,7 @@ export function PosExperience({ notify, onOpenSetupTarget }: { notify: Notice; o
           if (status === "line-limit" || status === "invalid-quantity") notify(t(status === "line-limit" ? "pos.barcode.lineLimit" : "pos.barcode.quantityInvalid", { count: 50 }), "error");
         }} />
       </div><div className="panel pos-experience-basket-panel">
-        <PosCart reader={scopeGate.request} lines={lines} blocked={blocked} currencyCode={currencyCode} onChange={editLine} onRemove={removeLine} />
+        <PosCart reader={scopeGate.request} lines={lines} blocked={blocked} currencyCode={currencyCode} advancedOpen={advancedOpen} onChange={editLine} onRemove={removeLine} />
         <label><span>{t("pos.notes")}</span><textarea maxLength={1000} rows={2} value={context.notes} disabled={blocked} onChange={(event) => patchContext({ notes: event.target.value })} /></label>
         {pending > 0 && <p role="status">{t("pos.pendingBlocked")}</p>}{checkoutError && <p role="alert">{checkoutError}</p>}
         {canCheckout && <Button type="submit" className="pos-experience-checkout" icon="check" disabled={blocked || pending > 0 || !cashierState.reviewed || !contextComplete || lines.length === 0 || posSubtotal(lines) === null || lines.some((line) => !line.revenueAccountId)}>{recoveryState.status === "pending" || preparing ? t("pos.checkingOut") : t("pos.checkout")}</Button>}
@@ -388,11 +390,13 @@ export function PosExperience({ notify, onOpenSetupTarget }: { notify: Notice; o
       {historyPanel}
     </form>}
     {returnPanel}
+    {canCheckout && <PosAdvancedOptions open={advancedOpen} onToggle={(open) => { setAdvancedOpen(open); savePosAdvancedMode(user.id, selectedCompany?.id ?? "", open ? "expanded" : "collapsed"); }}>
+      {canHistory && allows(permissionSet, posPermissionPolicies.terminals) && <PosTerminalAdmin request={scopeGate.request} notify={(message) => notify(message)} />}
+    </PosAdvancedOptions>}
     {canCheckout && canHistory && <PosShiftPanel request={scopeGate.request} cashBankAccountId={cashierState.reviewed ? context.cashAccountId || null : null}
       cashBankAccountLabel={context.cashAccountLabel} userId={user.id} canManage={canShift}
       canSupervise={allows(permissionSet, posPermissionPolicies.supervise)} companyName={selectedCompany?.name ?? ""}
-      revision={`${historyRevision}:${result?.id ?? ""}`} notify={(message) => notify(message)} />}
-    {canCheckout && canHistory && allows(permissionSet, posPermissionPolicies.terminals) && <PosTerminalAdmin request={scopeGate.request} notify={(message) => notify(message)} />}
+      revision={`${historyRevision}:${result?.id ?? ""}`} showPolicy={advancedOpen} notify={(message) => notify(message)} />}
     {canHistory && <PosShiftSummary request={scopeGate.request} today={today(selectedCompany?.timezone ?? "Asia/Riyadh")} />}
     {!canCheckout && historyPanel}
   </section>;

@@ -8,8 +8,9 @@ import type { PosDraftLine } from "./pos-experience-cart";
 import { decrementPosQuantity, posLineSubtotal, posMoneyText, posSubtotal } from "./pos-experience-money";
 import type { api } from "./api";
 
-export function PosCart({ lines, blocked, currencyCode, onChange, onRemove, reader }: {
+export function PosCart({ lines, blocked, currencyCode, onChange, onRemove, reader, advancedOpen = false }: {
   lines: PosDraftLine[]; blocked: boolean; currencyCode: string;
+  /** Task 269: account/tax/discount details follow the user's advanced-options choice. */ advancedOpen?: boolean;
   onChange: (key: string, patch: Partial<PosDraftLine>) => void; onRemove: (key: string) => void;
   reader?: typeof api | undefined;
 }) {
@@ -30,8 +31,8 @@ export function PosCart({ lines, blocked, currencyCode, onChange, onRemove, read
           <label><span>{t("pos.unitPrice")}</span><input aria-label={`${t("pos.unitPrice")} ${line.description}`} dir="ltr" inputMode="decimal" value={line.unitPrice} disabled={blocked || loading} required onChange={(event) => onChange(line.key, { unitPrice: event.target.value, priceSource: "manual", profileCurrencyId: null, profileVersion: null })} /></label>
           <div className="pos-experience-line-amount"><span>{t("pos.beforeTax")}</span><strong><bdi>{posMoneyText(posLineSubtotal(line))}</bdi> <bdi>{currencyCode}</bdi></strong></div>
         </div>
-        <details className="pos-experience-line-details" open={line.priceSource !== "profile" ? true : undefined}>
-          <summary>{t("pos.accountingDetails")}{line.priceSource === "profile" ? ` · ${line.revenueAccountLabel} · ${line.taxRateLabel || t("pos.noTax")}` : ""}</summary>
+        <details className="pos-experience-line-details" open={advancedOpen || !line.revenueAccountId ? true : undefined}>
+          <summary>{t("pos.accountingDetails")}{line.revenueAccountLabel ? ` · ${line.revenueAccountLabel} · ${line.taxRateLabel || t("pos.noTax")}` : ""}{/[1-9]/u.test(line.discountAmount) ? ` · ${t("pos.discount")} ${line.discountAmount}` : ""}</summary>
           <div className="pos-experience-line-fields">
             <label><span>{t("pos.discount")}</span><input dir="ltr" inputMode="decimal" value={line.discountAmount} disabled={blocked || loading} required onChange={(event) => onChange(line.key, { discountAmount: event.target.value })} /></label>
             <label><span>{t("pos.revenueAccount")}</span><ReferenceCombobox<Account> reader={reader} endpoint="/accounts?active=true&allowsPosting=true&accountClasses=REVENUE" value={line.revenueAccountId} selectedLabel={line.revenueAccountLabel}

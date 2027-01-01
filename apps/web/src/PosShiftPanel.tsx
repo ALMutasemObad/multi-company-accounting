@@ -50,11 +50,13 @@ type Props = {
   companyName: string;
   /** Changes after each sale or return so the live Z report refreshes. */
   revision: string;
+  /** Task 269: the shift policy is an advanced setting, hidden until the user opens advanced options. */
+  showPolicy?: boolean;
   notify: (message: string) => void;
 };
 
 // ADR-032: open a shift with a float, watch its live Z report, close it with the counted cash.
-export function PosShiftPanel({ request, cashBankAccountId, cashBankAccountLabel, userId, canManage, canSupervise, companyName, revision, notify }: Props) {
+export function PosShiftPanel({ request, cashBankAccountId, cashBankAccountLabel, userId, canManage, canSupervise, companyName, revision, showPolicy = true, notify }: Props) {
   const { t } = useI18n();
   const [shift, setShift] = useState<PosShift | null>(null);
   const [lastClosed, setLastClosed] = useState<PosShift | null>(null);
@@ -154,7 +156,7 @@ export function PosShiftPanel({ request, cashBankAccountId, cashBankAccountLabel
           <div className="form-actions"><Button type="button" variant="secondary" onClick={() => setPrinting(lastClosed)}>{t("posShift.print")}</Button></div></section>}
         <PosShiftHistory key={cashBankAccountId} request={request} cashBankAccountId={cashBankAccountId} revision={lastClosed?.id ?? ""} onPrint={setPrinting} />
       </div>}
-    {canSupervise && expanded && <PosShiftPolicy request={request} notify={notify} />}
+    {canSupervise && showPolicy && expanded && <PosShiftPolicy request={request} notify={notify} />}
     {printing && <PosShiftPrint shift={printing} companyName={companyName} onDone={stopPrinting} />}
   </details>;
 }
