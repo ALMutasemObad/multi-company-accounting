@@ -6,7 +6,7 @@ import {
 } from "./general-projects-shared";
 import type { GeneralProjectsData } from "./use-general-projects-data";
 
-type GeneralProjectActionDeps = Pick<GeneralProjectsData, "api" | "execute" | "load" |
+type GeneralProjectActionDeps = Pick<GeneralProjectsData, "api" | "execute" |
   "setWorking" | "t" | "canManage" | "canProgress" | "canFollow" | "canComment" |
   "canReadCustomers" | "detail" | "phases" | "tasks" | "taskAssignments" | "dependencies" |
   "selectedPhaseId" | "selectedTaskId" | "reason" | "newName" | "setNewName" | "newCustomerId" |
@@ -17,7 +17,7 @@ type GeneralProjectActionDeps = Pick<GeneralProjectsData, "api" | "execute" | "l
   "setCommentTargetTaskId" | "setSelectedId"> & { notify: Notice };
 
 export function createGeneralProjectActions(deps: GeneralProjectActionDeps) {
-  const { api, execute, load, setWorking, t, canManage, canProgress, canFollow, canComment,
+  const { api, execute, setWorking, t, canManage, canProgress, canFollow, canComment,
     canReadCustomers, detail, phases, tasks, taskAssignments, dependencies, selectedPhaseId,
     selectedTaskId, reason, newName, setNewName, newCustomerId, setNewCustomerId, newManagerId,
     memberId, memberRole, editName, editDescription, editCustomerId, newPhaseTitle,
@@ -35,7 +35,6 @@ export function createGeneralProjectActions(deps: GeneralProjectActionDeps) {
           body: JSON.stringify({ nameAr: newName.trim(), managerEmployeeId: newManagerId,
             ...(canReadCustomers && newCustomerId ? { customerId: newCustomerId } : {}) }) });
         setNewName(""); setNewCustomerId("");
-        await load();
         setSelectedId(result.project.id);
         notify(t("generalProjects.saved"));
       } catch (cause) { notify(cause instanceof Error ? cause.message : t("generalProjects.loadingError"), "error"); }

@@ -22,6 +22,8 @@ test("manages an independent project plan, dependencies, comments and self-follo
 
   await page.goto("/#generalProjects");
   await expect(page.getByRole("heading", { name: "Project management" }).first()).toBeVisible();
+  await page.getByRole("button", { name: "New project", exact: true }).click();
+  await page.getByRole("dialog", { name: "What kind of project?" }).getByRole("button", { name: "Internal project" }).click();
   const create = page.locator("section.card").filter({ has: page.getByRole("heading", { name: "New project" }) });
   await create.getByLabel("Project name").fill(projectName);
   const employeesResponse = page.waitForResponse(response => response.url().includes("/general-projects/employee-options")
@@ -104,9 +106,14 @@ test("manages an independent project plan, dependencies, comments and self-follo
   await page.getByLabel("Comment", { exact: true }).fill(`Task note ${suffix}`);
   await page.getByRole("button", { name: "Add comment" }).click();
   await expect(page.getByText(`Task note ${suffix}`)).toBeVisible();
+  await page.getByRole("button", { name: "Back to projects" }).click();
   await page.getByLabel("Project scope").selectOption("FOLLOWING");
-  await expect(page.getByRole("button", { name: new RegExp(projectName) })).toBeVisible();
+  await page.getByRole("button", { name: new RegExp(projectName) }).click();
   await page.getByRole("button", { name: "Unfollow" }).click();
+  await expect(page.getByRole("button", { name: "Follow project" })).toBeVisible();
+  await page.getByRole("button", { name: "Back to projects" }).click();
+  await page.getByLabel("Project scope").selectOption("FOLLOWING");
+  await expect(page.getByText("No projects match this view.")).toBeVisible();
   await expect(page.getByRole("button", { name: new RegExp(projectName) })).toHaveCount(0);
 });
 
@@ -130,6 +137,8 @@ test("rejects a stale project edit from a second browser session", async ({ page
   };
   try {
     await login(page);
+    await page.getByRole("button", { name: "New project", exact: true }).click();
+    await page.getByRole("dialog", { name: "What kind of project?" }).getByRole("button", { name: "Internal project" }).click();
     const creator = page.locator("section.card").filter({ has: page.getByRole("heading", { name: "New project" }) });
     await creator.getByLabel("Project name").fill(projectName);
     const employeesResponse = page.waitForResponse(response => response.url().includes("/general-projects/employee-options")
@@ -143,6 +152,7 @@ test("rejects a stale project edit from a second browser session", async ({ page
     await creator.getByRole("button", { name: "Create project" }).click();
     await expect(page.getByRole("heading", { name: new RegExp(projectName) })).toBeVisible();
     await login(secondPage);
+    await secondPage.getByRole("button", { name: new RegExp(projectName) }).click();
     await expect(secondPage.getByRole("heading", { name: new RegExp(projectName) })).toBeVisible();
 
     const firstDetail = page.locator("section.card").filter({ has: page.getByRole("heading", { name: new RegExp(projectName) }) });

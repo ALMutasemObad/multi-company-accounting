@@ -11,11 +11,9 @@ import type {
   ProfessionalBillingRun,
   ProfessionalCustomerOption,
   ProfessionalPerson,
-  ProfessionalProject,
   ProfessionalProjectAccess,
   ProfessionalProjectPlan,
   ProfessionalProjectStage,
-  ProfessionalProjectStatus,
   ProfessionalProjectTask,
   ProfessionalServiceContract,
   ProfessionalServiceRate,
@@ -25,7 +23,7 @@ import type {
 } from "../types";
 import type { Notice, ProjectDetail } from "./professional-projects-shared";
 
-export function useProfessionalProjectsData(notify: Notice) {
+export function useProfessionalProjectsData(notify: Notice, projectId: string | null, creating: boolean) {
   const { t } = useI18n();
   const { permissionSet, selectedCompany } = useAuthorization();
   const { dialog: actionDialog, ask: askAction } = useActionDialog();
@@ -33,11 +31,7 @@ export function useProfessionalProjectsData(notify: Notice) {
   const canRestrictAtOpen = permissionSet.has("professional_access.manage");
   const [createKind, setCreateKind] = useState("LEGAL_MATTER");
   const [clearedChecks, setClearedChecks] = useState<ConflictCheck[]>([]);
-  const [projects, setProjects] = useState<ProfessionalProject[]>([]);
-  const [projectMeta, setProjectMeta] = useState({ page: 1, pageSize: 10, total: 0, totalPages: 0 });
-  const [projectPage, setProjectPage] = useState(1);
-  const [status, setStatus] = useState<ProfessionalProjectStatus | "">("");
-  const [selectedId, setSelectedId] = useState("");
+  const [selectedId, setSelectedId] = useState(projectId ?? "");
   const [detail, setDetail] = useState<ProjectDetail | null>(null);
   const [timeEntries, setTimeEntries] = useState<ProfessionalTimeEntry[]>([]);
   const [timeMeta, setTimeMeta] = useState({ page: 1, pageSize: 10, total: 0, totalPages: 0 });
@@ -68,27 +62,8 @@ export function useProfessionalProjectsData(notify: Notice) {
   const [costCenterLabel, setCostCenterLabel] = useState("");
   const [taxRateId, setTaxRateId] = useState("");
   const [taxRateLabel, setTaxRateLabel] = useState("");
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
   const [working, setWorking] = useState(false);
-  const [createOpen, setCreateOpen] = useState(false);
-
-  const loadProjects = useCallback(async () => {
-    setLoading(true);
-    setError("");
-    try {
-      const query = new URLSearchParams({ page: String(projectPage), pageSize: "10" });
-      if (status) query.set("status", status);
-      const result = await api<ListResponse<ProfessionalProject>>(`/professional-projects?${query}`);
-      setProjects(result.data);
-      setProjectMeta(result.meta);
-      setSelectedId((current) => result.data.some((project) => project.id === current) ? current : result.data[0]?.id ?? "");
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : t("professional.loadError"));
-    } finally {
-      setLoading(false);
-    }
-  }, [projectPage, status, t]);
+  const [createOpen, setCreateOpen] = useState(creating);
 
   const loadDetail = useCallback(async () => {
     if (!selectedId) {
@@ -221,7 +196,6 @@ export function useProfessionalProjectsData(notify: Notice) {
     }
   }, [notify, selectedContractId, t]);
 
-  useEffect(() => { void loadProjects(); }, [loadProjects]);
   useEffect(() => {
     setEditingStage(null);
     setEditingTask(null);
@@ -265,7 +239,6 @@ export function useProfessionalProjectsData(notify: Notice) {
   const taskById = (taskId: string) => planningTasks.find((task) => task.id === taskId);
 
   async function refreshAll() {
-    await loadProjects();
     await Promise.all([loadDetail(), loadTime(), loadTimesheets(), loadCommercial(), loadRates(), loadPlan(), loadAccess()]);
   }
 
@@ -274,15 +247,14 @@ export function useProfessionalProjectsData(notify: Notice) {
 
   return {
     t, selectedCompany, actionDialog, askAction, canSeeConflictChecks, canRestrictAtOpen, createKind,
-    setCreateKind, clearedChecks, setClearedChecks, projects, projectMeta, projectPage, setProjectPage,
-    status, setStatus, selectedId, setSelectedId, detail, timeEntries, timeMeta, timeSummary, timePage,
+    setCreateKind, clearedChecks, setClearedChecks, selectedId, setSelectedId, detail, timeEntries, timeMeta, timeSummary, timePage,
     setTimePage, timesheets, timesheetMeta, timesheetPage, setTimesheetPage, customers, people, plan,
     planLoading, planningUnavailable, access, accessUnavailable, selectedPlanStageId,
     setSelectedPlanStageId, editingStage, setEditingStage, editingTask, setEditingTask, contracts, rates,
     billingRuns, billingCurrencies, periods, selectedContractId, setSelectedContractId, revenueAccountId,
     setRevenueAccountId, revenueAccountLabel, setRevenueAccountLabel, costCenterId, setCostCenterId,
-    costCenterLabel, setCostCenterLabel, taxRateId, setTaxRateId, taxRateLabel, setTaxRateLabel, loading,
-    error, working, setWorking, createOpen, setCreateOpen, loadProjects, loadDetail, loadTime, loadPlan,
+    costCenterLabel, setCostCenterLabel, taxRateId, setTaxRateId, taxRateLabel, setTaxRateLabel,
+    working, setWorking, createOpen, setCreateOpen, loadDetail, loadTime, loadPlan,
     loadAccess, loadTimesheets, loadCommercial, loadRates, formatDuration, planningTasks, taskName,
     taskById, refreshAll, selectedContract, personName,
   };

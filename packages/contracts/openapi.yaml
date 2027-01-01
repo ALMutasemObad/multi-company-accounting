@@ -6391,6 +6391,28 @@ paths:
       x-permission: hr.employees.manage
       security: [{ SessionCookie: [], CsrfToken: [] }]
       x-idempotency-scope: user + company + operation + key
+  /hr/employees/{employeeId}/end-of-service-estimate:
+    get:
+      tags: [Human Resources]
+      summary: تقدير مكافأة نهاية الخدمة للعرض فقط للمالك وحده
+      operationId: getEmployeeEndOfServiceEstimate
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - { name: employeeId, in: path, required: true, schema: { type: string, format: uuid } }
+      - name: reason
+        in: query
+        required: true
+        schema: { type: string, enum: [RESIGNATION, ARTICLE_87, CONTRACT_EXPIRY, EMPLOYER_TERMINATION, RETIREMENT, DEATH, DISABILITY, DISMISSAL_FOR_CAUSE] }
+      - { name: endDate, in: query, required: false, schema: { type: string, format: date } }
+      responses:
+        '200': { description: مدخلات التقدير بمصادرها وتفصيل الشريحتين والإجمالي أو غياب اتفاق الأجر, content: { application/json: { schema: { $ref: '#/components/schemas/EndOfServiceEstimateResponse' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+      x-permission: hr.employees.view
+      security: [{ SessionCookie: [] }]
   /hr/employees/{employeeId}/contracts:
     get:
       tags: [Human Resources]
@@ -38565,6 +38587,77 @@ components:
       required: [employee]
       properties:
         employee: { $ref: '#/components/schemas/Employee' }
+    EndOfServiceEstimateResponse:
+      type: object
+      required: [employeeId, isEstimate, displayOnly, endDate, endDateIsAssumption, inputs, wage, estimate]
+      properties:
+        employeeId: { type: string, format: uuid }
+        isEstimate: { type: boolean, enum: [true] }
+        displayOnly: { type: boolean, enum: [true] }
+        endDate: { type: string, format: date }
+        endDateIsAssumption: { type: boolean }
+        inputs:
+          type: array
+          items:
+            type: object
+            required: [key, value, source]
+            properties:
+              key: { type: string }
+              value: { type: [string, 'null'] }
+              source: { type: string }
+        wage:
+          type: [object, 'null']
+          required: [agreementId, agreementVersion, startsOn, endsBefore, currencyCode, currencyDecimals, components, approvedWage]
+          properties:
+            agreementId: { type: string }
+            agreementVersion: { type: integer }
+            startsOn: { type: string, format: date }
+            endsBefore: { type: [string, 'null'], format: date }
+            currencyCode: { type: [string, 'null'] }
+            currencyDecimals: { type: [integer, 'null'] }
+            components:
+              type: array
+              items:
+                type: object
+                required: [code, kind, source, includedInApprovedWage, amount]
+                properties:
+                  code: { type: string }
+                  kind: { type: string }
+                  source: { type: string }
+                  includedInApprovedWage: { type: boolean }
+                  amount: { type: string }
+            approvedWage: { type: string }
+        estimate:
+          type: [object, 'null']
+          required: [policyPackId, policyPackVersion, policyPackEffectiveFrom, legalCounselConfirmationRequired, isEstimate, reason, entitlementKind, serviceDaysInclusive, wholeServiceYears, remainderDays, serviceYears, referenceWage, includedComponentCodes, excludedComponentCodes, accruedMonths, bands, entitlementFraction, amount]
+          properties:
+            policyPackId: { type: string }
+            policyPackVersion: { type: integer }
+            policyPackEffectiveFrom: { type: string, format: date }
+            legalCounselConfirmationRequired: { type: boolean, enum: [true] }
+            isEstimate: { type: boolean, enum: [true] }
+            reason: { type: string }
+            entitlementKind: { type: string }
+            serviceDaysInclusive: { type: integer }
+            wholeServiceYears: { type: integer }
+            remainderDays: { type: integer }
+            serviceYears: { type: string }
+            referenceWage: { type: string }
+            includedComponentCodes: { type: array, items: { type: string } }
+            excludedComponentCodes: { type: array, items: { type: string } }
+            accruedMonths: { type: string }
+            bands:
+              type: array
+              items:
+                type: object
+                required: [upToYears, yearsInBand, monthsPerYear, accruedMonths]
+                properties:
+                  upToYears: { type: [string, 'null'] }
+                  yearsInBand: { type: string }
+                  monthsPerYear: { type: string }
+                  accruedMonths: { type: string }
+            entitlementFraction: { type: string }
+            amount: { type: string }
     EmployeeListResponse:
       type: object
       required: [data, meta]

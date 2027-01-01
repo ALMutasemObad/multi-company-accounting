@@ -170,8 +170,8 @@ for (const [pattern, description] of responsiveCssContracts) {
   if (!pattern.test(styles)) failures.push(`apps/web/src/styles.css: missing responsive contract: ${description}`);
 }
 // POS has separate, mutually exclusive headings for scoped content and quarantine.
-if (pageHeaders !== 38) failures.push(`Expected 38 shared PageHeader usages; found ${pageHeaders}`);
-if (tableRegions !== 132) failures.push(`Expected 132 accessible table regions; found ${tableRegions}`);
+if (pageHeaders !== 39) failures.push(`Expected 39 shared PageHeader usages; found ${pageHeaders}`);
+if (tableRegions !== 131) failures.push(`Expected 131 accessible table regions; found ${tableRegions}`);
 
 if (nativeDialogCalls > NATIVE_DIALOG_CALL_LIMIT) {
   failures.push(`Found ${nativeDialogCalls} window.prompt/window.confirm calls; the limit is ${NATIVE_DIALOG_CALL_LIMIT}. Ask with useActionDialog (ADR-131) instead.`);

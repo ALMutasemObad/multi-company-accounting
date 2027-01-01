@@ -112,6 +112,15 @@
       "reason": "Provider-owned adapters implement Payroll reference queries; Payroll does not mutate HR, Identity or Tenant facts."
     },
     {
+      "id": "hr-end-of-service-adapter",
+      "kind": "adapter-to-port",
+      "fromPaths": ["apps/api/src/payroll/hr-end-of-service-adapter.ts"],
+      "toPaths": ["apps/api/src/hr/hr-end-of-service-port.ts"],
+      "typeOnly": true,
+      "status": "implemented",
+      "reason": "ADR-054 slice 3: Payroll implements HR's end-of-service estimate port (dated policy pack, wage query, owner gate); HR never reads encrypted wage terms."
+    },
+    {
       "id": "payroll-advance-recovery",
       "kind": "adapter-to-port",
       "fromPaths": ["apps/api/src/employee-advances/payroll-advance-adapter.ts"],
