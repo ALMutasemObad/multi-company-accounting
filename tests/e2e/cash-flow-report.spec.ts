@@ -20,6 +20,8 @@ const line = (accountId: string, code: string, nameEn: string, amount: string) =
 });
 
 async function setup(page: Page, options: { forbidden?: boolean } = {}) {
+  // The mocked figures are dated 2026, and the reports open on the current year.
+  await page.clock.setFixedTime("2026-12-30T09:00:00Z");
   const queries: string[] = [];
   const mappingBodies: unknown[] = [];
   let forbiddenPending = options.forbidden ?? false;

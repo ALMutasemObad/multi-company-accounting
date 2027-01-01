@@ -5,12 +5,12 @@ import { useAuthorization } from "../authorization-context";
 import { useI18n } from "../i18n";
 import {
   createProjectRequestSender,
-  type CommentList, type Customer, type DependencyList, type Detail, type Employee, type List,
-  type Notice, type PhaseList, type Priority, type Project, type Role, type Status,
+  type CommentList, type Customer, type DependencyList, type Detail, type Employee,
+  type Notice, type PhaseList, type Priority, type Role,
   type TaskAssignment, type TaskAssignmentList, type TaskList, type TaskOption,
 } from "./general-projects-shared";
 
-export function useGeneralProjectsData(notify: Notice) {
+export function useGeneralProjectsData(notify: Notice, projectId: string | null) {
   const [api] = useState(() => createProjectRequestSender());
   const preserveDrafts = useRef(false);
   const [conflict, setConflict] = useState("");
@@ -21,13 +21,7 @@ export function useGeneralProjectsData(notify: Notice) {
   const canFollow = permissionSet.has("general_projects.follow");
   const canComment = permissionSet.has("general_projects.comment");
   const canReadCustomers = permissionSet.has("customers.view");
-  const [projects, setProjects] = useState<Project[]>([]);
-  const [meta, setMeta] = useState<List["meta"]>({ page: 1, pageSize: 10, total: 0, totalPages: 0 });
-  const [page, setPage] = useState(1);
-  const [search, setSearch] = useState("");
-  const [status, setStatus] = useState<Status | "">("");
-  const [scope, setScope] = useState<"ALL" | "MINE" | "FOLLOWING">("ALL");
-  const [selectedId, setSelectedId] = useState("");
+  const [selectedId, setSelectedId] = useState(projectId ?? "");
   const [detail, setDetail] = useState<Detail | null>(null);
   const detailRequestSequence = useRef(0);
   const [phases, setPhases] = useState<(PhaseList & { projectId: string }) | null>(null);
@@ -77,9 +71,7 @@ export function useGeneralProjectsData(notify: Notice) {
   const [memberId, setMemberId] = useState("");
   const [memberRole, setMemberRole] = useState<Role>("CONTRIBUTOR");
   const [reason, setReason] = useState("");
-  const [loading, setLoading] = useState(true);
   const [working, setWorking] = useState(false);
-  const [error, setError] = useState("");
 
   useOnChange(selectedId, () => {
     setPhases(null); setPhasePage(1); setSelectedPhaseId(""); setTasks(null);
@@ -92,20 +84,6 @@ export function useGeneralProjectsData(notify: Notice) {
     setDependencies(null); setDependencyPage(1); setPredecessorTaskId("");
   });
   useOnChange(selection, () => setConflict(""));
-
-  const load = useCallback(async () => {
-    setLoading(true);
-    try {
-      const query = new URLSearchParams({ page: String(page), pageSize: "10", scope });
-      if (search.trim()) query.set("search", search.trim());
-      if (status) query.set("status", status);
-      const result = await api<List>(`/general-projects?${query}`);
-      setProjects(result.data); setMeta(result.meta);
-      setSelectedId(current => result.data.some(project => project.id === current) ? current : result.data[0]?.id ?? "");
-      setError("");
-    } catch (cause) { setError(cause instanceof Error ? cause.message : t("generalProjects.loadingError")); }
-    finally { setLoading(false); }
-  }, [api, page, search, status, scope, t]);
 
   const loadDetail = useCallback(async () => {
     const sequence = ++detailRequestSequence.current;
@@ -180,7 +158,6 @@ export function useGeneralProjectsData(notify: Notice) {
     }
   }, [api, selectedId, commentPage, notify, t]);
 
-  useEffect(() => { void load(); }, [load]);
   useEffect(() => { void loadDetail(); }, [loadDetail]);
   useEffect(() => { preserveDrafts.current = false; }, [selection]);
   useEffect(() => { void loadPhases(); }, [loadPhases]);
@@ -278,7 +255,7 @@ export function useGeneralProjectsData(notify: Notice) {
   };
   const execute = async (work: () => Promise<unknown>, message: string) => {
     setWorking(true);
-    try { await work(); preserveDrafts.current = false; setConflict(""); await load(); await loadDetail(); await loadPhases(); await loadTasks();
+    try { await work(); preserveDrafts.current = false; setConflict(""); await loadDetail(); await loadPhases(); await loadTasks();
       await loadTaskAssignments(); await loadDependencies(); await loadComments(); notify(message); }
     catch (cause) {
       if (cause instanceof ApiError && cause.reason === "VERSION_CONFLICT") setConflict(cause.message);
@@ -289,8 +266,7 @@ export function useGeneralProjectsData(notify: Notice) {
 
   return {
     t, formatDateTime, canManage, canProgress, canFollow, canComment, canReadCustomers,
-    conflict, refreshConflict, working, setWorking, api, execute, load,
-    projects, meta, setPage, search, setSearch, status, setStatus, scope, setScope,
+    conflict, refreshConflict, working, setWorking, api, execute,
     selectedId, setSelectedId, detail,
     phases, setPhasePage, newPhaseTitle, setNewPhaseTitle, selectedPhaseId, setSelectedPhaseId,
     phaseDraft, setPhaseDraft,
@@ -304,7 +280,7 @@ export function useGeneralProjectsData(notify: Notice) {
     employeeOptions, customerOptions, selectEmployee, selectCustomer,
     newName, setNewName, newCustomerId, setNewCustomerId, newManagerId, setNewManagerId,
     editName, setEditName, editDescription, setEditDescription, editCustomerId, setEditCustomerId,
-    memberId, setMemberId, memberRole, setMemberRole, reason, setReason, loading, error,
+    memberId, setMemberId, memberRole, setMemberRole, reason, setReason,
   };
 }
 

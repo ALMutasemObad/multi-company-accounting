@@ -30,7 +30,7 @@ const workspaceScreens: Screen[] = [
   'pos',
   'customers',
   'crm',
-  'professionalProjects',
+  'projects',
   'humanResources',
   'employeeExpenses',
   'attendance',
@@ -391,7 +391,7 @@ for (const locale of ['ar', 'en', 'ur', 'hi'] as const) {
       await test.step(screen.name, async () => {
         await page.goto(screen.path);
         await waitForStableInterface(page, screen);
-        if (screen.name === 'professionalProjects') {
+        if (screen.name === 'projects') {
           await expect(page.locator('.professional-access-panel')).toBeVisible();
           await expect(page.locator('.professional-plan-panel')).toBeVisible();
           await expect(page.locator('.professional-task-row')).toHaveCount(2);

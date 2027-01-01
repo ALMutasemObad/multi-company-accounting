@@ -1,19 +1,24 @@
 import { useAuthorization } from "../authorization-context";
-import { Button, EmptyState, PageHeader, Pagination, Spinner, TableRegion } from "../ui";
-import type { Notice, Priority, Role, Status, TaskAssignment } from "./general-projects-shared";
+import { Button, PageHeader, Pagination } from "../ui";
+import type { Notice, Priority, Role, TaskAssignment } from "./general-projects-shared";
 import { createGeneralProjectActions } from "./general-project-actions";
 import { useGeneralProjectsData } from "./use-general-projects-data";
 
-export function GeneralProjectsPage({ notify }: { notify: Notice }) {
+type GeneralProjectPageProps = {
+  notify: Notice;
+  /** The project opened from the projects workspace; null while creating one. */
+  projectId: string | null;
+};
+
+export function GeneralProjectsPage({ notify, projectId }: GeneralProjectPageProps) {
   const { selectedCompany, user, permissionSet } = useAuthorization();
-  return <GeneralProjectsWorkspace key={JSON.stringify([user.id, selectedCompany?.id, [...permissionSet].sort()])} notify={notify} />;
+  return <GeneralProjectsWorkspace key={JSON.stringify([user.id, selectedCompany?.id, [...permissionSet].sort(), projectId])} notify={notify} projectId={projectId} />;
 }
 
-function GeneralProjectsWorkspace({ notify }: { notify: Notice }) {
-  const data = useGeneralProjectsData(notify);
+function GeneralProjectsWorkspace({ notify, projectId }: GeneralProjectPageProps) {
+  const data = useGeneralProjectsData(notify, projectId);
   const { t, formatDateTime, canManage, canProgress, canFollow, canComment, canReadCustomers,
-    conflict, refreshConflict, working, projects, meta, setPage, search, setSearch, status,
-    setStatus, scope, setScope, selectedId, setSelectedId, detail, phases, setPhasePage,
+    conflict, refreshConflict, working, selectedId, detail, phases, setPhasePage,
     newPhaseTitle, setNewPhaseTitle, selectedPhaseId, setSelectedPhaseId, phaseDraft, setPhaseDraft,
     tasks, setTaskPage, newTaskTitle, setNewTaskTitle, selectedTaskId, setSelectedTaskId, taskDraft,
     setTaskDraft, dependencies, setDependencyPage, taskOptions, taskOptionSearch,
@@ -24,7 +29,7 @@ function GeneralProjectsWorkspace({ notify }: { notify: Notice }) {
     customerOptions, selectEmployee, selectCustomer, newName, setNewName, newCustomerId,
     setNewCustomerId, newManagerId, setNewManagerId, editName, setEditName, editDescription,
     setEditDescription, editCustomerId, setEditCustomerId, memberId, setMemberId, memberRole,
-    setMemberRole, reason, setReason, loading, error, } = data;
+    setMemberRole, reason, setReason, } = data;
   const {
     create, assign, update, unassign, transition, transitions, phaseTransitions,
     createPhase, updatePhase, changePhase, createTask, updateTask, assignTaskMember,
@@ -33,9 +38,9 @@ function GeneralProjectsWorkspace({ notify }: { notify: Notice }) {
   } = createGeneralProjectActions({ ...data, notify });
 
   return <div className="page-content">
-    <PageHeader kicker={t("nav.generalProjects")} title={t("generalProjects.title")} description={t("generalProjects.description")} />
+    <PageHeader kicker={t("nav.projects")} title={t("generalProjects.title")} description={t("generalProjects.description")} />
     {conflict && <div role="alert">{conflict}<Button disabled={working} onClick={() => void refreshConflict()}>{t("common.retry")}</Button></div>}
-    {canManage && <section className="card">
+    {canManage && !selectedId && <section className="card">
       <h2>{t("generalProjects.new")}</h2>
       <form onSubmit={create} className="form-grid">
         <label>{t("generalProjects.name")}<input required maxLength={200} value={newName} onChange={event => setNewName(event.target.value)} /></label>
@@ -46,26 +51,6 @@ function GeneralProjectsWorkspace({ notify }: { notify: Notice }) {
         <Button type="submit" disabled={working || !newManagerId}>{t("generalProjects.create")}</Button>
       </form>
     </section>}
-    <section className="card">
-      <div className="form-grid">
-        <input aria-label={t("common.search")} value={search} onChange={event => { setPage(1); setSearch(event.target.value); }} />
-        <select aria-label={t("generalProjects.title")} value={status} onChange={event => { setPage(1); setStatus(event.target.value as Status | ""); }}>
-          <option value="">—</option>{(["DRAFT", "ACTIVE", "ON_HOLD", "COMPLETED", "CANCELLED"] as const).map(value => <option key={value} value={value}>{t(`generalProjects.status.${value}`)}</option>)}
-        </select>
-        <select aria-label={t("generalProjects.scope")} value={scope}
-          onChange={event => { setPage(1); setScope(event.target.value as typeof scope); }}>
-          {(["ALL", "MINE", "FOLLOWING"] as const).map(value => <option key={value} value={value}>
-            {t(`generalProjects.scope.${value}`)}</option>)}
-        </select>
-      </div>
-      {error && <p role="alert">{error}</p>}
-      {loading ? <Spinner /> : projects.length === 0 ? <EmptyState title={t("generalProjects.empty")} description={t("generalProjects.description")} /> : <TableRegion>
-        <table className="data-table"><thead><tr><th>{t("generalProjects.name")}</th><th>{t("generalProjects.customer")}</th><th>{t("generalProjects.role")}</th></tr></thead><tbody>
-          {projects.map(project => <tr key={project.id}><td><Button variant="ghost" onClick={() => setSelectedId(project.id)}>{project.code} · {project.nameAr}</Button></td><td>{project.customer?.nameAr ?? "—"}</td><td>{t(`generalProjects.status.${project.status}`)}</td></tr>)}
-        </tbody></table>
-      </TableRegion>}
-      <Pagination page={meta.page} totalPages={meta.totalPages} total={meta.total} onChange={setPage} />
-    </section>
     {detail && detail.project.id === selectedId && <section className="card">
       <h2>{detail.project.code} · {detail.project.nameAr}</h2>
       <p>{t(`generalProjects.status.${detail.project.status}`)} · {detail.project.description ?? ""}</p>
@@ -74,7 +59,7 @@ function GeneralProjectsWorkspace({ notify }: { notify: Notice }) {
         onClick={changeFollowing}>{detail.isFollowing ? t("generalProjects.unfollow") : t("generalProjects.follow")}</Button>}
       {canManage && transitions[detail.project.status].length > 0 && <form onSubmit={update} className="form-grid">
         <label>{t("generalProjects.name")}<input required maxLength={200} value={editName} onChange={event => setEditName(event.target.value)} /></label>
-        <label>{t("generalProjects.description")}<textarea maxLength={1000} value={editDescription} onChange={event => setEditDescription(event.target.value)} /></label>
+        <label>{t("generalProjects.projectDescription")}<textarea maxLength={1000} value={editDescription} onChange={event => setEditDescription(event.target.value)} /></label>
         {canReadCustomers && <label>{t("common.search")} — {t("generalProjects.customer")}<input type="search" maxLength={200} value={customerSearch} onChange={event => setCustomerSearch(event.target.value)} /></label>}
         <label>{t("generalProjects.customer")}<select disabled={!canReadCustomers} value={editCustomerId} onChange={event => selectCustomer(event.target.value, setEditCustomerId)}><option value="">—</option>{detail.project.customer && !customerOptions.some(customer => customer.id === detail.project.customer!.id) && <option value={detail.project.customer.id}>{detail.project.customer.code} · {detail.project.customer.nameAr}</option>}{customerOptions.map(customer => <option key={customer.id} value={customer.id}>{customer.code} · {customer.nameAr}</option>)}</select></label>
         <Button type="submit" disabled={working || !editName.trim()}>{t("common.save")}</Button>
