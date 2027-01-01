@@ -33,7 +33,7 @@ function GeneralProjectsWorkspace({ notify }: { notify: Notice }) {
   } = createGeneralProjectActions({ ...data, notify });
 
   return <div className="page-content">
-    <PageHeader kicker={t("nav.generalProjects")} title={t("generalProjects.title")} description={t("generalProjects.description")} />
+    <PageHeader kicker={t("nav.projects")} title={t("generalProjects.title")} description={t("generalProjects.description")} />
     {conflict && <div role="alert">{conflict}<Button disabled={working} onClick={() => void refreshConflict()}>{t("common.retry")}</Button></div>}
     {canManage && <section className="card">
       <h2>{t("generalProjects.new")}</h2>
