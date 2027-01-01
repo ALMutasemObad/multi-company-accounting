@@ -5915,6 +5915,9 @@ export const localeDictionary = {
   "salesOrders.availability.available": "उपलब्ध",
   "salesOrders.availability.short": "कमी",
   "salesOrders.availability.noWarehouse": "कुछ पंक्तियाँ स्टॉक वाली हैं पर ऑर्डर में गोदाम नहीं है, इसलिए उनकी उपलब्धता नहीं निकाली जा सकती। ऑर्डर के लिए गोदाम चुनें।",
+  "errors.END_OF_SERVICE_ESTIMATE_NOT_CONFIGURED": "इस सर्वर पर सेवा-समाप्ति अनुमान सेट नहीं है।",
+  "errors.INVALID_END_DATE": "इन विवरणों से अनुमान नहीं बन सका। समाप्ति तिथि और वेतन समझौता जाँचें।",
+  "errors.SERVICE_UNAVAILABLE": "यह सेवा अभी उपलब्ध नहीं है। बाद में फिर कोशिश करें।",
 } as const;
 
 const locale = { metadata: localeMetadata, dictionary: localeDictionary } satisfies LocaleDefinition;
