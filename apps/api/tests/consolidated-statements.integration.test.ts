@@ -26,7 +26,7 @@ describe.runIf(enabled)("ADR-121 consolidated statements on MariaDB", () => {
     const company = companies[index]!;
     const row = await prisma!.company.findUniqueOrThrow({ where: { id: company.id } });
     const document = await prisma!.accountingDocument.create({ data: {
-      branchId: await ensureHeadOfficeBranch(prisma!, company.id), companyId: company.id, fiscalPeriodId: company.periodId,
+      branchId: await prisma!.$transaction((tx) => ensureHeadOfficeBranch(tx, company.id)), companyId: company.id, fiscalPeriodId: company.periodId,
       documentType: "MANUAL_JOURNAL", documentNumber: `CS-${randomUUID().slice(0, 8)}`, documentDate: new Date(`${date}T00:00:00.000Z`),
       description: "قيد اختبار القوائم الموحدة", status: "POSTED", createdBy: userId, postedBy: userId, postedAt: new Date(),
     } });
