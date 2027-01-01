@@ -379,7 +379,7 @@ export function PosExperience({ notify, onOpenSetupTarget }: { notify: Notice; o
           const status = addItem({ id: item.inventoryItemId, label: `${item.code} — ${localizedReferenceName(item)} (${item.unitOfMeasure.code})`, description: localizedReferenceName(item) }, item);
           if (status === "line-limit" || status === "invalid-quantity") notify(t(status === "line-limit" ? "pos.barcode.lineLimit" : "pos.barcode.quantityInvalid", { count: 50 }), "error");
         }} />
-      </div><div className="panel pos-experience-basket-panel">
+      </div><div className={`panel pos-experience-basket-panel ${lines.length === 0 ? "is-empty" : lines.some((line) => Number(line.discountAmount) > 0) ? "has-discount" : "has-items"}`}>
         <PosCart reader={scopeGate.request} lines={lines} blocked={blocked} currencyCode={currencyCode} onChange={editLine} onRemove={removeLine} />
         <label><span>{t("pos.notes")}</span><textarea maxLength={1000} rows={2} value={context.notes} disabled={blocked} onChange={(event) => patchContext({ notes: event.target.value })} /></label>
         {pending > 0 && <p role="status">{t("pos.pendingBlocked")}</p>}{checkoutError && <p role="alert">{checkoutError}</p>}
