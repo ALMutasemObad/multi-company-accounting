@@ -28,6 +28,7 @@ vi.mock("react", async original => ({ ...await original<typeof import("react")>(
   },
   useRef: <T,>(value: T) => { const slot = hooks.cursor++; if (!(slot in hooks.cells)) hooks.cells[slot] = { current: value }; return hooks.cells[slot]; },
   useCallback: <T,>(callback: T) => callback,
+  useImperativeHandle: () => undefined,
   useMemo: <T,>(factory: () => T, dependencies: unknown[]) => {
     const slot = hooks.cursor++; const old = hooks.cells[slot] as { dependencies: unknown[]; value: T } | undefined;
     if (old && old.dependencies.length === dependencies.length && old.dependencies.every((value, index) => Object.is(value, dependencies[index]))) return old.value;
@@ -134,6 +135,9 @@ afterEach(() => { unmount(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 describe("POS one-screen layout (task 270)", () => {
   it("keeps secondary panels in a drawer that is closed by default, outside the checkout form", () => {
     expect(drawer().props.hidden).toBe(true);
+    expect(drawer().props.role).toBe("dialog");
+    expect(drawer().props["aria-modal"]).toBe("true");
+    expect(toggle().props["aria-haspopup"]).toBe("dialog");
     expect(toggle().props["aria-expanded"]).toBe(false);
     // History lives inside the drawer, not inside the checkout form.
     const inDrawer = collect(drawer().props.children as ReactNode);
@@ -154,6 +158,17 @@ describe("POS one-screen layout (task 270)", () => {
     (toggle().props.onClick as () => void)(); render();
     expect(drawer().props.hidden).toBe(false);
     expect(toggle().props["aria-expanded"]).toBe(true);
+    // Tab is trapped inside the modal drawer: from the last focusable it
+    // wraps to the first, and Shift+Tab from the first wraps to the last.
+    const first = { focus: vi.fn() }; const last = { focus: vi.fn() };
+    const drawerElement = { querySelectorAll: () => [first, last], contains: (node: unknown) => node === first || node === last };
+    const tab = (shiftKey: boolean) => (drawer().props.onKeyDown as (event: object) => void)(
+      { key: "Tab", shiftKey, preventDefault: vi.fn(), stopPropagation: () => undefined, currentTarget: drawerElement });
+    vi.stubGlobal("document", { activeElement: last, body: {} });
+    tab(false); expect(first.focus).toHaveBeenCalledOnce();
+    vi.stubGlobal("document", { activeElement: first, body: {} });
+    tab(true); expect(last.focus).toHaveBeenCalledOnce();
+    delete (globalThis as { document?: unknown }).document;
     let prevented = false;
     (drawer().props.onKeyDown as (event: object) => void)({ key: "Escape", preventDefault: () => { prevented = true; }, stopPropagation: () => undefined });
     render();
@@ -164,6 +179,7 @@ describe("POS one-screen layout (task 270)", () => {
 
   it("refocuses the scanner after adding an item and pays with Ctrl+Enter only when checkout is enabled", async () => {
     await prepareCart();
+    vi.mocked(scannerHandle.focus).mockClear();
     const requestSubmit = vi.fn(() => {
       (form().props.onSubmit as (event: object) => void)({ preventDefault: () => undefined });
     });
@@ -171,15 +187,56 @@ describe("POS one-screen layout (task 270)", () => {
     // Empty basket: the shortcut must not submit.
     keyDown()({ key: "Enter", ctrlKey: true, metaKey: false, preventDefault: () => undefined, currentTarget: { requestSubmit } });
     expect(requestSubmit).not.toHaveBeenCalled();
-    // Plain Enter is not the pay shortcut either.
-    catalog().onAdd(item); render();
+    // A touch/mouse tap adds the item without refocusing the scanner field
+    // (which would pop the on-screen keyboard); keyboard activation refocuses.
+    catalog().onAdd(item, "pointer"); render();
+    expect(scannerHandle.focus).not.toHaveBeenCalled();
+    catalog().onAdd(item, "keyboard"); render();
     expect(scannerHandle.focus).toHaveBeenCalled();
+    // Plain Enter is not the pay shortcut either.
     keyDown()({ key: "Enter", ctrlKey: false, metaKey: false, preventDefault: () => undefined, currentTarget: { requestSubmit } });
     expect(requestSubmit).not.toHaveBeenCalled();
+    // Ctrl+Enter from inside a dialog, or while the session wizard is open,
+    // must not complete the sale behind the dialog.
+    keyDown()({ key: "Enter", ctrlKey: true, metaKey: false, preventDefault: () => undefined,
+      target: { closest: (selector: string) => selector === '[role="dialog"]' ? {} : null }, currentTarget: { requestSubmit } });
+    expect(requestSubmit).not.toHaveBeenCalled();
+    const wizardToggle = elements().find((element) => element.props["aria-haspopup"] === "dialog"
+      && element.props["aria-controls"] !== "pos-secondary-drawer")!;
+    (wizardToggle.props.onClick as () => void)(); render();
+    keyDown()({ key: "Enter", ctrlKey: true, metaKey: false, preventDefault: () => undefined, target: null, currentTarget: { requestSubmit } });
+    expect(requestSubmit).not.toHaveBeenCalled();
+    const wizard = elements().find((element) => element.type === PosSessionWizard);
+    (wizard!.props.onClose as () => void)(); render();
     // Ctrl+Enter with a complete basket submits exactly one checkout.
-    keyDown()({ key: "Enter", ctrlKey: true, metaKey: false, preventDefault: () => undefined, currentTarget: { requestSubmit } });
+    keyDown()({ key: "Enter", ctrlKey: true, metaKey: false, preventDefault: () => undefined, target: null, currentTarget: { requestSubmit } });
     expect(requestSubmit).toHaveBeenCalledOnce();
     await settle();
     expect(transport.mock.calls.filter(([path]) => path === "/pos/checkouts")).toHaveLength(1);
+  });
+
+  it("scanner ignores Ctrl/Meta+Enter (the pay shortcut) and scans on plain Enter", async () => {
+    const reader = vi.fn(async () => ({ inventoryItem: { id: "55", code: "ITM-55", nameAr: "Item", nameEn: "Item",
+      unitOfMeasure: { id: "1", code: "EA" } } }));
+    const onResolved = vi.fn(() => "added" as const);
+    // Render the scanner alone on fresh hook slots.
+    hooks.cursor = 1000;
+    const renderScanner = (InventoryBarcodeScanner as unknown as {
+      render: (props: object, ref: null) => ReactElement }).render;
+    const scannerTree = renderScanner({ enabled: true, maxLines: 50, onResolved, reader }, null);
+    const input = collect(scannerTree).find((element) => element.type === "input")!;
+    const press = (modifiers: object) => {
+      const preventDefault = vi.fn();
+      (input.props.onKeyDown as (event: object) => void)(
+        { key: "Enter", ctrlKey: false, metaKey: false, ...modifiers, preventDefault, currentTarget: { value: "123456" } });
+      return preventDefault;
+    };
+    expect(press({ ctrlKey: true })).not.toHaveBeenCalled();
+    expect(press({ metaKey: true })).not.toHaveBeenCalled();
+    expect(reader).not.toHaveBeenCalled();
+    expect(press({})).toHaveBeenCalledOnce();
+    await settle();
+    expect(reader).toHaveBeenCalledOnce();
+    expect(onResolved).toHaveBeenCalledOnce();
   });
 });

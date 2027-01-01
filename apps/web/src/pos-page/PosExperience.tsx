@@ -316,7 +316,17 @@ export function PosExperience({ notify, onOpenSetupTarget }: { notify: Notice; o
     else if (typeof document !== "undefined") document.getElementById("pos-secondary-toggle")?.focus();
   }
   function secondaryKeyDown(event: KeyboardEvent) {
-    if (event.key === "Escape" && secondaryOpen) { event.preventDefault(); event.stopPropagation(); closeSecondary(); }
+    if (!secondaryOpen) return;
+    if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); closeSecondary(); return; }
+    // The drawer is a modal dialog: keep Tab cycling inside it.
+    if (event.key !== "Tab") return;
+    const focusable = event.currentTarget.querySelectorAll<HTMLElement>(
+      'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])');
+    if (focusable.length === 0) { event.preventDefault(); return; }
+    const first = focusable[0]!; const last = focusable[focusable.length - 1]!;
+    const active = typeof document !== "undefined" ? document.activeElement : null;
+    if (event.shiftKey && (active === first || !event.currentTarget.contains(active))) { event.preventDefault(); last.focus(); }
+    else if (!event.shiftKey && (active === last || !event.currentTarget.contains(active))) { event.preventDefault(); first.focus(); }
   }
 
   function focusScannerAfterUnlock() {
@@ -376,11 +386,15 @@ export function PosExperience({ notify, onOpenSetupTarget }: { notify: Notice; o
         {canCheckout && <Button type="button" variant="secondary" icon="settings" className="pos-experience-context-toggle"
           aria-haspopup="dialog" aria-expanded={sessionWizardOpen} onClick={() => setSessionWizardOpen(true)}>{t("pos.contextReview")}</Button>}
         {canHistory && <Button id="pos-secondary-toggle" type="button" variant="secondary" icon="history" className="pos-experience-context-toggle"
-          aria-expanded={secondaryOpen} aria-controls="pos-secondary-drawer"
+          aria-haspopup="dialog" aria-expanded={secondaryOpen} aria-controls="pos-secondary-drawer"
           onClick={() => secondaryOpen ? closeSecondary() : openSecondary()} onKeyDown={secondaryKeyDown}>{t("pos.secondaryPanels")}</Button>}
       </>} />
     {canCheckout && <form onSubmit={submit} className="pos-experience-form" onKeyDown={(event) => {
       // Keyboard-only cash sale: scan/search at the top, Ctrl+Enter to pay.
+      // Never pay from inside an open dialog (the session wizard renders
+      // inside this form) or while the secondary drawer is open.
+      const target = event.target as Element | null;
+      if (sessionWizardVisible || secondaryOpen || target?.closest?.('[role="dialog"]')) return;
       if (event.key === "Enter" && (event.ctrlKey || event.metaKey) && !checkoutDisabled) {
         event.preventDefault(); event.currentTarget.requestSubmit();
       }
@@ -413,11 +427,14 @@ export function PosExperience({ notify, onOpenSetupTarget }: { notify: Notice; o
         <fieldset disabled={blocked} className="pos-experience-scanner-guard">
           <InventoryBarcodeScanner ref={scanner} reader={scopeGate.request} enabled={canScan} blocked={blocked} autoFocus maxLines={50} onPendingChange={(count) => { if (mounted.current) { barcodePendingRef.current = count; setBarcodePending(count); syncCashierLock(); } }} onResolved={(resolved) => addItem({ id: resolved.inventoryItem.id, label: `${resolved.inventoryItem.code} — ${localizedReferenceName(resolved.inventoryItem)} (${resolved.inventoryItem.unitOfMeasure.code})`, description: localizedReferenceName(resolved.inventoryItem) })} />
         </fieldset>
-        <PosCatalog reader={catalogReader} enabled={canCatalog} blocked={blocked} mode={mode} onMode={(next) => { if (!canEdit()) return; setMode(next); savePosDisplayMode(user.id, selectedCompany?.id ?? "", next); }} onAdd={(item) => {
+        <PosCatalog reader={catalogReader} enabled={canCatalog} blocked={blocked} mode={mode} onMode={(next) => { if (!canEdit()) return; setMode(next); savePosDisplayMode(user.id, selectedCompany?.id ?? "", next); }} onAdd={(item, source) => {
           if (!canEdit()) return;
           const status = addItem({ id: item.inventoryItemId, label: `${item.code} — ${localizedReferenceName(item)} (${item.unitOfMeasure.code})`, description: localizedReferenceName(item) }, item);
           if (status === "line-limit" || status === "invalid-quantity") notify(t(status === "line-limit" ? "pos.barcode.lineLimit" : "pos.barcode.quantityInvalid", { count: 50 }), "error");
-          else refocusScanner();
+          // Refocus the scanner only for keyboard/scanner flow: after a
+          // touch/mouse tap, focusing the text field would pop the
+          // on-screen keyboard over the selling screen.
+          else if (source === "keyboard") refocusScanner();
         }} />
       </div><div className="panel pos-experience-basket-panel">
         <PosCart reader={scopeGate.request} lines={lines} blocked={blocked} currencyCode={currencyCode} onChange={editLine} onRemove={removeLine} />
@@ -436,6 +453,7 @@ export function PosExperience({ notify, onOpenSetupTarget }: { notify: Notice; o
     {canHistory && <>
       {secondaryOpen && <div className="pos-secondary-backdrop" aria-hidden="true" onClick={closeSecondary} />}
       <aside id="pos-secondary-drawer" className="pos-secondary-drawer" hidden={!secondaryOpen}
+        role="dialog" aria-modal="true"
         aria-label={t("pos.secondaryPanels")} onKeyDown={secondaryKeyDown}>
         <div className="pos-secondary-drawer-header">
           <h2>{t("pos.secondaryPanels")}</h2>
