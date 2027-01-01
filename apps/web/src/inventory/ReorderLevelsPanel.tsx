@@ -47,6 +47,8 @@ export function ReorderLevelsPanel({ notify }: { notify: (message: string, tone?
   const [report, setReport] = useState<Report | null>(null);
   const [warehouseId, setWarehouseId] = useState("");
   const [search, setSearch] = useState("");
+  // What the report and the list of levels ask for: one request each when typing pauses.
+  const [term, setTerm] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [formWarehouseId, setFormWarehouseId] = useState("");
@@ -58,12 +60,16 @@ export function ReorderLevelsPanel({ notify }: { notify: (message: string, tone?
   const [levelsRevision, setLevelsRevision] = useState(0);
   const requestAttempt = useRef<{ warehouseId: string; body: string; key: string } | null>(null);
 
+  useEffect(() => {
+    const timer = setTimeout(() => setTerm(search.trim()), 250);
+    return () => clearTimeout(timer);
+  }, [search]);
   const query = useCallback(
     () => new URLSearchParams({
       ...(warehouseId ? { warehouseId } : {}),
-      ...(search.trim() ? { search: search.trim() } : {}),
+      ...(term ? { search: term } : {}),
     }),
-    [search, warehouseId],
+    [term, warehouseId],
   );
   const fetchReport = useCallback(() => api<Report>(`/inventory-reorder-report?${query()}`), [query]);
   const load = useCallback(async () => {
@@ -150,7 +156,7 @@ export function ReorderLevelsPanel({ notify }: { notify: (message: string, tone?
   // ADR-106: a request is for one warehouse and takes all its short items, so a
   // text filter would show fewer rows than the request asks for.
   const requestWarehouseId = warehouseId || (report?.totals.warehouseCount === 1 ? report.rows[0]!.warehouse.id : "");
-  const requestable = Boolean(report?.rows.length && requestWarehouseId && !search.trim());
+  const requestable = Boolean(report?.rows.length && requestWarehouseId && !search.trim() && !term);
   const createRequest = async () => {
     // A retry after a lost answer sends the same body and key, so it cannot create a second request.
     if (requestAttempt.current?.warehouseId !== requestWarehouseId) {
@@ -198,7 +204,7 @@ export function ReorderLevelsPanel({ notify }: { notify: (message: string, tone?
     {canRequest && !loading && Boolean(report?.rows.length) && !requestable && <p>{copy.createRequestHint}</p>}
     <AutoReorderSettings notify={notify} />
     <div className="toolbar treasury-filters inventory-catalog-toolbar">
-      <input aria-label={copy.search} placeholder={copy.search} value={search} onChange={(event) => setSearch(event.target.value)} />
+      <input aria-label={copy.search} placeholder={copy.search} maxLength={200} value={search} onChange={(event) => setSearch(event.target.value)} />
       <ReferenceCombobox<Warehouse> endpoint="/warehouses?active=true" value={warehouseId} onChange={(warehouse) => setWarehouseId(warehouse?.id ?? "")} optionLabel={referenceLabel} placeholder={copy.allWarehouses} searchLabel={copy.warehouseFilter} optionalLabel={copy.allWarehouses} />
     </div>
     {canManage && <form className="toolbar treasury-filters inventory-catalog-toolbar" onSubmit={(event) => void submit(event)}>
@@ -244,6 +250,6 @@ export function ReorderLevelsPanel({ notify }: { notify: (message: string, tone?
               </table>
             </div>}
         </>}
-    <ReorderLevelsList warehouseId={warehouseId} search={search} revision={levelsRevision} onClear={canManage ? clear : undefined} />
+    <ReorderLevelsList warehouseId={warehouseId} search={term} revision={levelsRevision} onClear={canManage ? clear : undefined} />
   </>;
 }

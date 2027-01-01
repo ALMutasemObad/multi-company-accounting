@@ -30,7 +30,7 @@ export function ReorderLevelsList({ warehouseId, search, revision, onClear }: {
   const copy = localizedCopyFor(inventoryReorderLevelsCopy, locale, "ar");
   const [page, setPage] = useState(1);
   const [attempt, setAttempt] = useState(0);
-  const [result, setResult] = useState<ListResponse<ReorderLevel> | null>(null);
+  const [result, setResult] = useState<(ListResponse<ReorderLevel> & { filtered: boolean }) | null>(null);
   const [error, setError] = useState("");
   const [clearing, setClearing] = useState("");
   const term = search.trim();
@@ -49,7 +49,7 @@ export function ReorderLevelsList({ warehouseId, search, revision, onClear }: {
         if (controller.signal.aborted) return;
         // Clearing the only level on the last page leaves that page empty.
         if (!next.data.length && page > 1) { setPage(Math.max(1, Math.min(page - 1, next.meta.totalPages))); return; }
-        setResult(next);
+        setResult({ ...next, filtered: Boolean(warehouseId || term) });
         setError("");
       })
       .catch((cause: unknown) => {
@@ -71,7 +71,7 @@ export function ReorderLevelsList({ warehouseId, search, revision, onClear }: {
       : !result
         ? <Spinner label={copy.loading} />
         : !result.data.length
-          ? <EmptyState title={copy.listEmpty} description={copy.listDescription} />
+          ? <EmptyState title={result.filtered ? copy.listNoMatch : copy.listEmpty} description={copy.listDescription} />
           : <>
             <TableRegion label={copy.listTitle}>
               <table className="data-table">

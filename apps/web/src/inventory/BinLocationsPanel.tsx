@@ -88,12 +88,13 @@ export function BinLocationsPanel({ notify }: { notify: (message: string, tone?:
       notify(copy.invalid, "error");
       return;
     }
+    const sent = formItems;
     setSaving(true);
     try {
       const result = await api<BulkResult>("/inventory-bin-locations", {
         method: "POST",
         body: JSON.stringify({
-          rows: formItems.map(({ id: inventoryItemId }) => ({
+          rows: sent.map(({ id: inventoryItemId }) => ({
             warehouseId: formWarehouseId,
             inventoryItemId,
             location: location.trim() === "" ? null : location.trim(),
@@ -108,8 +109,9 @@ export function BinLocationsPanel({ notify }: { notify: (message: string, tone?:
           .replace("{total}", String(result.totals.total)),
         result.totals.failed ? "error" : "success",
       );
-      // Only what failed stays chosen, so a retry does not repeat the rest.
-      setFormItems((current) => current.filter((_, index) => result.results[index]?.status === "ERROR"));
+      // Only what was saved leaves the list: a retry does not repeat it, and an item chosen meanwhile stays.
+      const saved = new Set(sent.filter((_, index) => result.results[index]?.status === "SET").map(({ id }) => id));
+      setFormItems((current) => current.filter(({ id }) => !saved.has(id)));
       await load();
     } catch (cause) {
       notify(cause instanceof Error ? cause.message : copy.loadError, "error");

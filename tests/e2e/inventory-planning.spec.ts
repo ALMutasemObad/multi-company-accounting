@@ -65,6 +65,9 @@ async function mockApi(page: Page) {
     mutations: [] as string[],
     bodies: {} as Record<string, unknown>,
     binBodies: [] as unknown[],
+    /** Item ids the server refuses, and a wait before it answers. */
+    binRefused: [] as string[],
+    binAnswer: Promise.resolve(),
     requestKeys: [] as string[],
     levels: [] as Array<Record<string, unknown> & { id: string }>,
     levelQueries: [] as string[],
@@ -170,9 +173,11 @@ async function mockApi(page: Page) {
       state.levelQueries.push(url.search);
       const pageNumber = Number(url.searchParams.get("page"));
       const pageSize = Number(url.searchParams.get("pageSize"));
+      const term = url.searchParams.get("search") ?? "";
+      const found = state.levels.filter((value) => JSON.stringify(value).includes(term));
       return json({
-        data: state.levels.slice((pageNumber - 1) * pageSize, pageNumber * pageSize),
-        meta: { page: pageNumber, pageSize, total: state.levels.length, totalPages: Math.ceil(state.levels.length / pageSize) },
+        data: found.slice((pageNumber - 1) * pageSize, pageNumber * pageSize),
+        meta: { page: pageNumber, pageSize, total: found.length, totalPages: Math.ceil(found.length / pageSize) },
       });
     }
     if (path.startsWith("/inventory-reorder-levels/42/") && method === "DELETE") {
@@ -200,10 +205,12 @@ async function mockApi(page: Page) {
     if (path === "/inventory-bin-locations" && method === "POST") {
       const body = request.postDataJSON() as { rows: Array<{ warehouseId: string; inventoryItemId: string; location: string | null; shelf: string | null }> };
       state.binBodies.push(body);
-      for (const row of body.rows) state.bins.set(row.inventoryItemId, { location: row.location, shelf: row.shelf });
+      await state.binAnswer;
+      const refused = body.rows.filter((row) => state.binRefused.includes(row.inventoryItemId));
+      for (const row of body.rows) if (!refused.includes(row)) state.bins.set(row.inventoryItemId, { location: row.location, shelf: row.shelf });
       return json({
-        results: body.rows.map(() => ({ status: "SET", reason: null })),
-        totals: { total: body.rows.length, succeeded: body.rows.length, failed: 0 },
+        results: body.rows.map((row) => refused.includes(row) ? { status: "ERROR", reason: "INVENTORY_ITEM_INACTIVE" } : { status: "SET", reason: null }),
+        totals: { total: body.rows.length, succeeded: body.rows.length - refused.length, failed: refused.length },
       });
     }
     if (path === "/inventory-bin-locations") {
@@ -322,8 +329,44 @@ test("lists every configured level and clears one whose stock is above it", asyn
   await expect(levels.locator("tbody tr")).toHaveCount(25);
   await expect(levels).not.toContainText("Stocked item 26");
 
-  await page.getByLabel("Search by item or warehouse").fill("LEVEL");
-  await expect.poll(() => state.levelQueries.at(-1)).toBe("?page=1&pageSize=25&search=LEVEL");
+  // Typing asks once, when it pauses.
+  const search = page.getByLabel("Search by item or warehouse");
+  const asked = state.levelQueries.length;
+  await search.pressSequentially("LEVEL", { delay: 20 });
+  await expect.poll(() => state.levelQueries.slice(asked)).toEqual(["?page=1&pageSize=25&search=LEVEL"]);
+  await expect(search).toHaveAttribute("maxlength", "200");
+
+  // An empty result under a filter does not claim that nothing is configured.
+  await search.fill("NOTHING");
+  await expect(page.getByText("No levels match the search or warehouse filter.")).toBeVisible();
+  await expect(page.getByText("No levels are configured.")).toHaveCount(0);
+  state.levels = [];
+  await search.fill("");
+  await expect(page.getByText("No levels are configured.")).toBeVisible();
+});
+
+test("keeps refused items and items chosen while a bin location is being saved", async ({ page }) => {
+  const state = await mockApi(page);
+  let answer = () => {};
+  state.binAnswer = new Promise<void>((resolve) => { answer = resolve; });
+  state.binRefused = [items[1]!.id];
+  await page.goto("/#inventory");
+  await page.getByRole("button", { name: "More", exact: true }).click();
+  await page.getByRole("tab", { name: "Bin locations" }).click();
+  await pick(page, "Warehouse", warehouse.code);
+  await pick(page, "Items (choose one or more)", items[0]!.code);
+  await pick(page, "Items (choose one or more)", items[1]!.code);
+  await page.getByLabel("Location (optional)").fill("Aisle 3");
+  await page.getByRole("button", { name: "Apply to selected items" }).click();
+  await expect.poll(() => state.binBodies.length).toBe(1);
+
+  await pick(page, "Items (choose one or more)", items[2]!.code);
+  answer();
+  await expect(page.getByText("1 succeeded and 1 failed of 2.")).toBeVisible();
+  const chosen = page.getByRole("list", { name: "Chosen items" }).getByRole("listitem");
+  await expect(chosen).toHaveCount(2);
+  await expect(chosen.nth(0)).toContainText(items[1]!.code);
+  await expect(chosen.nth(1)).toContainText(items[2]!.code);
 });
 
 test("sets bin locations and sees a new count session order its lines by location and shelf", async ({ page }) => {
