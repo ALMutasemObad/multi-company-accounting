@@ -17,7 +17,7 @@ async function openWorkspace(page: Page, modules: readonly PlatformModuleCode[],
 const newProject = (page: Page) => page.getByRole("button", { name: "New project", exact: true });
 const question = (page: Page) => page.getByRole("dialog", { name: "What kind of project?" });
 const internalForm = (page: Page) => page.locator("section.card").filter({ has: page.getByRole("heading", { name: "New project" }) });
-const clientForm = (page: Page) => page.getByRole("dialog", { name: "Create professional project" });
+const clientForm = (page: Page) => page.getByRole("dialog", { name: "Create client project" });
 
 test("new project asks for the type when both can be created", async ({ page }) => {
   await openWorkspace(page, [internal.module, client.module], [...internal.permissions, ...client.permissions]);

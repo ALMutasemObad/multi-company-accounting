@@ -115,4 +115,4 @@
 و[جرد المخزون](inventory-count-ar.md)،
 و[الأصول الثابتة](fixed-assets-ar.md)،
 و[دليل الحسابات والإقفال المالي](accounts-and-fiscal-close-ar.md)،
-و[المشاريع المهنية](professional-projects-ar.md).
+و[مشاريع العملاء](professional-projects-ar.md).

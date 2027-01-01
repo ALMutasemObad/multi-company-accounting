@@ -225,7 +225,7 @@ test("creates a conflict check, reviews candidate matches, clears it, and links 
   await page.goto("/#professionalProjects");
   await expect(page.getByRole("heading", { name: "Project management" })).toBeVisible();
   await page.getByRole("button", { name: "Conflict-of-interest checks" }).click();
-  await expect(page.getByRole("heading", { name: "Professional projects and matters" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Client projects and matters" })).toBeVisible();
   await expect(page.getByText(e2eCompany.name).first()).toBeVisible();
 
   // 1. Open the conflict-check panel and create a check: client, adverse
@@ -294,7 +294,7 @@ test("creates a conflict check, reviews candidate matches, clears it, and links 
   // 5. A cleared check the server now reports as expired shows the
   // translated CONFLICT_CHECK_EXPIRED message, not a generic error.
   await page.getByRole("button", { name: "New project or matter" }).first().click();
-  const matterDialog = page.getByRole("dialog", { name: "Create professional project" });
+  const matterDialog = page.getByRole("dialog", { name: "Create client project" });
   await matterDialog.getByLabel("Customer").selectOption(customer.id);
   await matterDialog.getByLabel("Arabic name").fill("قضية قانونية تجريبية");
   await matterDialog.getByLabel("English name").fill("Example legal matter");
@@ -317,7 +317,7 @@ test("creates a conflict check, reviews candidate matches, clears it, and links 
 
   // 4b. A legal matter sends the cleared check id.
   await page.getByRole("button", { name: "New project or matter" }).first().click();
-  const legalDialog = page.getByRole("dialog", { name: "Create professional project" });
+  const legalDialog = page.getByRole("dialog", { name: "Create client project" });
   await legalDialog.getByLabel("Customer").selectOption(customer.id);
   await legalDialog.getByLabel("Arabic name").fill("قضية قانونية تجريبية");
   await legalDialog.getByLabel("English name").fill("Example legal matter");

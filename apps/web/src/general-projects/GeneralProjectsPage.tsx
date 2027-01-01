@@ -59,7 +59,7 @@ function GeneralProjectsWorkspace({ notify, projectId }: GeneralProjectPageProps
         onClick={changeFollowing}>{detail.isFollowing ? t("generalProjects.unfollow") : t("generalProjects.follow")}</Button>}
       {canManage && transitions[detail.project.status].length > 0 && <form onSubmit={update} className="form-grid">
         <label>{t("generalProjects.name")}<input required maxLength={200} value={editName} onChange={event => setEditName(event.target.value)} /></label>
-        <label>{t("generalProjects.description")}<textarea maxLength={1000} value={editDescription} onChange={event => setEditDescription(event.target.value)} /></label>
+        <label>{t("generalProjects.projectDescription")}<textarea maxLength={1000} value={editDescription} onChange={event => setEditDescription(event.target.value)} /></label>
         {canReadCustomers && <label>{t("common.search")} — {t("generalProjects.customer")}<input type="search" maxLength={200} value={customerSearch} onChange={event => setCustomerSearch(event.target.value)} /></label>}
         <label>{t("generalProjects.customer")}<select disabled={!canReadCustomers} value={editCustomerId} onChange={event => selectCustomer(event.target.value, setEditCustomerId)}><option value="">—</option>{detail.project.customer && !customerOptions.some(customer => customer.id === detail.project.customer!.id) && <option value={detail.project.customer.id}>{detail.project.customer.code} · {detail.project.customer.nameAr}</option>}{customerOptions.map(customer => <option key={customer.id} value={customer.id}>{customer.code} · {customer.nameAr}</option>)}</select></label>
         <Button type="submit" disabled={working || !editName.trim()}>{t("common.save")}</Button>

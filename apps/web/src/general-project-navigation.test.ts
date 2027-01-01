@@ -3,7 +3,10 @@ import { createProjectRequestSender } from "./GeneralProjectsPage";
 import { api, ApiError } from "./api";
 import { isNavigationItemVisible, navigationItems, resolveAuthorizedView, visibleProjectKinds } from "./app-navigation";
 import { authorizedPageRoute, pageRouteHash, parsePageRoute, replacementForLegacyLink } from "./page-section-navigation";
-import { arGeneralProjects } from "./i18n/locales/general-projects";
+import { localeDictionary as ar } from "./i18n/locales/ar.locale";
+import { localeDictionary as en } from "./i18n/locales/en.locale";
+import { localeDictionary as hi } from "./i18n/locales/hi.locale";
+import { localeDictionary as ur } from "./i18n/locales/ur.locale";
 
 const item = navigationItems.find(entry => entry.view === "projects")!;
 const access = (modules: string[], permissions: string[]) => ({
@@ -44,7 +47,6 @@ describe("one projects workspace (ADR-182)", () => {
   it("shows a single projects entry beside the service catalog", () => {
     expect(item.label).toBe("nav.projects");
     expect(navigationItems.filter(entry => entry.group === "projects").map(entry => entry.view)).toEqual(["services", "projects"]);
-    expect(Object.values(arGeneralProjects).join(" ")).not.toMatch(/مهن/);
   });
 
   it("opens for either type and lists only the types the company and user have", () => {
@@ -86,5 +88,17 @@ describe("one projects workspace (ADR-182)", () => {
     expect(authorizedPageRoute(parsePageRoute("#generalProjects"), clientOnly)).toEqual({ view: "projects" });
     expect(authorizedPageRoute(parsePageRoute("#generalProjects"), access([], []))).toEqual({ view: "home" });
     expect(parsePageRoute("#projects?section=unknown")).toEqual({ view: "projects" });
+  });
+
+  it("leaves neither former project name in any interface text", () => {
+    const former = [
+      [ar, /(?:ال)?(?:مشاريع|مشروع)(?: والقضايا)? (?:ال)?(?:مهني|عام)/u],
+      [en, /(?:professional|general) projects?/iu],
+      [ur, /(?:پیشہ ورانہ|عمومی) منصوب/u],
+      [hi, /(?:पेशेवर|सामान्य) परियोजना/u],
+    ] as const;
+    for (const [dictionary, name] of former) {
+      expect(Object.entries(dictionary).filter(([, text]) => name.test(text))).toEqual([]);
+    }
   });
 });
