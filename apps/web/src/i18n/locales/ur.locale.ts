@@ -1231,6 +1231,8 @@ export const localeDictionary = {
   "pos.removeLine": "سطر حذف کریں",
   "pos.notes": "نوٹس",
   "pos.checkout": "فروخت اور وصولی مکمل کریں",
+  "pos.secondaryPanels": "تاریخ، شفٹ اور واپسی",
+  "pos.checkoutShortcut": "چیک آؤٹ شارٹ کٹ: Ctrl+Enter",
   "pos.checkingOut": "فروخت مکمل کی جا رہی ہے…",
   "pos.completed": "نقد فروخت کامیابی سے مکمل ہوئی۔",
   "pos.loadError": "POS فروخت لوڈ نہیں ہو سکی۔",

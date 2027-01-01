@@ -14,7 +14,11 @@ function SafeProductImage({ src, size }: { src?: string | null; size: number }) 
 
 export function PosCatalog({ enabled, blocked, mode, onMode, onAdd, reader = posCatalogReader }: {
   enabled: boolean; blocked: boolean; mode: PosDisplayMode;
-  onMode: (mode: PosDisplayMode) => void; onAdd: (item: PosCatalogItem) => void;
+  onMode: (mode: PosDisplayMode) => void;
+  // "keyboard" when activated with Enter/Space (click detail 0), "pointer"
+  // for mouse/touch taps, so the caller can refocus the scanner only for
+  // keyboard flow and never pop the on-screen keyboard after a tap.
+  onAdd: (item: PosCatalogItem, source?: "keyboard" | "pointer") => void;
   reader?: typeof posCatalogReader | undefined;
 }) {
   const { t } = useI18n();
@@ -61,7 +65,7 @@ export function PosCatalog({ enabled, blocked, mode, onMode, onAdd, reader = pos
       : error ? <div role="alert"><p>{t("pos.catalogError")}</p><Button type="button" variant="secondary" onClick={() => setRevision((value) => value + 1)}>{t("common.retry")}</Button></div>
       : <><div className={`pos-experience-products ${mode}`} aria-live="polite">
         {items.length === 0 ? <p>{t("pos.catalogEmpty")}</p> : items.map((item) => <button key={item.inventoryItemId} type="button"
-          className="pos-experience-product" disabled={blocked || !item.isActive || !item.unitOfMeasure.isActive} onClick={() => onAdd(item)}>
+          className="pos-experience-product" disabled={blocked || !item.isActive || !item.unitOfMeasure.isActive} onClick={(event) => onAdd(item, event.detail === 0 ? "keyboard" : "pointer")}>
           <span className="pos-product-thumbnail"><SafeProductImage src={item.image?.thumbnailUrl} size={96} /></span>
           <span className="pos-experience-product-name"><strong>{localizedReferenceName(item)}</strong><span>{item.code} · {item.unitOfMeasure.code}</span></span>
           <span className="pos-experience-product-price">{item.isReady && item.sellingProfile ? <><bdi>{posMoneyText(item.sellingProfile.unitPrice)}</bdi> <bdi>{item.sellingProfile.currencyCode}</bdi></> : t("pos.needsSetup")}</span>

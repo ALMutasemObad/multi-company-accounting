@@ -194,7 +194,8 @@ test("POS return submits once and keeps the reviewed cashier session", async ({ 
   await wizard.getByRole("button", { name: "Enable selling session" }).click();
   await expect(wizard).toBeHidden();
 
-  // 2. Open the sale from recent history and fill a valid partial return.
+  // 2. Open the sale from recent history (in the secondary drawer) and fill a valid partial return.
+  await page.getByRole("button", { name: "History, shift and returns", exact: true }).click();
   const history = page.locator(".pos-experience-history");
   await history.locator("summary").click();
   const saleRow = history.locator("tbody tr").filter({ hasText: "SI-E2E-122" });

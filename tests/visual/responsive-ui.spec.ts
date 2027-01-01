@@ -271,6 +271,8 @@ async function auditCurrentInterface(page: Page, locale: Locale, label: string) 
     await dialog.getByRole('button', { name: posCopy[locale]['pos.sessionClose'], exact: true }).click();
     await expect(dialog).toBeHidden();
     const history = page.locator('.pos-experience-history');
+    await expect(history).toBeHidden();
+    await page.getByRole('button', { name: posCopy[locale]['pos.secondaryPanels'], exact: true }).click();
     await expect(history).toBeVisible();
     await history.locator('summary').click();
     await expect(history.getByText(posCopy[locale]['pos.emptyDescription'], { exact: true })).toBeVisible();

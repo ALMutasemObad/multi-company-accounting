@@ -234,7 +234,9 @@ export const InventoryBarcodeScanner = forwardRef<
           setFeedback(null);
         }}
         onKeyDown={(event) => {
-          if (event.key === "Enter") {
+          // Ctrl/Meta+Enter is the POS pay shortcut, not a scan: never
+          // enqueue the field's contents when a modifier is held.
+          if (event.key === "Enter" && !event.ctrlKey && !event.metaKey) {
             event.preventDefault();
             enqueue(event.currentTarget.value);
           }
