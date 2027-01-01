@@ -8,6 +8,7 @@ import { PayrollService } from "../src/payroll/payroll-service.js";
 import { PayrollVault } from "../src/payroll/payroll-vault.js";
 import { ApprovalService } from "../src/approvals/approval-service.js";
 import { PayrollApprovalAdapter } from "../src/payroll/payroll-approval-adapter.js";
+import { grantApprovalDecider, subscribedApprovalEligibility } from "./helpers/approval-eligibility.js";
 
 const enabled = process.env.RUN_DB_TESTS === "true" && Boolean(process.env.DATABASE_URL);
 const db = enabled ? createDatabase(process.env.DATABASE_URL!) : null;
@@ -33,12 +34,8 @@ describe.runIf(enabled)("private payroll persistence", () => {
       const company = await db!.company.create({ data: { organizationId, baseCurrencyId: currency.id, name: `IT-PAYROLL-${index}-${key()}`, timezone: "Asia/Riyadh" } });
       companies.push(company.id);
       await db!.userCompany.createMany({ data: [{ companyId: company.id, userId: ownerId }, { companyId: company.id, userId: preparerId }] });
-    // ADR-052: the service verifies decision eligibility, so the decider
-    // needs approvals.decide in this company, not membership alone.
-    const deciderRole = await db!.role.create({ data: { companyId: company.id, code: `IT-PAYROLL-DECIDER-${key()}`, nameAr: "معتمد اختبار" } });
-    const decidePermission = await db!.permission.findUniqueOrThrow({ where: { code: "approvals.decide" } });
-    await db!.rolePermission.create({ data: { roleId: deciderRole.id, permissionId: decidePermission.id } });
-    await db!.userCompanyRole.create({ data: { userId: ownerId, companyId: company.id, roleId: deciderRole.id } });
+      // ADR-052: the service itself checks who may decide.
+      for (const userId of [ownerId, preparerId]) await grantApprovalDecider(db!, { companyId: company.id, userId, code: `IT-PAYROLL-DECIDER-${userId}` });
     }
     employeeId = (await db!.employee.create({ data: { companyId: companies[0]!, employeeNumber: "EMP-TEST", nameAr: "موظف اختبار رواتب",
       employmentType: "FULL_TIME", hireDate: new Date("2026-01-01"), createdById: ownerId, updatedById: ownerId } })).publicId;
@@ -46,7 +43,7 @@ describe.runIf(enabled)("private payroll persistence", () => {
       new PayrollVault("test", { test: Buffer.alloc(32, 3).toString("base64") }, "test"));
     const unused = { request: async () => { throw new Error("unused subject"); }, approve: async () => { throw new Error("unused subject"); }, reject: async () => { throw new Error("unused subject"); } };
     approvals = new ApprovalService(db!, { FINANCIAL_CLOSE_RUN: unused, PROFESSIONAL_TIMESHEET: unused,
-      EMPLOYEE_EXPENSE_CLAIM: unused, PAYROLL_RUN: new PayrollApprovalAdapter(service) });
+      EMPLOYEE_EXPENSE_CLAIM: unused, PAYROLL_RUN: new PayrollApprovalAdapter(service) }, subscribedApprovalEligibility());
   });
   afterAll(async () => {
     if (!db) return;

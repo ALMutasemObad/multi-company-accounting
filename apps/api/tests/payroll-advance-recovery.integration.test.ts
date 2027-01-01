@@ -19,6 +19,7 @@ import { PayrollService } from "../src/payroll/payroll-service.js";
 import { PayrollVault } from "../src/payroll/payroll-vault.js";
 import { EmployeeAdvanceCashAdapter } from "../src/treasury/employee-advance-cash-adapter.js";
 import { PayrollOwnerAdapter } from "../src/users/payroll-owner-adapter.js";
+import { grantApprovalDecider, subscribedApprovalEligibility } from "./helpers/approval-eligibility.js";
 
 const enabled = process.env.RUN_DB_TESTS === "true" && Boolean(process.env.DATABASE_URL);
 const db = enabled ? createDatabase(process.env.DATABASE_URL!) : null;
@@ -43,12 +44,8 @@ describe.runIf(enabled)("ADR-109 advances recovered through payroll", () => {
     companyId = (await db!.company.create({ data: { organizationId, baseCurrencyId: sar.id, name: `${NAME}-${key()}`, timezone: "Asia/Riyadh" } })).id;
     await db!.companyCurrency.create({ data: { companyId, currencyId: sar.id, isActive: true } });
     await db!.userCompany.createMany({ data: [ownerId, preparerId].map((userId) => ({ companyId, userId })) });
-    // ADR-052: the service verifies decision eligibility, so the decider
-    // needs approvals.decide in this company, not membership alone.
-    const deciderRole = await db!.role.create({ data: { companyId: companyId, code: `IT-ADR109-DECIDER-${key()}`, nameAr: "معتمد اختبار" } });
-    const decidePermission = await db!.permission.findUniqueOrThrow({ where: { code: "approvals.decide" } });
-    await db!.rolePermission.create({ data: { roleId: deciderRole.id, permissionId: decidePermission.id } });
-    await db!.userCompanyRole.create({ data: { userId: ownerId, companyId: companyId, roleId: deciderRole.id } });
+    // ADR-052: the service itself checks who may decide.
+    await grantApprovalDecider(db!, { companyId, userId: ownerId, code: `IT-ADR109-DECIDER-${key()}` });
     const branchId = await db!.$transaction((tx) => ensureHeadOfficeBranch(tx, companyId));
     const types = Object.fromEntries((await db!.accountType.findMany()).map((type) => [type.code, type.id]));
     for (const [code, type, name, mappingKey] of [
@@ -74,7 +71,7 @@ describe.runIf(enabled)("ADR-109 advances recovered through payroll", () => {
       new PayrollVault("test", { test: Buffer.alloc(32, 7).toString("base64") }, "test"),
       { accruals, payments: {} as SourcePaymentDraftPort, advances: new PayrollAdvanceAdapter(advances) });
     const unused = {} as ApprovalSubjectPort;
-    approvals = new ApprovalService(db!, { FINANCIAL_CLOSE_RUN: unused, PROFESSIONAL_TIMESHEET: unused, EMPLOYEE_EXPENSE_CLAIM: unused, PAYROLL_RUN: new PayrollApprovalAdapter(payroll) });
+    approvals = new ApprovalService(db!, { FINANCIAL_CLOSE_RUN: unused, PROFESSIONAL_TIMESHEET: unused, EMPLOYEE_EXPENSE_CLAIM: unused, PAYROLL_RUN: new PayrollApprovalAdapter(payroll) }, subscribedApprovalEligibility());
     await payroll.createAgreement(owner(), { employeeId, startsOn: "2064-01-01", basicSalary: "5000.00", idempotencyKey: key() });
   });
 

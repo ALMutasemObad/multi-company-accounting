@@ -10,11 +10,10 @@ import { IdempotentCommandExecutor } from "../platform/idempotent-command-execut
 import { TransactionExecutor } from "../platform/transaction-executor.js";
 import type { ActorContext } from "../platform/actor-context.js";
 import type {
-  ApprovalSubjectPort,
   ApprovalSubjectPorts,
-  ApprovalSubjectReference,
   SupportedApprovalSubjectType,
 } from "./approval-subject-port.js";
+import type { ApprovalDecisionEligibility } from "./approval-decision-eligibility.js";
 import { approvalWorkflow } from "./approval-workflow.js";
 import type { OutboxAppender } from "../outbox/outbox.js";
 import {
@@ -105,6 +104,7 @@ export class ApprovalService {
   constructor(
     private readonly prisma: PrismaClient,
     private readonly ports: ApprovalSubjectPorts,
+    private readonly eligibility: ApprovalDecisionEligibility,
     // ADR-072: optional so callers without notifications keep working.
     private readonly outbox?: OutboxAppender,
   ) {
@@ -233,21 +233,16 @@ export class ApprovalService {
     });
   }
 
-  async reject(
+  reject(
     context: ActorContext,
     publicId: string,
     input: { version: number; reason: string; idempotencyKey: string },
   ) {
-    const subject = await this.prisma.approvalRequest.findFirst({ where: { publicId, companyId: context.companyId }, select: { subjectType: true } });
-    if (!subject) throw new ApprovalError("NOT_FOUND");
-    // Payroll rejection notes must not put an owner's salary details into the shared inbox or audit.
-    const reason = subject.subjectType === "PAYROLL_RUN" ? "Payroll returned for correction." : input.reason.trim();
-    if (reason.length < 10) throw new ApprovalError("REJECTION_REASON_REQUIRED");
     return this.decide(context, publicId, {
       version: input.version,
       idempotencyKey: input.idempotencyKey,
       decision: "REJECT",
-      reason,
+      reason: input.reason.trim(),
     });
   }
 
@@ -288,7 +283,7 @@ export class ApprovalService {
     });
   }
 
-  private decide(
+  private async decide(
     context: ActorContext,
     publicId: string,
     input: {
@@ -298,6 +293,7 @@ export class ApprovalService {
       reason: string | null;
     },
   ) {
+    const entitled = await this.eligibility.entitled(context.companyId);
     return this.executeCommand(context, `${input.decision}_APPROVAL`, input.idempotencyKey, {
       publicId,
       version: input.version,
@@ -307,7 +303,16 @@ export class ApprovalService {
       const request = await tx.approvalRequest.findFirst({
         where: { publicId, companyId: context.companyId },
       });
-      if (!request) throw new ApprovalError("NOT_FOUND");
+      const port = request ? this.ports[request.subjectType] : undefined;
+      // First of all checks: an actor who may not decide learns nothing else about the request.
+      const eligibilityBasis = await this.eligibility.basis(tx, context, entitled, request, port);
+      if (!eligibilityBasis) throw new ApprovalError("DECISION_NOT_ALLOWED");
+      if (!request || eligibilityBasis === "REQUEST_NOT_FOUND") throw new ApprovalError("NOT_FOUND");
+      // Payroll rejection notes must not put an owner's salary details into the shared inbox or audit.
+      const reason = input.decision === "REJECT" && request.subjectType === "PAYROLL_RUN"
+        ? "Payroll returned for correction."
+        : input.reason;
+      if (input.decision === "REJECT" && (reason?.length ?? 0) < 10) throw new ApprovalError("REJECTION_REASON_REQUIRED");
       if (request.version !== input.version) throw new ApprovalError("VERSION_CONFLICT");
       if (request.status !== "PENDING") throw new ApprovalError("INVALID_STATE");
       if (request.makerCheckerRequired && request.requestedById === context.userId) {
@@ -330,24 +335,14 @@ export class ApprovalService {
       });
       if (changed.count !== 1) throw new ApprovalError("VERSION_CONFLICT");
 
-      const port = this.ports[request.subjectType];
       if (!port) throw new ApprovalError("INVALID_STATE");
       const subject = {
         subjectId: request.subjectId,
         subjectVersion: request.subjectVersion,
         subjectSnapshotHashSha256: request.subjectSnapshotHashSha256,
       };
-      // ADR-052: eligibility is verified here, inside the decision
-      // transaction and after the approval request row above is locked, so
-      // subject reads in canDecide follow the approved lock order
-      // (idempotency record, approval request, then subject locks in
-      // approve/reject). Either approvals.decide or the subject's own
-      // canDecide admits the actor; a subject without canDecide stays on
-      // approvals.decide alone. Throwing rolls the status change back.
-      const eligibilityBasis = await this.decisionEligibility(tx, context, port, subject);
-      if (!eligibilityBasis) throw new ApprovalError("DECISION_NOT_ALLOWED");
       if (input.decision === "APPROVE") await port.approve(tx, context, subject);
-      else await port.reject(tx, context, { ...subject, reason: input.reason! });
+      else await port.reject(tx, context, { ...subject, reason: reason! });
 
       await tx.approvalDecision.create({
         data: {
@@ -355,7 +350,7 @@ export class ApprovalService {
           approvalRequestId: request.id,
           decision: input.decision,
           actorUserId: context.userId,
-          reason: input.reason,
+          reason,
         },
       });
       await this.audit(tx, context, `APPROVAL_REQUEST_${next}`, request.publicId, {
@@ -364,7 +359,7 @@ export class ApprovalService {
         decision: input.decision,
         // ADR-052: record in which capacity the actor decided.
         eligibilityBasis,
-        ...(input.reason ? { reason: input.reason } : {}),
+        ...(reason ? { reason } : {}),
       });
       await this.outbox?.append(tx, {
         eventType: APPROVAL_REQUEST_DECIDED,
@@ -376,45 +371,6 @@ export class ApprovalService {
       });
       return this.loadResponse(tx, context.companyId, request.id);
     });
-  }
-
-  /**
-   * ADR-052 slice 1: `approvals.decide` in this company, or the subject's
-   * optional canDecide for an active company member. The permission query
-   * mirrors AuthService's hasPermission (active assignment, user, company
-   * and role) and names companyId, so a role in another company never
-   * counts. canDecide is only consulted when the permission is absent, so
-   * existing deciders take exactly the path they took before.
-   */
-  private async decisionEligibility(
-    tx: Prisma.TransactionClient,
-    context: ActorContext,
-    port: ApprovalSubjectPort,
-    subject: ApprovalSubjectReference,
-  ): Promise<"APPROVALS_DECIDE" | "MANAGER" | null> {
-    const assignment = await tx.userCompanyRole.findFirst({
-      where: {
-        userId: context.userId,
-        companyId: context.companyId,
-        assignment: { isActive: true, user: { isActive: true }, company: { isActive: true } },
-        role: { isActive: true, permissions: { some: { permission: { code: "approvals.decide" } } } },
-      },
-      select: { roleId: true },
-    });
-    if (assignment) return "APPROVALS_DECIDE";
-    if (!port.canDecide) return null;
-    const membership = await tx.userCompany.findFirst({
-      where: {
-        userId: context.userId,
-        companyId: context.companyId,
-        isActive: true,
-        user: { isActive: true },
-        company: { isActive: true },
-      },
-      select: { userId: true },
-    });
-    if (!membership) return null;
-    return (await port.canDecide(tx, context, subject)) ? "MANAGER" : null;
   }
 
   private executeCommand<T>(

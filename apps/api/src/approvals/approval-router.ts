@@ -67,41 +67,19 @@ export function createApprovalRouter(auth: AuthService, approvals: ApprovalServi
     const context = await authorize(request, submitPermissions[body.subjectType], true);
     response.json(await approvals.cancel(context, { ...body, idempotencyKey: idempotencyKey(request) }));
   });
-  // ADR-052: a decision route accepts an authenticated company member, and
-  // the service verifies eligibility inside the decision transaction
-  // (approvals.decide, or the subject's canDecide). Hiding the button is not
-  // protection; that in-transaction check is. A member without
-  // approvals.decide may only reach the service for a LEAVE_REQUEST, the one
-  // subject that can grant eligibility beyond the permission; every other
-  // subject keeps today's 403 at this route.
+  // ADR-052: a decision accepts any authenticated user of the company; ApprovalService checks who may
+  // decide inside the decision transaction, subscription included.
   const decisionActor = async (request: Request) => {
-    try {
-      return { context: await authorize(request, "approvals.decide", true), viaDecidePermission: true };
-    } catch (error) {
-      if (!(error instanceof AuthError) || error.reason !== "FORBIDDEN") throw error;
-      const session = await auth.authenticate({
-        sid: sid(request),
-        csrfToken: request.header("X-CSRF-Token") ?? undefined,
-        requireCsrf: true,
-      });
-      if (!session.companyId) throw error;
-      return {
-        context: { sessionId: session.sessionId, userId: session.userId, companyId: session.companyId },
-        viaDecidePermission: false,
-      };
-    }
-  };
-  const decisionSubject = async (request: Request) => {
-    const { context, viaDecidePermission } = await decisionActor(request);
-    const subject = await approvals.get(context, publicId.parse(request.params.approvalRequestId));
-    if (subject.approvalRequest.subjectType === "PAYROLL_RUN") await authorize(request, "payroll.view", true);
-    if (!viaDecidePermission && subject.approvalRequest.subjectType !== "LEAVE_REQUEST") {
-      throw new AuthError("FORBIDDEN");
-    }
-    return context;
+    const session = await auth.authenticate({
+      sid: sid(request),
+      csrfToken: request.header("X-CSRF-Token") ?? undefined,
+      requireCsrf: true,
+    });
+    if (!session.companyId) throw new AuthError("FORBIDDEN");
+    return { sessionId: session.sessionId, userId: session.userId, companyId: session.companyId };
   };
   router.post("/approval-requests/:approvalRequestId/approve", async (request, response) => {
-    const context = await decisionSubject(request);
+    const context = await decisionActor(request);
     const body = bodies.approveApprovalRequest.parse(request.body);
     response.json(await approvals.approve(context, publicId.parse(request.params.approvalRequestId), {
       ...body,
@@ -109,7 +87,7 @@ export function createApprovalRouter(auth: AuthService, approvals: ApprovalServi
     }));
   });
   router.post("/approval-requests/:approvalRequestId/reject", async (request, response) => {
-    const context = await decisionSubject(request);
+    const context = await decisionActor(request);
     const body = bodies.rejectApprovalRequest.parse(request.body);
     response.json(await approvals.reject(context, publicId.parse(request.params.approvalRequestId), {
       ...body,

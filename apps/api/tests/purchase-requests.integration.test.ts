@@ -14,6 +14,7 @@ import { PurchaseRequestApprovalAdapter } from "../src/purchases/purchase-reques
 import { PurchaseRequestService } from "../src/purchases/purchase-request-service.js";
 import { testAuthOptions } from "./helpers/test-auth-options.js";
 import { ensureHeadOfficeBranch } from "../src/branches/branch-reference.js";
+import { grantApprovalDecider, subscribedApprovalEligibility } from "./helpers/approval-eligibility.js";
 
 const enabled = process.env.RUN_DB_TESTS === "true";
 const databaseUrl = process.env.DATABASE_URL ?? "";
@@ -68,12 +69,8 @@ describe.runIf(enabled)("purchase requests approved before a purchase order (ADR
     itemId = (await prisma!.inventoryItem.create({ data: { companyId, unitOfMeasureId, code: "IT-PRQ-ITEM", nameAr: "صنف طلبات الشراء" } })).id;
     checkerUserId = (await prisma!.user.create({ data: { emailNormalized: `purchase-request-checker-${Date.now()}@example.test`, passwordHash: "integration-test-only", displayName: "معتمد طلبات الشراء" } })).id;
     await prisma!.userCompany.create({ data: { userId: checkerUserId, companyId } });
-    // ADR-052: the service verifies decision eligibility, so the decider
-    // needs approvals.decide in this company, not membership alone.
-    const deciderRole = await prisma!.role.create({ data: { companyId: companyId, code: `IT-PRQ-DECIDER-${Date.now()}`, nameAr: "معتمد اختبار" } });
-    const decidePermission = await prisma!.permission.findUniqueOrThrow({ where: { code: "approvals.decide" } });
-    await prisma!.rolePermission.create({ data: { roleId: deciderRole.id, permissionId: decidePermission.id } });
-    await prisma!.userCompanyRole.create({ data: { userId: checkerUserId, companyId: companyId, roleId: deciderRole.id } });
+    // ADR-052: the service itself checks who may decide.
+    await grantApprovalDecider(prisma!, { companyId, userId: checkerUserId, code: `IT-PRQ-DECIDER-${Date.now()}` });
     const auth = new AuthService(new PrismaAuthStore(prisma!), { verify }, testAuthOptions(prisma!));
     const purchaseInvoices = createPurchaseInvoiceService(prisma!, { taxes: new TaxService(prisma!, new PrismaAccountReferenceLockAdapter()) });
     const purchaseOrders = new PurchaseOrderService(prisma!, purchaseInvoices);
@@ -83,7 +80,7 @@ describe.runIf(enabled)("purchase requests approved before a purchase order (ADR
       PROFESSIONAL_TIMESHEET: unused,
       EMPLOYEE_EXPENSE_CLAIM: unused,
       PURCHASE_REQUEST: new PurchaseRequestApprovalAdapter(purchaseRequests),
-    });
+    }, subscribedApprovalEligibility());
     app = createApp({ NODE_ENV: "test", PORT: 3000, WEB_ORIGIN: "http://localhost:5173", SESSION_COOKIE_SECURE: false, PRE_AUTH_TTL_MINUTES: 10, SESSION_TTL_HOURS: 12, DATABASE_URL: databaseUrl },
       { auth, purchaseInvoices, purchaseOrders, purchaseRequests });
   });

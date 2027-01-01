@@ -7582,7 +7582,6 @@ paths:
     post:
       tags: [Approvals]
       summary: اعتماد طلب موافقة بواسطة Checker مستقل
-      description: ADR-052. المؤهل صاحب approvals.decide، أو المدير المباشر لصاحب طلب إجازة عند تفعيل إعداد الشركة؛ تتحقق الخدمة من الأهلية داخل معاملة القرار، وكل موضوع غير الإجازة يبقى على approvals.decide وحده.
       operationId: approveApprovalRequest
       parameters:
       - $ref: '#/components/parameters/RequestId'
@@ -7606,7 +7605,6 @@ paths:
     post:
       tags: [Approvals]
       summary: رفض طلب موافقة مع سبب إلزامي
-      description: ADR-052. المؤهل صاحب approvals.decide، أو المدير المباشر لصاحب طلب إجازة عند تفعيل إعداد الشركة؛ تتحقق الخدمة من الأهلية داخل معاملة القرار، وكل موضوع غير الإجازة يبقى على approvals.decide وحده.
       operationId: rejectApprovalRequest
       parameters:
       - $ref: '#/components/parameters/RequestId'

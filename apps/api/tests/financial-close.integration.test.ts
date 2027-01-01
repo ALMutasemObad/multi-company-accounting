@@ -9,6 +9,7 @@ import { parseOpenApiResponseBody } from "../src/generated/openapi-request-guard
 import { InventoryFinancialCloseReadinessAdapter } from "../src/inventory/financial-close-readiness-adapter.js";
 import { SettlementFinancialCloseReadinessAdapter } from "../src/reports/financial-close-readiness-adapter.js";
 import { TreasuryFinancialCloseReadinessAdapter } from "../src/treasury/financial-close-readiness-adapter.js";
+import { grantApprovalDecider, subscribedApprovalEligibility } from "./helpers/approval-eligibility.js";
 
 const enabled = process.env.RUN_DB_TESTS === "true" && Boolean(process.env.DATABASE_URL);
 const prisma = enabled ? createDatabase(process.env.DATABASE_URL!) : null;
@@ -119,13 +120,9 @@ describe.runIf(enabled)("reviewed financial close workflow with MariaDB", () => 
       },
     });
     companyId = company.id;
-    // ADR-052: the service itself verifies decision eligibility, so the
-    // checker needs membership plus approvals.decide in this company.
-    await prisma!.userCompany.create({ data: { userId: checkerUserId, companyId } });
-    const deciderRole = await prisma!.role.create({ data: { companyId, code: `FC-IT-DECIDER-${Date.now()}`, nameAr: "معتمد إقفال الاختبار" } });
-    const decide = await prisma!.permission.findUniqueOrThrow({ where: { code: "approvals.decide" } });
-    await prisma!.rolePermission.create({ data: { roleId: deciderRole.id, permissionId: decide.id } });
-    await prisma!.userCompanyRole.create({ data: { userId: checkerUserId, companyId, roleId: deciderRole.id } });
+    // ADR-052: the service itself checks who may decide.
+    await prisma!.userCompany.createMany({ data: [userId, checkerUserId].map((id) => ({ userId: id, companyId })) });
+    for (const id of [userId, checkerUserId]) await grantApprovalDecider(prisma!, { companyId, userId: id, code: `FC-IT-DECIDER-${id}` });
     await prisma!.companyCurrency.create({ data: { companyId, currencyId: baseCurrencyId, isActive: true } });
     const [assetType, revenueType, expenseType, equityType] = await Promise.all([
       prisma!.accountType.findUniqueOrThrow({ where: { code: "ASSET" } }),
@@ -175,7 +172,7 @@ describe.runIf(enabled)("reviewed financial close workflow with MariaDB", () => 
         approve: async () => { throw new Error("unused employee-expense approval port"); },
         reject: async () => { throw new Error("unused employee-expense approval port"); },
       },
-    });
+    }, subscribedApprovalEligibility());
     await createPostedDocument("FC-IT-001", "200.0000", "70.0000");
   });
 

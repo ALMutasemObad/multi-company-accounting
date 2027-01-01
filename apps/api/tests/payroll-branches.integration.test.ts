@@ -16,6 +16,7 @@ import { PayrollService } from "../src/payroll/payroll-service.js";
 import { PayrollVault } from "../src/payroll/payroll-vault.js";
 import { TreasuryService } from "../src/treasury/treasury-service.js";
 import { PayrollOwnerAdapter } from "../src/users/payroll-owner-adapter.js";
+import { grantApprovalDecider, subscribedApprovalEligibility } from "./helpers/approval-eligibility.js";
 
 const enabled = process.env.RUN_DB_TESTS === "true" && Boolean(process.env.DATABASE_URL);
 const db = enabled ? createDatabase(process.env.DATABASE_URL!) : null;
@@ -46,12 +47,8 @@ describe.runIf(enabled)("ADR-035 phase 3b-3 payroll and expense branches", () =>
     await db!.companyCurrency.create({ data: { companyId, currencyId: sar.id, isActive: true } });
     preparerId = (await db!.user.create({ data: { emailNormalized: `b3b3-prep-${key()}@example.test`, displayName: "preparer" } })).id;
     await db!.userCompany.createMany({ data: [ownerId, preparerId].map((userId) => ({ companyId, userId })) });
-    // ADR-052: the service verifies decision eligibility, so the decider
-    // needs approvals.decide in this company, not membership alone.
-    const deciderRole = await db!.role.create({ data: { companyId: companyId, code: `IT-B3B3-DECIDER-${key()}`, nameAr: "معتمد اختبار" } });
-    const decidePermission = await db!.permission.findUniqueOrThrow({ where: { code: "approvals.decide" } });
-    await db!.rolePermission.create({ data: { roleId: deciderRole.id, permissionId: decidePermission.id } });
-    await db!.userCompanyRole.create({ data: { userId: ownerId, companyId: companyId, roleId: deciderRole.id } });
+    // ADR-052: the service itself checks who may decide.
+    await grantApprovalDecider(db!, { companyId, userId: ownerId, code: `IT-B3B3-DECIDER-${key()}` });
     headOfficeId = (await db!.branch.create({ data: { companyId, code: "BR-1", nameAr: "الرئيسي", isHeadOffice: true, headOfficeKey: true } })).id;
     branchId = (await db!.branch.create({ data: { companyId, code: "BR-2", nameAr: "فرع جدة" } })).id;
 
@@ -86,7 +83,7 @@ describe.runIf(enabled)("ADR-035 phase 3b-3 payroll and expense branches", () =>
       request: async () => { throw new Error("unused"); }, approve: async () => { throw new Error("unused"); }, reject: async () => { throw new Error("unused"); },
     };
     approvals = new ApprovalService(db!, { FINANCIAL_CLOSE_RUN: unused, PROFESSIONAL_TIMESHEET: unused,
-      EMPLOYEE_EXPENSE_CLAIM: unused, PAYROLL_RUN: new PayrollApprovalAdapter(payroll) });
+      EMPLOYEE_EXPENSE_CLAIM: unused, PAYROLL_RUN: new PayrollApprovalAdapter(payroll) }, subscribedApprovalEligibility());
   });
 
   afterAll(async () => {

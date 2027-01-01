@@ -1,4 +1,6 @@
+import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { ApprovalDecisionEligibility } from "../src/approvals/approval-decision-eligibility.js";
 import { ApprovalService } from "../src/approvals/approval-service.js";
 import { createDatabase } from "../src/database.js";
 import { HrCompanyHolidayService } from "../src/hr/hr-company-holiday-service.js";
@@ -8,7 +10,10 @@ import { HrLeaveService } from "../src/hr/hr-leave-service.js";
 import { HrLeaveYearClosing } from "../src/hr/hr-leave-year-closing.js";
 import { HrLeaveStatusSync } from "../src/hr/hr-leave-status.js";
 import { HrService } from "../src/hr/hr-service.js";
+import { CompanyCapabilityService } from "../src/platform-subscriptions/company-capability-service.js";
+import { PrismaCompanyEntitlementQueryAdapter } from "../src/platform-subscriptions/prisma-company-entitlement-query-adapter.js";
 import { HrIdentityAdapter } from "../src/users/hr-identity-adapter.js";
+import { grantApprovalDecider, subscribedApprovalEligibility } from "./helpers/approval-eligibility.js";
 
 const enabled = process.env.RUN_DB_TESTS === "true" && Boolean(process.env.DATABASE_URL);
 const prisma = enabled ? createDatabase(process.env.DATABASE_URL!) : null;
@@ -81,16 +86,14 @@ describe.runIf(enabled)("HR leave requests with MariaDB (ADR-050)", () => {
     foreignCompanyId = (await company("B")).id;
     [hrUserId, staffUserId, checkerUserId] = [await user("hr"), await user("staff"), await user("checker")];
     await db.userCompany.createMany({ data: [hrUserId, staffUserId, checkerUserId].map((userId) => ({ userId, companyId })) });
-    // ADR-052: the service itself verifies decision eligibility, so the
-    // checker needs approvals.decide in this company, not membership alone.
-    const deciderRole = await db.role.create({ data: { companyId, code: `IT-LVR-DECIDER-${run}`, nameAr: "معتمد إجازات الاختبار" } });
-    const decide = await db.permission.findUniqueOrThrow({ where: { code: "approvals.decide" } });
-    await db.rolePermission.create({ data: { roleId: deciderRole.id, permissionId: decide.id } });
-    await db.userCompanyRole.create({ data: { userId: checkerUserId, companyId, roleId: deciderRole.id } });
+    // ADR-052: the service itself checks who may decide.
+    await grantApprovalDecider(db, { companyId, userId: checkerUserId, code: `IT-LVR-DECIDER-${run}` });
+    // The employee may decide too, so that only the own-leave rules can refuse them.
+    await grantApprovalDecider(db, { companyId, userId: staffUserId, code: `IT-LVR-STAFF-${run}` });
     leave = new HrLeaveService(db);
     hr = new HrService(db, new HrIdentityAdapter(db));
     requests = new HrLeaveRequestService(db, clock);
-    approvals = new ApprovalService(db, { LEAVE_REQUEST: new HrLeaveApprovalAdapter(requests) } as never);
+    approvals = new ApprovalService(db, { LEAVE_REQUEST: new HrLeaveApprovalAdapter(requests) } as never, subscribedApprovalEligibility());
     annualId = (await leave.createLeaveType(as(hrUserId), { nameAr: "سنوية", idempotencyKey: key() })).leaveType.id;
     unpaidId = (await leave.createLeaveType(as(hrUserId), { nameAr: "بدون راتب", deductsBalance: false, allowHalfDay: false, idempotencyKey: key() })).leaveType.id;
     const row = await db.employee.create({
@@ -148,12 +151,45 @@ describe.runIf(enabled)("HR leave requests with MariaDB (ADR-050)", () => {
     await expect(approve(own, staffUserId)).rejects.toMatchObject({ reason: "MAKER_CHECKER_VIOLATION" });
     const byHr = await draft("2027-01-04", "2027-01-04", { employeeId }, hrUserId);
     const sent = await submit(byHr, hrUserId);
-    await expect(approve(sent, staffUserId)).rejects.toMatchObject({ reason: "DECISION_NOT_ALLOWED" });
+    await expect(approve(sent, staffUserId)).rejects.toMatchObject({ reason: "MAKER_CHECKER_VIOLATION" });
     const other = await draft("2027-01-05", "2027-01-05", { employeeId }, hrUserId);
     await expect(submit(other, checkerUserId)).rejects.toMatchObject({ reason: "SUBJECT_NOT_FOUND" });
     await expect(draft("2027-01-05", "2027-01-05", {}, checkerUserId)).rejects.toMatchObject({ reason: "LEAVE_EMPLOYEE_NOT_LINKED" });
     await expect(requests.get({ companyId: foreignCompanyId, userId: hrUserId }, other.id)).rejects.toMatchObject({ reason: "LEAVE_REQUEST_NOT_FOUND" });
     expect(await balance(2027)).toBe(21);
+  });
+
+  it("lets a member the leave subject vouches for decide, only inside a subscription with approvals (ADR-052)", async () => {
+    // HR holds no approvals.decide. The leave adapter itself vouches for nobody until the company setting exists.
+    const { approvalRequest: sent } = await submit(await draft("2027-01-03", "2027-01-03"));
+    const input = () => ({ version: sent.version, idempotencyKey: key() });
+    const refused = { reason: "DECISION_NOT_ALLOWED" };
+    await expect(approvals.approve(as(hrUserId), sent.id, input())).rejects.toMatchObject(refused);
+
+    const adapter = new HrLeaveApprovalAdapter(requests);
+    const vouched: string[] = [];
+    const port = Object.assign(Object.create(adapter) as HrLeaveApprovalAdapter, {
+      canDecide: async (_tx: unknown, context: { userId: bigint }) => { vouched.push(context.userId.toString()); return context.userId === hrUserId; },
+    });
+    // The real subscription check: this company has no plan, so no plan with approvals either.
+    const unsubscribed = new ApprovalDecisionEligibility(new CompanyCapabilityService(new PrismaCompanyEntitlementQueryAdapter(db)));
+    const outside = new ApprovalService(db, { LEAVE_REQUEST: port } as never, unsubscribed);
+    for (const userId of [hrUserId, checkerUserId]) {
+      await expect(outside.approve(as(userId), sent.id, input())).rejects.toMatchObject(refused);
+      await expect(outside.reject(as(userId), sent.id, { ...input(), reason: "الفريق ناقص في هذه الفترة" })).rejects.toMatchObject(refused);
+    }
+    expect(vouched).toEqual([]);
+
+    const inside = new ApprovalService(db, { LEAVE_REQUEST: port } as never, subscribedApprovalEligibility());
+    // The same user from another company, where they are no member, and an unknown request look alike.
+    await expect(inside.approve({ companyId: foreignCompanyId, userId: hrUserId }, sent.id, input())).rejects.toMatchObject(refused);
+    await expect(inside.approve(as(hrUserId), randomUUID(), input())).rejects.toMatchObject(refused);
+    expect((await requests.get(as(hrUserId), sent.subjectId)).request.status).toBe("PENDING_APPROVAL");
+
+    await inside.approve(as(hrUserId), sent.id, input());
+    expect((await requests.get(as(hrUserId), sent.subjectId)).request).toMatchObject({ status: "APPROVED", decidedBy: "IT hr" });
+    const audit = await db.auditLog.findFirstOrThrow({ where: { companyId, action: "APPROVAL_REQUEST_APPROVED", entityId: sent.id } });
+    expect(audit.details).toMatchObject({ eligibilityBasis: "MANAGER" });
   });
 
   it("rejects overlap when sending and lets adjoining half days stand", async () => {

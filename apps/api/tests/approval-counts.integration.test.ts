@@ -7,6 +7,7 @@ import { AuthService } from "../src/auth/auth-service.js";
 import { PrismaAuthStore } from "../src/auth/prisma-auth-store.js";
 import { createDatabase } from "../src/database.js";
 import { testAuthOptions } from "./helpers/test-auth-options.js";
+import { subscribedApprovalEligibility } from "./helpers/approval-eligibility.js";
 
 // ADR-134: GET /approval-requests/counts shares the list scope and permission.
 const enabled = process.env.RUN_DB_TESTS === "true" && Boolean(process.env.DATABASE_URL);
@@ -92,7 +93,7 @@ describe.runIf(enabled)("approval request counts (ADR-134) with MariaDB", () => 
     viewerId = viewer.id;
     await prisma!.userCompany.create({ data: { userId: viewer.id, companyId } });
 
-    service = new ApprovalService(prisma!, {} as never);
+    service = new ApprovalService(prisma!, {} as never, subscribedApprovalEligibility());
     const auth = new AuthService(new PrismaAuthStore(prisma!), { verify }, testAuthOptions(prisma!));
     app = createApp(
       { NODE_ENV: "test", PORT: 3000, WEB_ORIGIN: "http://localhost:5173", SESSION_COOKIE_SECURE: false, PRE_AUTH_TTL_MINUTES: 10, SESSION_TTL_HOURS: 12, DATABASE_URL: databaseUrl },

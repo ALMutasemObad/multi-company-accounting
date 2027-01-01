@@ -8,6 +8,7 @@ import { createDatabase } from "../src/database.js";
 import { EmployeeExpenseApprovalAdapter } from "../src/employee-expenses/employee-expense-approval-adapter.js";
 import { EmployeeExpenseService } from "../src/employee-expenses/employee-expense-service.js";
 import { EmployeeExpenseEmployeeAdapter } from "../src/hr/employee-expense-employee-adapter.js";
+import { subscribedApprovalEligibility } from "./helpers/approval-eligibility.js";
 
 const enabled = process.env.RUN_DB_TESTS === "true" && Boolean(process.env.DATABASE_URL);
 const prisma = enabled ? createDatabase(process.env.DATABASE_URL!) : null;
@@ -123,7 +124,7 @@ describe.runIf(enabled)("employee expense claim lifecycle with MariaDB", () => {
       FINANCIAL_CLOSE_RUN: unavailable,
       PROFESSIONAL_TIMESHEET: unavailable,
       EMPLOYEE_EXPENSE_CLAIM: new EmployeeExpenseApprovalAdapter(expenses),
-    });
+    }, subscribedApprovalEligibility());
   });
 
   afterAll(async () => {
