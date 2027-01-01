@@ -48,6 +48,8 @@ async function mockApi(page: Page) {
     bodies: {} as Record<string, unknown>,
     binBodies: [] as unknown[],
     requestKeys: [] as string[],
+    levels: [] as Array<Record<string, unknown> & { id: string }>,
+    levelQueries: [] as string[],
   };
   const onHand = "3.000000";
   const report = () => {
@@ -144,6 +146,19 @@ async function mockApi(page: Page) {
     if (path === "/inventory-items") return json({ data: items, meta: meta(items.length) });
 
     if (path === "/inventory-reorder-report") return json(report());
+    if (path === "/inventory-reorder-levels" && method === "GET") {
+      state.levelQueries.push(url.search);
+      const pageNumber = Number(url.searchParams.get("page"));
+      const pageSize = Number(url.searchParams.get("pageSize"));
+      return json({
+        data: state.levels.slice((pageNumber - 1) * pageSize, pageNumber * pageSize),
+        meta: { page: pageNumber, pageSize, total: state.levels.length, totalPages: Math.ceil(state.levels.length / pageSize) },
+      });
+    }
+    if (path.startsWith("/inventory-reorder-levels/42/") && method === "DELETE") {
+      state.levels = state.levels.filter((value) => value.id !== path.split("/").at(-1));
+      return route.fulfill({ status: 204, body: "" });
+    }
     if (path === "/inventory-reorder-levels/42/43" && method === "PUT") {
       state.bodies.level = request.postDataJSON();
       state.level = state.bodies.level as typeof state.level;
@@ -255,6 +270,42 @@ test("sets a reorder level and sees the item in the below-minimum report", async
   expect(state.bodies.request).toMatchObject({ warehouseId: warehouse.id, purpose: "Restock items that reached their minimum" });
   expect(state.requestKeys[0]).toBeTruthy();
   expect(state.requestKeys[1]).toBe(state.requestKeys[0]);
+});
+
+test("lists every configured level and clears one whose stock is above it", async ({ page }) => {
+  const state = await mockApi(page);
+  // 26 levels fill one page of 25 and leave one on the second. The below-minimum report stays empty.
+  state.levels = Array.from({ length: 26 }, (_, index) => {
+    const value = item(String(200 + index), `LEVEL-${String(index + 1).padStart(2, "0")}`, `Stocked item ${index + 1}`);
+    return {
+      id: value.id, warehouse: reference(warehouse),
+      inventoryItem: { ...reference(value), primaryBarcode: null, unitOfMeasure: unit },
+      minimumQuantity: "2.000000", reorderQuantity: index === 25 ? "12.000000" : null,
+      version: 0, createdAt: "2026-02-10T08:00:00.000Z", updatedAt: "2026-02-10T08:00:00.000Z",
+    };
+  });
+  await page.goto("/#inventory");
+  await page.getByRole("button", { name: "More", exact: true }).click();
+  await page.getByRole("tab", { name: "Reorder levels" }).click();
+  await expect(page.getByText("No items are at or below their minimum.")).toBeVisible();
+  const levels = page.getByRole("region", { name: "Configured levels" });
+  await expect(levels.locator("tbody tr")).toHaveCount(25);
+
+  await page.getByRole("button", { name: "Next" }).click();
+  const last = levels.getByRole("row").filter({ hasText: "Stocked item 26" });
+  await expect(last).toContainText("E2E-IP Warehouse");
+  await expect(last.locator("td").nth(3)).toHaveText("2");
+  await expect(last.locator("td").nth(4)).toHaveText("12");
+  await last.getByRole("button", { name: "Clear level" }).click();
+
+  await expect(page.getByRole("status").filter({ hasText: "Reorder level cleared." })).toBeVisible();
+  expect(state.mutations).toEqual(["DELETE /inventory-reorder-levels/42/225"]);
+  // The second page is gone, so the list returns to the first one.
+  await expect(levels.locator("tbody tr")).toHaveCount(25);
+  await expect(levels).not.toContainText("Stocked item 26");
+
+  await page.getByLabel("Search by item or warehouse").fill("LEVEL");
+  await expect.poll(() => state.levelQueries.at(-1)).toBe("?page=1&pageSize=25&search=LEVEL");
 });
 
 test("sets bin locations and sees a new count session order its lines by location and shelf", async ({ page }) => {

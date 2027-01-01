@@ -6,6 +6,7 @@ import type { InventoryItem, ListResponse, Warehouse } from "../types";
 import { Button, EmptyState, Spinner } from "../ui";
 import { inventoryReorderLevelsCopy } from "../i18n/locales/inventory-reorder-levels";
 import { AutoReorderSettings } from "./AutoReorderSettings";
+import { ReorderLevelsList } from "./ReorderLevelsList";
 
 type Reference = { id: string; code: string; nameAr: string; nameEn: string | null };
 type ReportRow = {
@@ -53,6 +54,7 @@ export function ReorderLevelsPanel({ notify }: { notify: (message: string, tone?
   const [reorderQuantity, setReorderQuantity] = useState("");
   const [saving, setSaving] = useState(false);
   const [requesting, setRequesting] = useState(false);
+  const [levelsRevision, setLevelsRevision] = useState(0);
   const requestAttempt = useRef<{ warehouseId: string; body: string; key: string } | null>(null);
 
   const query = useCallback(
@@ -112,6 +114,12 @@ export function ReorderLevelsPanel({ notify }: { notify: (message: string, tone?
     }
   };
 
+  // The shortage report and the list of levels show the same setting.
+  const levelChanged = async () => {
+    setLevelsRevision((value) => value + 1);
+    await load();
+  };
+
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (!formWarehouseId || !formItemId
@@ -132,7 +140,7 @@ export function ReorderLevelsPanel({ notify }: { notify: (message: string, tone?
       notify(copy.saved);
       setMinimumQuantity("");
       setReorderQuantity("");
-      await load();
+      await levelChanged();
     } catch (cause) {
       notify(cause instanceof Error ? cause.message : copy.loadError, "error");
     } finally {
@@ -140,11 +148,11 @@ export function ReorderLevelsPanel({ notify }: { notify: (message: string, tone?
     }
   };
 
-  const clear = async (row: ReportRow) => {
+  const clear = async (row: { warehouse: Reference; inventoryItem: Reference }) => {
     try {
       await api(`/inventory-reorder-levels/${row.warehouse.id}/${row.inventoryItem.id}`, { method: "DELETE" });
       notify(copy.cleared);
-      await load();
+      await levelChanged();
     } catch (cause) {
       notify(cause instanceof Error ? cause.message : copy.loadError, "error");
     }
@@ -256,5 +264,6 @@ export function ReorderLevelsPanel({ notify }: { notify: (message: string, tone?
               </table>
             </div>}
         </>}
+    <ReorderLevelsList warehouseId={warehouseId} search={search} revision={levelsRevision} onClear={canManage ? clear : undefined} />
   </>;
 }

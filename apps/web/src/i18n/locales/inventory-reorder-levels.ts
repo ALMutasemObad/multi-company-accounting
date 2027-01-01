@@ -1,5 +1,8 @@
 export const inventoryReorderLevelsCopy = {
   ar: {
+    listTitle: "الحدود المضبوطة",
+    listDescription: "كل حد ضُبط لصنف في مستودع، حتى لو كان رصيده فوق الحد. تنطبق عليها تصفية المستودع والبحث أعلاه.",
+    listEmpty: "لا توجد حدود مضبوطة.",
     createRequest: "إنشاء طلب شراء",
     createRequestHint: "اختر مستودعًا واحدًا وامسح البحث لإنشاء طلب شراء بأصنافه الناقصة.",
     requestPurpose: "تجهيز أصناف وصلت إلى حدها الأدنى",
@@ -35,6 +38,9 @@ export const inventoryReorderLevelsCopy = {
     search: "بحث بالصنف أو المستودع",
   },
   en: {
+    listTitle: "Configured levels",
+    listDescription: "Every level set for an item in a warehouse, even when its stock is above the level. The warehouse filter and search above apply here too.",
+    listEmpty: "No levels are configured.",
     createRequest: "Create purchase request",
     createRequestHint: "Choose one warehouse and clear the search to request its short items.",
     requestPurpose: "Restock items that reached their minimum",
@@ -70,6 +76,9 @@ export const inventoryReorderLevelsCopy = {
     search: "Search by item or warehouse",
   },
   ur: {
+    listTitle: "مقرر کردہ حدیں",
+    listDescription: "کسی گودام میں کسی شے کے لیے مقرر ہر حد، چاہے اس کا اسٹاک حد سے اوپر ہو۔ اوپر والا گودام فلٹر اور تلاش یہاں بھی لاگو ہوتے ہیں۔",
+    listEmpty: "کوئی حد مقرر نہیں ہے۔",
     createRequest: "خریداری کی درخواست بنائیں",
     createRequestHint: "کم اشیاء کی درخواست کے لیے ایک گودام منتخب کریں اور تلاش صاف کریں۔",
     requestPurpose: "کم از کم حد تک پہنچنے والی اشیاء کی دوبارہ فراہمی",
@@ -105,6 +114,9 @@ export const inventoryReorderLevelsCopy = {
     search: "شے یا گودام سے تلاش",
   },
   hi: {
+    listTitle: "तय किए गए स्तर",
+    listDescription: "किसी गोदाम में किसी वस्तु के लिए तय हर स्तर, भले ही उसका स्टॉक स्तर से ऊपर हो। ऊपर का गोदाम फ़िल्टर और खोज यहाँ भी लागू होते हैं।",
+    listEmpty: "कोई स्तर तय नहीं है।",
     createRequest: "खरीद अनुरोध बनाएँ",
     createRequestHint: "कम वस्तुओं का अनुरोध करने के लिए एक गोदाम चुनें और खोज साफ़ करें।",
     requestPurpose: "न्यूनतम तक पहुँची वस्तुओं की पुनःपूर्ति",
