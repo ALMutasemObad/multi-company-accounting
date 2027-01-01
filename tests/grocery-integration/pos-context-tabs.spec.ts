@@ -271,6 +271,8 @@ async function holdLateHistory(page: Page, fixture: Fixture) {
   await page.locator('.pos-experience-history').getByRole('button').click();
   const record = await late.entered; expect(record.status).toBe(200);
   expect(record.response).toMatchObject({ posContext: { userId: '101', companyId: '11' } });
+  await page.locator('#pos-secondary-close').click();
+  await expect(page.locator('#pos-secondary-drawer')).toBeHidden();
   return late;
 }
 function unchangedCommand(fixture: Fixture, rawMarker: string, rawBody: string) {
