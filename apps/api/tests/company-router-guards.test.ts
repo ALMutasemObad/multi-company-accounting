@@ -107,6 +107,17 @@ describe('company routes generated request guards', () => {
     authorize.mockImplementation(async () => context);
   });
 
+  // The app-wide /api/v1 limiters are mounted in app.ts before every router. CodeQL cannot see
+  // them from company-router.ts, so this proves that they reach the company save.
+  it('limits repeated company saves before they reach the service', async () => {
+    const limitedApp = createApp({ ...config, RATE_LIMIT_MAX: 1, RATE_LIMIT_NETWORK_MULTIPLIER: 3 }, { auth, companies });
+    const save = () => request(limitedApp).patch('/api/v1/companies/current').set('Cookie', 'sid=one').send({ name: 'شركة' });
+    await save().expect(200);
+    await save().expect(429);
+    expect(authorize).toHaveBeenCalledTimes(1);
+    expect(update).toHaveBeenCalledTimes(1);
+  });
+
   it('requires exactly the one supported company setting', async () => {
     await request(app).put('/api/v1/settings').send({ settings: [] }).expect(400);
     expect(updateMakerChecker).not.toHaveBeenCalled();
