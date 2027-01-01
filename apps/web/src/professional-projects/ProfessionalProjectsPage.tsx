@@ -1,3 +1,4 @@
+import { useAuthorization } from "../authorization-context";
 import { Button, PageHeader } from "../ui";
 import { ProfessionalAccessSection } from "./ProfessionalAccessSection";
 import { ProfessionalCommercialSection } from "./ProfessionalCommercialSection";
@@ -27,13 +28,15 @@ export function ProfessionalProjectsPage({ notify, projectId, creating }: {
     loadDetail, loadPlan, loadRates, loadTime, loadTimesheets, people, periods,
     personName, plan, planLoading, planningTasks, planningUnavailable,
     rates, refreshAll, revenueAccountId, revenueAccountLabel, selectedCompany, selectedContract,
-    selectedContractId, selectedPlanStageId, setClearedChecks, setCostCenterId,
+    selectedContractId, selectedId, selectedPlanStageId, setClearedChecks, setCostCenterId,
     setCostCenterLabel, setCreateKind, setCreateOpen, setEditingStage, setEditingTask,
     setRevenueAccountId, setRevenueAccountLabel, setSelectedContractId, setSelectedId,
     setSelectedPlanStageId, setTaxRateId, setTaxRateLabel, setTimePage, setTimesheetPage,
     setWorking, t, taskById, taskName, taxRateId, taxRateLabel, timeEntries, timeMeta, timePage,
     timeSummary, timesheetMeta, timesheetPage, timesheets, working,
   } = useProfessionalProjectsData(notify, projectId, creating);
+  // Beside the conflict checks only: an open project is not the place to start another one.
+  const canStartProject = useAuthorization().permissionSet.has("professional_projects.manage") && !selectedId;
   const accessActions = createProfessionalAccessActions({
     access, askAction, loadAccess, loadDetail, notify, setWorking, t,
   });
@@ -57,7 +60,7 @@ export function ProfessionalProjectsPage({ notify, projectId, creating }: {
       kicker={t("professional.kicker")}
       title={t("professional.title")}
       description={t("professional.description")}
-      actions={<Button icon="plus" onClick={() => setCreateOpen(true)}>{t("professional.newProject")}</Button>}
+      actions={canStartProject && <Button icon="plus" onClick={() => setCreateOpen(true)}>{t("professional.newProject")}</Button>}
     />
     <ProfessionalProjectSection
       canSeeConflictChecks={canSeeConflictChecks}
