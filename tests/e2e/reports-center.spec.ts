@@ -85,6 +85,8 @@ const trialBalance = (dateFrom: string, dateTo: string) => {
 };
 
 async function setup(page: Page, options: { trialForbiddenOnce?: boolean } = {}) {
+  // The mocked figures are dated 2026, and the reports open on the current year.
+  await page.clock.setFixedTime("2026-12-30T09:00:00Z");
   const queries: string[] = [];
   let forbiddenPending = options.trialForbiddenOnce ?? false;
   await mockWave4Api(page, {
