@@ -3,7 +3,7 @@ import { ProfessionalAccessSection } from "./ProfessionalAccessSection";
 import { ProfessionalCommercialSection } from "./ProfessionalCommercialSection";
 import { ProfessionalCreateProjectModal } from "./ProfessionalCreateProjectModal";
 import { ProfessionalPlanModals, ProfessionalPlanSection } from "./ProfessionalPlanSection";
-import { ProfessionalProjectListSection } from "./ProfessionalProjectListSection";
+import { ProfessionalProjectSection } from "./ProfessionalProjectSection";
 import { ProfessionalTimesheetSection, ProfessionalTimeSection } from "./ProfessionalTimeSection";
 import { createProfessionalAccessActions } from "./professional-access-actions";
 import { createProfessionalCommercialActions } from "./professional-commercial-actions";
@@ -13,23 +13,29 @@ import type { Notice } from "./professional-projects-shared";
 import { createProfessionalTimeActions } from "./professional-time-actions";
 import { useProfessionalProjectsData } from "./use-professional-projects-data";
 
-export function ProfessionalProjectsPage({ notify }: { notify: Notice }) {
+export function ProfessionalProjectsPage({ notify, projectId, creating }: {
+  notify: Notice;
+  /** The project opened from the projects workspace, if any. */
+  projectId: string | null;
+  /** Opens the create form at once; the conflict checks stay reachable behind it. */
+  creating: boolean;
+}) {
   const {
     access, accessUnavailable, actionDialog, askAction, billingCurrencies, billingRuns, canRestrictAtOpen,
     canSeeConflictChecks, clearedChecks, contracts, costCenterId, costCenterLabel, createKind, createOpen,
-    customers, detail, editingStage, editingTask, error, formatDuration, loadAccess, loadCommercial,
-    loadDetail, loadPlan, loadProjects, loadRates, loadTime, loadTimesheets, loading, people, periods,
-    personName, plan, planLoading, planningTasks, planningUnavailable, projectMeta, projectPage, projects,
+    customers, detail, editingStage, editingTask, formatDuration, loadAccess, loadCommercial,
+    loadDetail, loadPlan, loadRates, loadTime, loadTimesheets, people, periods,
+    personName, plan, planLoading, planningTasks, planningUnavailable,
     rates, refreshAll, revenueAccountId, revenueAccountLabel, selectedCompany, selectedContract,
-    selectedContractId, selectedId, selectedPlanStageId, setClearedChecks, setCostCenterId,
-    setCostCenterLabel, setCreateKind, setCreateOpen, setEditingStage, setEditingTask, setProjectPage,
+    selectedContractId, selectedPlanStageId, setClearedChecks, setCostCenterId,
+    setCostCenterLabel, setCreateKind, setCreateOpen, setEditingStage, setEditingTask,
     setRevenueAccountId, setRevenueAccountLabel, setSelectedContractId, setSelectedId,
-    setSelectedPlanStageId, setStatus, setTaxRateId, setTaxRateLabel, setTimePage, setTimesheetPage,
-    setWorking, status, t, taskById, taskName, taxRateId, taxRateLabel, timeEntries, timeMeta, timePage,
+    setSelectedPlanStageId, setTaxRateId, setTaxRateLabel, setTimePage, setTimesheetPage,
+    setWorking, t, taskById, taskName, taxRateId, taxRateLabel, timeEntries, timeMeta, timePage,
     timeSummary, timesheetMeta, timesheetPage, timesheets, working,
-  } = useProfessionalProjectsData(notify);
+  } = useProfessionalProjectsData(notify, projectId, creating);
   const accessActions = createProfessionalAccessActions({
-    access, askAction, loadAccess, loadDetail, loadProjects, notify, setWorking, t,
+    access, askAction, loadAccess, loadDetail, notify, setWorking, t,
   });
   const planActions = createProfessionalPlanActions({
     askAction, editingStage, editingTask, loadPlan, notify, plan, setEditingStage, setEditingTask,
@@ -53,26 +59,12 @@ export function ProfessionalProjectsPage({ notify }: { notify: Notice }) {
       description={t("professional.description")}
       actions={<Button icon="plus" onClick={() => setCreateOpen(true)}>{t("professional.newProject")}</Button>}
     />
-    <ProfessionalProjectListSection
+    <ProfessionalProjectSection
       canSeeConflictChecks={canSeeConflictChecks}
       customers={customers}
       detail={detail}
-      error={error}
-      formatDuration={formatDuration}
-      loadProjects={loadProjects}
-      loading={loading}
       notify={notify}
       people={people}
-      projectMeta={projectMeta}
-      projectPage={projectPage}
-      projects={projects}
-      selectedId={selectedId}
-      setCreateOpen={setCreateOpen}
-      setProjectPage={setProjectPage}
-      setSelectedId={setSelectedId}
-      setStatus={setStatus}
-      setTimePage={setTimePage}
-      status={status}
       t={t}
       working={working}
       assignMember={projectActions.assignMember}

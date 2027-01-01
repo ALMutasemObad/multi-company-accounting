@@ -1,37 +1,45 @@
-# General Project Management: The Project, Its Stages, Tasks, and Team
+# Internal Projects: The List, the Project, Its Stages, Tasks, and Team
 
 This guide describes the screens as they are in the system now. Each step
 states the screen, the required permission, what actually happens, and what
 does not happen, so that no effect is assumed where none exists.
 
-The screen is one: "Project management" in the "Projects and services" group,
-described as "An independent register of general projects and work teams".
-Everything in it is sequenced by selection: the project list, then the
-selected project's details, team, and comments, then "Project stages", then
-the selected stage's "Stage tasks", then the selected task's dependencies and
-assignments. These are general projects for organising work, not the
-professional projects and cases described in [their guide](professional-projects-en.md).
+There is one entry: "Project management" in the "Projects and services" group,
+with one list for internal and client projects. An "Internal project" organises
+work inside the company; a "Client project" is a matter, consultation, or
+service for a client, described in [its guide](professional-projects-en.md).
+Opening an internal project shows its page, where everything is sequenced by
+selection: the details, team, and comments, then "Project phases", then the
+selected phase's tasks, then the selected task's dependencies and assignments.
 
-## 1. Viewing projects, searching, scope, and status
+## 1. The project list, searching, and filters
 
-- **Screen:** "Project management", the project list below the create form.
-- **Permission:** `general_projects.view` to open the screen, the list, and
-  the details.
-- **What happens:** The table shows the project code, its name, its customer
-  if any, and its status, at ten projects per page. Searching filters by name,
-  the status list filters between "Draft", "Active", "On hold", "Completed",
-  and "Cancelled", and the "Project scope" list between "All projects", "My
-  team" (those whose team you are a member of), and "Following" (those you
-  follow without necessarily being a member). Clicking a project name opens
-  its details below the list.
+- **Screen:** "Project management".
+- **Permission:** `general_projects.view` for internal projects and
+  `professional_projects.view` for client projects, each with its module in the
+  company's subscription. A type you do not have appears neither in the list
+  nor in its filter.
+- **What happens:** The table shows the project's name and code, the "Project
+  type" ("Internal" or "For a client"), its status, its start and target end
+  dates, and the "Manager", who is the project's active manager, newest first,
+  at ten projects per page. Search by name or code, and filter by type and
+  status ("Draft" exists for internal projects only). Choosing "Internal" shows
+  the "Project scope" list: "All projects", "My team" (those whose team you are
+  a member of), and "Following" (those you follow without necessarily being a
+  member). Clicking a project name opens its page, and "Back to projects"
+  returns. If one type cannot be loaded, the other stays listed with a notice
+  and a retry button.
 - **What does not happen:** The list shows no completion percentage, budget, or
-  costs; it is a work organisation register only. Changing the scope or status
-  does not change your membership or following, merely a display filter.
+  costs. Changing the filters does not change your membership or following; it
+  is merely a display filter. Saved links to the two former pages open this
+  list with the matching type filter.
 
 ## 2. Creating a project and editing its data
 
-- **Screen:** The "New project" section at the top of the screen, and the edit
-  form inside the selected project's details.
+- **Screen:** The "New project" button at the top of "Project management", then
+  "Internal project" when asked "What kind of project?", and the edit form
+  inside the project's details. The question does not appear when this is the
+  only type you can create.
 - **Permission:** `general_projects.manage` to create and edit. Choosing the
   customer also requires `customers.view`; without it the customer list is
   disabled.

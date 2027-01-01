@@ -1,29 +1,34 @@
-# Professional Projects and Cases: Creation, Team, Ethical Wall, and Time
+# Client Projects and Cases: Creation, Team, Ethical Wall, and Time
 
 This guide describes the screens as they are in the system now. Each step
 states the screen, the required permission, what actually happens, and what
 does not happen, so that no effect is assumed where none exists.
 
-There is one screen: "Professional Projects" in the navigation, titled
-"Professional Projects and Cases", containing the "Projects Register", the
-"Conflict of Interest Check" panel, the selected project details and its
-team, the "Case Ethical Wall" panel, the "Time Log", and "My Weekly
-Timesheets". Viewing requires the `professional_projects.view` permission.
-Opening a project or case from a won CRM opportunity is described in the
-[Business Development (CRM) Guide](crm-en.md); this guide covers the
-project itself after it is opened, and creating it directly from its
-screen.
+There is one entry: "Project management" in the "Projects and services"
+group. Its list brings internal and client projects together and is described
+in the [Internal Projects Guide](general-projects-en.md). A "Client project" is
+a matter, a consulting engagement, or a service project for a client, shown as
+"For a client" in the "Project type" column. Opening one from the list shows
+the "Client projects and matters" page: the "Conflict-of-interest checks"
+panel, the project details and its team, the "Case Ethical Wall" panel, the
+"Time Log", and "My Weekly Timesheets". The "Back to projects" button returns
+to the list. Viewing requires the `professional_projects.view` permission and
+the client projects module in the company's subscription. Opening a project or
+case from a won CRM opportunity is described in the
+[Business Development (CRM) Guide](crm-en.md); this guide covers the project
+itself after it is opened, and creating it directly from "Project management".
 
 ## 1. Creating the project or case directly
 
-- **Screen:** "Professional Projects and Cases", "New Project or Case"
-  button at the top of the page, and the "Create Professional Project"
-  form.
+- **Screen:** "Project management", "New project" button at the top of the
+  page, then "Client project" when asked "What kind of project?", which opens
+  the "Create client project" form. The question does not appear when this is
+  the only type you can create.
 - **Permission:** `professional_projects.view` to view, and
   `professional_projects.manage` to create.
 - **What happens:** You choose an existing sales customer (mandatory), enter
   the Arabic name (mandatory) and the English name optionally, the work
-  type: "Legal case or file", "Consulting engagement", or "Professional
+  type: "Legal case or file", "Consulting engagement", or "Service
   project", the billing model (time and materials, fixed fees, or
   non-billable), the start date, an optional target completion date that
   does not precede the start, and an optional scope description. The
@@ -92,7 +97,7 @@ screen.
 
 ## 4. Opening the case restricted from the moment of its creation (ADR-089)
 
-- **Screen:** The "Create Professional Project" form on this screen, and
+- **Screen:** The "Create client project" form on this screen, and
   likewise the "Open a Project or Case" form from the won opportunity on
   the "Business Development" screen; the option in both is "Open it
   restricted behind the ethical wall".
@@ -120,8 +125,9 @@ screen.
 
 ## 5. Linking a conflict of interest check to the case (ADR-081)
 
-- **Screen:** "Conflict of Interest Check" panel on the "Professional
-  Projects and Cases" screen to create the check and decide it, and the
+- **Screen:** The "Conflict-of-interest checks" panel to create the check and
+  decide it, opened from the button of the same name at the top of "Project
+  management" before any project exists, or from a client project's page; and the
   "Permitted conflict check" choice in the case creation form to link it at
   opening.
 - **Permission:** `professional_conflict_checks.view` to view the panel and

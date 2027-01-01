@@ -122,6 +122,8 @@ function cardFor(warehouseId: string | null, from: string, to: string) {
 }
 
 async function setup(page: Page, perms: readonly string[] = permissions) {
+  // The mocked figures are dated 2026, and the reports open on the current year.
+  await page.clock.setFixedTime("2026-12-30T09:00:00Z");
   const queries: string[] = [];
   await mockWave4Api(page, {
     permissions: perms,
