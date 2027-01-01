@@ -1,3 +1,4 @@
+import { hasActivePermission } from './active-permission.js';
 import type { Prisma, PrismaClient, SecuritySeverity } from '@prisma/client';
 import type { AuthStore, ClientMetadata } from './auth-store.js';
 import type { SecurityEventAppendPort } from '../platform/security-event-append-port.js';
@@ -156,17 +157,8 @@ export class PrismaAuthStore implements AuthStore {
     });
   }
 
-  async hasPermission(input: { userId: bigint; companyId: bigint; code: string }) {
-    const assignment = await this.prisma.userCompanyRole.findFirst({
-      where: {
-        userId: input.userId,
-        companyId: input.companyId,
-        assignment: { isActive: true, user: { isActive: true }, company: { isActive: true } },
-        role: { isActive: true, permissions: { some: { permission: { code: input.code } } } },
-      },
-      select: { roleId: true },
-    });
-    return Boolean(assignment);
+  hasPermission(input: { userId: bigint; companyId: bigint; code: string }) {
+    return hasActivePermission(this.prisma, input);
   }
 
   async listUserSessions(input: { userId: bigint; skip: number; take: number }) {

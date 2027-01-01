@@ -105,6 +105,7 @@ import { SalesOrderService } from "./sales/sales-order-service.js";
 import { SalesOrderStockInventoryAdapter } from "./inventory/sales-order-stock-adapter.js";
 import { BranchService } from "./branches/branch-service.js";
 import { BranchAccessService } from "./branches/branch-access-service.js";
+import { ApprovalDecisionEligibility } from './approvals/approval-decision-eligibility.js';
 import { ApprovalService } from './approvals/approval-service.js';
 import { PayrollService } from './payroll/payroll-service.js';
 import { PayrollBankService } from './payroll/payroll-bank-service.js';
@@ -479,7 +480,7 @@ const approvals = new ApprovalService(database, {
   FIXED_ASSET_DISPOSAL: new FixedAssetDisposalApprovalAdapter(fixedAssetDisposals),
   PURCHASE_REQUEST: new PurchaseRequestApprovalAdapter(purchaseRequests),
   LEAVE_REQUEST: new HrLeaveApprovalAdapter(hrLeaveRequests),
-}, outboxAppender);
+}, new ApprovalDecisionEligibility(companyCapabilities), outboxAppender);
 const notifications = new NotificationService(database);
 const hr = new HrService(database, new HrIdentityAdapter(database));
 const hrLeave = new HrLeaveService(database);

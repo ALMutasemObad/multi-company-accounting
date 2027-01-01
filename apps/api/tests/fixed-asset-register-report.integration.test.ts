@@ -17,6 +17,7 @@ import { FixedAssetDisposalService } from "../src/fixed-assets/fixed-asset-dispo
 import { FixedAssetRegisterReportService } from "../src/fixed-assets/fixed-asset-register-report-service.js";
 import { FixedAssetService } from "../src/fixed-assets/fixed-asset-service.js";
 import { testAuthOptions } from "./helpers/test-auth-options.js";
+import { subscribedApprovalEligibility } from "./helpers/approval-eligibility.js";
 
 // ADR-049: the register as of a date, in a fiscal year of the test's own
 // (IT-FAR-2069). Asset A costs 12,000 with 3,000 opening depreciation and a
@@ -138,7 +139,7 @@ describe.runIf(enabled)("Fixed-asset register report (IT-FAR-2069)", () => {
       PROFESSIONAL_TIMESHEET: unused,
       EMPLOYEE_EXPENSE_CLAIM: unused,
       FIXED_ASSET_DISPOSAL: new FixedAssetDisposalApprovalAdapter(disposals),
-    });
+    }, subscribedApprovalEligibility());
     const auth = new AuthService(new PrismaAuthStore(prisma!), { verify }, testAuthOptions(prisma!));
     const app = createApp({
       NODE_ENV: "test",

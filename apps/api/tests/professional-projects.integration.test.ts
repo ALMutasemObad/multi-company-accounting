@@ -17,6 +17,7 @@ import { ProfessionalProjectAccessService } from "../src/projects/professional-p
 import { ProfessionalProjectPlanningService } from "../src/projects/professional-project-planning-service.js";
 import { TaxService } from "../src/tax/tax-service.js";
 import { PrismaAccountReferenceLockAdapter } from "../src/accounts/prisma-account-reference-lock-adapter.js";
+import { grantApprovalDecider, subscribedApprovalEligibility } from "./helpers/approval-eligibility.js";
 
 const enabled = process.env.RUN_DB_TESTS === "true" && Boolean(process.env.DATABASE_URL);
 const prisma = enabled ? createDatabase(process.env.DATABASE_URL!) : null;
@@ -48,6 +49,10 @@ describe.runIf(enabled)("professional projects and time with MariaDB", () => {
   const outsiderContext = () => ({ companyId, userId: outsiderUserId });
 
   async function cleanMainRows() {
+    const decider = { companyId, code: "IT-PRO-DECIDER" };
+    await prisma!.userCompanyRole.deleteMany({ where: { companyId, role: decider } });
+    await prisma!.rolePermission.deleteMany({ where: { role: decider } });
+    await prisma!.role.deleteMany({ where: decider });
     const projects = await prisma!.professionalProject.findMany({ where: { companyId, nameAr: { startsWith: "IT-PRO-" } }, select: { id: true } });
     const ids = projects.map(({ id }) => id);
     if (ids.length) {
@@ -139,6 +144,8 @@ describe.runIf(enabled)("professional projects and time with MariaDB", () => {
       update: { isActive: true },
       create: { userId: memberUserId, companyId },
     });
+    // The member may decide approvals, so that only maker-checker can refuse their own timesheet (ADR-052).
+    await grantApprovalDecider(prisma!, { companyId, userId: memberUserId, code: "IT-PRO-DECIDER" });
     const outsider = await prisma!.user.upsert({
       where: { emailNormalized: "professional.outsider@mcap.local" },
       update: { displayName: "مستخدم خارج القضية", isActive: true },
@@ -229,7 +236,7 @@ describe.runIf(enabled)("professional projects and time with MariaDB", () => {
         approve: async () => { throw new Error("unused employee-expense approval port"); },
         reject: async () => { throw new Error("unused employee-expense approval port"); },
       },
-    });
+    }, subscribedApprovalEligibility());
     billing = new ProfessionalBillingService(
       prisma!,
       new ProfessionalBillingCurrencyAdapter(prisma!),

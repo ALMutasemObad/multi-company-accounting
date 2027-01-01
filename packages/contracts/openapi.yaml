@@ -3460,6 +3460,9 @@ paths:
       - Companies
       summary: تعديل بيانات الشركة الحالية
       operationId: updateCurrentCompany
+      description: >-
+        تتطلب companies.update. وإذا أُرسل manualJournalMakerCheckerEnabled تتطلب أيضًا settings.manage
+        للشركة نفسها وفي الجلسة نفسها، وإلا أعادت 403 ولم يُحفظ شيء.
       responses:
         '200':
           description: نجاح
@@ -25723,6 +25726,9 @@ components:
           maxLength: 64
           example: Asia/Riyadh
           description: معرّف منطقة زمنية IANA.
+        manualJournalMakerCheckerEnabled:
+          type: boolean
+          description: فصل منشئ القيد اليدوي عن معتمده. إرساله يتطلب settings.manage إضافة إلى companies.update، ويُحفظ مع بقية الحقول في معاملة واحدة أو لا يُحفظ شيء.
     CompanyProfileReadiness:
       type: object
       additionalProperties: false

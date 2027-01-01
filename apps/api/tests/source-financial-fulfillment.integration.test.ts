@@ -22,6 +22,7 @@ import { PayrollService } from "../src/payroll/payroll-service.js";
 import { PayrollVault } from "../src/payroll/payroll-vault.js";
 import { TreasuryService } from "../src/treasury/treasury-service.js";
 import { PayrollOwnerAdapter } from "../src/users/payroll-owner-adapter.js";
+import { grantApprovalDecider, subscribedApprovalEligibility } from "./helpers/approval-eligibility.js";
 
 const enabled = process.env.RUN_DB_TESTS === "true" && Boolean(process.env.DATABASE_URL);
 const db = enabled ? createDatabase(process.env.DATABASE_URL!) : null;
@@ -66,6 +67,8 @@ describe.runIf(enabled)("ADR-030 payroll and expense claim fulfillment", () => {
     preparerId = (await db!.user.create({ data: { emailNormalized: `adr030-prep-${key()}@example.test`, displayName: "ADR-030 preparer" } })).id;
     employeeUserId = (await db!.user.create({ data: { emailNormalized: `adr030-emp-${key()}@example.test`, displayName: "ADR-030 employee" } })).id;
     await db!.userCompany.createMany({ data: [ownerId, preparerId, employeeUserId].map((userId) => ({ companyId, userId })) });
+    // ADR-052: the service itself checks who may decide.
+    await grantApprovalDecider(db!, { companyId, userId: ownerId, code: `IT-ADR030-DECIDER-${key()}` });
 
     const types = Object.fromEntries((await db!.accountType.findMany()).map((type) => [type.code, type.id]));
     const create = async (code: string, type: string, name: string) => {
@@ -106,7 +109,7 @@ describe.runIf(enabled)("ADR-030 payroll and expense claim fulfillment", () => {
       request: async () => { throw new Error("unused"); }, approve: async () => { throw new Error("unused"); }, reject: async () => { throw new Error("unused"); },
     };
     approvals = new ApprovalService(db!, { FINANCIAL_CLOSE_RUN: unused, PROFESSIONAL_TIMESHEET: unused,
-      EMPLOYEE_EXPENSE_CLAIM: new EmployeeExpenseApprovalAdapter(expenses), PAYROLL_RUN: new PayrollApprovalAdapter(payroll) });
+      EMPLOYEE_EXPENSE_CLAIM: new EmployeeExpenseApprovalAdapter(expenses), PAYROLL_RUN: new PayrollApprovalAdapter(payroll) }, subscribedApprovalEligibility());
     mappings = new AccountingDefaultMappingService(db!);
   });
 

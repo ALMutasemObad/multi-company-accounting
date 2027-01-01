@@ -39,14 +39,25 @@ export class CompanyService {
     return this.prisma.company.findUniqueOrThrow({ where: { id: context.companyId }, include: { baseCurrency: true } });
   }
 
-  async update(context: ActorContext, input: { name?: string | undefined; timezone?: string | undefined }) {
-    const data = { ...(input.name !== undefined ? { name: input.name } : {}), ...(input.timezone !== undefined ? { timezone: input.timezone } : {}) };
-    const company = await this.prisma.$transaction(async (tx) => {
+  /** One transaction for everything the company form saves. Each change is audited once. */
+  async update(context: ActorContext, input: { name?: string | undefined; timezone?: string | undefined; manualJournalMakerCheckerEnabled?: boolean | undefined }) {
+    const { manualJournalMakerCheckerEnabled: makerChecker, ...details } = input;
+    const data = {
+      ...(details.name !== undefined ? { name: details.name } : {}),
+      ...(details.timezone !== undefined ? { timezone: details.timezone } : {}),
+    };
+    const audit = { companyId: context.companyId, actorUserId: context.userId, entityType: 'COMPANY', entityId: context.companyId.toString() };
+    return this.prisma.$transaction(async (tx) => {
+      // The form always sends the control. It is written, and audited under its own action, only when its value changes.
+      const control = makerChecker === undefined ? { count: 0 } : await tx.company.updateMany({
+        where: { id: context.companyId, manualJournalMakerCheckerEnabled: !makerChecker },
+        data: { manualJournalMakerCheckerEnabled: makerChecker },
+      });
       const updated = await tx.company.update({ where: { id: context.companyId }, data, include: { baseCurrency: true } });
-      await appendAudit(tx, { data: { companyId: context.companyId, actorUserId: context.userId, action: 'COMPANY_UPDATED', entityType: 'COMPANY', entityId: context.companyId.toString(), details: input } });
+      if (Object.keys(data).length > 0) await appendAudit(tx, { data: { ...audit, action: 'COMPANY_UPDATED', details: data } });
+      if (control.count > 0) await appendAudit(tx, { data: { ...audit, action: 'COMPANY_SETTING_UPDATED', details: { key: 'accounting.manual_journal_maker_checker_enabled', value: makerChecker! } } });
       return updated;
     });
-    return company;
   }
 
   async updateMakerChecker(context: ActorContext, enabled: boolean) {

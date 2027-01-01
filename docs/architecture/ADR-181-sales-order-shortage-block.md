@@ -1,6 +1,6 @@
 ---
 title: "ADR-181 — Block confirming a sales order that is short of stock"
-status: "proposed"
+status: "accepted for implementation (owner delegated the decision to Claude 2027-01-01)"
 date: "2027-01-01"
 decision_owner: "Sales"
 related:

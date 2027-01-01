@@ -391,11 +391,6 @@ for (const locale of ['ar', 'en', 'ur', 'hi'] as const) {
       await test.step(screen.name, async () => {
         await page.goto(screen.path);
         await waitForStableInterface(page, screen);
-        if (screen.name === 'projects') {
-          await expect(page.locator('.professional-access-panel')).toBeVisible();
-          await expect(page.locator('.professional-plan-panel')).toBeVisible();
-          await expect(page.locator('.professional-task-row')).toHaveCount(2);
-        }
         await auditCurrentInterface(page, locale, screen.name);
         if (screen.name === 'login') {
           await expect(page.locator('.login-card [name="email"]')).toHaveValue('');
@@ -413,6 +408,13 @@ for (const locale of ['ar', 'en', 'ur', 'hi'] as const) {
         await expect(page).toHaveURL(new RegExp(`#${screen.name}$`));
         await waitForStableInterface(page, screen);
         await auditCurrentInterface(page, locale, screen.name);
+        if (screen.name === 'projects') {
+          await page.locator('.project-select').first().click();
+          await expect(page.locator('.professional-access-panel')).toBeVisible();
+          await expect(page.locator('.professional-plan-panel')).toBeVisible();
+          await expect(page.locator('.professional-task-row')).toHaveCount(2);
+          await auditCurrentInterface(page, locale, 'projects-open');
+        }
         if (screen.name === 'employeeExpenses') {
           await expect(page.locator('.employee-expense-claim')).toHaveCount(3);
           await expect(page.locator('.employee-expense-ready')).toHaveCount(1);
