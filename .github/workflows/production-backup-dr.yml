@@ -50,7 +50,7 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22.23.2
 
@@ -259,7 +259,7 @@ jobs:
 
       - name: Store the encrypted backup outside iFastNet
         id: offsite
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: mcap-production-backup-bundle
           path: ${{ steps.stage.outputs.local_dir }}/
@@ -388,10 +388,10 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22.23.2
-      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: mcap-production-backup-bundle
           path: dr-backup
@@ -526,7 +526,7 @@ jobs:
           steps.evidence.outputs.status == 'passed' ||
           steps.evidence.outputs.status == 'passed_with_recovery_gap' ||
           steps.evidence.outputs.status == 'accepted_bootstrap'
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: mcap-production-restore-drill
           path: dr-evidence.json
@@ -535,7 +535,7 @@ jobs:
           overwrite: ${{ github.run_attempt > 1 }}
       - name: Store failed restore objective evidence
         if: steps.evidence.outputs.status == 'failed_restore_objective'
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: mcap-production-restore-drill-failed-evidence
           path: dr-evidence.json
@@ -590,7 +590,7 @@ jobs:
           fi
       - name: Store the persistent restore failure marker
         if: steps.persistence.outputs.failure == 'true'
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: mcap-production-restore-drill-failure
           path: dr-failure.json
