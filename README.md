@@ -1,3 +1,96 @@
+<div align="center">
+
+# النظام المحاسبي متعدد الشركات
+
+**محاسبة عربية متعددة الشركات بواجهة RTL، نقطة بيع، مخزون، مشاريع وموارد بشرية — في نظام واحد متماسك.**
+
+[![Node.js](https://img.shields.io/badge/Node.js-22%2B-1f2937?style=flat-square)](https://nodejs.org)
+[![TypeScript](https://img.shields.io/badge/TypeScript-5-1f2937?style=flat-square)](https://www.typescriptlang.org)
+[![React](https://img.shields.io/badge/React-Vite-1f2937?style=flat-square)](https://react.dev)
+[![MariaDB / MySQL](https://img.shields.io/badge/MariaDB%20%7C%20MySQL-8.4-1f2937?style=flat-square)](https://mariadb.org)
+
+[التشغيل السريع](#التشغيل-السريع) · [الميزات](#أبرز-الميزات) · [البنية](#بنية-المشروع) · [التوثيق](docs/README.md) · [English](#english-summary)
+
+</div>
+
+## لماذا هذا النظام؟
+
+أغلب أنظمة المحاسبة العربية إما ترجمة سطحية لنظام أجنبي، أو دفتر قيود بلا تشغيل فعلي.
+هذا المشروع يبني الاثنين معًا: نواة محاسبية صارمة (ترحيل وعكس وإقفال وتدقيق) فوقها
+تشغيل يومي كامل — بيع وشراء ومخزون وخزينة ونقطة بيع ومشاريع وموارد بشرية — مع عزل
+كامل بين الشركات وحساب واحد يتنقل بينها بأدوار مستقلة.
+
+## أبرز الميزات
+
+| المجال | ما يقدمه |
+|---|---|
+| **متعدد الشركات** | عزل كامل للبيانات، أدوار مستقلة لكل شركة، تجميع تحت منظمة واحدة، خطط اشتراك واستحقاقات موديولات |
+| **المحاسبة** | دليل حسابات جاهز، قيود يدوية، ترحيل وعكس، إقفال شهري وسنوي بمراجعة Maker/Checker، ميزان مراجعة وقوائم مالية وتدفق نقدي |
+| **البيع والشراء** | فواتير وإشعارات دائنة/مدينة، ضريبة قيمة مضافة، سندات قبض وصرف بتسوية كاملة وفروقات عملة محققة |
+| **نقطة البيع POS** | شاشة كاشير واحدة، باركود HID، فاتورة وحركة مخزون وسند قبض في معاملة ذرية واحدة |
+| **المخزون** | مستودعات وكتالوج، دفتر حركة ثابت، متوسط مرجح متحرك، COGS تلقائي، باركودات متعددة للصنف |
+| **المشاريع والخدمات المهنية** | قضايا وتكليفات ومشاريع، جداول زمنية معتمدة، فوترة الوقت، جدار أخلاقي للوصول |
+| **الموارد البشرية** | أقسام ومناصب وموظفون وعقود مؤرخة، وحساب مستخدم ينشأ من الموظف |
+| **الخزينة** | صناديق وبنوك وطرق دفع، مطابقة بنكية CSV وCAMT.053 |
+| **الواجهة** | عربية وإنجليزية وأردية وهندية، RTL/LTR كامل، شاشات صغيرة وكبيرة، طباعة PDF عربية ببصمة SHA-256 |
+| **الأمان والتدقيق** | CSRF، تدوير جلسات، قفل حساب، سجل تدقيق وسجل أمان، Idempotency وOptimistic Version |
+
+## التشغيل السريع
+
+المتطلبات: Node.js 22+ وMariaDB أو MySQL 8.4.
+
+```bash
+npm install
+cp .env.example .env        # عدّل بيانات الاتصال وكلمة مرور Seed
+npm run prisma:generate
+npm exec -w @mcap/api -- prisma migrate deploy
+npm run prisma:seed -w @mcap/api
+npm run dev
+```
+
+- الواجهة: `http://localhost:5173`
+- API: `http://localhost:3000` — فحص الحياة `GET /live` والجاهزية `GET /ready`
+- حساب التطوير بعد Seed: `admin@mcap.local` وكلمة مروره من `SEED_ADMIN_PASSWORD` في `.env`
+
+التفاصيل الكاملة في قسم [التشغيل المحلي باستخدام XAMPP](#التشغيل-المحلي-باستخدام-xampp) أدناه.
+
+## بنية المشروع
+
+```text
+apps/api          خادم Express وخدمات الأعمال ومخطط Prisma والاختبارات
+apps/web          واجهة React/Vite بأربع لغات وRTL/LTR
+packages/contracts عقد OpenAPI المرجعي
+docs              التوثيق المعماري وأدلة المستخدم
+```
+
+النظام **Modular Monolith** بحدود Bounded Contexts صارمة ومحرك ترحيل مركزي واحد؛
+راجع [الحوكمة المعمارية](#الحوكمة-المعمارية) قبل المساهمة.
+
+## حالة المشروع
+
+قيد التطوير النشط: النواة المحاسبية والتشغيلية منفذة ومختبرة (اختبارات قاعدة بيانات
+فعلية على MariaDB وMySQL، وبوابات E2E وفحص بصري بأربع لغات)، مع فجوات موثقة بصراحة
+في [حالة النظام الحالية والخطوات التالية](docs/CURRENT_STATE_AND_NEXT_STEPS_AR.md).
+لا يُدّعى اكتمال ما لم يُبنَ بعد.
+
+## الترخيص
+
+هذا المشروع مرخّص بموجب [ترخيص MIT](LICENSE).
+
+## English summary
+
+**Multi-Company Accounting** is an Arabic-first, multi-tenant accounting and
+operations system: strict double-entry core (posting, reversal, fiscal close
+with maker/checker review), sales & purchasing with VAT, one-screen POS with
+barcode support, inventory with moving-average costing, treasury with bank
+reconciliation, professional-services projects with timesheet billing, and HR
+foundations — with full company isolation, four UI languages (Arabic, English,
+Urdu, Hindi) and complete RTL/LTR support. Built as a modular monolith with
+Express, Prisma, React and an executable OpenAPI contract. Actively developed;
+see the Arabic documentation below for the honest current state.
+
+---
+
 # النظام المحاسبي متعدد الشركات
 
 نظام مالي عربي قيد التطوير، مبني كمستودع موحد بأسلوب Modular Monolith. يحتوي المستودع على API باستخدام Express وPrisma، وواجهة React، وعقد OpenAPI مرجعي.
