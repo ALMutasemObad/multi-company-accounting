@@ -11,6 +11,7 @@ import type { ListResponse, PosCheckoutResult, PosSale } from "../types";
 import { Button, PageHeader } from "../ui";
 import { PosCatalog } from "../PosCatalog";
 import { PosCart } from "../PosCart";
+import { PosCashTender } from "../PosCashTender";
 import { PosOperatingContext, type PosSaleContext } from "../PosOperatingContext";
 import { addPosItem, applyPosSellingProfile, type PosDraftLine } from "../pos-experience-cart";
 import { posCatalogPolicy, createPosCatalogReader, type PosCatalogItem } from "../pos-experience-catalog";
@@ -101,6 +102,7 @@ export function PosExperience({ notify, onOpenSetupTarget }: { notify: Notice; o
   const [historyLoading, setHistoryLoading] = useState(true);
   const [historyError, setHistoryError] = useState(false);
   const [checkoutError, setCheckoutError] = useState("");
+  const [tendered, setTendered] = useState("");
   const [readinessRevision, setReadinessRevision] = useState(0);
   const [readiness, setReadiness] = useState(() => initialPosReadinessFacts(navigationAccess));
   const blocked = !canCheckout || scopeState.status !== "ready" || preparing || recoveryState.status !== "ready";
@@ -191,7 +193,7 @@ export function PosExperience({ notify, onOpenSetupTarget }: { notify: Notice; o
       for (const request of profileRequests.current.values()) request.abort(); profileRequests.current.clear(); setProfilePending(0);
       profileCache.current.clear();
       recovery.activate(selectedCompany ? { userId: user.id, companyId: selectedCompany.id, canCheckout } : null);
-      setSales([]); setCheckoutError("");
+      setSales([]); setCheckoutError(""); setTendered("");
     });
     if (canAccess) void scopeGate.activate().then((ready) => { if (ready) void afterIdentity(); });
     return () => { mounted.current = false; unsubscribeRecovery(); unsubscribeScope(); scopeGate.dispose(); recovery.dispose(); cashier.dispose();
@@ -306,7 +308,7 @@ export function PosExperience({ notify, onOpenSetupTarget }: { notify: Notice; o
     try {
       if (!await recovery.newSale() || !mounted.current || !scopeGate.isReady() || recovery.getSnapshot().status !== "ready") return;
       draftEpoch.current += 1;
-      profileCache.current.clear(); updateLines(() => []); setCheckoutError(""); scanner.current?.reset(); focusScannerAfterUnlock();
+      profileCache.current.clear(); updateLines(() => []); setCheckoutError(""); setTendered(""); scanner.current?.reset(); focusScannerAfterUnlock();
       await startCashierSale();
     } finally { transitioning.current = false; if (mounted.current) { setPreparing(false); syncCashierLock(); } }
   }
@@ -381,6 +383,7 @@ export function PosExperience({ notify, onOpenSetupTarget }: { notify: Notice; o
         }} />
       </div><div className="panel pos-experience-basket-panel">
         <PosCart reader={scopeGate.request} lines={lines} blocked={blocked} currencyCode={currencyCode} onChange={editLine} onRemove={removeLine} />
+        <PosCashTender total={posSubtotal(lines)} currencyCode={currencyCode} blocked={blocked} tendered={tendered} onTenderedChange={(value) => { if (canEdit()) setTendered(value); }} />
         <label><span>{t("pos.notes")}</span><textarea maxLength={1000} rows={2} value={context.notes} disabled={blocked} onChange={(event) => patchContext({ notes: event.target.value })} /></label>
         {pending > 0 && <p role="status">{t("pos.pendingBlocked")}</p>}{checkoutError && <p role="alert">{checkoutError}</p>}
         {canCheckout && <Button type="submit" className="pos-experience-checkout" icon="check" disabled={blocked || pending > 0 || !cashierState.reviewed || !contextComplete || lines.length === 0 || posSubtotal(lines) === null || lines.some((line) => !line.revenueAccountId)}>{recoveryState.status === "pending" || preparing ? t("pos.checkingOut") : t("pos.checkout")}</Button>}

@@ -211,7 +211,7 @@
   display: grid;
   min-height: 0;
   height: 100%;
-  grid-template-rows: minmax(0, 1fr) auto auto auto;
+  grid-template-rows: minmax(0, 1fr) auto auto auto auto;
   gap: 10px;
   overflow: hidden;
   border-color: #d3ddd9 !important;
@@ -273,6 +273,57 @@
 }
 .pos-experience-summary strong { font-size: var(--pos-heading); color: var(--pos-accent-strong); text-align: end; }
 .pos-experience-summary p { grid-column: 1 / -1; margin: 0; }
+.pos-cash-tender {
+  display: grid;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px solid #c8d9d2;
+  border-radius: 13px;
+  background: #fff;
+}
+.pos-cash-tender h3 { margin: 0; font-size: var(--pos-text); }
+.pos-cash-tender-quick { display: flex; flex-wrap: wrap; gap: 8px; }
+.pos-cash-tender-amount {
+  display: inline-flex;
+  flex: 1 1 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 52px;
+  border-radius: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.pos-cash-tender-amount strong { font-size: 1.125rem; }
+.pos-cash-tender-amount[aria-pressed="true"] {
+  border-color: var(--pos-accent-strong);
+  background: var(--pos-accent-soft);
+  color: var(--pos-accent-strong);
+}
+.pos-cash-tender > label { display: grid; gap: 4px; }
+.pos-cash-tender > label input { min-height: 48px; text-align: end; font-weight: 800; font-variant-numeric: tabular-nums; }
+.pos-cash-tender-change, .pos-cash-tender-remaining {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 16px;
+  margin: 0;
+}
+.pos-cash-tender-change strong {
+  font-size: clamp(2rem, 6vw, 2.75rem);
+  line-height: 1.1;
+  font-weight: 800;
+  color: var(--pos-accent-strong);
+  font-variant-numeric: tabular-nums;
+}
+.pos-cash-tender-remaining strong {
+  font-size: clamp(1.5rem, 5vw, 2rem);
+  line-height: 1.1;
+  font-weight: 800;
+  color: var(--danger, #a23b3b);
+  font-variant-numeric: tabular-nums;
+}
+.pos-cash-tender-note { margin: 0; color: #52635e; font-size: .875rem; }
 .pos-experience-checkout {
   position: relative;
   z-index: 3;
