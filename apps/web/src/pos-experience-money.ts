@@ -35,6 +35,48 @@ export function posSubtotal(lines: readonly { quantity: string; unitPrice: strin
   return fixed(total, 4);
 }
 
+const QUICK_CASH_STEPS = [10n, 50n, 100n, 500n] as const;
+
+/**
+ * Tender suggestions for the displayed total: the exact amount, then the
+ * smallest 10/50/100/500 multiple that covers it. Presentation only — the
+ * total itself is never rounded or recalculated here, and duplicates
+ * (for example an exact 50) collapse to one suggestion.
+ */
+export function posQuickCashAmounts(total: string | null): string[] {
+  if (total === null) return [];
+  const scaledTotal = scaled(total, 4);
+  if (scaledTotal === null || scaledTotal <= 0n) return [];
+  const amounts = [scaledTotal];
+  for (const step of QUICK_CASH_STEPS) {
+    const unit = step * 10_000n;
+    amounts.push(((scaledTotal + unit - 1n) / unit) * unit);
+  }
+  return [...new Set(amounts)].map((amount) => fixed(amount, 4));
+}
+
+/**
+ * Change for the customer from the displayed total, or null when the
+ * tendered amount is missing, invalid, or below the total. Exact decimal
+ * text arithmetic, matching the four-place display precision.
+ */
+export function posChangeDue(total: string | null, tendered: string): string | null {
+  if (total === null) return null;
+  const scaledTotal = scaled(total, 4);
+  const scaledTendered = scaled(tendered, 4);
+  if (scaledTotal === null || scaledTendered === null || scaledTendered < scaledTotal) return null;
+  return fixed(scaledTendered - scaledTotal, 4);
+}
+
+/** Amount still owed when the tendered cash is below the displayed total. */
+export function posAmountRemaining(total: string | null, tendered: string): string | null {
+  if (total === null) return null;
+  const scaledTotal = scaled(total, 4);
+  const scaledTendered = scaled(tendered, 4);
+  if (scaledTotal === null || scaledTendered === null || scaledTendered >= scaledTotal) return null;
+  return fixed(scaledTotal - scaledTendered, 4);
+}
+
 export function decrementPosQuantity(value: string) {
   const quantity = scaled(value, 6, 13);
   return quantity === null || quantity <= 1_000_000n ? null : fixed(quantity - 1_000_000n, 6);
