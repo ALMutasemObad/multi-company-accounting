@@ -36,6 +36,9 @@ import { PosShiftPanel } from "../PosShiftPanel";
 import { PosShiftSummary } from "../PosShiftSummary";
 import { PosTerminalAdmin } from "../PosTerminalAdmin";
 import { PosTerminalPicker, type PosTerminal } from "../PosTerminalPicker";
+import { PosStartSellingCard } from "../PosStartSellingCard";
+import type { PosStartSellingPlan } from "../pos-start-selling";
+import { savePosTerminal } from "../pos-experience-preferences";
 import { hasPosContext, reapplyPosProfilesForCurrency, today, type Notice } from "./pos-page-shared";
 import { posHistoryPanel, posReturnPanel } from "./pos-history-panel";
 import { posSessionSummary } from "./pos-session-summary";
@@ -129,6 +132,20 @@ export function PosExperience({ notify, onOpenSetupTarget }: { notify: Notice; o
     void cashier.select("warehouseId", terminal.warehouse.id);
     void cashier.select("cashBankAccountId", terminal.cashBankAccount.id);
   }, [cashier]);
+  // Start-selling shortcut: the same controller selections the pickers make,
+  // then the session wizard (already open at first entry) carries on as usual.
+  async function applyStartSelling(plan: PosStartSellingPlan) {
+    if (!canEdit()) return;
+    if (plan.terminal) savePosTerminal(user.id, selectedCompany?.id ?? "", plan.terminal.id);
+    for (const field of ["warehouseId", "cashBankAccountId", "paymentMethodId", "currencyId"] as const) {
+      const id = plan.selections[field];
+      if (id) await cashier.select(field, id);
+    }
+    // A base-currency rate is exactly 1; reviewing a different currency later
+    // still overwrites/clears it through the existing applyReviewed path.
+    if (plan.currencyIsBase && !contextRef.current.exchangeRate) patchContext({ exchangeRate: "1.00000000" });
+    if (mounted.current) setSessionWizardOpen(true);
+  }
   function invalidateProfile(key: string) {
     profileRequests.current.get(key)?.abort(); profileRequests.current.delete(key); setProfilePending(profileRequests.current.size); syncCashierLock();
   }
@@ -357,7 +374,9 @@ export function PosExperience({ notify, onOpenSetupTarget }: { notify: Notice; o
       {sessionWizardOpen && recoveryState.status === "ready" && !result && <PosSessionWizard locale={copyLocale} snapshot={cashierState} value={context} blocked={blocked} onClose={() => setSessionWizardOpen(false)}
         onReview={(rememberForNextSale) => { if (!canEdit() || !isPosSessionDetailsComplete(cashierState, context)) return false;
           const reviewed = cashier.review(rememberForNextSale); if (!reviewed) return false; applyReviewed(reviewed); return true; }}
-        sessionContext={<>{canHistory && <PosTerminalPicker request={scopeGate.request} userId={user.id} companyId={selectedCompany?.id ?? ""} snapshot={cashierState} blocked={blocked} onSelect={selectTerminal} />}
+        sessionContext={<><PosStartSellingCard key={currentCashierKey} locale={copyLocale} snapshot={cashierState} blocked={blocked}
+            canUseTerminals={canHistory} request={scopeGate.request} onApply={applyStartSelling} />
+          {canHistory && <PosTerminalPicker request={scopeGate.request} userId={user.id} companyId={selectedCompany?.id ?? ""} snapshot={cashierState} blocked={blocked} onSelect={selectTerminal} />}
           <CashierContextPanel compact controller={cashier} currentScopeKey={currentCashierKey} locale={copyLocale} onReviewed={applyReviewed} blocked={blocked} canInteract={canEdit}
             readiness={readiness} setupAccess={navigationAccess} onOpenSetupTarget={onOpenSetupTarget}
             onRetryReadiness={() => { setReadinessRevision((value) => value + 1); void cashier.refresh(); }}
