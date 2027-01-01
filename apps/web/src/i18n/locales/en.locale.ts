@@ -1496,6 +1496,8 @@ export const localeDictionary = {
   "pos.removeLine": "Remove line",
   "pos.notes": "Notes",
   "pos.checkout": "Complete sale and receipt",
+  "pos.secondaryPanels": "History, shift and returns",
+  "pos.checkoutShortcut": "Checkout shortcut: Ctrl+Enter",
   "pos.checkingOut": "Completing sale…",
   "pos.completed": "Cash sale completed successfully.",
   "pos.loadError": "Could not load POS sales.",

@@ -182,7 +182,9 @@ test("opens a POS shift, closes it short with a note, and shows the frozen Z rep
   await wizard.getByRole("button", { name: "Enable selling session" }).click();
   await expect(wizard).toBeHidden();
 
-  // 2. Open the shift with a 200 float; the live Z figures appear.
+  // 2. Open the shift with a 200 float; the live Z figures appear. The shift
+  // panel lives in the secondary drawer, closed by default.
+  await page.getByRole("button", { name: "History, shift and returns", exact: true }).click();
   const panel = page.locator(".pos-shift-panel");
   await panel.locator("summary").first().click();
   await expect(panel.getByText("No shift is open on this drawer.")).toBeVisible();

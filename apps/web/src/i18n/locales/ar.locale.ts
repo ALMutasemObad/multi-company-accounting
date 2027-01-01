@@ -1496,6 +1496,8 @@ export const localeDictionary = {
   "pos.removeLine": "حذف البند",
   "pos.notes": "ملاحظات",
   "pos.checkout": "إتمام البيع والتحصيل",
+  "pos.secondaryPanels": "السجل والوردية والمرتجعات",
+  "pos.checkoutShortcut": "اختصار الدفع: Ctrl+Enter",
   "pos.checkingOut": "جارٍ إتمام البيع…",
   "pos.completed": "اكتمل البيع النقدي بنجاح.",
   "pos.loadError": "تعذر تحميل مبيعات نقاط البيع.",

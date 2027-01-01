@@ -263,6 +263,7 @@ async function unknownLocked(page: Page) {
   await expect(page.locator('.pos-recovery').getByRole('button', { name: recovery.newSale, exact: true })).toHaveCount(0);
 }
 async function holdLateHistory(page: Page, fixture: Fixture) {
+  await page.getByRole('button', { name: pos['pos.secondaryPanels'], exact: true }).click();
   await page.locator('.pos-experience-history summary').click();
   await expect(page.locator('.pos-experience-history').getByRole('button')).toBeVisible();
   fixture.historyFailures.delete(page);

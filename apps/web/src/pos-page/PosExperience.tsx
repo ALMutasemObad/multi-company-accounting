@@ -1,4 +1,4 @@
-import { type FormEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { type FormEvent, type KeyboardEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { allows } from "../authorization";
 import { useAuthorization } from "../authorization-context";
 import { posPermissionPolicies, type NavigationAccess } from "../app-navigation";
@@ -83,6 +83,7 @@ export function PosExperience({ notify, onOpenSetupTarget }: { notify: Notice; o
   const linesRef = useRef(lines);
   const [mode, setMode] = useState(() => readPosDisplayMode(user.id, selectedCompany?.id ?? ""));
   const [sessionWizardOpen, setSessionWizardOpen] = useState(true);
+  const [secondaryOpen, setSecondaryOpen] = useState(false);
   const scanner = useRef<InventoryBarcodeScannerHandle>(null);
   const [barcodePending, setBarcodePending] = useState(0);
   const barcodePendingRef = useRef(0);
@@ -292,6 +293,32 @@ export function PosExperience({ notify, onOpenSetupTarget }: { notify: Notice; o
     finally { transitioning.current = false; if (mounted.current) { setPreparing(false); syncCashierLock(); } }
   }
 
+  // The scanner owns focus on the selling screen, but never steal it from a
+  // field the cashier is typing in or from an open dialog/drawer.
+  const sessionWizardVisible = sessionWizardOpen && recoveryState.status === "ready" && !result;
+  function refocusScanner() {
+    if (!canCheckout || sessionWizardVisible || returnSaleId || secondaryOpen) return;
+    const active = typeof document !== "undefined" ? document.activeElement : null;
+    if (active && active !== document.body
+      && (active.closest('[role="dialog"]') || active.closest(".pos-secondary-drawer")
+        || (/^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName) && !active.closest(".pos-barcode-scanner")))) return;
+    scanner.current?.focus();
+  }
+  function openSecondary() {
+    setSecondaryOpen(true);
+    window.requestAnimationFrame(() => { if (typeof document !== "undefined") document.getElementById("pos-secondary-close")?.focus(); });
+  }
+  function closeSecondary() {
+    setSecondaryOpen(false);
+    // Focus was inside the drawer (now hidden): return it to the scanner for
+    // the next sale, or to the toggle when checkout is not available.
+    if (canCheckout && !sessionWizardVisible && !returnSaleId) scanner.current?.focus();
+    else if (typeof document !== "undefined") document.getElementById("pos-secondary-toggle")?.focus();
+  }
+  function secondaryKeyDown(event: KeyboardEvent) {
+    if (event.key === "Escape" && secondaryOpen) { event.preventDefault(); event.stopPropagation(); closeSecondary(); }
+  }
+
   function focusScannerAfterUnlock() {
     const epoch = draftEpoch.current;
     window.requestAnimationFrame(() => {
@@ -326,6 +353,8 @@ export function PosExperience({ notify, onOpenSetupTarget }: { notify: Notice; o
   }
 
   const contextComplete = hasPosContext(context);
+  const checkoutDisabled = blocked || pending > 0 || !cashierState.reviewed || !contextComplete || lines.length === 0
+    || posSubtotal(lines) === null || lines.some((line) => !line.revenueAccountId);
   const sessionComplete = isPosSessionDetailsComplete(cashierState, context);
   const sessionCopy = posSessionCopy(copyLocale);
   const sessionSummary = posSessionSummary({ result, cashierState, sessionComplete, sessionCopy, context, setSessionWizardOpen });
@@ -343,9 +372,19 @@ export function PosExperience({ notify, onOpenSetupTarget }: { notify: Notice; o
   </section>;
   return <section className="workspace-page pos-experience">
     <PageHeader kicker={t("pos.kicker")} title={t("pos.title")} description={t("pos.cashierDescription")}
-      actions={canCheckout ? <Button type="button" variant="secondary" icon="settings" className="pos-experience-context-toggle"
-        aria-haspopup="dialog" aria-expanded={sessionWizardOpen} onClick={() => setSessionWizardOpen(true)}>{t("pos.contextReview")}</Button> : undefined} />
-    {canCheckout && <form onSubmit={submit} className="pos-experience-form">
+      actions={<>
+        {canCheckout && <Button type="button" variant="secondary" icon="settings" className="pos-experience-context-toggle"
+          aria-haspopup="dialog" aria-expanded={sessionWizardOpen} onClick={() => setSessionWizardOpen(true)}>{t("pos.contextReview")}</Button>}
+        {canHistory && <Button id="pos-secondary-toggle" type="button" variant="secondary" icon="history" className="pos-experience-context-toggle"
+          aria-expanded={secondaryOpen} aria-controls="pos-secondary-drawer"
+          onClick={() => secondaryOpen ? closeSecondary() : openSecondary()} onKeyDown={secondaryKeyDown}>{t("pos.secondaryPanels")}</Button>}
+      </>} />
+    {canCheckout && <form onSubmit={submit} className="pos-experience-form" onKeyDown={(event) => {
+      // Keyboard-only cash sale: scan/search at the top, Ctrl+Enter to pay.
+      if (event.key === "Enter" && (event.ctrlKey || event.metaKey) && !checkoutDisabled) {
+        event.preventDefault(); event.currentTarget.requestSubmit();
+      }
+    }}>
       <PosRecoveryPanel locale={copyLocale} state={recoveryState} canCheckout={canCheckout}
         barcodePending={pending > 0 || profileRequests.current.size > 0 || Boolean(scanner.current?.hasPending())}
         rejectionMessage={recoveryState.status === "rejected" ? messageForError(recoveryState.rejection.code, recoveryState.rejection.reason) : undefined}
@@ -354,7 +393,7 @@ export function PosExperience({ notify, onOpenSetupTarget }: { notify: Notice; o
       {result && <div className="pos-experience-document-links">{permissionSet.has("sales_invoices.view") && <a href="#sales">{t("pos.openSalesList")}</a>}{permissionSet.has("receipts.view") && <a href="#receipts">{t("pos.openReceiptsList")}</a>}</div>}
       {result && canHistory && <RetailReceiptOutput access={{ userId: user.id, companyId: selectedCompany?.id ?? null, permissionSet, moduleSet: new Set(modules) }}
         confirmedSalesInvoiceId={result.invoice.id} locale={copyLocale} readPreview={receiptOutput.readPreview} downloadA4={receiptOutput.downloadA4} />}
-      {sessionWizardOpen && recoveryState.status === "ready" && !result && <PosSessionWizard locale={copyLocale} snapshot={cashierState} value={context} blocked={blocked} onClose={() => setSessionWizardOpen(false)}
+      {sessionWizardOpen && recoveryState.status === "ready" && !result && <PosSessionWizard locale={copyLocale} snapshot={cashierState} value={context} blocked={blocked} onClose={() => { setSessionWizardOpen(false); window.requestAnimationFrame(() => { if (mounted.current && !blocked) scanner.current?.focus(); }); }}
         onReview={(rememberForNextSale) => { if (!canEdit() || !isPosSessionDetailsComplete(cashierState, context)) return false;
           const reviewed = cashier.review(rememberForNextSale); if (!reviewed) return false; applyReviewed(reviewed); return true; }}
         sessionContext={<>{canHistory && <PosTerminalPicker request={scopeGate.request} userId={user.id} companyId={selectedCompany?.id ?? ""} snapshot={cashierState} blocked={blocked} onSelect={selectTerminal} />}
@@ -378,22 +417,38 @@ export function PosExperience({ notify, onOpenSetupTarget }: { notify: Notice; o
           if (!canEdit()) return;
           const status = addItem({ id: item.inventoryItemId, label: `${item.code} — ${localizedReferenceName(item)} (${item.unitOfMeasure.code})`, description: localizedReferenceName(item) }, item);
           if (status === "line-limit" || status === "invalid-quantity") notify(t(status === "line-limit" ? "pos.barcode.lineLimit" : "pos.barcode.quantityInvalid", { count: 50 }), "error");
+          else refocusScanner();
         }} />
       </div><div className="panel pos-experience-basket-panel">
         <PosCart reader={scopeGate.request} lines={lines} blocked={blocked} currencyCode={currencyCode} onChange={editLine} onRemove={removeLine} />
         <label><span>{t("pos.notes")}</span><textarea maxLength={1000} rows={2} value={context.notes} disabled={blocked} onChange={(event) => patchContext({ notes: event.target.value })} /></label>
         {pending > 0 && <p role="status">{t("pos.pendingBlocked")}</p>}{checkoutError && <p role="alert">{checkoutError}</p>}
-        {canCheckout && <Button type="submit" className="pos-experience-checkout" icon="check" disabled={blocked || pending > 0 || !cashierState.reviewed || !contextComplete || lines.length === 0 || posSubtotal(lines) === null || lines.some((line) => !line.revenueAccountId)}>{recoveryState.status === "pending" || preparing ? t("pos.checkingOut") : t("pos.checkout")}</Button>}
+        {canCheckout && <Button type="submit" className="pos-experience-checkout" icon="check" aria-keyshortcuts="Control+Enter Meta+Enter" disabled={checkoutDisabled}>{recoveryState.status === "pending" || preparing ? t("pos.checkingOut") : t("pos.checkout")}</Button>}
+        {canCheckout && <p className="pos-experience-checkout-hint">{t("pos.checkoutShortcut")}</p>}
       </div></div>
-      {historyPanel}
     </form>}
     {returnPanel}
-    {canCheckout && canHistory && <PosShiftPanel request={scopeGate.request} cashBankAccountId={cashierState.reviewed ? context.cashAccountId || null : null}
-      cashBankAccountLabel={context.cashAccountLabel} userId={user.id} canManage={canShift}
-      canSupervise={allows(permissionSet, posPermissionPolicies.supervise)} companyName={selectedCompany?.name ?? ""}
-      revision={`${historyRevision}:${result?.id ?? ""}`} notify={(message) => notify(message)} />}
-    {canCheckout && canHistory && allows(permissionSet, posPermissionPolicies.terminals) && <PosTerminalAdmin request={scopeGate.request} notify={(message) => notify(message)} />}
-    {canHistory && <PosShiftSummary request={scopeGate.request} today={today(selectedCompany?.timezone ?? "Asia/Riyadh")} />}
-    {!canCheckout && historyPanel}
+    {/* Secondary panels live in a side drawer, closed by default, so the
+        selling screen is only search/scan, basket and the pay button. The
+        drawer is a sibling of the checkout form: the shift/terminal panels
+        own their controls and must never nest inside that form. Panels stay
+        mounted while hidden so their loading behaviour is unchanged. */}
+    {canHistory && <>
+      {secondaryOpen && <div className="pos-secondary-backdrop" aria-hidden="true" onClick={closeSecondary} />}
+      <aside id="pos-secondary-drawer" className="pos-secondary-drawer" hidden={!secondaryOpen}
+        aria-label={t("pos.secondaryPanels")} onKeyDown={secondaryKeyDown}>
+        <div className="pos-secondary-drawer-header">
+          <h2>{t("pos.secondaryPanels")}</h2>
+          <Button id="pos-secondary-close" type="button" variant="secondary" icon="close" onClick={closeSecondary}>{t("common.close")}</Button>
+        </div>
+        {historyPanel}
+        {canCheckout && <PosShiftPanel request={scopeGate.request} cashBankAccountId={cashierState.reviewed ? context.cashAccountId || null : null}
+          cashBankAccountLabel={context.cashAccountLabel} userId={user.id} canManage={canShift}
+          canSupervise={allows(permissionSet, posPermissionPolicies.supervise)} companyName={selectedCompany?.name ?? ""}
+          revision={`${historyRevision}:${result?.id ?? ""}`} notify={(message) => notify(message)} />}
+        {canCheckout && allows(permissionSet, posPermissionPolicies.terminals) && <PosTerminalAdmin request={scopeGate.request} notify={(message) => notify(message)} />}
+        <PosShiftSummary request={scopeGate.request} today={today(selectedCompany?.timezone ?? "Asia/Riyadh")} />
+      </aside>
+    </>}
   </section>;
 }
