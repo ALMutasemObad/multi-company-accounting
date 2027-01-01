@@ -223,6 +223,8 @@ test("creates a conflict check, reviews candidate matches, clears it, and links 
   });
 
   await page.goto("/#professionalProjects");
+  await expect(page.getByRole("heading", { name: "Project management" })).toBeVisible();
+  await page.getByRole("button", { name: "Conflict-of-interest checks" }).click();
   await expect(page.getByRole("heading", { name: "Professional projects and matters" })).toBeVisible();
   await expect(page.getByText(e2eCompany.name).first()).toBeVisible();
 

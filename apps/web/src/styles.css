@@ -562,12 +562,11 @@ h1, h2, h3, .brand strong { font-family: "Cairo", "Noto Sans Devanagari", Tahoma
 .approvals-table td { vertical-align: top; }
 .approvals-table td > small, .approval-reference { display: block; margin-top: .3rem; color: var(--muted); font-size: .72rem; }
 
-.professional-toolbar label { display: grid; gap: 5px; }
-.professional-toolbar label > span { color: var(--muted); font-size: .78rem; font-weight: 700; }
-.professional-layout { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(300px, .8fr); gap: 20px; }
-.professional-project-list, .professional-detail, .professional-access-panel, .professional-plan-panel, .professional-time-panel, .professional-timesheet-panel, .professional-commercial-panel { overflow: hidden; }
-.professional-project-select { display: grid; gap: 3px; width: 100%; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; text-align: start; cursor: pointer; }
-.professional-project-select small, .professional-project-list td > small { color: var(--muted); font-size: .72rem; }
+.projects-toolbar label { display: grid; gap: 5px; }
+.projects-toolbar label > span { color: var(--muted); font-size: .78rem; font-weight: 700; }
+.professional-detail, .professional-access-panel, .professional-plan-panel, .professional-time-panel, .professional-timesheet-panel, .professional-commercial-panel { overflow: hidden; }
+.project-select { display: grid; gap: 3px; width: 100%; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.project-select small { color: var(--muted); font-size: .72rem; }
 .selected-row { background: #f0f7f3; }
 .professional-detail { align-self: start; }
 .professional-detail .detail-list { display: grid; gap: 10px; margin: 0; padding: 18px 24px; }
@@ -674,7 +673,7 @@ h1, h2, h3, .brand strong { font-family: "Cairo", "Noto Sans Devanagari", Tahoma
 .status-chip.terminated, .status-chip.ended { background: #eceff2; color: #4d5965; }
 
 @media (max-width: 1100px) {
-  .professional-layout, .professional-access-grid, .professional-commercial-grid, .hr-layout, .hr-structure-grid { grid-template-columns: 1fr; }
+  .professional-access-grid, .professional-commercial-grid, .hr-layout, .hr-structure-grid { grid-template-columns: 1fr; }
   .professional-access-grid > section + section { border-inline-start: 0; border-top: 1px solid var(--line); }
   .professional-plan-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .professional-plan-forms { grid-template-columns: 1fr; }

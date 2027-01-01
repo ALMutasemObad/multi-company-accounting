@@ -133,7 +133,7 @@ async function mockProfessionalProjects(page: Page, canRestrict: boolean) {
 }
 
 async function openNewProjectDialog(page: Page, nameAr: string) {
-  await page.getByRole("button", { name: "New project or matter" }).first().click();
+  await page.getByRole("button", { name: /^(?:New client project|New project or matter)$/u }).click();
   const dialog = page.getByRole("dialog", { name: "Create professional project" });
   await dialog.locator('[name="customerId"]').selectOption(customer.id);
   await dialog.locator('[name="nameAr"]').fill(nameAr);
@@ -143,7 +143,7 @@ async function openNewProjectDialog(page: Page, nameAr: string) {
 test("new project form: restricted option needs professional_access.manage, defaults by kind, and drives accessMode", async ({ page }) => {
   const bodies = await mockProfessionalProjects(page, true);
   await page.goto("/#professionalProjects");
-  await expect(page.getByRole("heading", { name: "Professional projects and matters" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Project management" })).toBeVisible();
 
   let dialog = await openNewProjectDialog(page, "قضية مقيدة افتراضيًا");
   await expectRestrictedDefault(dialog);
@@ -167,7 +167,7 @@ test("new project form: restricted option needs professional_access.manage, defa
 test("new project form without professional_access.manage: no restricted option and no accessMode", async ({ page }) => {
   const bodies = await mockProfessionalProjects(page, false);
   await page.goto("/#professionalProjects");
-  await expect(page.getByRole("heading", { name: "Professional projects and matters" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Project management" })).toBeVisible();
 
   const dialog = await openNewProjectDialog(page, "قضية بلا صلاحية تقييد");
   await expect(dialog.locator('[name="restricted"]')).toHaveCount(0);
