@@ -32,11 +32,11 @@ describe("projects workspace", () => {
     expect(render(["client"], [])).not.toContain(translate("generalProjects.scope.FOLLOWING"));
   });
 
-  it("lets a user create only a type they may manage in this company", () => {
-    const both = render(["internal", "client"], manage);
-    expect(both).toContain(translate("projects.newInternal"));
-    expect(both).toContain(translate("projects.newClient"));
-    expect(render(["internal"], manage)).not.toContain(translate("projects.newClient"));
-    expect(render(["internal", "client"], ["general_projects.manage"])).not.toContain(translate("projects.newClient"));
+  it("shows one create button, only to a user who may manage a listed type", () => {
+    const button = new RegExp(`<button[^>]*>(?:(?!</button>).)*${translate("projects.new")}</button>`, "gu");
+    expect(render(["internal", "client"], manage).match(button)).toHaveLength(1);
+    expect(render(["internal"], ["general_projects.manage"]).match(button)).toHaveLength(1);
+    expect(render(["internal", "client"], []).match(button)).toBeNull();
+    expect(render(["internal"], ["professional_projects.manage"]).match(button)).toBeNull();
   });
 });

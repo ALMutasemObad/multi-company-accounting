@@ -565,6 +565,10 @@ h1, h2, h3, .brand strong { font-family: "Cairo", "Noto Sans Devanagari", Tahoma
 .projects-toolbar label { display: grid; gap: 5px; }
 .projects-toolbar label > span { color: var(--muted); font-size: .78rem; font-weight: 700; }
 .professional-detail, .professional-access-panel, .professional-plan-panel, .professional-time-panel, .professional-timesheet-panel, .professional-commercial-panel { overflow: hidden; }
+.project-kind-options { display: grid; gap: 12px; padding: 20px 24px 24px; }
+.project-kind-options button { display: grid; gap: 4px; padding: 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.project-kind-options button:hover, .project-kind-options button:focus-visible { border-color: var(--green-700); }
+.project-kind-options small { color: var(--muted); }
 .project-select { display: grid; gap: 3px; width: 100%; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; text-align: start; cursor: pointer; }
 .project-select small { color: var(--muted); font-size: .72rem; }
 .selected-row { background: #f0f7f3; }

@@ -4,11 +4,15 @@ import { ProfessionalProjectsPage } from "../ProfessionalProjectsPage";
 import type { ProjectKind } from "../app-navigation";
 import { useAuthorization } from "../authorization-context";
 import { useI18n } from "../i18n";
-import { Button, PageHeader } from "../ui";
+import { Button, Modal, PageHeader } from "../ui";
 import { useOnChange } from "../use-on-change";
 import { ProjectListSection } from "./ProjectListSection";
 
 type Notice = (message: string, tone?: "success" | "error") => void;
+const managePermissions: Record<ProjectKind, string> = {
+  internal: "general_projects.manage",
+  client: "professional_projects.manage",
+};
 /** What is open inside the workspace. Without a project: the create form, or the conflict checks. */
 type OpenProject = { kind: ProjectKind; projectId: string | null; creating: boolean };
 
@@ -23,8 +27,9 @@ export function ProjectsPage({ notify, kinds, kind, onKindChange }: {
   const { t } = useI18n();
   const { permissionSet } = useAuthorization();
   const [open, setOpen] = useState<OpenProject | null>(null);
+  const [asking, setAsking] = useState(false);
   useOnChange(kind, () => setOpen(null));
-  const create = (value: ProjectKind) => setOpen({ kind: value, projectId: null, creating: true });
+  const create = (value: ProjectKind) => { setAsking(false); setOpen({ kind: value, projectId: null, creating: true }); };
 
   if (open && kinds.includes(open.kind)) return <>
     <div className="row-actions"><Button variant="ghost" onClick={() => setOpen(null)}>{t("projects.back")}</Button></div>
@@ -33,17 +38,22 @@ export function ProjectsPage({ notify, kinds, kind, onKindChange }: {
       : <ProfessionalProjectsPage notify={notify} projectId={open.projectId} creating={open.creating} />}
   </>;
 
-  const canCreateInternal = kinds.includes("internal") && permissionSet.has("general_projects.manage");
-  const canCreateClient = kinds.includes("client") && permissionSet.has("professional_projects.manage");
+  const creatable = kinds.filter((value) => permissionSet.has(managePermissions[value]));
+  // One possible type needs no question.
+  const startNew = () => { if (creatable.length === 1) create(creatable[0]!); else setAsking(true); };
   // ADR-081: a conflict check comes before the matter, so it must open without a project.
   const canSeeConflictChecks = kinds.includes("client") && permissionSet.has("professional_conflict_checks.view");
   return <section className="workspace-page">
     <PageHeader kicker={t("nav.group.projects")} title={t("nav.projects")} description={t("projects.description")} actions={<>
       {canSeeConflictChecks && <Button variant="secondary" onClick={() => setOpen({ kind: "client", projectId: null, creating: false })}>{t("conflictChecks.title")}</Button>}
-      {canCreateInternal && <Button icon="plus" onClick={() => create("internal")}>{t("projects.newInternal")}</Button>}
-      {canCreateClient && <Button icon="plus" onClick={() => create("client")}>{t("projects.newClient")}</Button>}
+      {creatable.length > 0 && <Button icon="plus" onClick={startNew}>{t("projects.new")}</Button>}
     </>} />
     <ProjectListSection kinds={kinds} kind={kind} onKindChange={onKindChange}
       onOpen={(row) => setOpen({ kind: row.kind, projectId: row.id, creating: false })} />
+    {asking && <Modal title={t("projects.newQuestion")} description={t("projects.newQuestionHint")} onClose={() => setAsking(false)}>
+      <div className="project-kind-options">{creatable.map((value) => <button key={value} type="button" onClick={() => create(value)}>
+        <strong>{t(`projects.new.${value}`)}</strong><small>{t(`projects.new.${value}Hint`)}</small>
+      </button>)}</div>
+    </Modal>}
   </section>;
 }

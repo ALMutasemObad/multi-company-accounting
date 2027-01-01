@@ -22,7 +22,8 @@ test("manages an independent project plan, dependencies, comments and self-follo
 
   await page.goto("/#generalProjects");
   await expect(page.getByRole("heading", { name: "Project management" }).first()).toBeVisible();
-  await page.getByRole("button", { name: "New internal project" }).click();
+  await page.getByRole("button", { name: "New project", exact: true }).click();
+  await page.getByRole("dialog", { name: "What kind of project?" }).getByRole("button", { name: "Internal project" }).click();
   const create = page.locator("section.card").filter({ has: page.getByRole("heading", { name: "New project" }) });
   await create.getByLabel("Project name").fill(projectName);
   const employeesResponse = page.waitForResponse(response => response.url().includes("/general-projects/employee-options")
@@ -136,7 +137,8 @@ test("rejects a stale project edit from a second browser session", async ({ page
   };
   try {
     await login(page);
-    await page.getByRole("button", { name: "New internal project" }).click();
+    await page.getByRole("button", { name: "New project", exact: true }).click();
+    await page.getByRole("dialog", { name: "What kind of project?" }).getByRole("button", { name: "Internal project" }).click();
     const creator = page.locator("section.card").filter({ has: page.getByRole("heading", { name: "New project" }) });
     await creator.getByLabel("Project name").fill(projectName);
     const employeesResponse = page.waitForResponse(response => response.url().includes("/general-projects/employee-options")

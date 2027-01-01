@@ -133,7 +133,7 @@ async function mockProfessionalProjects(page: Page, canRestrict: boolean) {
 }
 
 async function openNewProjectDialog(page: Page, nameAr: string) {
-  await page.getByRole("button", { name: /^(?:New client project|New project or matter)$/u }).click();
+  await page.getByRole("button", { name: /^(?:New project|New project or matter)$/u }).click();
   const dialog = page.getByRole("dialog", { name: "Create professional project" });
   await dialog.locator('[name="customerId"]').selectOption(customer.id);
   await dialog.locator('[name="nameAr"]').fill(nameAr);

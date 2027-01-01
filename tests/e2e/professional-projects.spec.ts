@@ -370,7 +370,7 @@ test("creates a legal matter, approves time, configures rates, and posts profess
 
   await page.goto("/#professionalProjects");
   await expect(page.getByRole("heading", { name: "Project management" })).toBeVisible();
-  await page.getByRole("button", { name: "New client project" }).click();
+  await page.getByRole("button", { name: "New project", exact: true }).click();
 
   const dialog = page.getByRole("dialog", { name: "Create professional project" });
   await dialog.getByLabel("Customer").selectOption(customer.id);
