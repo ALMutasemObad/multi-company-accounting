@@ -36,4 +36,19 @@ describe("POS recovery accessible presentation", () => {
     expect(html).toContain(copy.rejected); expect(html).toContain(copy.review); expect(html).toContain(copy.reviewHelp);
     expect(html).toContain('disabled=""'); expect(html).not.toContain(copy.newSale); expect(html).not.toContain(copy.check);
   });
+  it("shows a fix button for a missing-setup rejection and never the raw code (task 271)", () => {
+    const onFix = vi.fn();
+    const html = renderToStaticMarkup(<PosRecoveryPanel locale="ar"
+      state={{ status: "rejected", rejection: { code: "POS_CHECKOUT_REJECTED", reason: "SHIFT_REQUIRED" } }}
+      canCheckout barcodePending={false} onCheck={vi.fn()} onNewSale={vi.fn()} onReviewRejected={vi.fn()}
+      rejectionMessage="يجب فتح وردية على هذا الصندوق أولًا."
+      rejectionFix={{ label: "فتح وردية الصندوق", onFix }} />);
+    expect(html).toContain("فتح وردية الصندوق"); expect(html).toContain("يجب فتح وردية");
+    expect(html).not.toContain("SHIFT_REQUIRED"); expect(html).not.toContain("POS_CHECKOUT_REJECTED");
+    const hinted = renderToStaticMarkup(<PosRecoveryPanel locale="ar"
+      state={{ status: "rejected", rejection: { code: "POS_CHECKOUT_REJECTED", reason: "INVALID_WAREHOUSE" } }}
+      canCheckout barcodePending={false} onCheck={vi.fn()} onNewSale={vi.fn()} onReviewRejected={vi.fn()}
+      rejectionFix={{ adminHint: "يلزم مسؤول مخوّل لإكمال هذا الإعداد." }} />);
+    expect(hinted).toContain("يلزم مسؤول مخوّل"); expect(hinted).not.toContain("INVALID_WAREHOUSE");
+  });
 });
