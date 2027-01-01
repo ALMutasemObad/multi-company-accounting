@@ -758,6 +758,10 @@ h1, h2, h3, .brand strong { font-family: "Cairo", "Noto Sans Devanagari", Tahoma
 .reference-badge { display: inline-flex; padding: 4px 8px; border-radius: 999px; background: #eef1f7; color: #5f6980; font-size: .7rem; font-weight: 700; }
 .reference-combobox { position: relative; min-width: 0; }
 .reference-combobox-input { position: relative; }
+.toolbar > .reference-combobox { flex: 1 1 auto; min-width: min(220px, 100%); }
+.chosen-references { display: flex; flex: 1 1 100%; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.chosen-references li { display: inline-flex; align-items: center; gap: 4px; padding-inline-start: 10px; border-radius: 999px; background: #edf6f1; color: var(--brand-dark); font-size: .8rem; }
+.chosen-references button { min-width: 32px; min-height: 32px; padding: 0; border: 0; border-radius: 999px; background: transparent; color: inherit; font-size: 1.1rem; line-height: 1; }
 .reference-combobox-input input { width: 100%; padding-inline-end: 38px; }
 .reference-combobox-clear { position: absolute; inset-inline-end: 7px; top: 50%; width: 28px; height: 28px; padding: 0; translate: 0 -50%; border: 0; border-radius: 8px; background: transparent; color: var(--muted); font-size: 1.25rem; line-height: 1; }
 .reference-combobox-clear:hover { background: #eef1f7; color: var(--ink); }

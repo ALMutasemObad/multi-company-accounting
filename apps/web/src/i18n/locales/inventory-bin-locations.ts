@@ -1,5 +1,8 @@
 export const inventoryBinLocationsCopy = {
   ar: {
+    warehouseFilter: "تصفية بالمستودع",
+    chosenItems: "الأصناف المختارة",
+    removeItem: "إزالة {item}",
     tab: "مواقع التخزين",
     title: "الموقع والرف الافتراضيان لكل صنف",
     description: "موقع ورف افتراضيان لكل صنف في كل مستودع. يملآن أسطر جلسات الجرد الجديدة ويرتبان أوراق الجرد بالموقع ثم الرف ثم رمز الصنف، دون أي حركة مخزون أو قيد.",
@@ -25,6 +28,9 @@ export const inventoryBinLocationsCopy = {
     rows: "موقع افتراضي مضبوط",
   },
   en: {
+    warehouseFilter: "Filter by warehouse",
+    chosenItems: "Chosen items",
+    removeItem: "Remove {item}",
     tab: "Bin locations",
     title: "Default location and shelf per item",
     description: "A default location and shelf for each item in each warehouse. They fill new stock-count lines and sort count sheets by location, then shelf, then item code, with no stock movement or journal entry.",
@@ -50,6 +56,9 @@ export const inventoryBinLocationsCopy = {
     rows: "default bin locations set",
   },
   ur: {
+    warehouseFilter: "گودام سے فلٹر کریں",
+    chosenItems: "منتخب اشیاء",
+    removeItem: "{item} ہٹائیں",
     tab: "ذخیرہ مقامات",
     title: "ہر شے کے لیے طے شدہ مقام اور شیلف",
     description: "ہر گودام میں ہر شے کے لیے طے شدہ مقام اور شیلف۔ یہ نئی گنتی لائنوں کو بھرتے ہیں اور گنتی شیٹس کو مقام، پھر شیلف، پھر شے کے کوڈ سے ترتیب دیتے ہیں، بغیر کسی اسٹاک حرکت یا جرنل اندراج کے۔",
@@ -75,6 +84,9 @@ export const inventoryBinLocationsCopy = {
     rows: "طے شدہ مقامات مقرر ہیں",
   },
   hi: {
+    warehouseFilter: "गोदाम से फ़िल्टर करें",
+    chosenItems: "चुनी गई वस्तुएँ",
+    removeItem: "{item} हटाएँ",
     tab: "भंडारण स्थान",
     title: "प्रत्येक वस्तु के लिए डिफ़ॉल्ट स्थान और शेल्फ़",
     description: "प्रत्येक गोदाम में प्रत्येक वस्तु के लिए डिफ़ॉल्ट स्थान और शेल्फ़। ये नई गिनती पंक्तियों को भरते हैं और गिनती शीटों को स्थान, फिर शेल्फ़, फिर वस्तु कोड से क्रमबद्ध करते हैं, बिना किसी स्टॉक गति या जर्नल प्रविष्टि के।",

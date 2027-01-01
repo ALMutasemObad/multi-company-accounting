@@ -1,5 +1,6 @@
 export const inventoryReorderLevelsCopy = {
   ar: {
+    warehouseFilter: "تصفية بالمستودع",
     listTitle: "الحدود المضبوطة",
     listDescription: "كل حد ضُبط لصنف في مستودع، حتى لو كان رصيده فوق الحد. تنطبق عليها تصفية المستودع والبحث أعلاه.",
     listEmpty: "لا توجد حدود مضبوطة.",
@@ -38,6 +39,7 @@ export const inventoryReorderLevelsCopy = {
     search: "بحث بالصنف أو المستودع",
   },
   en: {
+    warehouseFilter: "Filter by warehouse",
     listTitle: "Configured levels",
     listDescription: "Every level set for an item in a warehouse, even when its stock is above the level. The warehouse filter and search above apply here too.",
     listEmpty: "No levels are configured.",
@@ -76,6 +78,7 @@ export const inventoryReorderLevelsCopy = {
     search: "Search by item or warehouse",
   },
   ur: {
+    warehouseFilter: "گودام سے فلٹر کریں",
     listTitle: "مقرر کردہ حدیں",
     listDescription: "کسی گودام میں کسی شے کے لیے مقرر ہر حد، چاہے اس کا اسٹاک حد سے اوپر ہو۔ اوپر والا گودام فلٹر اور تلاش یہاں بھی لاگو ہوتے ہیں۔",
     listEmpty: "کوئی حد مقرر نہیں ہے۔",
@@ -114,6 +117,7 @@ export const inventoryReorderLevelsCopy = {
     search: "شے یا گودام سے تلاش",
   },
   hi: {
+    warehouseFilter: "गोदाम से फ़िल्टर करें",
     listTitle: "तय किए गए स्तर",
     listDescription: "किसी गोदाम में किसी वस्तु के लिए तय हर स्तर, भले ही उसका स्टॉक स्तर से ऊपर हो। ऊपर का गोदाम फ़िल्टर और खोज यहाँ भी लागू होते हैं।",
     listEmpty: "कोई स्तर तय नहीं है।",

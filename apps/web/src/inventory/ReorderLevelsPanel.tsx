@@ -2,7 +2,8 @@ import { type FormEvent, useCallback, useEffect, useRef, useState } from "react"
 import { api, downloadFile, idempotencyKey } from "../api";
 import { useAuthorization } from "../authorization-context";
 import { activeIntlLocale, localizedCopyFor, localizedReferenceName, useI18n } from "../i18n";
-import type { InventoryItem, ListResponse, Warehouse } from "../types";
+import { ReferenceCombobox } from "../ReferenceCombobox";
+import type { InventoryItem, Warehouse } from "../types";
 import { Button, EmptyState, Spinner } from "../ui";
 import { inventoryReorderLevelsCopy } from "../i18n/locales/inventory-reorder-levels";
 import { AutoReorderSettings } from "./AutoReorderSettings";
@@ -33,6 +34,8 @@ type Report = {
   totals: { rowCount: number; warehouseCount: number };
 };
 
+const referenceLabel = (value: Reference) => `${value.code} — ${localizedReferenceName(value)}`;
+
 const quantityPattern = /^(?:0|[1-9][0-9]{0,12})(?:\.[0-9]{1,6})?$/u;
 
 export function ReorderLevelsPanel({ notify }: { notify: (message: string, tone?: "success" | "error") => void }) {
@@ -42,8 +45,6 @@ export function ReorderLevelsPanel({ notify }: { notify: (message: string, tone?
   const { locale } = useI18n();
   const copy = localizedCopyFor(inventoryReorderLevelsCopy, locale, "ar");
   const [report, setReport] = useState<Report | null>(null);
-  const [warehouses, setWarehouses] = useState<Warehouse[]>([]);
-  const [items, setItems] = useState<InventoryItem[]>([]);
   const [warehouseId, setWarehouseId] = useState("");
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
@@ -64,36 +65,24 @@ export function ReorderLevelsPanel({ notify }: { notify: (message: string, tone?
     }),
     [search, warehouseId],
   );
-  const fetchAll = useCallback(async () => {
-    const [next, warehouseResult, itemResult] = await Promise.all([
-      api<Report>(`/inventory-reorder-report?${query()}`),
-      api<ListResponse<Warehouse>>("/warehouses?page=1&pageSize=100&active=true"),
-      api<ListResponse<InventoryItem>>("/inventory-items?page=1&pageSize=100&active=true"),
-    ]);
-    return { next, warehouses: warehouseResult.data, items: itemResult.data };
-  }, [query]);
+  const fetchReport = useCallback(() => api<Report>(`/inventory-reorder-report?${query()}`), [query]);
   const load = useCallback(async () => {
     setLoading(true);
     setError("");
     try {
-      const result = await fetchAll();
-      setReport(result.next);
-      setWarehouses(result.warehouses);
-      setItems(result.items);
+      setReport(await fetchReport());
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : copy.loadError);
     } finally {
       setLoading(false);
     }
-  }, [copy.loadError, fetchAll]);
+  }, [copy.loadError, fetchReport]);
   useEffect(() => {
     let cancelled = false;
-    fetchAll()
+    fetchReport()
       .then((result) => {
         if (cancelled) return;
-        setReport(result.next);
-        setWarehouses(result.warehouses);
-        setItems(result.items);
+        setReport(result);
         setError("");
       })
       .catch((cause: unknown) => {
@@ -103,7 +92,7 @@ export function ReorderLevelsPanel({ notify }: { notify: (message: string, tone?
         if (!cancelled) setLoading(false);
       });
     return () => { cancelled = true; };
-  }, [copy.loadError, fetchAll]);
+  }, [copy.loadError, fetchReport]);
 
   const download = async () => {
     try {
@@ -210,20 +199,11 @@ export function ReorderLevelsPanel({ notify }: { notify: (message: string, tone?
     <AutoReorderSettings notify={notify} />
     <div className="toolbar treasury-filters inventory-catalog-toolbar">
       <input aria-label={copy.search} placeholder={copy.search} value={search} onChange={(event) => setSearch(event.target.value)} />
-      <select aria-label={copy.warehouse} value={warehouseId} onChange={(event) => setWarehouseId(event.target.value)}>
-        <option value="">{copy.allWarehouses}</option>
-        {warehouses.map((warehouse) => <option key={warehouse.id} value={warehouse.id}>{warehouse.code} — {localizedReferenceName(warehouse)}</option>)}
-      </select>
+      <ReferenceCombobox<Warehouse> endpoint="/warehouses?active=true" value={warehouseId} onChange={(warehouse) => setWarehouseId(warehouse?.id ?? "")} optionLabel={referenceLabel} placeholder={copy.allWarehouses} searchLabel={copy.warehouseFilter} optionalLabel={copy.allWarehouses} />
     </div>
     {canManage && <form className="toolbar treasury-filters inventory-catalog-toolbar" onSubmit={(event) => void submit(event)}>
-      <select aria-label={copy.warehouse} value={formWarehouseId} onChange={(event) => setFormWarehouseId(event.target.value)} required>
-        <option value="">{copy.warehouse}</option>
-        {warehouses.map((warehouse) => <option key={warehouse.id} value={warehouse.id}>{warehouse.code} — {localizedReferenceName(warehouse)}</option>)}
-      </select>
-      <select aria-label={copy.item} value={formItemId} onChange={(event) => setFormItemId(event.target.value)} required>
-        <option value="">{copy.item}</option>
-        {items.map((item) => <option key={item.id} value={item.id}>{item.code} — {localizedReferenceName(item)}</option>)}
-      </select>
+      <ReferenceCombobox<Warehouse> endpoint="/warehouses?active=true" value={formWarehouseId} onChange={(warehouse) => setFormWarehouseId(warehouse?.id ?? "")} optionLabel={referenceLabel} placeholder={copy.warehouse} searchLabel={copy.warehouse} required />
+      <ReferenceCombobox<InventoryItem> endpoint="/inventory-items?active=true" value={formItemId} onChange={(item) => setFormItemId(item?.id ?? "")} optionLabel={referenceLabel} placeholder={copy.item} searchLabel={copy.item} required />
       <input aria-label={copy.minimum} placeholder={copy.minimum} inputMode="decimal" dir="ltr" value={minimumQuantity} onChange={(event) => setMinimumQuantity(event.target.value)} required />
       <input aria-label={`${copy.reorder} (${copy.optional})`} placeholder={`${copy.reorder} (${copy.optional})`} inputMode="decimal" dir="ltr" value={reorderQuantity} onChange={(event) => setReorderQuantity(event.target.value)} />
       <Button type="submit" variant="primary" disabled={saving}>{copy.set}</Button>

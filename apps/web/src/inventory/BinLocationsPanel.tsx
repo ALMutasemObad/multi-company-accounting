@@ -2,6 +2,7 @@ import { type FormEvent, useCallback, useEffect, useState } from "react";
 import { api } from "../api";
 import { useAuthorization } from "../authorization-context";
 import { activeIntlLocale, localizedCopyFor, localizedReferenceName, useI18n } from "../i18n";
+import { ReferenceCombobox } from "../ReferenceCombobox";
 import type { InventoryItem, ListResponse, Warehouse } from "../types";
 import { Button, EmptyState, Spinner } from "../ui";
 import { inventoryBinLocationsCopy } from "../i18n/locales/inventory-bin-locations";
@@ -20,6 +21,10 @@ type BulkResult = {
   totals: { total: number; succeeded: number; failed: number };
 };
 
+const referenceLabel = (value: Reference) => `${value.code} — ${localizedReferenceName(value)}`;
+/** The server refuses a larger batch. */
+const maxItemsPerBatch = 500;
+
 export function BinLocationsPanel({ notify }: { notify: (message: string, tone?: "success" | "error") => void }) {
   const { permissionSet } = useAuthorization();
   const canManage = permissionSet.has("warehouses.manage");
@@ -27,56 +32,45 @@ export function BinLocationsPanel({ notify }: { notify: (message: string, tone?:
   const copy = localizedCopyFor(inventoryBinLocationsCopy, locale, "ar");
   const [rows, setRows] = useState<BinLocation[]>([]);
   const [total, setTotal] = useState(0);
-  const [warehouses, setWarehouses] = useState<Warehouse[]>([]);
-  const [items, setItems] = useState<InventoryItem[]>([]);
   const [warehouseId, setWarehouseId] = useState("");
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [formWarehouseId, setFormWarehouseId] = useState("");
-  const [formItemIds, setFormItemIds] = useState<string[]>([]);
+  const [formItems, setFormItems] = useState<Reference[]>([]);
   const [location, setLocation] = useState("");
   const [shelf, setShelf] = useState("");
   const [saving, setSaving] = useState(false);
 
-  const fetchAll = useCallback(async () => {
+  const fetchRows = useCallback(() => {
     const query = new URLSearchParams({
       page: "1",
       pageSize: "100",
       ...(warehouseId ? { warehouseId } : {}),
       ...(search.trim() ? { search: search.trim() } : {}),
     });
-    const [list, warehouseResult, itemResult] = await Promise.all([
-      api<ListResponse<BinLocation>>(`/inventory-bin-locations?${query}`),
-      api<ListResponse<Warehouse>>("/warehouses?page=1&pageSize=100&active=true"),
-      api<ListResponse<InventoryItem>>("/inventory-items?page=1&pageSize=100&active=true"),
-    ]);
-    return { list, warehouses: warehouseResult.data, items: itemResult.data };
+    return api<ListResponse<BinLocation>>(`/inventory-bin-locations?${query}`);
   }, [search, warehouseId]);
   const load = useCallback(async () => {
     setLoading(true);
     setError("");
     try {
-      const result = await fetchAll();
-      setRows(result.list.data);
-      setTotal(result.list.meta.total);
-      setWarehouses(result.warehouses);
-      setItems(result.items);
+      const result = await fetchRows();
+      setRows(result.data);
+      setTotal(result.meta.total);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : copy.loadError);
     } finally {
       setLoading(false);
     }
-  }, [copy.loadError, fetchAll]);
+  }, [copy.loadError, fetchRows]);
   useEffect(() => {
     let cancelled = false;
-    fetchAll()
+    fetchRows()
       .then((result) => {
         if (cancelled) return;
-        setRows(result.list.data);
-        setTotal(result.list.meta.total);
-        setWarehouses(result.warehouses);
-        setItems(result.items);
+        setRows(result.data);
+        setTotal(result.meta.total);
         setError("");
       })
       .catch((cause: unknown) => {
@@ -86,11 +80,11 @@ export function BinLocationsPanel({ notify }: { notify: (message: string, tone?:
         if (!cancelled) setLoading(false);
       });
     return () => { cancelled = true; };
-  }, [copy.loadError, fetchAll]);
+  }, [copy.loadError, fetchRows]);
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    if (!formWarehouseId || formItemIds.length === 0 || (!location.trim() && !shelf.trim())) {
+    if (!formWarehouseId || formItems.length === 0 || (!location.trim() && !shelf.trim())) {
       notify(copy.invalid, "error");
       return;
     }
@@ -99,7 +93,7 @@ export function BinLocationsPanel({ notify }: { notify: (message: string, tone?:
       const result = await api<BulkResult>("/inventory-bin-locations", {
         method: "POST",
         body: JSON.stringify({
-          rows: formItemIds.map((inventoryItemId) => ({
+          rows: formItems.map(({ id: inventoryItemId }) => ({
             warehouseId: formWarehouseId,
             inventoryItemId,
             location: location.trim() === "" ? null : location.trim(),
@@ -114,6 +108,8 @@ export function BinLocationsPanel({ notify }: { notify: (message: string, tone?:
           .replace("{total}", String(result.totals.total)),
         result.totals.failed ? "error" : "success",
       );
+      // Only what failed stays chosen, so a retry does not repeat the rest.
+      setFormItems((current) => current.filter((_, index) => result.results[index]?.status === "ERROR"));
       await load();
     } catch (cause) {
       notify(cause instanceof Error ? cause.message : copy.loadError, "error");
@@ -138,29 +134,30 @@ export function BinLocationsPanel({ notify }: { notify: (message: string, tone?:
     </div>
     <div className="toolbar treasury-filters inventory-catalog-toolbar">
       <input aria-label={copy.search} placeholder={copy.search} value={search} onChange={(event) => setSearch(event.target.value)} />
-      <select aria-label={copy.warehouse} value={warehouseId} onChange={(event) => setWarehouseId(event.target.value)}>
-        <option value="">{copy.allWarehouses}</option>
-        {warehouses.map((warehouse) => <option key={warehouse.id} value={warehouse.id}>{warehouse.code} — {localizedReferenceName(warehouse)}</option>)}
-      </select>
+      <ReferenceCombobox<Warehouse> endpoint="/warehouses?active=true" value={warehouseId} onChange={(warehouse) => setWarehouseId(warehouse?.id ?? "")} optionLabel={referenceLabel} placeholder={copy.allWarehouses} searchLabel={copy.warehouseFilter} optionalLabel={copy.allWarehouses} />
     </div>
     {canManage && <form className="toolbar treasury-filters inventory-catalog-toolbar" onSubmit={(event) => void submit(event)}>
-      <select aria-label={copy.warehouse} value={formWarehouseId} onChange={(event) => setFormWarehouseId(event.target.value)} required>
-        <option value="">{copy.warehouse}</option>
-        {warehouses.map((warehouse) => <option key={warehouse.id} value={warehouse.id}>{warehouse.code} — {localizedReferenceName(warehouse)}</option>)}
-      </select>
-      <select
-        aria-label={copy.items}
-        multiple
-        size={4}
-        value={formItemIds}
-        onChange={(event) => setFormItemIds([...event.target.selectedOptions].map((option) => option.value))}
-        required
-      >
-        {items.map((item) => <option key={item.id} value={item.id}>{item.code} — {localizedReferenceName(item)}</option>)}
-      </select>
+      <ReferenceCombobox<Warehouse> endpoint="/warehouses?active=true" value={formWarehouseId} onChange={(warehouse) => setFormWarehouseId(warehouse?.id ?? "")} optionLabel={referenceLabel} placeholder={copy.warehouse} searchLabel={copy.warehouse} required />
+      <ReferenceCombobox<InventoryItem>
+        endpoint="/inventory-items?active=true"
+        value=""
+        onChange={(item) => { if (item) setFormItems((current) => current.some((chosen) => chosen.id === item.id) ? current : [...current, item]); }}
+        optionLabel={referenceLabel}
+        optionDisabled={(item) => formItems.some((chosen) => chosen.id === item.id)}
+        placeholder={copy.items}
+        searchLabel={copy.items}
+        required={formItems.length === 0}
+        disabled={formItems.length >= maxItemsPerBatch}
+      />
       <input aria-label={`${copy.location} (${copy.optional})`} placeholder={`${copy.location} (${copy.optional})`} maxLength={300} value={location} onChange={(event) => setLocation(event.target.value)} />
       <input aria-label={`${copy.shelf} (${copy.optional})`} placeholder={`${copy.shelf} (${copy.optional})`} maxLength={120} value={shelf} onChange={(event) => setShelf(event.target.value)} />
       <Button type="submit" variant="primary" disabled={saving}>{copy.apply}</Button>
+      {formItems.length > 0 && <ul className="chosen-references" aria-label={copy.chosenItems}>
+        {formItems.map((item) => <li key={item.id}>
+          <span>{referenceLabel(item)}</span>
+          <button type="button" disabled={saving} aria-label={copy.removeItem.replace("{item}", referenceLabel(item))} onClick={() => setFormItems((current) => current.filter((chosen) => chosen.id !== item.id))}>×</button>
+        </li>)}
+      </ul>}
     </form>}
     {error
       ? <div className="form-error" role="alert">{error} <Button variant="ghost" onClick={() => void load()}>{copy.retry}</Button></div>
