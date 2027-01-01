@@ -5930,6 +5930,9 @@ export const localeDictionary = {
   "salesOrders.availability.available": "المتاح",
   "salesOrders.availability.short": "النقص",
   "salesOrders.availability.noWarehouse": "بعض البنود مخزنية والأمر بلا مستودع، فلا يمكن حساب توفرها. اختر مستودعًا للأمر.",
+  "errors.END_OF_SERVICE_ESTIMATE_NOT_CONFIGURED": "تقدير مكافأة نهاية الخدمة غير مهيأ على هذا الخادم.",
+  "errors.INVALID_END_DATE": "تعذّر حساب التقدير بهذه البيانات. راجع تاريخ النهاية واتفاقية الأجر.",
+  "errors.SERVICE_UNAVAILABLE": "الخدمة غير متاحة الآن. حاول لاحقًا.",
 } as const;
 
 const locale = { metadata: localeMetadata, dictionary: localeDictionary } satisfies LocaleDefinition;

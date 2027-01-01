@@ -5930,6 +5930,9 @@ export const localeDictionary = {
   "salesOrders.availability.available": "Available",
   "salesOrders.availability.short": "Short by",
   "salesOrders.availability.noWarehouse": "Some lines are stocked but the order has no warehouse, so their availability can't be worked out. Choose a warehouse for the order.",
+  "errors.END_OF_SERVICE_ESTIMATE_NOT_CONFIGURED": "The end-of-service estimate is not set up on this server.",
+  "errors.INVALID_END_DATE": "The estimate can't be calculated with these details. Check the end date and the pay agreement.",
+  "errors.SERVICE_UNAVAILABLE": "This service isn't available right now. Try again later.",
 } as const;
 
 const locale = { metadata: localeMetadata, dictionary: localeDictionary } satisfies LocaleDefinition;
