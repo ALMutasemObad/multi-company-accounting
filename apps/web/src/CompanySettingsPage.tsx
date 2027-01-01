@@ -185,13 +185,7 @@ export function CompanySettingsPage({ notify }: { notify: Notice }) {
     try {
       const updated = await api<CompanyDetails>("/companies/current", {
         method: "PATCH",
-        body: JSON.stringify({ name: name.trim(), timezone: timezone.trim() }),
-      });
-      await api("/settings", {
-        method: "PUT",
-        body: JSON.stringify({
-          settings: [{ key: "accounting.manual_journal_maker_checker_enabled", value: makerChecker }],
-        }),
+        body: JSON.stringify({ name: name.trim(), timezone: timezone.trim(), manualJournalMakerCheckerEnabled: makerChecker }),
       });
       setCompany(updated);
       setName(name.trim());
