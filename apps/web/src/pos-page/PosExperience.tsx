@@ -1,7 +1,8 @@
 import { type FormEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { allows } from "../authorization";
 import { useAuthorization } from "../authorization-context";
-import { posPermissionPolicies, type NavigationAccess } from "../app-navigation";
+import { posPermissionPolicies, visibleNavigationItems, type NavigationAccess } from "../app-navigation";
+import { ApiError } from "../api";
 import { canUsePosBarcodeScanner, type PosBarcodeItem } from "../barcode";
 import { InventoryBarcodeScanner, type InventoryBarcodeScannerHandle } from "../InventoryBarcodeScanner";
 import { messageForError } from "../domain";
@@ -30,7 +31,8 @@ import { posScopeDictionaries } from "../i18n/locales/pos-scope";
 import { RetailReceiptOutput } from "../RetailReceiptOutput";
 import { createRetailReceiptTransport } from "../retail-receipt-transport";
 import { initialPosReadinessFacts, readPosReadinessFacts } from "../retail-onboarding-read";
-import type { RetailSetupTarget } from "../retail-onboarding-model";
+import { posSetupTarget, type PosRequirementId, type RetailSetupTarget } from "../retail-onboarding-model";
+import { posErrorFixKind, type PosFixKind } from "../pos-error-guidance";
 import { isPosSessionDetailsComplete, posSessionCopy, PosSessionWizard } from "../PosSessionWizard";
 import { PosShiftPanel } from "../PosShiftPanel";
 import { PosShiftSummary } from "../PosShiftSummary";
@@ -100,7 +102,8 @@ export function PosExperience({ notify, onOpenSetupTarget }: { notify: Notice; o
   const [meta, setMeta] = useState({ page: 1, pageSize: 10, total: 0, totalPages: 0 });
   const [historyLoading, setHistoryLoading] = useState(true);
   const [historyError, setHistoryError] = useState(false);
-  const [checkoutError, setCheckoutError] = useState("");
+  const [checkoutError, setCheckoutErrorState] = useState<{ message: string; code?: string } | null>(null);
+  const setCheckoutError = (message: string, code?: string) => setCheckoutErrorState(message ? { message, code } : null);
   const [readinessRevision, setReadinessRevision] = useState(0);
   const [readiness, setReadiness] = useState(() => initialPosReadinessFacts(navigationAccess));
   const blocked = !canCheckout || scopeState.status !== "ready" || preparing || recoveryState.status !== "ready";
@@ -110,6 +113,38 @@ export function PosExperience({ notify, onOpenSetupTarget }: { notify: Notice; o
   const pending = barcodePending + profilePending;
   const canEdit = () => mounted.current && canCheckout && scopeGate.isReady() && !transitioning.current && draftEpoch.current === draftTicket
     && recovery.getSnapshot().status === "ready";
+
+  // Task 271: a missing-setup refusal gets a button opening the place that
+  // fixes it (setup page, shift panel, or terminal admin), never a raw code.
+  const openPosPanel = (selector: string) => {
+    const panel = document.querySelector<HTMLDetailsElement>(selector);
+    if (!panel) return;
+    panel.open = true; panel.tabIndex = -1;
+    panel.scrollIntoView({ behavior: "smooth", block: "start" }); panel.focus({ preventScroll: true });
+  };
+  const posFix = (code?: string) => {
+    const kind = posErrorFixKind(code);
+    if (!kind) return undefined;
+    const labels: Record<PosFixKind, Parameters<typeof t>[0]> = {
+      warehouse: "pos.fix.warehouse", paymentMethod: "pos.fix.paymentMethod", cashAccount: "pos.fix.cashAccount",
+      period: "pos.fix.period", currency: "pos.fix.currency", terminal: "pos.fix.terminal",
+      shift: "pos.fix.shift", defaultAccounts: "pos.fix.defaultAccounts",
+    };
+    const label = t(labels[kind]); const adminHint = { adminHint: t("pos.fix.admin") };
+    if (kind === "shift") return canHistory ? { label, onFix: () => openPosPanel(".pos-shift-panel") } : adminHint;
+    if (kind === "terminal") return canHistory && allows(permissionSet, posPermissionPolicies.terminals)
+      ? { label, onFix: () => openPosPanel(".pos-terminal-admin") } : adminHint;
+    if (!onOpenSetupTarget) return adminHint;
+    if (kind === "defaultAccounts") return permissionSet.has("accounting_defaults.manage")
+      && visibleNavigationItems(navigationAccess).some((item) => item.view === "accounts")
+      ? { label, onFix: () => onOpenSetupTarget({ view: "accounts" }) } : adminHint;
+    const requirements: Partial<Record<PosFixKind, PosRequirementId>> = { warehouse: "warehouseId", paymentMethod: "paymentMethodId",
+      cashAccount: "cashBankAccountId", period: "period", currency: "currencyId" };
+    const requirement = requirements[kind];
+    if (!requirement) return adminHint;
+    const target = posSetupTarget(requirement, navigationAccess);
+    return target ? { label, onFix: () => onOpenSetupTarget(target) } : adminHint;
+  };
 
   const updateLines = useCallback((update: (current: PosDraftLine[]) => PosDraftLine[]) => {
     const next = update(linesRef.current); linesRef.current = next; setLines(next);
@@ -288,7 +323,11 @@ export function PosExperience({ notify, onOpenSetupTarget }: { notify: Notice; o
           || JSON.stringify(cashier.getReviewed({ forPendingCheckout: true })) !== reviewFingerprint) throw new Error("POS_LOCAL_CONTEXT_CHANGED");
         return scopeGate.request<PosCheckoutResult>("/pos/checkouts", { method: "POST", idempotencyKey: attemptKey, body, signal, timeoutMs: 20_000 });
       });
-    } catch (cause) { if (mounted.current && scopeGate.isReady()) setCheckoutError(cause instanceof Error ? cause.message : t("pos.checkoutError")); }
+    } catch (cause) { if (mounted.current && scopeGate.isReady()) {
+      // Translated text only: a local Error message can be a raw code.
+      if (cause instanceof ApiError) setCheckoutError(messageForError(cause.code, cause.reason), cause.reason ?? cause.code);
+      else setCheckoutError(t("pos.checkoutError"));
+    } }
     finally { transitioning.current = false; if (mounted.current) { setPreparing(false); syncCashierLock(); } }
   }
 
@@ -349,6 +388,7 @@ export function PosExperience({ notify, onOpenSetupTarget }: { notify: Notice; o
       <PosRecoveryPanel locale={copyLocale} state={recoveryState} canCheckout={canCheckout}
         barcodePending={pending > 0 || profileRequests.current.size > 0 || Boolean(scanner.current?.hasPending())}
         rejectionMessage={recoveryState.status === "rejected" ? messageForError(recoveryState.rejection.code, recoveryState.rejection.reason) : undefined}
+        rejectionFix={recoveryState.status === "rejected" ? posFix(recoveryState.rejection.reason) : undefined}
         onCheck={() => { if (mounted.current && scopeGate.isReady() && draftEpoch.current === draftTicket) void recovery.check(); }} onNewSale={() => { void newSale(); }}
         onReviewRejected={() => { void reviewRejected(); }} />
       {result && <div className="pos-experience-document-links">{permissionSet.has("sales_invoices.view") && <a href="#sales">{t("pos.openSalesList")}</a>}{permissionSet.has("receipts.view") && <a href="#receipts">{t("pos.openReceiptsList")}</a>}</div>}
@@ -357,7 +397,9 @@ export function PosExperience({ notify, onOpenSetupTarget }: { notify: Notice; o
       {sessionWizardOpen && recoveryState.status === "ready" && !result && <PosSessionWizard locale={copyLocale} snapshot={cashierState} value={context} blocked={blocked} onClose={() => setSessionWizardOpen(false)}
         onReview={(rememberForNextSale) => { if (!canEdit() || !isPosSessionDetailsComplete(cashierState, context)) return false;
           const reviewed = cashier.review(rememberForNextSale); if (!reviewed) return false; applyReviewed(reviewed); return true; }}
-        sessionContext={<>{canHistory && <PosTerminalPicker request={scopeGate.request} userId={user.id} companyId={selectedCompany?.id ?? ""} snapshot={cashierState} blocked={blocked} onSelect={selectTerminal} />}
+        sessionContext={<>{canHistory && <PosTerminalPicker request={scopeGate.request} userId={user.id} companyId={selectedCompany?.id ?? ""} snapshot={cashierState} blocked={blocked} onSelect={selectTerminal}
+            onOpenTerminalSetup={allows(permissionSet, posPermissionPolicies.terminals)
+              ? () => { setSessionWizardOpen(false); window.requestAnimationFrame(() => openPosPanel(".pos-terminal-admin")); } : undefined} />}
           <CashierContextPanel compact controller={cashier} currentScopeKey={currentCashierKey} locale={copyLocale} onReviewed={applyReviewed} blocked={blocked} canInteract={canEdit}
             readiness={readiness} setupAccess={navigationAccess} onOpenSetupTarget={onOpenSetupTarget}
             onRetryReadiness={() => { setReadinessRevision((value) => value + 1); void cashier.refresh(); }}
@@ -382,7 +424,8 @@ export function PosExperience({ notify, onOpenSetupTarget }: { notify: Notice; o
       </div><div className="panel pos-experience-basket-panel">
         <PosCart reader={scopeGate.request} lines={lines} blocked={blocked} currencyCode={currencyCode} onChange={editLine} onRemove={removeLine} />
         <label><span>{t("pos.notes")}</span><textarea maxLength={1000} rows={2} value={context.notes} disabled={blocked} onChange={(event) => patchContext({ notes: event.target.value })} /></label>
-        {pending > 0 && <p role="status">{t("pos.pendingBlocked")}</p>}{checkoutError && <p role="alert">{checkoutError}</p>}
+        {pending > 0 && <p role="status">{t("pos.pendingBlocked")}</p>}{checkoutError && <div role="alert"><p>{checkoutError.message}</p>{(() => { const fix = posFix(checkoutError.code); return fix && ("onFix" in fix
+          ? <button type="button" onClick={fix.onFix}>{fix.label}</button> : <p>{fix.adminHint}</p>); })()}</div>}
         {canCheckout && <Button type="submit" className="pos-experience-checkout" icon="check" disabled={blocked || pending > 0 || !cashierState.reviewed || !contextComplete || lines.length === 0 || posSubtotal(lines) === null || lines.some((line) => !line.revenueAccountId)}>{recoveryState.status === "pending" || preparing ? t("pos.checkingOut") : t("pos.checkout")}</Button>}
       </div></div>
       {historyPanel}

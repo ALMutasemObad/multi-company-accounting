@@ -15,13 +15,16 @@ export function selectedPosTerminal(terminals: readonly PosTerminal[], fields: P
 }
 
 // ADR-107: choosing a terminal only fills the warehouse and drawer; the cashier still reviews the context.
-export function PosTerminalPicker({ request, userId, companyId, snapshot, blocked, onSelect }: {
+export function PosTerminalPicker({ request, userId, companyId, snapshot, blocked, onSelect, onOpenTerminalSetup }: {
   request: PosRequest; userId: string; companyId: string; snapshot: CashierContextSnapshot; blocked: boolean;
   onSelect: (terminal: PosTerminal) => void;
+  /** Task 271: opens terminal setup when none exists; absent means this user cannot fix it. */
+  onOpenTerminalSetup?: (() => void) | undefined;
 }) {
   const { t } = useI18n();
   const hintId = useId();
-  const [terminals, setTerminals] = useState<PosTerminal[]>([]);
+  // Null until the read succeeds: a failed read is unknown, not "no terminal".
+  const [terminals, setTerminals] = useState<PosTerminal[] | null>(null);
   const restored = useRef(false);
 
   useEffect(() => {
@@ -35,13 +38,19 @@ export function PosTerminalPicker({ request, userId, companyId, snapshot, blocke
   const { canEdit, fields } = snapshot;
   const untouched = fields.warehouseId.id === null && fields.cashBankAccountId.id === null;
   useEffect(() => {
-    if (restored.current || terminals.length === 0 || !canEdit || blocked) return;
+    if (restored.current || !terminals?.length || !canEdit || blocked) return;
     restored.current = true;
     const remembered = untouched ? terminals.find((row) => row.id === readPosTerminal(userId, companyId)) : undefined;
     if (remembered) onSelect(remembered);
   }, [terminals, canEdit, blocked, untouched, userId, companyId, onSelect]);
 
-  if (terminals.length === 0) return null;
+  if (terminals === null) return null;
+  if (terminals.length === 0) return <div className="pos-terminal-picker">
+    <p>{t("pos.fix.noTerminal")}</p>
+    {onOpenTerminalSetup
+      ? <button type="button" disabled={blocked} onClick={onOpenTerminalSetup}>{t("pos.fix.terminal")}</button>
+      : <p>{t("pos.fix.admin")}</p>}
+  </div>;
   return <div className="pos-terminal-picker"><label><span>{t("posTerminal.pick")}</span><select aria-describedby={hintId} value={selectedPosTerminal(terminals, fields)?.id ?? ""} disabled={blocked || !canEdit} onChange={(event) => {
       const terminal = terminals.find((row) => row.id === event.target.value);
       if (!terminal) return;

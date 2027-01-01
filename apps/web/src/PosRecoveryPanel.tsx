@@ -12,6 +12,9 @@ export type PosRecoveryPanelProps = {
   onNewSale: () => void;
   onReviewRejected?: () => void;
   rejectionMessage?: string | undefined;
+  /** Task 271: for a missing-setup refusal, a button opening the place that
+   * fixes it, or a hint when this user cannot open that place. */
+  rejectionFix?: { label: string; onFix: () => void } | { adminHint: string } | undefined;
 };
 
 /** Presentation only. Mount in the authorized user/company keyed POS experience. */
@@ -31,6 +34,9 @@ export function PosRecoveryPanel(props: PosRecoveryPanelProps) {
     </>}
     {state.status === "rejected" && <>
       <p role="alert">{copy.rejected}</p><p>{copy.reviewHelp}</p>{props.rejectionMessage && <p>{props.rejectionMessage}</p>}
+      {props.rejectionFix && ("onFix" in props.rejectionFix
+        ? <button type="button" onClick={props.rejectionFix.onFix}>{props.rejectionFix.label}</button>
+        : <p>{props.rejectionFix.adminHint}</p>)}
       <button type="button" disabled={props.barcodePending || !props.onReviewRejected} onClick={props.onReviewRejected}>{copy.review}</button>
     </>}
     {state.status === "confirmed" && <>
