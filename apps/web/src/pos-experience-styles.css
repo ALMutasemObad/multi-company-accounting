@@ -361,3 +361,20 @@
 .pos-terminal-admin .check-field { display: flex; align-items: center; justify-content: flex-start; gap: 8px; }
 .pos-terminal-admin .check-field input { inline-size: 20px; block-size: 20px; min-block-size: 0; margin: 0; flex: none; }
 .pos-shift-summary-period { display: flex; flex-wrap: wrap; gap: 8px 16px; margin-block: 12px; }
+
+/* Task 274: keyboard shortcuts. The selected cart line is the explicit
+   target of the + / - / Delete shortcuts. */
+.pos-experience-cart-list > li.pos-experience-cart-line-selected {
+  border-color: var(--pos-accent);
+  background: var(--pos-accent-soft);
+  box-shadow: inset 4px 0 0 var(--pos-accent);
+}
+[dir="rtl"] .pos-experience-cart-list > li.pos-experience-cart-line-selected { box-shadow: inset -4px 0 0 var(--pos-accent); }
+.pos-experience-shortcuts-toggle { flex: 0 0 auto; min-width: 48px; font-weight: 800; }
+.pos-shortcuts-list { display: grid; gap: 10px; margin: 0; padding: 16px 24px 24px; list-style: none; }
+.pos-shortcuts-list li { display: flex; align-items: center; gap: 12px; }
+.pos-shortcuts-list kbd {
+  flex: 0 0 auto; min-width: 64px; padding: 4px 10px; text-align: center;
+  border: 1px solid var(--line, #dce3df); border-bottom-width: 3px; border-radius: 8px;
+  background: var(--surface-muted, #f4f6f5); font: inherit; font-weight: 800;
+}
