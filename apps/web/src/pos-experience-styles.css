@@ -352,6 +352,18 @@
 .pos-shift-report dt { font-weight: 700; }
 .pos-shift-report dd { margin: 0; overflow-wrap: anywhere; }
 .pos-shift-history, .pos-shift-policy { margin-block-start: 16px; }
+.pos-start-selling { display: grid; gap: 10px; margin-block-end: 16px; padding: 14px; border: 1px solid #a8cebc; border-radius: 13px; background: #eef8f2; }
+.pos-start-selling h4 { margin: 0; font-size: var(--pos-heading); line-height: 1.5; }
+.pos-start-selling > p { margin: 0; color: var(--muted); line-height: 1.7; }
+.pos-start-selling-steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
+.pos-start-selling-steps li { display: flex; gap: 8px; align-items: flex-start; min-width: 0; padding: 10px; border: 1px solid #d9e5e0; border-radius: 11px; background: #fff; }
+.pos-start-selling-steps li > span { display: grid; flex: none; width: 25px; height: 25px; place-items: center; border-radius: 999px; background: var(--pos-accent); color: #fff; font-weight: 700; font-variant-numeric: tabular-nums; }
+.pos-start-selling-steps p { margin: 2px 0 0; overflow-wrap: anywhere; }
+.pos-start-selling .button { justify-self: start; min-height: 48px; }
+@media (max-width: 600px) {
+  .pos-start-selling-steps { grid-template-columns: minmax(0, 1fr); }
+  .pos-start-selling .button { width: 100%; }
+}
 .pos-terminal-picker { margin-block-end: 16px; }
 .pos-terminal-picker, .pos-terminal-picker label { display: grid; gap: 4px; }
 .pos-terminal-list { display: grid; gap: 8px; margin: 12px 0; padding: 0; list-style: none; }
