@@ -4,6 +4,7 @@ import {
   HrEndOfServiceEstimateError,
   HrEndOfServiceEstimateService,
 } from "../src/hr/hr-end-of-service-estimate-service.js";
+import { HrEndOfServiceAdapter } from "../src/payroll/hr-end-of-service-adapter.js";
 
 // ADR-054 slice 3 (task 182): display-only estimate endpoint service.
 const employeeId = randomUUID();
@@ -52,7 +53,7 @@ function harness(options: {
     } : options.wage),
   };
   const service = new HrEndOfServiceEstimateService(
-    prisma as never, owners as never, wages as never,
+    prisma as never, new HrEndOfServiceAdapter(owners as never, wages as never),
   );
   return { service, owners, wages, employeeFindFirst };
 }
