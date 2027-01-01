@@ -5,6 +5,16 @@
   --pos-accent: #1c6756;
   --pos-accent-strong: #12483d;
   --pos-accent-soft: #eaf4ef;
+  --pos-pay: #0f766e;
+  --pos-pay-strong: #115e59;
+  --pos-cart-empty: #64748b;
+  --pos-cart-empty-soft: #f1f5f9;
+  --pos-cart-items: #15803d;
+  --pos-cart-items-soft: #f0fdf4;
+  --pos-cart-discount: #b45309;
+  --pos-cart-discount-soft: #fffbeb;
+  --pos-return: #b91c1c;
+  --pos-return-soft: #fef2f2;
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
   gap: 12px;
@@ -155,7 +165,7 @@
   border-radius: 13px;
   background: #fff;
 }
-.pos-experience-view-switch .button { min-height: 42px; padding-inline: 14px; border-color: transparent; border-radius: 9px; }
+.pos-experience-view-switch .button { min-height: 44px; padding-inline: 14px; border-color: transparent; border-radius: 9px; }
 .pos-experience-view-switch [aria-pressed="true"] { border-color: transparent; background: var(--pos-accent); color: #fff; }
 .pos-experience-catalog > label input { min-height: 50px; border-width: 2px; border-color: #c8d8d2; border-radius: 13px; background: #fff; }
 .pos-experience-products {
@@ -245,7 +255,7 @@
 }
 .pos-experience-cart-heading { display: flex; gap: 8px; align-items: start; justify-content: space-between; }
 .pos-experience-cart-heading h3 { overflow-wrap: anywhere; }
-.pos-experience-cart-heading .button { min-height: 42px; color: var(--danger, #a23b3b); }
+.pos-experience-cart-heading .button { min-height: 44px; min-width: 44px; color: var(--danger, #a23b3b); }
 .pos-experience-line-main { display: grid; grid-template-columns: minmax(150px, 1fr) minmax(110px, .72fr); gap: 10px; }
 .pos-experience-quantity { display: grid; grid-template-columns: 48px minmax(60px, 1fr) 48px; gap: 5px; }
 .pos-experience-quantity .button { min-height: 48px; padding: 0; border-radius: 10px; font-weight: 800; }
@@ -280,7 +290,7 @@
   min-height: 60px !important;
   border: 1px solid var(--pos-accent-strong) !important;
   border-radius: 13px !important;
-  background: linear-gradient(135deg, var(--pos-accent), var(--pos-accent-strong)) !important;
+  background: linear-gradient(135deg, var(--pos-pay), var(--pos-pay-strong)) !important;
   color: #fff !important;
   font-weight: 800 !important;
   box-shadow: 0 10px 24px rgba(18, 72, 61, .22);
@@ -361,3 +371,15 @@
 .pos-terminal-admin .check-field { display: flex; align-items: center; justify-content: flex-start; gap: 8px; }
 .pos-terminal-admin .check-field input { inline-size: 20px; block-size: 20px; min-block-size: 0; margin: 0; flex: none; }
 .pos-shift-summary-period { display: flex; flex-wrap: wrap; gap: 8px 16px; margin-block: 12px; }
+
+/* Task 268: clear cart-state colours; presentation only. */
+.pos-experience-basket-panel { border-inline-start: 6px solid var(--pos-cart-empty) !important; }
+.pos-experience-basket-panel.is-empty { background: var(--pos-cart-empty-soft) !important; }
+.pos-experience-basket-panel.is-empty .pos-experience-empty { color: #475569; font-weight: 700; }
+.pos-experience-basket-panel.has-items { border-inline-start-color: var(--pos-cart-items) !important; background: var(--pos-cart-items-soft) !important; }
+.pos-experience-basket-panel.has-discount { border-inline-start-color: var(--pos-cart-discount) !important; background: var(--pos-cart-discount-soft) !important; }
+.pos-experience-basket-panel.has-discount .pos-experience-summary { border-color: var(--pos-cart-discount); background: #fef3c7; }
+.pos-experience-checkout:disabled { background: #94a3b8 !important; border-color: #64748b !important; box-shadow: none; cursor: not-allowed; }
+.pos-experience .button, .pos-experience button { min-width: 44px; }
+.pos-return-form { border-inline-start: 6px solid #b91c1c; background: #fef2f2; padding: 14px; border-radius: 13px; }
+.pos-return-form .form-actions .button { min-height: 48px; min-width: 44px; background: #b91c1c; border-color: #991b1b; color: #fff; }
