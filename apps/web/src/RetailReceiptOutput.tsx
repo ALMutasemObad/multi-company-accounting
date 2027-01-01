@@ -61,8 +61,11 @@ function Output({ access, salesInvoiceId, locale, readPreview, downloadA4 }: Pro
 
   return <section className="retail-receipt-output" lang={locale} dir={locale === 'ar' || locale === 'ur' ? 'rtl' : 'ltr'}>
     <div className="retail-receipt-controls">
-      <button type="button" aria-expanded={open} onClick={() => setOpen(value => !value)}>{open ? copy.close : copy.open}</button>
-      <button type="button" disabled={download === 'loading'} onClick={() => void requestA4()}>{download === 'loading' ? copy.downloading : copy.download}</button>
+      {/* Print stays the existing archived A4 PDF request; the printed
+          receipt and e-invoicing data are untouched. Full receipt details
+          (the archived preview) stay folded until opened. */}
+      <button type="button" className="retail-receipt-print" disabled={download === 'loading'} onClick={() => void requestA4()}>{download === 'loading' ? copy.downloading : copy.print}</button>
+      <button type="button" className="retail-receipt-details-toggle" aria-expanded={open} onClick={() => setOpen(value => !value)}>{open ? copy.hideDetails : copy.fullDetails}</button>
     </div>
     {download === 'error' && <p role="alert">{copy.downloadError}</p>}
     {download === 'requested' && <p role="status">{copy.downloaded}</p>}

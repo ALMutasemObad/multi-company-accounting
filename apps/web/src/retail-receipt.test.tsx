@@ -82,7 +82,10 @@ describe('W3 retail receipt UI policy', () => {
     const readPreview = vi.fn(async () => fixture()); const downloadA4 = vi.fn(async () => undefined);
     const props = { access: access(), confirmedSalesInvoiceId: '42', locale: 'en' as const, readPreview, downloadA4 };
     const markup = renderToStaticMarkup(<RetailReceiptOutput {...props} />);
-    expect(markup).toContain('aria-expanded="false"'); expect(markup).toContain('PDF (A4)');
+    expect(markup).toContain('aria-expanded="false"');
+    expect(markup).toContain('class="retail-receipt-print"'); expect(markup).toContain('>Print</button>');
+    expect(markup).toContain('class="retail-receipt-details-toggle"'); expect(markup).toContain('>Full details</button>');
+    expect(markup).not.toContain('retail-receipt-paper');
     expect(markup).not.toContain('123456789012346.9134');
     expect(readPreview).not.toHaveBeenCalled(); expect(downloadA4).not.toHaveBeenCalled();
     expect(renderToStaticMarkup(<RetailReceiptOutput {...props} confirmedSalesInvoiceId={null} />)).toBe('');
