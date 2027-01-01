@@ -5,12 +5,12 @@ import type { Notice } from "./professional-projects-shared";
 import type { ProfessionalProjectsData } from "./use-professional-projects-data";
 
 type ProfessionalAccessActionDeps = Pick<ProfessionalProjectsData,
-  "access" | "askAction" | "loadAccess" | "loadDetail" | "loadProjects" | "setWorking" | "t">
+  "access" | "askAction" | "loadAccess" | "loadDetail" | "setWorking" | "t">
   & { notify: Notice };
 
 export function createProfessionalAccessActions(deps: ProfessionalAccessActionDeps) {
   const {
-    access, askAction, loadAccess, loadDetail, loadProjects, notify, setWorking, t,
+    access, askAction, loadAccess, loadDetail, notify, setWorking, t,
   } = deps;
 
   async function updateAccessMode(event: FormEvent<HTMLFormElement>) {
@@ -28,7 +28,7 @@ export function createProfessionalAccessActions(deps: ProfessionalAccessActionDe
         }),
       });
       notify(t("professional.accessUpdated"));
-      await Promise.all([loadAccess(), loadDetail(), loadProjects()]);
+      await Promise.all([loadAccess(), loadDetail()]);
     } catch (cause) {
       notify(cause instanceof Error ? cause.message : t("professional.accessError"), "error");
     } finally {
@@ -81,7 +81,7 @@ export function createProfessionalAccessActions(deps: ProfessionalAccessActionDe
         body: JSON.stringify({ accessVersion: access.accessVersion, grantVersion: grant.version, reason }),
       });
       notify(t("professional.accessRevoked"));
-      await Promise.all([loadAccess(), loadProjects(), loadDetail()]);
+      await Promise.all([loadAccess(), loadDetail()]);
     } catch (cause) {
       notify(cause instanceof Error ? cause.message : t("professional.accessError"), "error");
     } finally {

@@ -93,7 +93,7 @@ export function PosReturnPanel({ saleId, request, context, onClose, onReturned }
   }
 
   return <Modal title={t("posReturn.title")} description={t("posReturn.description")} onClose={onClose}>
-    {loadError ? <p role="alert">{t("pos.loadError")}</p> : !sale ? <Spinner label={t("common.loading")} /> : <form className="document-form" onSubmit={(event) => void submit(event)}>
+    {loadError ? <p role="alert">{t("pos.loadError")}</p> : !sale ? <Spinner label={t("common.loading")} /> : <form className="document-form pos-return-form" onSubmit={(event) => void submit(event)}>
       <p><bdi>{sale.invoice.documentNumber}</bdi> · {sale.invoice.customerName} · <bdi>{sale.invoice.total}</bdi></p>
       {!context && <p role="alert">{t("posReturn.contextRequired")}</p>}
       {error && <div className="form-error" role="alert">{error}</div>}
