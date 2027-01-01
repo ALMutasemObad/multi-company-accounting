@@ -96,7 +96,7 @@ async function route(path: string): Promise<object> {
 const commands = () => transport.mock.calls.filter(([path]) => path === "/pos/checkouts");
 const recoveryReads = () => transport.mock.calls.filter(([path]) => path === "/pos/checkouts/recovery");
 let tree: ReactElement; let barcodeBusy = false;
-const scannerHandle: InventoryBarcodeScannerHandle = { hasPending: () => barcodeBusy, reset: vi.fn(), focus: vi.fn() };
+const scannerHandle: InventoryBarcodeScannerHandle = { hasPending: () => barcodeBusy, reset: vi.fn(), focus: vi.fn(), scan: vi.fn() };
 const cart = () => element<Parameters<typeof PosCart>[0]>(tree, PosCart).props;
 const context = () => element<Parameters<typeof PosOperatingContext>[0]>(tree, PosOperatingContext).props;
 const catalog = () => element<Parameters<typeof PosCatalog>[0]>(tree, PosCatalog).props;

@@ -2,7 +2,7 @@ import { type FormEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRe
 import { allows } from "../authorization";
 import { useAuthorization } from "../authorization-context";
 import { posPermissionPolicies, type NavigationAccess } from "../app-navigation";
-import { canUsePosBarcodeScanner, type PosBarcodeItem } from "../barcode";
+import { canUsePosBarcodeScanner, incrementQuantityText, type PosBarcodeItem } from "../barcode";
 import { InventoryBarcodeScanner, type InventoryBarcodeScannerHandle } from "../InventoryBarcodeScanner";
 import { messageForError } from "../domain";
 import { localizedReferenceName, useI18n } from "../i18n";
@@ -16,7 +16,7 @@ import { addPosItem, applyPosSellingProfile, type PosDraftLine } from "../pos-ex
 import { posCatalogPolicy, createPosCatalogReader, type PosCatalogItem } from "../pos-experience-catalog";
 import { createBrowserPosRecovery } from "../pos-recovery-browser";
 import { PosRecoveryPanel } from "../PosRecoveryPanel";
-import { posDecimal, posSubtotal } from "../pos-experience-money";
+import { decrementPosQuantity, posDecimal, posSubtotal } from "../pos-experience-money";
 import { readPosDisplayMode, savePosDisplayMode } from "../pos-experience-preferences";
 import { createPosScopeController } from "../pos-scope-controller";
 import { PosScopePanel } from "../PosScopePanel";
@@ -36,6 +36,8 @@ import { PosShiftPanel } from "../PosShiftPanel";
 import { PosShiftSummary } from "../PosShiftSummary";
 import { PosTerminalAdmin } from "../PosTerminalAdmin";
 import { PosTerminalPicker, type PosTerminal } from "../PosTerminalPicker";
+import { PosShortcutsButton, PosShortcutsDialog } from "../PosShortcuts";
+import { createPosBarcodeWedge, isPosEditableTarget, resolvePosShortcut } from "../pos-shortcuts";
 import { hasPosContext, reapplyPosProfilesForCurrency, today, type Notice } from "./pos-page-shared";
 import { posHistoryPanel, posReturnPanel } from "./pos-history-panel";
 import { posSessionSummary } from "./pos-session-summary";
@@ -83,6 +85,9 @@ export function PosExperience({ notify, onOpenSetupTarget }: { notify: Notice; o
   const linesRef = useRef(lines);
   const [mode, setMode] = useState(() => readPosDisplayMode(user.id, selectedCompany?.id ?? ""));
   const [sessionWizardOpen, setSessionWizardOpen] = useState(true);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [selectedLineKey, setSelectedLineKey] = useState<string | null>(null);
+  const barcodeWedge = useRef(createPosBarcodeWedge());
   const scanner = useRef<InventoryBarcodeScannerHandle>(null);
   const [barcodePending, setBarcodePending] = useState(0);
   const barcodePendingRef = useRef(0);
@@ -139,7 +144,10 @@ export function PosExperience({ notify, onOpenSetupTarget }: { notify: Notice; o
   }
   function removeLine(key: string) {
     if (!canEdit()) return;
-    invalidateProfile(key); profileCache.current.delete(key); updateLines((current) => current.filter((line) => line.key !== key));
+    invalidateProfile(key); profileCache.current.delete(key);
+    const remaining = linesRef.current.filter((line) => line.key !== key);
+    if (!remaining.some((line) => line.key === selectedLineKey)) setSelectedLineKey(remaining.at(-1)?.key ?? null);
+    updateLines(() => remaining);
   }
   function changeCurrency(currencyId: string, isBase: boolean) {
     if (!canEdit() || currencyId === contextRef.current.currencyId) return;
@@ -226,6 +234,7 @@ export function PosExperience({ notify, onOpenSetupTarget }: { notify: Notice; o
     const added = addPosItem(linesRef.current, item);
     if (added.status === "line-limit" || added.status === "invalid-quantity") return added.status;
     linesRef.current = added.lines; setLines(added.lines);
+    setSelectedLineKey(added.lines.find((value) => value.inventoryItemId === item.id)?.key ?? null);
     if (added.status === "incremented") return added.status;
     const line = added.lines.find((value) => value.inventoryItemId === item.id)!;
     const profileCurrencyId = contextRef.current.currencyId;
@@ -292,6 +301,71 @@ export function PosExperience({ notify, onOpenSetupTarget }: { notify: Notice; o
     finally { transitioning.current = false; if (mounted.current) { setPreparing(false); syncCashierLock(); } }
   }
 
+  function handlePosKeyDown(event: KeyboardEvent) {
+    if (!canCheckout || scopeState.status !== "ready") return;
+    const wedge = barcodeWedge.current;
+    // Never claim a browser combination (find, reload, tabs, ...).
+    if (event.ctrlKey || event.metaKey || event.altKey) { wedge.reset(); return; }
+    const dialogOpen = Boolean(document.querySelector('[role="dialog"][aria-modal="true"]'));
+    if (dialogOpen) {
+      // The open dialog owns Escape and every other key; only mirror closing
+      // our own shortcuts list, whose Modal closes it as well.
+      wedge.reset();
+      if (event.key === "Escape" && shortcutsOpen) setShortcutsOpen(false);
+      return;
+    }
+    const editable = isPosEditableTarget(event.target);
+    const now = performance.now();
+    if (!editable && event.key === "Enter") {
+      const scanned = wedge.feed("Enter", now);
+      if (scanned) { event.preventDefault(); scanner.current?.scan(scanned); }
+      return;
+    }
+    // Mid-burst, characters that look like shortcuts belong to the barcode.
+    const bursting = !editable && wedge.isBursting(now);
+    const action = bursting && event.key.length === 1 ? null
+      : resolvePosShortcut(event, { editable, dialogOpen });
+    if (action) {
+      wedge.reset();
+      if (action === "focus-search") {
+        event.preventDefault();
+        const search = document.querySelector<HTMLInputElement>("[data-pos-search]");
+        search?.focus(); search?.select();
+      } else if (action === "checkout") {
+        event.preventDefault();
+        const checkout = document.querySelector<HTMLButtonElement>("[data-pos-checkout]");
+        if (checkout && !checkout.disabled) checkout.click();
+      } else if (action === "open-shortcuts") {
+        event.preventDefault(); setShortcutsOpen(true);
+      } else if (action === "increase-quantity" || action === "decrease-quantity" || action === "remove-line") {
+        const target = linesRef.current.find((line) => line.key === selectedLineKey) ?? linesRef.current.at(-1);
+        if (!target || blocked || !canEdit()) return;
+        event.preventDefault();
+        if (action === "remove-line") removeLine(target.key);
+        else {
+          setSelectedLineKey(target.key);
+          const quantity = action === "increase-quantity"
+            ? incrementQuantityText(target.quantity) : decrementPosQuantity(target.quantity);
+          if (quantity !== null) editLine(target.key, { quantity });
+        }
+      }
+      return;
+    }
+    if (!editable && event.key.length === 1) {
+      wedge.feed(event.key, now);
+      // Keep a burst (or its leading slash) away from browser quick-find.
+      if (bursting || event.key === "/") event.preventDefault();
+    } else wedge.reset();
+  }
+  const posKeyDownRef = useRef(handlePosKeyDown);
+  useEffect(() => { posKeyDownRef.current = handlePosKeyDown; });
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    const listener = (event: KeyboardEvent) => posKeyDownRef.current(event);
+    document.addEventListener("keydown", listener);
+    return () => document.removeEventListener("keydown", listener);
+  }, []);
+
   function focusScannerAfterUnlock() {
     const epoch = draftEpoch.current;
     window.requestAnimationFrame(() => {
@@ -306,7 +380,7 @@ export function PosExperience({ notify, onOpenSetupTarget }: { notify: Notice; o
     try {
       if (!await recovery.newSale() || !mounted.current || !scopeGate.isReady() || recovery.getSnapshot().status !== "ready") return;
       draftEpoch.current += 1;
-      profileCache.current.clear(); updateLines(() => []); setCheckoutError(""); scanner.current?.reset(); focusScannerAfterUnlock();
+      profileCache.current.clear(); updateLines(() => []); setSelectedLineKey(null); setCheckoutError(""); scanner.current?.reset(); focusScannerAfterUnlock();
       await startCashierSale();
     } finally { transitioning.current = false; if (mounted.current) { setPreparing(false); syncCashierLock(); } }
   }
@@ -343,8 +417,8 @@ export function PosExperience({ notify, onOpenSetupTarget }: { notify: Notice; o
   </section>;
   return <section className="workspace-page pos-experience">
     <PageHeader kicker={t("pos.kicker")} title={t("pos.title")} description={t("pos.cashierDescription")}
-      actions={canCheckout ? <Button type="button" variant="secondary" icon="settings" className="pos-experience-context-toggle"
-        aria-haspopup="dialog" aria-expanded={sessionWizardOpen} onClick={() => setSessionWizardOpen(true)}>{t("pos.contextReview")}</Button> : undefined} />
+      actions={canCheckout ? <><PosShortcutsButton onOpen={() => setShortcutsOpen(true)} /><Button type="button" variant="secondary" icon="settings" className="pos-experience-context-toggle"
+        aria-haspopup="dialog" aria-expanded={sessionWizardOpen} onClick={() => setSessionWizardOpen(true)}>{t("pos.contextReview")}</Button></> : undefined} />
     {canCheckout && <form onSubmit={submit} className="pos-experience-form">
       <PosRecoveryPanel locale={copyLocale} state={recoveryState} canCheckout={canCheckout}
         barcodePending={pending > 0 || profileRequests.current.size > 0 || Boolean(scanner.current?.hasPending())}
@@ -380,14 +454,15 @@ export function PosExperience({ notify, onOpenSetupTarget }: { notify: Notice; o
           if (status === "line-limit" || status === "invalid-quantity") notify(t(status === "line-limit" ? "pos.barcode.lineLimit" : "pos.barcode.quantityInvalid", { count: 50 }), "error");
         }} />
       </div><div className="panel pos-experience-basket-panel">
-        <PosCart reader={scopeGate.request} lines={lines} blocked={blocked} currencyCode={currencyCode} onChange={editLine} onRemove={removeLine} />
+        <PosCart reader={scopeGate.request} lines={lines} blocked={blocked} currencyCode={currencyCode} onChange={editLine} onRemove={removeLine} selectedKey={selectedLineKey} onSelect={setSelectedLineKey} />
         <label><span>{t("pos.notes")}</span><textarea maxLength={1000} rows={2} value={context.notes} disabled={blocked} onChange={(event) => patchContext({ notes: event.target.value })} /></label>
         {pending > 0 && <p role="status">{t("pos.pendingBlocked")}</p>}{checkoutError && <p role="alert">{checkoutError}</p>}
-        {canCheckout && <Button type="submit" className="pos-experience-checkout" icon="check" disabled={blocked || pending > 0 || !cashierState.reviewed || !contextComplete || lines.length === 0 || posSubtotal(lines) === null || lines.some((line) => !line.revenueAccountId)}>{recoveryState.status === "pending" || preparing ? t("pos.checkingOut") : t("pos.checkout")}</Button>}
+        {canCheckout && <Button type="submit" data-pos-checkout="" aria-keyshortcuts="F9" className="pos-experience-checkout" icon="check" disabled={blocked || pending > 0 || !cashierState.reviewed || !contextComplete || lines.length === 0 || posSubtotal(lines) === null || lines.some((line) => !line.revenueAccountId)}>{recoveryState.status === "pending" || preparing ? t("pos.checkingOut") : t("pos.checkout")}</Button>}
       </div></div>
       {historyPanel}
     </form>}
     {returnPanel}
+    {shortcutsOpen && canCheckout && <PosShortcutsDialog onClose={() => setShortcutsOpen(false)} />}
     {canCheckout && canHistory && <PosShiftPanel request={scopeGate.request} cashBankAccountId={cashierState.reviewed ? context.cashAccountId || null : null}
       cashBankAccountLabel={context.cashAccountLabel} userId={user.id} canManage={canShift}
       canSupervise={allows(permissionSet, posPermissionPolicies.supervise)} companyName={selectedCompany?.name ?? ""}

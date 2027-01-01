@@ -53,7 +53,7 @@ export function PosCatalog({ enabled, blocked, mode, onMode, onAdd, reader = pos
         <Button type="button" variant="secondary" disabled={blocked} aria-pressed={mode === "tiles"} onClick={() => onMode("tiles")}>{t("pos.tiles")}</Button>
       </div>
     </header>
-    <label><span>{t("pos.search")}</span><input type="search" value={search} maxLength={POS_CATALOG_SEARCH_LIMIT} disabled={!enabled || blocked}
+    <label><span>{t("pos.search")}</span><input type="search" data-pos-search="" aria-keyshortcuts="F2" value={search} maxLength={POS_CATALOG_SEARCH_LIMIT} disabled={!enabled || blocked}
       onChange={(event) => { setSearch(event.target.value); setPage(1); }}
       onKeyDown={(event) => { if (event.key === "Enter") event.preventDefault(); }} placeholder={t("pos.searchHint")} /></label>
     {!enabled ? <p role="status">{t("pos.catalogPermission")}</p>

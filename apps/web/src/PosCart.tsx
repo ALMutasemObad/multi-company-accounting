@@ -8,17 +8,23 @@ import type { PosDraftLine } from "./pos-experience-cart";
 import { decrementPosQuantity, posLineSubtotal, posMoneyText, posSubtotal } from "./pos-experience-money";
 import type { api } from "./api";
 
-export function PosCart({ lines, blocked, currencyCode, onChange, onRemove, reader }: {
+export function PosCart({ lines, blocked, currencyCode, onChange, onRemove, reader, selectedKey, onSelect }: {
   lines: PosDraftLine[]; blocked: boolean; currencyCode: string;
   onChange: (key: string, patch: Partial<PosDraftLine>) => void; onRemove: (key: string) => void;
   reader?: typeof api | undefined;
+  /** Line targeted by the + / - / Delete shortcuts; clicking or focusing a line selects it. */
+  selectedKey?: string | null; onSelect?: (key: string) => void;
 }) {
   const { t } = useI18n();
   return <section className="pos-experience-cart" aria-labelledby="pos-cart-title">
     <header className="pos-experience-section-header"><h2 id="pos-cart-title">{t("pos.cart")}</h2><span>{t("pos.lineCount", { count: lines.length })}</span></header>
     {lines.length === 0 ? <p className="pos-experience-empty">{t("pos.cartEmpty")}</p> : <ol className="pos-experience-cart-list">{lines.map((line) => {
       const loading = line.priceSource === "loading";
-      return <li key={line.key} data-testid="pos-cart-line">
+      const selected = line.key === selectedKey;
+      return <li key={line.key} data-testid="pos-cart-line" data-selected={selected || undefined}
+        className={selected ? "pos-experience-cart-line-selected" : undefined}
+        aria-current={selected || undefined} title={selected ? t("pos.shortcuts.selectedLine") : undefined}
+        tabIndex={blocked || !selected ? -1 : 0} onClick={() => onSelect?.(line.key)} onFocus={() => onSelect?.(line.key)}>
         <div className="pos-experience-cart-heading"><h3>{line.inventoryItemLabel}</h3><Button type="button" variant="ghost" icon="trash" disabled={blocked} onClick={() => onRemove(line.key)} aria-label={`${t("pos.removeLine")} ${line.description}`}>{t("pos.removeLine")}</Button></div>
         <p className={`pos-experience-price-source ${line.priceSource}`} role="status">{t(loading ? "pos.profileLoading" : line.priceSource === "profile" ? "pos.profileApplied" : line.priceSource === "currency-mismatch" ? "pos.profileCurrencyMismatch" : "pos.manualPrice")}</p>
         <div className="pos-experience-line-main">

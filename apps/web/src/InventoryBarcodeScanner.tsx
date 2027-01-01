@@ -21,6 +21,8 @@ export type InventoryBarcodeScannerHandle = {
   hasPending: () => boolean;
   focus: () => void;
   reset: () => void;
+  /** Queue a code captured outside the input (keyboard-wedge burst) as a scan. */
+  scan: (value: string) => void;
 };
 
 type InventoryBarcodeScannerProps = {
@@ -90,6 +92,7 @@ export const InventoryBarcodeScanner = forwardRef<
     hasPending: () => workerRunningRef.current || queueRef.current.length > 0,
     focus: () => inputRef.current?.focus(),
     reset,
+    scan: (value: string) => enqueue(value),
   }));
 
   useEffect(() => {
