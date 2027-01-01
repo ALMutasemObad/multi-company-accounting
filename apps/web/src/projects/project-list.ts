@@ -1,7 +1,6 @@
 import { api as requestApi } from "../api";
 import type { ProjectKind } from "../app-navigation";
 import type { Detail as InternalDetail, List as InternalList, Project as InternalProject, Status } from "../general-projects/general-projects-shared";
-import { localizedReferenceName } from "../i18n";
 import type { ProjectDetail as ClientDetail } from "../professional-projects/professional-projects-shared";
 import type { ListResponse, ProfessionalProject } from "../types";
 
@@ -26,6 +25,12 @@ export type ProjectListQuery = {
   /** Internal projects only; ignored while both types are listed. */
   scope: ProjectScope;
 };
+/** What the list shows, kept by the workspace so that it survives opening a project. */
+export type ProjectListView = ProjectListQuery & {
+  /** What the search box holds; `search` follows it after a pause. */
+  searchText: string;
+};
+export const initialProjectListView: ProjectListView = { page: 1, search: "", searchText: "", status: "", scope: "ALL" };
 export type ProjectListResult = {
   rows: ProjectRow[];
   page: number;
@@ -37,7 +42,6 @@ export type ProjectListResult = {
 };
 
 export const projectPageSize = 10;
-const maximumApiPageSize = 100;
 const endpoints: Record<ProjectKind, string> = { internal: "/general-projects", client: "/professional-projects" };
 type Request = typeof requestApi;
 type SourcePage = { rows: ProjectRow[]; total: number };
@@ -69,30 +73,47 @@ async function readPage(request: Request, kind: ProjectKind, query: ProjectListQ
   return { rows: result.data.map(clientRow), total: result.meta.total };
 }
 
-/** The first `count` rows of one type: enough to place any page of the merged list. */
-async function readLeading(request: Request, kind: ProjectKind, query: ProjectListQuery, count: number, signal?: AbortSignal): Promise<SourcePage> {
-  const pageSize = Math.min(count, maximumApiPageSize);
-  const first = await readPage(request, kind, query, 1, pageSize, false, signal);
-  const pages = Math.ceil(Math.min(count, first.total) / pageSize);
-  const rest = await Promise.all(Array.from({ length: Math.max(0, pages - 1) }, (_, index) =>
-    readPage(request, kind, query, index + 2, pageSize, false, signal)));
-  return { rows: [first, ...rest].flatMap((source) => source.rows), total: first.total };
+/** The next rows of one type from any offset. The API pages from fixed bounds, so an offset between
+ * two bounds needs both pages; the cost never grows with the page number. */
+async function readFrom(request: Request, kind: ProjectKind, query: ProjectListQuery, offset: number, signal?: AbortSignal): Promise<SourcePage> {
+  const skipped = offset % projectPageSize;
+  const firstPage = Math.floor(offset / projectPageSize) + 1;
+  const pages = await Promise.all((skipped ? [firstPage, firstPage + 1] : [firstPage]).map((page) =>
+    readPage(request, kind, query, page, projectPageSize, false, signal)));
+  return { rows: pages.flatMap((source) => source.rows).slice(skipped, skipped + projectPageSize), total: pages[0]!.total };
+}
+
+/** How many rows of each type the merged pages before one page have shown. */
+type Cursor = Record<ProjectKind, number>;
+/** Where each visited page of the merged list starts, kept per filter. */
+export type ProjectListCursors = Map<string, Cursor>;
+const cursorKey = (query: ProjectListQuery, page: number) => JSON.stringify([query.search.trim(), query.status, page]);
+
+async function loadMergedPage(kinds: readonly ProjectKind[], query: ProjectListQuery, cursors: ProjectListCursors, signal: AbortSignal | undefined, request: Request) {
+  // The pager moves one page at a time, so the start is known unless the filter changed between two clicks.
+  if (query.page > 1 && !cursors.has(cursorKey(query, query.page))) {
+    await loadMergedPage(kinds, { ...query, page: query.page - 1 }, cursors, signal, request);
+  }
+  const start = cursors.get(cursorKey(query, query.page)) ?? { internal: 0, client: 0 };
+  const settled = await Promise.allSettled(kinds.map((kind) => readFrom(request, kind, query, start[kind], signal)));
+  const rows = mergeProjectRows(settled.map((result) => result.status === "fulfilled" ? result.value.rows : [])).slice(0, projectPageSize);
+  // A type that failed has shown nothing here, so its rows are still to come.
+  const shown = (kind: ProjectKind) => rows.filter((row) => row.kind === kind).length;
+  if (!signal?.aborted) cursors.set(cursorKey(query, query.page + 1), { internal: start.internal + shown("internal"), client: start.client + shown("client") });
+  return { settled, rows };
 }
 
 /** Reads only the given types. One failing type leaves the other listed and is reported in `failed`. */
-export async function loadProjectList(kinds: readonly ProjectKind[], query: ProjectListQuery, signal?: AbortSignal, request: Request = requestApi): Promise<ProjectListResult> {
+export async function loadProjectList(kinds: readonly ProjectKind[], query: ProjectListQuery, cursors: ProjectListCursors, signal?: AbortSignal, request: Request = requestApi): Promise<ProjectListResult> {
   const readable = query.status === "DRAFT" ? kinds.filter((kind) => kind === "internal") : [...kinds];
-  const single = kinds.length === 1;
-  const settled = await Promise.allSettled(readable.map((kind) => single
-    ? readPage(request, kind, query, query.page, projectPageSize, true, signal)
-    : readLeading(request, kind, query, query.page * projectPageSize, signal)));
+  const { settled, rows } = kinds.length === 1
+    ? await loadSinglePage(readable, query, signal, request)
+    : await loadMergedPage(readable, query, cursors, signal, request);
   const loaded = settled.flatMap((result) => result.status === "fulfilled" ? [result.value] : []);
   const rejected = settled.find((result) => result.status === "rejected");
-  const merged = mergeProjectRows(loaded.map((source) => source.rows));
-  const offset = (query.page - 1) * projectPageSize;
   const total = loaded.reduce((sum, source) => sum + source.total, 0);
   return {
-    rows: single ? merged : merged.slice(offset, offset + projectPageSize),
+    rows,
     page: query.page,
     total,
     totalPages: Math.ceil(total / projectPageSize),
@@ -101,19 +122,29 @@ export async function loadProjectList(kinds: readonly ProjectKind[], query: Proj
   };
 }
 
+/** One type alone is paged by the server, with its scope. */
+async function loadSinglePage(kinds: readonly ProjectKind[], query: ProjectListQuery, signal: AbortSignal | undefined, request: Request) {
+  const settled = await Promise.allSettled(kinds.map((kind) => readPage(request, kind, query, query.page, projectPageSize, true, signal)));
+  return { settled, rows: settled.flatMap((result) => result.status === "fulfilled" ? result.value.rows : []) };
+}
+
 export const projectRowKey = (row: Pick<ProjectRow, "kind" | "id">) => `${row.kind}:${row.id}`;
 
-/** The list endpoints carry no manager, so the visible page reads it from each project.
- * A project whose detail cannot be read is left out and shows a dash. */
-export async function loadProjectManagers(rows: readonly ProjectRow[], signal?: AbortSignal, request: Request = requestApi): Promise<Map<string, string>> {
-  const settled = await Promise.allSettled(rows.map(async (row) => {
+/** Names in both languages, so a language change needs no request; null when the project has no manager. */
+export type ProjectManagers = Map<string, { nameAr: string; nameEn: string | null } | null>;
+
+/** The list endpoints carry no manager, so it is read from each project once and kept in `managers`.
+ * A project whose detail cannot be read is left out, shows a dash, and is asked for again next time. */
+export async function loadProjectManagers(rows: readonly ProjectRow[], managers: ProjectManagers, signal?: AbortSignal, request: Request = requestApi): Promise<void> {
+  await Promise.allSettled(rows.filter((row) => !managers.has(projectRowKey(row))).map(async (row) => {
     if (row.kind === "internal") {
       const { members } = await request<InternalDetail>(`${endpoints.internal}/${row.id}`, { signal });
-      return localizedReferenceName(members.find((member) => member.isActive && member.role === "MANAGER")?.employee);
+      const employee = members.find((member) => member.isActive && member.role === "MANAGER")?.employee;
+      managers.set(projectRowKey(row), employee ? { nameAr: employee.nameAr, nameEn: employee.nameEn } : null);
+      return;
     }
     const { members } = await request<ClientDetail>(`${endpoints.client}/${row.id}`, { signal });
-    return members.find((member) => member.isActive && member.role === "MANAGER")?.user.displayName ?? "";
+    const name = members.find((member) => member.isActive && member.role === "MANAGER")?.user.displayName;
+    managers.set(projectRowKey(row), name ? { nameAr: name, nameEn: null } : null);
   }));
-  return new Map(settled.flatMap((result, index) => result.status === "fulfilled" && result.value
-    ? [[projectRowKey(rows[index]!), result.value] as const] : []));
 }
