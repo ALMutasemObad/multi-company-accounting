@@ -42,3 +42,6 @@
 .retail-receipt-notice { margin-block: 12px; }
 .retail-receipt-source summary { cursor: pointer; min-height: 44px; }
 /* Deliberately no @page or print action: these are screen previews, not thermal output. */
+.retail-receipt-output .retail-receipt-print { min-height: 56px; padding: .75rem 2rem; font-size: 18px; font-weight: 700; border: 1px solid var(--success, #25704e); border-radius: 8px; background: var(--success, #25704e); color: #fff; cursor: pointer; }
+.retail-receipt-output .retail-receipt-print:disabled { cursor: default; opacity: .6; }
+.retail-receipt-output .retail-receipt-details-toggle { padding: .625rem 1rem; font-weight: 700; border: 1px solid currentColor; border-radius: 8px; background: transparent; color: inherit; cursor: pointer; }

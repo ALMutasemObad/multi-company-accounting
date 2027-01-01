@@ -247,11 +247,13 @@ test("previews the archived receipt after checkout, retrying an unavailable arch
   // nothing until the cashier asks for it.
   const output = page.locator(".retail-receipt-output");
   await expect(output).toBeVisible();
+  await expect(output.getByRole("button", { name: "Print", exact: true })).toBeVisible();
+  await expect(output.locator(".retail-receipt-paper")).toHaveCount(0);
   expect(sale.previewRequests).toHaveLength(0);
 
   // First read: the archive is unavailable, so the documented error and
   // its retry appear instead of a receipt.
-  await output.getByRole("button", { name: "Preview sales receipt", exact: true }).click();
+  await output.getByRole("button", { name: "Full details", exact: true }).click();
   await expect(output.getByRole("alert")).toContainText("The archive preview is unavailable");
   await expect(output.locator(".retail-receipt-paper")).toHaveCount(0);
   expect(sale.previewRequests).toHaveLength(1);
@@ -283,9 +285,9 @@ test("previews the archived receipt after checkout, retrying an unavailable arch
   expect(sale.previewRequests).toHaveLength(2);
 
   // Closing hides the projection; reopening reads the archive afresh.
-  await output.getByRole("button", { name: "Close preview", exact: true }).click();
+  await output.getByRole("button", { name: "Hide details", exact: true }).click();
   await expect(output.locator(".retail-receipt-paper")).toHaveCount(0);
-  await output.getByRole("button", { name: "Preview sales receipt", exact: true }).click();
+  await output.getByRole("button", { name: "Full details", exact: true }).click();
   await expect(output.locator(".retail-receipt-paper")).toBeVisible();
   expect(sale.previewRequests).toHaveLength(3);
 
@@ -297,6 +299,7 @@ test("does not offer the receipt preview without sales_invoices.print", async ({
   const sale = await completeSale(page, basePermissions, ["ready"]);
 
   await expect(page.locator(".retail-receipt-output")).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Preview sales receipt", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Full details", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Print", exact: true })).toHaveCount(0);
   expect(sale.previewRequests).toHaveLength(0);
 });

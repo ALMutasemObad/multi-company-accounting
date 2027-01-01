@@ -91,7 +91,7 @@ const markerAt = (startedAt: number) => JSON.stringify({ version: 1, attemptKey,
 const storedMarker = (page: Page) =>
   page.evaluate((key) => localStorage.getItem(key), markerKey);
 
-test("a confirmed original outcome shows its documents and Start a new sale clears the marker", async ({ page }) => {
+test("a confirmed original outcome shows the total, folds document details, and one New sale click clears the marker", async ({ page }) => {
   const state = await setupRecovery(
     page,
     { outcome: "CONFIRMED", result: confirmedResult },
@@ -104,17 +104,20 @@ test("a confirmed original outcome shows its documents and Start a new sale clea
   const panel = page.locator(".pos-recovery");
   await expect(panel.getByRole("heading", { name: "Recover sale outcome" })).toBeVisible();
   await expect(panel).toContainText("The server confirmed completion of the original sale attempt.");
+  await expect(panel.locator(".pos-recovery-total")).toContainText("115.0000");
+  // Document references stay folded until the cashier opens full details.
+  await expect(panel.getByText("SI-E2E-160")).toBeHidden();
+  await panel.locator(".pos-recovery-details summary").click();
   await expect(panel).toContainText("This is the original command outcome, not the current status of documents after any later reversal.");
-  await expect(panel).toContainText("SI-E2E-160");
+  await expect(panel.getByText("SI-E2E-160")).toBeVisible();
   await expect(panel).toContainText("9002");
   await expect(panel).toContainText("RC-E2E-160");
   await expect(panel).toContainText("9003");
-  await expect(panel).toContainText("115.0000");
   // The panel checked the seeded attempt exactly once, by key only.
   expect(state.recoveryBodies).toEqual([{ attemptKey }]);
   expect(state.checkoutPosts).toEqual([]);
 
-  await panel.getByRole("button", { name: "Start a new sale" }).click();
+  await panel.getByRole("button", { name: "New sale", exact: true }).click();
   await expect(panel).toBeHidden();
   await expect.poll(() => storedMarker(page)).toBeNull();
   expect(state.checkoutPosts).toEqual([]);

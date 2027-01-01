@@ -10,7 +10,7 @@ export const arPosRecovery = {
   storage: "تعذر التحقق من بيانات استرجاع البيع في هذا المتصفح، فتوقف البيع مؤقتًا. لا تحذف بيانات الموقع لتجاوز التوقف؛ راجع المسؤول.",
   coordination: "تعذر تأمين المحاولة بين تبويبات المتصفح. لم يُسمح ببدء بيع؛ استخدم متصفحًا يدعم التنسيق الآمن.",
   permission: "يلزم سياق مستخدم ونشاط مصرح لهما لإظهار نتيجة البيع. تغيير السياق لا يحسم المحاولة السابقة.",
-  invoice: "الفاتورة", receipt: "سند القبض", total: "إجمالي الخادم", newSale: "بدء بيع جديد", initializing: "جارٍ فحص علامة الاسترجاع…",
+  invoice: "الفاتورة", receipt: "سند القبض", total: "الإجمالي", newSale: "بيع جديد", fullDetails: "التفاصيل الكاملة", initializing: "جارٍ فحص علامة الاسترجاع…",
 } as const;
 export type PosRecoveryDictionary = { [K in keyof typeof arPosRecovery]: string };
 export const enPosRecovery: PosRecoveryDictionary = {
@@ -23,7 +23,7 @@ export const enPosRecovery: PosRecoveryDictionary = {
   storage: "The sale recovery details in this browser could not be verified, so selling is paused. Do not clear site data to bypass the pause; ask an administrator.",
   coordination: "This browser cannot safely coordinate attempts across tabs. A sale cannot start; use a browser with safe coordination support.",
   permission: "An authorized user and company context is required to show the result. Switching context does not resolve the earlier attempt.",
-  invoice: "Invoice", receipt: "Receipt", total: "Server total", newSale: "Start a new sale", initializing: "Checking the recovery marker…",
+  invoice: "Invoice", receipt: "Receipt", total: "Total", newSale: "New sale", fullDetails: "Full details", initializing: "Checking the recovery marker…",
 };
 export const hiPosRecovery: PosRecoveryDictionary = {
   title: "बिक्री का परिणाम प्राप्त करें", unknown: "बिक्री पहले ही पूरी हो चुकी हो सकती है। पुष्ट परिणाम आने तक टोकरी बंद रहेगी, इसलिए नई बिक्री न बनाएँ।",
@@ -35,7 +35,7 @@ export const hiPosRecovery: PosRecoveryDictionary = {
   storage: "इस ब्राउज़र में बिक्री पुनर्प्राप्ति विवरण सत्यापित नहीं हो सका, इसलिए बिक्री अस्थायी रूप से रुकी है। इस रोक को हटाने के लिए साइट डेटा न मिटाएँ; प्रशासक से संपर्क करें।",
   coordination: "यह ब्राउज़र अलग टैब में प्रयासों का सुरक्षित समन्वय नहीं कर सकता। बिक्री शुरू नहीं हो सकती; समर्थित ब्राउज़र उपयोग करें।",
   permission: "परिणाम दिखाने के लिए अधिकृत उपयोगकर्ता और कंपनी आवश्यक हैं। संदर्भ बदलने से पिछला प्रयास हल नहीं होता।",
-  invoice: "चालान", receipt: "रसीद", total: "सर्वर का कुल", newSale: "नई बिक्री शुरू करें", initializing: "पुनर्प्राप्ति संकेत जाँचा जा रहा है…",
+  invoice: "चालान", receipt: "रसीद", total: "कुल", newSale: "नई बिक्री", fullDetails: "पूरा विवरण", initializing: "पुनर्प्राप्ति संकेत जाँचा जा रहा है…",
 };
 export const urPosRecovery: PosRecoveryDictionary = {
   title: "فروخت کا نتیجہ حاصل کریں", unknown: "ممکن ہے فروخت پہلے ہی مکمل ہو چکی ہو۔ تصدیق شدہ نتیجہ آنے تک ٹوکری مقفل رہے گی، اس لیے متبادل فروخت نہ بنائیں۔",
@@ -47,7 +47,7 @@ export const urPosRecovery: PosRecoveryDictionary = {
   storage: "اس براؤزر میں فروخت کی بحالی کی تفصیلات کی تصدیق نہیں ہو سکی، اس لیے فروخت عارضی طور پر رک گئی ہے۔ اس رکاوٹ کو دور کرنے کے لیے سائٹ کا ڈیٹا نہ مٹائیں؛ منتظم سے رابطہ کریں۔",
   coordination: "یہ براؤزر ٹیبز کے درمیان کوششوں کو محفوظ طریقے سے منظم نہیں کر سکتا۔ فروخت شروع نہیں ہو سکتی؛ معاون براؤزر استعمال کریں۔",
   permission: "نتیجہ دکھانے کے لیے مجاز صارف اور کمپنی درکار ہیں۔ سیاق بدلنے سے پچھلی کوشش کا نتیجہ واضح نہیں ہوتا۔",
-  invoice: "انوائس", receipt: "رسید", total: "سرور کا کل", newSale: "نئی فروخت شروع کریں", initializing: "بحالی کا نشان دیکھا جا رہا ہے…",
+  invoice: "انوائس", receipt: "رسید", total: "کل", newSale: "نئی فروخت", fullDetails: "مکمل تفصیل", initializing: "بحالی کا نشان دیکھا جا رہا ہے…",
 };
 export const posRecoveryDictionaries = localizedCopyMap(
   { ar: arPosRecovery, en: enPosRecovery, hi: hiPosRecovery, ur: urPosRecovery },
