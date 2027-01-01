@@ -63,7 +63,7 @@
     "audit:critical": "npm audit --audit-level=critical"
   },
   "devDependencies": {
-    "@babel/parser": "7.29.7",
+    "@babel/parser": "8.1.9",
     "@playwright/test": "1.62.1",
     "oxlint": "1.98.0",
     "yaml": "2.9.0"
