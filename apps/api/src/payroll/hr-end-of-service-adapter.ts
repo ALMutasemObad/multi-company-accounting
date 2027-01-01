@@ -20,6 +20,8 @@ export class HrEndOfServiceAdapter implements HrEndOfServicePort {
     private readonly owners: PayrollOwnerPort,
     /** Null when payroll encryption is not configured. */
     private readonly wages: PayrollWageQueryPort | null,
+    /** Wage terms are payroll data: read them only for a company entitled to PAYROLL. */
+    private readonly payrollEntitled: (companyId: bigint) => Promise<boolean>,
   ) {}
 
   isOwner(tx: Prisma.TransactionClient, context: ActorContext, organizationId: bigint) {
@@ -30,6 +32,7 @@ export class HrEndOfServiceAdapter implements HrEndOfServicePort {
     companyId: bigint; employeeId: bigint; asOf: string;
   }) {
     if (!this.wages) return null;
+    if (!(await this.payrollEntitled(input.companyId))) return null;
     try {
       return await this.wages.latestApprovedWage(tx, input);
     } catch (error) {

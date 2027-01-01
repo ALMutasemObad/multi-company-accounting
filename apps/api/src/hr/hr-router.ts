@@ -44,7 +44,9 @@ const endOfServiceEstimateQuery = z.object({
     "RESIGNATION", "ARTICLE_87", "CONTRACT_EXPIRY", "EMPLOYER_TERMINATION",
     "RETIREMENT", "DEATH", "DISABILITY", "DISMISSAL_FOR_CAUSE",
   ]),
-  endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
+    .refine((v) => !Number.isNaN(Date.parse(`${v}T00:00:00Z`)) && new Date(`${v}T00:00:00Z`).toISOString().slice(0, 10) === v)
+    .optional(),
 });
 const employeeQuery = z.object({
   page: z.coerce.number().int().min(1).default(1),

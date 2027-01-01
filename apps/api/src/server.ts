@@ -275,12 +275,13 @@ const mfa = new MfaService(database, {
   vault: mfaKeyMaterial ? new TotpSecretVault(mfaKeyMaterial) : null,
   issuer: config.MFA_TOTP_ISSUER,
 });
+const companyCapabilities = new CompanyCapabilityService(
+  new PrismaCompanyEntitlementQueryAdapter(database),
+);
 const auth = new AuthService(new PrismaAuthStore(database), { verify }, {
   preAuthTtlMinutes: config.PRE_AUTH_TTL_MINUTES,
   sessionTtlHours: config.SESSION_TTL_HOURS,
-  companyCapabilities: new CompanyCapabilityService(
-    new PrismaCompanyEntitlementQueryAdapter(database),
-  ),
+  companyCapabilities,
   secondFactor: mfa,
 });
 const socialProviders = {
@@ -467,7 +468,7 @@ const hrLeaveRequests = new HrLeaveRequestService(database);
 const hrLeaveYears = new HrLeaveYearClosing(database);
 const hrHolidays = new HrCompanyHolidayService(database);
 const hrWorkSchedules = new HrWorkScheduleService(database);
-const hrEndOfServiceEstimate = new HrEndOfServiceEstimateService(database, new HrEndOfServiceAdapter(new PayrollOwnerAdapter(), payrollVault ? new PayrollWageQueryAdapter(payrollVault) : null));
+const hrEndOfServiceEstimate = new HrEndOfServiceEstimateService(database, new HrEndOfServiceAdapter(new PayrollOwnerAdapter(), payrollVault ? new PayrollWageQueryAdapter(payrollVault) : null, (companyId) => companyCapabilities.allows(companyId, 'payroll.agreements.manage')));
 const hrLeaveStatusSync = config.HR_LEAVE_STATUS_SYNC_ENABLED ? new HrLeaveStatusSync(database) : undefined;
 const approvals = new ApprovalService(database, {
   ...(payroll ? { PAYROLL_RUN: new PayrollApprovalAdapter(payroll) } : {}),

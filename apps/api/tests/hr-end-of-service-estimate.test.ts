@@ -15,6 +15,7 @@ function harness(options: {
   employeeCompanyId?: bigint;
   wage?: unknown;
   terminationDate?: Date | null;
+  payrollEntitled?: boolean;
 } = {}) {
   const employeeFindFirst = vi.fn(async (args: { where: { companyId: bigint; publicId: string } }) =>
     args.where.companyId === (options.employeeCompanyId ?? 1n)
@@ -53,7 +54,7 @@ function harness(options: {
     } : options.wage),
   };
   const service = new HrEndOfServiceEstimateService(
-    prisma as never, new HrEndOfServiceAdapter(owners as never, wages as never),
+    prisma as never, new HrEndOfServiceAdapter(owners as never, wages as never, async () => options.payrollEntitled ?? true),
   );
   return { service, owners, wages, employeeFindFirst };
 }
@@ -94,6 +95,14 @@ describe("HrEndOfServiceEstimateService.estimate", () => {
     expect(employeeFindFirst).toHaveBeenCalledWith(expect.objectContaining({
       where: { companyId: 1n, publicId: employeeId },
     }));
+  });
+
+  it("reads no wage terms for a company without the payroll module", async () => {
+    const { service, wages } = harness({ payrollEntitled: false });
+    const result = await service.estimate(context, employeeId, { reason: "RESIGNATION" });
+    expect(result.wage).toBeNull();
+    expect(result.estimate).toBeNull();
+    expect(wages.latestApprovedWage).not.toHaveBeenCalled();
   });
 
   it("shows inputs without a numeric estimate when no wage agreement covers the date", async () => {
