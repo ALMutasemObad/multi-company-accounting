@@ -3460,6 +3460,9 @@ paths:
       - Companies
       summary: تعديل بيانات الشركة الحالية
       operationId: updateCurrentCompany
+      description: >-
+        تتطلب companies.update. وإذا أُرسل manualJournalMakerCheckerEnabled تتطلب أيضًا settings.manage
+        للشركة نفسها وفي الجلسة نفسها، وإلا أعادت 403 ولم يُحفظ شيء.
       responses:
         '200':
           description: نجاح

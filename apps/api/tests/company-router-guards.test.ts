@@ -99,12 +99,32 @@ describe('company routes generated request guards', () => {
       if (input.permission === 'settings.manage') throw new AuthError('FORBIDDEN');
       return context;
     });
-    await request(app)
-      .patch('/api/v1/companies/current')
-      .send({ name: 'اسم جديد', manualJournalMakerCheckerEnabled: false })
-      .expect(403);
-    expect(update).not.toHaveBeenCalled();
-    authorize.mockImplementation(async () => context);
+    try {
+      await request(app)
+        .patch('/api/v1/companies/current')
+        .send({ name: 'اسم جديد', manualJournalMakerCheckerEnabled: false })
+        .expect(403);
+      expect(update).not.toHaveBeenCalled();
+    } finally {
+      authorize.mockImplementation(async () => context);
+    }
+  });
+
+  it.each([
+    ['company', { ...context, companyId: 2n }],
+    ['session', { ...context, sessionId: 10n }],
+    ['user', { ...context, userId: 2n }],
+  ])('saves nothing when the %s changes between the two permission checks', async (_part, switched) => {
+    authorize.mockImplementation(async (input) => (input.permission === 'settings.manage' ? switched : context));
+    try {
+      await request(app)
+        .patch('/api/v1/companies/current')
+        .send({ name: 'اسم جديد', manualJournalMakerCheckerEnabled: false })
+        .expect(403);
+      expect(update).not.toHaveBeenCalled();
+    } finally {
+      authorize.mockImplementation(async () => context);
+    }
   });
 
   // The app-wide /api/v1 limiters are mounted in app.ts before every router. CodeQL cannot see

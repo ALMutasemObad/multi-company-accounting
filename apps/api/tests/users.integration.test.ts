@@ -249,7 +249,7 @@ describe.runIf(enabled)('users and roles with MariaDB', () => {
     expect(await prisma!.auditLog.count({ where: { companyId: BigInt(companyId), action: 'COMPANY_SETTING_UPDATED' } })).toBeGreaterThan(0);
   });
 
-  it('saves the company form whole or not at all, with one audit entry', async () => {
+  it('saves the company form whole or not at all, and audits each change once', async () => {
     const admin = await authenticatedAgent(app, 'admin@mcap.local', adminPassword);
     const companies = await admin.agent.get('/api/v1/auth/companies').expect(200);
     const id = BigInt(companies.body.data[0].id as string);
@@ -260,6 +260,7 @@ describe.runIf(enabled)('users and roles with MariaDB', () => {
     const lastAudit = (await prisma!.auditLog.findFirst({ where: { companyId: id }, orderBy: { id: 'desc' }, select: { id: true } }))?.id ?? 0n;
     const audits = () => prisma!.auditLog.findMany({
       where: { companyId: id, id: { gt: lastAudit }, action: { in: ['COMPANY_UPDATED', 'COMPANY_SETTING_UPDATED'] } },
+      orderBy: { id: 'asc' },
       select: { action: true, details: true },
     });
     try {
@@ -271,7 +272,16 @@ describe.runIf(enabled)('users and roles with MariaDB', () => {
       const saved = await admin.agent.patch('/api/v1/companies/current').set('X-CSRF-Token', admin.csrfToken).send(next).expect(200);
       expect(saved.body).toMatchObject(next);
       expect(await read()).toEqual(next);
-      expect(await audits()).toEqual([{ action: 'COMPANY_UPDATED', details: next }]);
+      const { manualJournalMakerCheckerEnabled: value, ...details } = next;
+      const firstSave = [
+        { action: 'COMPANY_UPDATED', details },
+        { action: 'COMPANY_SETTING_UPDATED', details: { key: 'accounting.manual_journal_maker_checker_enabled', value } },
+      ];
+      expect(await audits()).toEqual(firstSave);
+
+      // The form sends the control every time. Unchanged, it is not reported as a settings change.
+      await admin.agent.patch('/api/v1/companies/current').set('X-CSRF-Token', admin.csrfToken).send(next).expect(200);
+      expect(await audits()).toEqual([...firstSave, { action: 'COMPANY_UPDATED', details }]);
     } finally {
       await prisma!.company.update({ where: { id }, data: before });
     }

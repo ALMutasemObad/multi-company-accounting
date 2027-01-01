@@ -1,6 +1,6 @@
 import { Router, type ErrorRequestHandler, type Request } from 'express';
 import { z, ZodError } from 'zod';
-import type { AuthService } from '../auth/auth-service.js';
+import { AuthError, type AuthService } from '../auth/auth-service.js';
 import {
   createCompanyCurrencyRequestSchema,
   replaceCompanyCurrenciesRequestSchema,
@@ -93,7 +93,11 @@ export function createCompanyRouter(auth: AuthService, companies: CompanyService
     const context = await authorize(request, 'companies.update', true);
     const body = updateCurrentCompanyRequestSchema.parse(request.body);
     // The journal control keeps the permission it has on PUT /settings. Refused here, nothing is saved.
-    if (body.manualJournalMakerCheckerEnabled !== undefined) await authorize(request, 'settings.manage', true);
+    if (body.manualJournalMakerCheckerEnabled !== undefined) {
+      const settingsContext = await authorize(request, 'settings.manage', true);
+      // Each check reads the session again, so a company switch between them would check another company.
+      if (settingsContext.sessionId !== context.sessionId || settingsContext.userId !== context.userId || settingsContext.companyId !== context.companyId) throw new AuthError('FORBIDDEN');
+    }
     response.json(serialize(await companies.update(context, body)));
   });
   router.get('/company-profile', async (request, response) => {
