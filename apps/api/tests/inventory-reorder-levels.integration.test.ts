@@ -173,6 +173,37 @@ describe.runIf(enabled)("inventory reorder levels and below-minimum report (ADR-
     expect(branchReport.rows[0]).toMatchObject({ onHand: "1.000000", suggestedQuantity: "9.000000" });
   });
 
+  it("lists every configured level page by page, including items stocked above their level", async () => {
+    await service.setLevel(context(), warehouseId, lowItemId, { minimumQuantity: "10", reorderQuantity: "50" });
+    await service.setLevel(context(), warehouseId, stockedItemId, { minimumQuantity: "10" });
+    await service.setLevel(context(), warehouseId, noBalanceItemId, { minimumQuantity: "3" });
+
+    const read = async (page: number) => {
+      const result = await service.listLevels(context(), { page, pageSize: 2, warehouseId });
+      return { total: result.total, rows: result.data.map(InventoryReorderLevelService.levelJson) };
+    };
+    const first = await read(1);
+    const second = await read(2);
+    expect([first.total, second.total]).toEqual([3, 3]);
+    expect([...first.rows, ...second.rows].map((row) => row.inventoryItem.code))
+      .toEqual(["IT-IRL-LOW", "IT-IRL-NONE", "IT-IRL-OK"]);
+    expect(second.rows[0]).toMatchObject({ minimumQuantity: "10.000000", reorderQuantity: null });
+    // The stocked item has 40 on hand against 10, so only this list shows its level.
+    const report = await service.belowMinimumReport(context(), { warehouseId });
+    expect(report.rows.map((row) => row.inventoryItem.code)).not.toContain("IT-IRL-OK");
+
+    await service.clearLevel(context(), warehouseId, stockedItemId);
+    expect((await read(1)).rows.map((row) => row.inventoryItem.code)).toEqual(["IT-IRL-LOW", "IT-IRL-NONE"]);
+    expect((await read(1)).total).toBe(2);
+  });
+
+  it("does not list or clear another company's levels", async () => {
+    await service.setLevel(context(), warehouseId, lowItemId, { minimumQuantity: "10" });
+    const foreign = { ...context(), companyId: 999_999_999n };
+    expect(await service.listLevels(foreign, { page: 1, pageSize: 25, warehouseId })).toEqual({ data: [], total: 0 });
+    await expect(service.clearLevel(foreign, warehouseId, lowItemId)).rejects.toMatchObject({ reason: "NOT_FOUND" });
+  });
+
   it("hides warehouses outside the user's branch scope", async () => {
     await prisma!.userBranchAccess.create({
       data: { companyId, userId, branchId: otherBranchId },

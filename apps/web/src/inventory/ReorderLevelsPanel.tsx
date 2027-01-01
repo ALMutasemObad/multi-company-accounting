@@ -2,10 +2,12 @@ import { type FormEvent, useCallback, useEffect, useRef, useState } from "react"
 import { api, downloadFile, idempotencyKey } from "../api";
 import { useAuthorization } from "../authorization-context";
 import { activeIntlLocale, localizedCopyFor, localizedReferenceName, useI18n } from "../i18n";
-import type { InventoryItem, ListResponse, Warehouse } from "../types";
+import { ReferenceCombobox } from "../ReferenceCombobox";
+import type { InventoryItem, Warehouse } from "../types";
 import { Button, EmptyState, Spinner } from "../ui";
 import { inventoryReorderLevelsCopy } from "../i18n/locales/inventory-reorder-levels";
 import { AutoReorderSettings } from "./AutoReorderSettings";
+import { ReorderLevelsList } from "./ReorderLevelsList";
 
 type Reference = { id: string; code: string; nameAr: string; nameEn: string | null };
 type ReportRow = {
@@ -32,6 +34,8 @@ type Report = {
   totals: { rowCount: number; warehouseCount: number };
 };
 
+const referenceLabel = (value: Reference) => `${value.code} — ${localizedReferenceName(value)}`;
+
 const quantityPattern = /^(?:0|[1-9][0-9]{0,12})(?:\.[0-9]{1,6})?$/u;
 
 export function ReorderLevelsPanel({ notify }: { notify: (message: string, tone?: "success" | "error") => void }) {
@@ -41,10 +45,10 @@ export function ReorderLevelsPanel({ notify }: { notify: (message: string, tone?
   const { locale } = useI18n();
   const copy = localizedCopyFor(inventoryReorderLevelsCopy, locale, "ar");
   const [report, setReport] = useState<Report | null>(null);
-  const [warehouses, setWarehouses] = useState<Warehouse[]>([]);
-  const [items, setItems] = useState<InventoryItem[]>([]);
   const [warehouseId, setWarehouseId] = useState("");
   const [search, setSearch] = useState("");
+  // What the report and the list of levels ask for: one request each when typing pauses.
+  const [term, setTerm] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [formWarehouseId, setFormWarehouseId] = useState("");
@@ -53,45 +57,38 @@ export function ReorderLevelsPanel({ notify }: { notify: (message: string, tone?
   const [reorderQuantity, setReorderQuantity] = useState("");
   const [saving, setSaving] = useState(false);
   const [requesting, setRequesting] = useState(false);
+  const [levelsRevision, setLevelsRevision] = useState(0);
   const requestAttempt = useRef<{ warehouseId: string; body: string; key: string } | null>(null);
 
+  useEffect(() => {
+    const timer = setTimeout(() => setTerm(search.trim()), 250);
+    return () => clearTimeout(timer);
+  }, [search]);
   const query = useCallback(
     () => new URLSearchParams({
       ...(warehouseId ? { warehouseId } : {}),
-      ...(search.trim() ? { search: search.trim() } : {}),
+      ...(term ? { search: term } : {}),
     }),
-    [search, warehouseId],
+    [term, warehouseId],
   );
-  const fetchAll = useCallback(async () => {
-    const [next, warehouseResult, itemResult] = await Promise.all([
-      api<Report>(`/inventory-reorder-report?${query()}`),
-      api<ListResponse<Warehouse>>("/warehouses?page=1&pageSize=100&active=true"),
-      api<ListResponse<InventoryItem>>("/inventory-items?page=1&pageSize=100&active=true"),
-    ]);
-    return { next, warehouses: warehouseResult.data, items: itemResult.data };
-  }, [query]);
+  const fetchReport = useCallback(() => api<Report>(`/inventory-reorder-report?${query()}`), [query]);
   const load = useCallback(async () => {
     setLoading(true);
     setError("");
     try {
-      const result = await fetchAll();
-      setReport(result.next);
-      setWarehouses(result.warehouses);
-      setItems(result.items);
+      setReport(await fetchReport());
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : copy.loadError);
     } finally {
       setLoading(false);
     }
-  }, [copy.loadError, fetchAll]);
+  }, [copy.loadError, fetchReport]);
   useEffect(() => {
     let cancelled = false;
-    fetchAll()
+    fetchReport()
       .then((result) => {
         if (cancelled) return;
-        setReport(result.next);
-        setWarehouses(result.warehouses);
-        setItems(result.items);
+        setReport(result);
         setError("");
       })
       .catch((cause: unknown) => {
@@ -101,7 +98,7 @@ export function ReorderLevelsPanel({ notify }: { notify: (message: string, tone?
         if (!cancelled) setLoading(false);
       });
     return () => { cancelled = true; };
-  }, [copy.loadError, fetchAll]);
+  }, [copy.loadError, fetchReport]);
 
   const download = async () => {
     try {
@@ -110,6 +107,12 @@ export function ReorderLevelsPanel({ notify }: { notify: (message: string, tone?
     } catch (cause) {
       notify(cause instanceof Error ? cause.message : copy.loadError, "error");
     }
+  };
+
+  // The shortage report and the list of levels show the same setting.
+  const levelChanged = async () => {
+    setLevelsRevision((value) => value + 1);
+    await load();
   };
 
   const submit = async (event: FormEvent) => {
@@ -132,7 +135,7 @@ export function ReorderLevelsPanel({ notify }: { notify: (message: string, tone?
       notify(copy.saved);
       setMinimumQuantity("");
       setReorderQuantity("");
-      await load();
+      await levelChanged();
     } catch (cause) {
       notify(cause instanceof Error ? cause.message : copy.loadError, "error");
     } finally {
@@ -140,11 +143,11 @@ export function ReorderLevelsPanel({ notify }: { notify: (message: string, tone?
     }
   };
 
-  const clear = async (row: ReportRow) => {
+  const clear = async (row: { warehouse: Reference; inventoryItem: Reference }) => {
     try {
       await api(`/inventory-reorder-levels/${row.warehouse.id}/${row.inventoryItem.id}`, { method: "DELETE" });
       notify(copy.cleared);
-      await load();
+      await levelChanged();
     } catch (cause) {
       notify(cause instanceof Error ? cause.message : copy.loadError, "error");
     }
@@ -153,7 +156,7 @@ export function ReorderLevelsPanel({ notify }: { notify: (message: string, tone?
   // ADR-106: a request is for one warehouse and takes all its short items, so a
   // text filter would show fewer rows than the request asks for.
   const requestWarehouseId = warehouseId || (report?.totals.warehouseCount === 1 ? report.rows[0]!.warehouse.id : "");
-  const requestable = Boolean(report?.rows.length && requestWarehouseId && !search.trim());
+  const requestable = Boolean(report?.rows.length && requestWarehouseId && !search.trim() && !term);
   const createRequest = async () => {
     // A retry after a lost answer sends the same body and key, so it cannot create a second request.
     if (requestAttempt.current?.warehouseId !== requestWarehouseId) {
@@ -201,21 +204,12 @@ export function ReorderLevelsPanel({ notify }: { notify: (message: string, tone?
     {canRequest && !loading && Boolean(report?.rows.length) && !requestable && <p>{copy.createRequestHint}</p>}
     <AutoReorderSettings notify={notify} />
     <div className="toolbar treasury-filters inventory-catalog-toolbar">
-      <input aria-label={copy.search} placeholder={copy.search} value={search} onChange={(event) => setSearch(event.target.value)} />
-      <select aria-label={copy.warehouse} value={warehouseId} onChange={(event) => setWarehouseId(event.target.value)}>
-        <option value="">{copy.allWarehouses}</option>
-        {warehouses.map((warehouse) => <option key={warehouse.id} value={warehouse.id}>{warehouse.code} — {localizedReferenceName(warehouse)}</option>)}
-      </select>
+      <input aria-label={copy.search} placeholder={copy.search} maxLength={200} value={search} onChange={(event) => setSearch(event.target.value)} />
+      <ReferenceCombobox<Warehouse> endpoint="/warehouses?active=true" value={warehouseId} onChange={(warehouse) => setWarehouseId(warehouse?.id ?? "")} optionLabel={referenceLabel} placeholder={copy.allWarehouses} searchLabel={copy.warehouseFilter} optionalLabel={copy.allWarehouses} />
     </div>
     {canManage && <form className="toolbar treasury-filters inventory-catalog-toolbar" onSubmit={(event) => void submit(event)}>
-      <select aria-label={copy.warehouse} value={formWarehouseId} onChange={(event) => setFormWarehouseId(event.target.value)} required>
-        <option value="">{copy.warehouse}</option>
-        {warehouses.map((warehouse) => <option key={warehouse.id} value={warehouse.id}>{warehouse.code} — {localizedReferenceName(warehouse)}</option>)}
-      </select>
-      <select aria-label={copy.item} value={formItemId} onChange={(event) => setFormItemId(event.target.value)} required>
-        <option value="">{copy.item}</option>
-        {items.map((item) => <option key={item.id} value={item.id}>{item.code} — {localizedReferenceName(item)}</option>)}
-      </select>
+      <ReferenceCombobox<Warehouse> endpoint="/warehouses?active=true" value={formWarehouseId} onChange={(warehouse) => setFormWarehouseId(warehouse?.id ?? "")} optionLabel={referenceLabel} placeholder={copy.warehouse} searchLabel={copy.warehouse} required />
+      <ReferenceCombobox<InventoryItem> endpoint="/inventory-items?active=true" value={formItemId} onChange={(item) => setFormItemId(item?.id ?? "")} optionLabel={referenceLabel} placeholder={copy.item} searchLabel={copy.item} required />
       <input aria-label={copy.minimum} placeholder={copy.minimum} inputMode="decimal" dir="ltr" value={minimumQuantity} onChange={(event) => setMinimumQuantity(event.target.value)} required />
       <input aria-label={`${copy.reorder} (${copy.optional})`} placeholder={`${copy.reorder} (${copy.optional})`} inputMode="decimal" dir="ltr" value={reorderQuantity} onChange={(event) => setReorderQuantity(event.target.value)} />
       <Button type="submit" variant="primary" disabled={saving}>{copy.set}</Button>
@@ -256,5 +250,6 @@ export function ReorderLevelsPanel({ notify }: { notify: (message: string, tone?
               </table>
             </div>}
         </>}
+    <ReorderLevelsList warehouseId={warehouseId} search={term} revision={levelsRevision} onClear={canManage ? clear : undefined} />
   </>;
 }
