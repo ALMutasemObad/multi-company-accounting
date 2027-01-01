@@ -13,6 +13,7 @@ import type {
   ApprovalSubjectPorts,
   SupportedApprovalSubjectType,
 } from "./approval-subject-port.js";
+import type { ApprovalDecisionEligibility } from "./approval-decision-eligibility.js";
 import { approvalWorkflow } from "./approval-workflow.js";
 import type { OutboxAppender } from "../outbox/outbox.js";
 import {
@@ -28,6 +29,7 @@ export type ApprovalFailureReason =
   | "MAKER_CHECKER_VIOLATION"
   | "REJECTION_REASON_REQUIRED"
   | "NOT_REQUESTER"
+  | "DECISION_NOT_ALLOWED"
   | "CANCEL_NOT_SUPPORTED"
   | "IDEMPOTENCY_MISMATCH"
   | "IDEMPOTENCY_IN_PROGRESS";
@@ -102,6 +104,7 @@ export class ApprovalService {
   constructor(
     private readonly prisma: PrismaClient,
     private readonly ports: ApprovalSubjectPorts,
+    private readonly eligibility: ApprovalDecisionEligibility,
     // ADR-072: optional so callers without notifications keep working.
     private readonly outbox?: OutboxAppender,
   ) {
@@ -230,21 +233,16 @@ export class ApprovalService {
     });
   }
 
-  async reject(
+  reject(
     context: ActorContext,
     publicId: string,
     input: { version: number; reason: string; idempotencyKey: string },
   ) {
-    const subject = await this.prisma.approvalRequest.findFirst({ where: { publicId, companyId: context.companyId }, select: { subjectType: true } });
-    if (!subject) throw new ApprovalError("NOT_FOUND");
-    // Payroll rejection notes must not put an owner's salary details into the shared inbox or audit.
-    const reason = subject.subjectType === "PAYROLL_RUN" ? "Payroll returned for correction." : input.reason.trim();
-    if (reason.length < 10) throw new ApprovalError("REJECTION_REASON_REQUIRED");
     return this.decide(context, publicId, {
       version: input.version,
       idempotencyKey: input.idempotencyKey,
       decision: "REJECT",
-      reason,
+      reason: input.reason.trim(),
     });
   }
 
@@ -285,7 +283,7 @@ export class ApprovalService {
     });
   }
 
-  private decide(
+  private async decide(
     context: ActorContext,
     publicId: string,
     input: {
@@ -295,6 +293,7 @@ export class ApprovalService {
       reason: string | null;
     },
   ) {
+    const entitled = await this.eligibility.entitled(context.companyId);
     return this.executeCommand(context, `${input.decision}_APPROVAL`, input.idempotencyKey, {
       publicId,
       version: input.version,
@@ -304,7 +303,16 @@ export class ApprovalService {
       const request = await tx.approvalRequest.findFirst({
         where: { publicId, companyId: context.companyId },
       });
-      if (!request) throw new ApprovalError("NOT_FOUND");
+      const port = request ? this.ports[request.subjectType] : undefined;
+      // First of all checks: an actor who may not decide learns nothing else about the request.
+      const eligibilityBasis = await this.eligibility.basis(tx, context, entitled, request, port);
+      if (!eligibilityBasis) throw new ApprovalError("DECISION_NOT_ALLOWED");
+      if (!request || eligibilityBasis === "REQUEST_NOT_FOUND") throw new ApprovalError("NOT_FOUND");
+      // Payroll rejection notes must not put an owner's salary details into the shared inbox or audit.
+      const reason = input.decision === "REJECT" && request.subjectType === "PAYROLL_RUN"
+        ? "Payroll returned for correction."
+        : input.reason;
+      if (input.decision === "REJECT" && (reason?.length ?? 0) < 10) throw new ApprovalError("REJECTION_REASON_REQUIRED");
       if (request.version !== input.version) throw new ApprovalError("VERSION_CONFLICT");
       if (request.status !== "PENDING") throw new ApprovalError("INVALID_STATE");
       if (request.makerCheckerRequired && request.requestedById === context.userId) {
@@ -327,7 +335,6 @@ export class ApprovalService {
       });
       if (changed.count !== 1) throw new ApprovalError("VERSION_CONFLICT");
 
-      const port = this.ports[request.subjectType];
       if (!port) throw new ApprovalError("INVALID_STATE");
       const subject = {
         subjectId: request.subjectId,
@@ -335,7 +342,7 @@ export class ApprovalService {
         subjectSnapshotHashSha256: request.subjectSnapshotHashSha256,
       };
       if (input.decision === "APPROVE") await port.approve(tx, context, subject);
-      else await port.reject(tx, context, { ...subject, reason: input.reason! });
+      else await port.reject(tx, context, { ...subject, reason: reason! });
 
       await tx.approvalDecision.create({
         data: {
@@ -343,14 +350,16 @@ export class ApprovalService {
           approvalRequestId: request.id,
           decision: input.decision,
           actorUserId: context.userId,
-          reason: input.reason,
+          reason,
         },
       });
       await this.audit(tx, context, `APPROVAL_REQUEST_${next}`, request.publicId, {
         subjectType: request.subjectType,
         subjectId: request.subjectId,
         decision: input.decision,
-        ...(input.reason ? { reason: input.reason } : {}),
+        // ADR-052: record in which capacity the actor decided.
+        eligibilityBasis,
+        ...(reason ? { reason } : {}),
       });
       await this.outbox?.append(tx, {
         eventType: APPROVAL_REQUEST_DECIDED,

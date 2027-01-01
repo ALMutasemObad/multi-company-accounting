@@ -9,6 +9,7 @@ import { FixedAssetCountService } from "../src/fixed-assets/fixed-asset-count-se
 import { FixedAssetDisposalApprovalAdapter } from "../src/fixed-assets/fixed-asset-disposal-approval-adapter.js";
 import { FixedAssetDisposalService } from "../src/fixed-assets/fixed-asset-disposal-service.js";
 import { FixedAssetMaintenanceService } from "../src/fixed-assets/fixed-asset-maintenance-service.js";
+import { subscribedApprovalEligibility } from "./helpers/approval-eligibility.js";
 
 const enabled = process.env.RUN_DB_TESTS === "true" && Boolean(process.env.DATABASE_URL);
 const prisma = enabled ? createDatabase(process.env.DATABASE_URL!) : null;
@@ -190,7 +191,7 @@ describe.runIf(enabled)("fixed-asset gap fixes (task 30) with MariaDB", () => {
       PROFESSIONAL_TIMESHEET: unused,
       EMPLOYEE_EXPENSE_CLAIM: unused,
       FIXED_ASSET_DISPOSAL: new FixedAssetDisposalApprovalAdapter(disposals),
-    });
+    }, subscribedApprovalEligibility());
   });
 
   afterAll(async () => {

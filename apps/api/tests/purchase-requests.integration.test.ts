@@ -14,6 +14,7 @@ import { PurchaseRequestApprovalAdapter } from "../src/purchases/purchase-reques
 import { PurchaseRequestService } from "../src/purchases/purchase-request-service.js";
 import { testAuthOptions } from "./helpers/test-auth-options.js";
 import { ensureHeadOfficeBranch } from "../src/branches/branch-reference.js";
+import { grantApprovalDecider, subscribedApprovalEligibility } from "./helpers/approval-eligibility.js";
 
 const enabled = process.env.RUN_DB_TESTS === "true";
 const databaseUrl = process.env.DATABASE_URL ?? "";
@@ -67,6 +68,9 @@ describe.runIf(enabled)("purchase requests approved before a purchase order (ADR
     unitOfMeasureId = (await prisma!.unitOfMeasure.create({ data: { companyId, code: "ITPRQ", nameAr: "وحدة طلبات الشراء", decimalPlaces: 3 } })).id;
     itemId = (await prisma!.inventoryItem.create({ data: { companyId, unitOfMeasureId, code: "IT-PRQ-ITEM", nameAr: "صنف طلبات الشراء" } })).id;
     checkerUserId = (await prisma!.user.create({ data: { emailNormalized: `purchase-request-checker-${Date.now()}@example.test`, passwordHash: "integration-test-only", displayName: "معتمد طلبات الشراء" } })).id;
+    await prisma!.userCompany.create({ data: { userId: checkerUserId, companyId } });
+    // ADR-052: the service itself checks who may decide.
+    await grantApprovalDecider(prisma!, { companyId, userId: checkerUserId, code: `IT-PRQ-DECIDER-${Date.now()}` });
     const auth = new AuthService(new PrismaAuthStore(prisma!), { verify }, testAuthOptions(prisma!));
     const purchaseInvoices = createPurchaseInvoiceService(prisma!, { taxes: new TaxService(prisma!, new PrismaAccountReferenceLockAdapter()) });
     const purchaseOrders = new PurchaseOrderService(prisma!, purchaseInvoices);
@@ -76,7 +80,7 @@ describe.runIf(enabled)("purchase requests approved before a purchase order (ADR
       PROFESSIONAL_TIMESHEET: unused,
       EMPLOYEE_EXPENSE_CLAIM: unused,
       PURCHASE_REQUEST: new PurchaseRequestApprovalAdapter(purchaseRequests),
-    });
+    }, subscribedApprovalEligibility());
     app = createApp({ NODE_ENV: "test", PORT: 3000, WEB_ORIGIN: "http://localhost:5173", SESSION_COOKIE_SECURE: false, PRE_AUTH_TTL_MINUTES: 10, SESSION_TTL_HOURS: 12, DATABASE_URL: databaseUrl },
       { auth, purchaseInvoices, purchaseOrders, purchaseRequests });
   });
@@ -87,6 +91,10 @@ describe.runIf(enabled)("purchase requests approved before a purchase order (ADR
     await prisma.auditLog.deleteMany({ where: { companyId, entityType: { in: ["PURCHASE_REQUEST", "PURCHASE_ORDER"] }, actorUserId: { in: [userId, checkerUserId] } } });
     await removeRequests();
     await prisma.auditLog.deleteMany({ where: { actorUserId: checkerUserId } });
+    await prisma.userCompanyRole.deleteMany({ where: { companyId, userId: checkerUserId } });
+    await prisma.rolePermission.deleteMany({ where: { role: { companyId, code: { startsWith: "IT-PRQ-DECIDER" } } } });
+    await prisma.role.deleteMany({ where: { companyId, code: { startsWith: "IT-PRQ-DECIDER" } } });
+    await prisma.userCompany.deleteMany({ where: { companyId, userId: checkerUserId } });
     if (checkerUserId) await prisma.user.deleteMany({ where: { id: checkerUserId } });
     if (supplierId) await prisma.supplier.deleteMany({ where: { id: supplierId } });
     if (itemId) await prisma.inventoryItem.deleteMany({ where: { id: itemId, companyId } });
