@@ -8,7 +8,7 @@ import type { PlatformModuleCode } from "./types";
 export type RetailSetupTarget =
   | { view: "inventory"; section: "warehouses" | "units" | "items" | "balances" }
   | { view: "treasury"; section: "accounts" | "methods" }
-  | { view: Exclude<View, "inventory" | "treasury" | "platform" | "platformSubscriptions">; section?: never };
+  | { view: Exclude<View, "inventory" | "treasury" | "projects" | "platform" | "platformSubscriptions">; section?: never };
 
 export type RetailFactId = "warehouses" | "units" | "items" | "stock" | "cash";
 export type RetailFactState = "notChecked" | "unavailable" | "loading" | "found" | "empty" | "error";

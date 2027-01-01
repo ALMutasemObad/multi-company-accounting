@@ -137,8 +137,8 @@ within each currency separately.
 ## 7. Opening a project or case from the won opportunity and the conflict-of-interest gate (F2)
 
 - **Screen:** Won opportunity card, "Open a Project or Case" button. The
-  conflict checks themselves are managed from the "Conflict of Interest
-  Check" panel on the "Professional Projects and Cases" screen.
+  conflict checks themselves are managed from the "Conflict-of-interest
+  checks" button at the top of the "Project management" screen.
 - **Permission:** `crm.convert` and `professional_projects.manage` together
   to open the project from the opportunity. The list of conflict checks in
   the opening form appears only for whoever holds
@@ -149,7 +149,7 @@ within each currency separately.
   customer from which no project has yet been opened. The form takes the
   opportunity's own customer without change, and you enter the project name
   (the opportunity title is suggested) and its type: "Legal case or file",
-  "Consulting engagement", or "Professional project", the billing model
+  "Consulting engagement", or "Service project", the billing model
   (time and materials, fixed fees, or non-billable), the start date, and an
   optional target end date that does not precede the start. The project is
   created with a system-generated code, whoever opened it is recorded as a
@@ -182,13 +182,13 @@ within each currency separately.
   When checked, the case is created restricted from the first moment: only
   its members (including whoever opened it in the manager role) and the
   holders of explicit grants see it in lists or details. Grants are added
-  or withdrawn later from the access panel on the "Professional Projects
-  and Cases" screen. Without checking, it is created visible to the company
+  or withdrawn later from the access panel on the project's page inside
+  "Project management". Without checking, it is created visible to the company
   as it was, and it can be restricted later from the same panel.
 - **After opening:** Managing the project or case itself — the team and its
   roles, access status and grants, the conflict check, time records and
   weekly timesheets — is described in the
-  [Professional Projects and Cases Guide](professional-projects-en.md).
+  [Client Projects and Cases Guide](professional-projects-en.md).
 
 ## 8. Follow-ups (activities), completing and cancelling them
 

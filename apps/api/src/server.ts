@@ -127,6 +127,9 @@ import { HrService } from './hr/hr-service.js';
 import { HrLeaveApprovalAdapter } from './hr/hr-leave-approval-adapter.js';
 import { HrCompanyHolidayService } from './hr/hr-company-holiday-service.js';
 import { HrWorkScheduleService } from './hr/hr-work-schedule-service.js';
+import { HrEndOfServiceEstimateService } from './hr/hr-end-of-service-estimate-service.js';
+import { PayrollWageQueryAdapter } from './payroll/payroll-wage-query-port.js';
+import { HrEndOfServiceAdapter } from './payroll/hr-end-of-service-adapter.js';
 import { HrLeaveRequestService } from './hr/hr-leave-request-service.js';
 import { HrLeaveYearClosing } from './hr/hr-leave-year-closing.js';
 import { HrLeaveService } from './hr/hr-leave-service.js';
@@ -272,12 +275,13 @@ const mfa = new MfaService(database, {
   vault: mfaKeyMaterial ? new TotpSecretVault(mfaKeyMaterial) : null,
   issuer: config.MFA_TOTP_ISSUER,
 });
+const companyCapabilities = new CompanyCapabilityService(
+  new PrismaCompanyEntitlementQueryAdapter(database),
+);
 const auth = new AuthService(new PrismaAuthStore(database), { verify }, {
   preAuthTtlMinutes: config.PRE_AUTH_TTL_MINUTES,
   sessionTtlHours: config.SESSION_TTL_HOURS,
-  companyCapabilities: new CompanyCapabilityService(
-    new PrismaCompanyEntitlementQueryAdapter(database),
-  ),
+  companyCapabilities,
   secondFactor: mfa,
 });
 const socialProviders = {
@@ -464,6 +468,7 @@ const hrLeaveRequests = new HrLeaveRequestService(database);
 const hrLeaveYears = new HrLeaveYearClosing(database);
 const hrHolidays = new HrCompanyHolidayService(database);
 const hrWorkSchedules = new HrWorkScheduleService(database);
+const hrEndOfServiceEstimate = new HrEndOfServiceEstimateService(database, new HrEndOfServiceAdapter(new PayrollOwnerAdapter(), payrollVault ? new PayrollWageQueryAdapter(payrollVault) : null, (companyId) => companyCapabilities.allows(companyId, 'payroll.agreements.manage')));
 const hrLeaveStatusSync = config.HR_LEAVE_STATUS_SYNC_ENABLED ? new HrLeaveStatusSync(database) : undefined;
 const approvals = new ApprovalService(database, {
   ...(payroll ? { PAYROLL_RUN: new PayrollApprovalAdapter(payroll) } : {}),
@@ -571,7 +576,7 @@ async function startServer() {
     professionalBilling,
     hr,
     hrLeave,
-    hrLeaveRequests, hrLeaveYears, hrHolidays, hrWorkSchedules,
+    hrLeaveRequests, hrLeaveYears, hrHolidays, hrWorkSchedules, hrEndOfServiceEstimate,
     serviceCatalog,
     ...(payroll ? { payroll } : {}),
     ...(payrollBank ? { payrollBank } : {}),

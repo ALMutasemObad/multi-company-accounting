@@ -9,6 +9,10 @@ import type { HrLeaveRequestService } from "./hr-leave-request-service.js";
 import type { HrLeaveService } from "./hr-leave-service.js";
 import type { HrLeaveYearClosing } from "./hr-leave-year-closing.js";
 import type { HrWorkScheduleService } from "./hr-work-schedule-service.js";
+import {
+  HrEndOfServiceEstimateError,
+  type HrEndOfServiceEstimateService,
+} from "./hr-end-of-service-estimate-service.js";
 
 const publicId = z.string().uuid();
 const booleanQuery = z.enum(["true", "false"]).transform((value) => value === "true");
@@ -35,6 +39,15 @@ const leaveRequestQuery = z.object({
   status: z.enum(["DRAFT", "PENDING_APPROVAL", "APPROVED", "REJECTED", "CANCELLED"]).optional(),
   employeeId: publicId.optional(),
 });
+const endOfServiceEstimateQuery = z.object({
+  reason: z.enum([
+    "RESIGNATION", "ARTICLE_87", "CONTRACT_EXPIRY", "EMPLOYER_TERMINATION",
+    "RETIREMENT", "DEATH", "DISABILITY", "DISMISSAL_FOR_CAUSE",
+  ]),
+  endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
+    .refine((v) => !Number.isNaN(Date.parse(`${v}T00:00:00Z`)) && new Date(`${v}T00:00:00Z`).toISOString().slice(0, 10) === v)
+    .optional(),
+});
 const employeeQuery = z.object({
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(25),
@@ -47,7 +60,7 @@ function sid(request: Request) {
   return Object.fromEntries((request.headers.cookie ?? "").split(";").map((part) => part.trim().split("=", 2)).filter(([key, value]) => key && value)).sid;
 }
 
-export function createHrRouter(auth: AuthService, hr: HrService, leave: HrLeaveService, leaveRequests: HrLeaveRequestService, leaveYears: HrLeaveYearClosing, holidays: HrCompanyHolidayService, workSchedules: HrWorkScheduleService) {
+export function createHrRouter(auth: AuthService, hr: HrService, leave: HrLeaveService, leaveRequests: HrLeaveRequestService, leaveYears: HrLeaveYearClosing, holidays: HrCompanyHolidayService, workSchedules: HrWorkScheduleService, endOfServiceEstimate?: HrEndOfServiceEstimateService) {
   const router = Router();
   const authorize = (request: Request, permission: string, requireCsrf: boolean) => auth.authorize({
     sid: sid(request),
@@ -121,6 +134,17 @@ export function createHrRouter(auth: AuthService, hr: HrService, leave: HrLeaveS
       ...bodies.transitionEmployee.parse(request.body),
       idempotencyKey: idempotencyKey(request),
     }));
+  });
+  router.get("/hr/employees/:employeeId/end-of-service-estimate", async (request, response) => {
+    const context = await authorize(request, "hr.employees.view", false);
+    if (!endOfServiceEstimate) {
+      response.status(503).json({ status: 503, code: "SERVICE_UNAVAILABLE", reason: "END_OF_SERVICE_ESTIMATE_NOT_CONFIGURED" });
+      return;
+    }
+    response.json(await endOfServiceEstimate.estimate(
+      context, publicId.parse(request.params.employeeId),
+      endOfServiceEstimateQuery.parse(request.query),
+    ));
   });
   router.get("/hr/employees/:employeeId/contracts", async (request, response) => {
     const context = await authorize(request, "hr.contracts.view", false);
@@ -254,6 +278,12 @@ export function createHrRouter(auth: AuthService, hr: HrService, leave: HrLeaveS
   const errors: ErrorRequestHandler = (error, _request, response, next) => {
     if (error instanceof ZodError) {
       response.status(400).json({ status: 400, code: "VALIDATION_ERROR", errors: error.issues });
+      return;
+    }
+    if (error instanceof HrEndOfServiceEstimateError) {
+      const status = error.reason === "OWNER_REQUIRED" ? 403
+        : error.reason === "NOT_FOUND" ? 404 : 422;
+      response.status(status).json({ status, code: status === 403 ? "FORBIDDEN" : "BUSINESS_RULE_VIOLATION", reason: error.reason });
       return;
     }
     if (error instanceof HrError) {

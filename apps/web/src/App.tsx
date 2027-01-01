@@ -17,6 +17,7 @@ import { assertRequestActive } from "./request-scope";
 import {
   viewTitleKey,
   visibleNavigationItems,
+  visibleProjectKinds,
   type NavigationAccess,
   type View,
 } from "./app-navigation";
@@ -24,7 +25,7 @@ import { AuthorizationProvider } from "./authorization-context";
 import { BranchSwitcher } from "./BranchSwitcher";
 import { NotificationBell } from "./NotificationBell";
 import { effectivePermissionSet } from './module-entitlements';
-import { authorizedPageRoute, pageRouteHash, parsePageRoute, type PageRoute } from './page-section-navigation';
+import { authorizedPageRoute, pageRouteHash, parsePageRoute, replacementForLegacyLink, type PageRoute } from './page-section-navigation';
 import { createSubscriptionUpgradeDismissals } from './subscription-upgrade-dismissal';
 import { SidebarNavigation } from "./SidebarNavigation";
 
@@ -59,8 +60,7 @@ const CompanySettingsPage = lazy(() => import("./CompanySettingsPage").then((mod
 const DataImportsPage = lazy(() => import("./DataImportsPage").then((module) => ({ default: module.DataImportsPage })));
 const PosPage = lazy(() => import("./PosPage").then((module) => ({ default: module.PosPage })));
 const ApprovalsPage = lazy(() => import("./ApprovalsPage").then((module) => ({ default: module.ApprovalsPage })));
-const ProfessionalProjectsPage = lazy(() => import("./ProfessionalProjectsPage").then((module) => ({ default: module.ProfessionalProjectsPage })));
-const GeneralProjectsPage = lazy(() => import("./GeneralProjectsPage").then((module) => ({ default: module.GeneralProjectsPage })));
+const ProjectsPage = lazy(() => import("./projects/ProjectsPage").then((module) => ({ default: module.ProjectsPage })));
 const HumanResourcesPage = lazy(() => import("./HumanResourcesPage").then((module) => ({ default: module.HumanResourcesPage })));
 const AttendancePage = lazy(() => import("./AttendancePage").then((module) => ({ default: module.AttendancePage })));
 const EmployeeAdvancesPage = lazy(() => import("./EmployeeAdvancesPage").then((module) => ({ default: module.EmployeeAdvancesPage })));
@@ -259,8 +259,14 @@ export default function App() {
   const requestedHash = pageRouteHash(route);
 
   useEffect(() => {
+    const replaceLegacyLink = () => {
+      const current = replacementForLegacyLink(location.hash);
+      if (current) replaceHash(current);
+    };
+    replaceLegacyLink();
     const onHashChange = () => {
       if (location.hash === "#main-content") return;
+      replaceLegacyLink();
       setRoute(parsePageRoute(location.hash));
       const entry = subscriptionRouteBase(location.hash);
       setState(current => {
@@ -507,8 +513,7 @@ export default function App() {
             {activeView === "customers" && <CustomersPage notify={notify} />}
             {activeView === "crm" && <CrmPage notify={notify} />}
             {activeView === "services" && <ServiceCatalogPage notify={notify} />}
-            {activeView === "professionalProjects" && <ProfessionalProjectsPage notify={notify} />}
-            {activeView === "generalProjects" && <GeneralProjectsPage notify={notify} />}
+            {activeRoute.view === "projects" && <ProjectsPage notify={notify} kinds={visibleProjectKinds(navigationAccess)} kind={activeRoute.section} onKindChange={(section) => navigateRoute({ view: "projects", section })} />}
             {activeView === "payroll" && company && <PayrollPage companyId={company.id} companyName={company.name} userId={user.id} permissions={[...navigationAccess.permissionSet]} notify={notify} />}
             {activeView === "humanResources" && <HumanResourcesPage notify={notify} />}
             {activeView === "leaveRequests" && <LeaveRequestsPage notify={notify} />}

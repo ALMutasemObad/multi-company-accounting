@@ -16,8 +16,7 @@ export type View =
   | "customers"
   | "crm"
   | "services"
-  | "professionalProjects"
-  | "generalProjects"
+  | "projects"
   | "payroll"
   | "humanResources"
   | "employeeExpenses"
@@ -86,6 +85,22 @@ export type NavigationAccess = {
   organizationWorkspace?: boolean;
 };
 
+/** ADR-182: one workspace shows both project types. "client" is the professional
+ * project and "internal" the general one; each keeps its own module and permission. */
+export type ProjectKind = "internal" | "client";
+
+const projectKindAccess = [
+  { kind: "internal", module: "GENERAL_PROJECTS", permission: "general_projects.view" },
+  { kind: "client", module: "PROFESSIONAL_PROJECTS", permission: "professional_projects.view" },
+] as const satisfies readonly { kind: ProjectKind; module: PlatformModuleCode; permission: string }[];
+
+/** A type needs its own module and its own permission; one never opens the other. */
+export const visibleProjectKinds = (
+  access: Pick<NavigationAccess, "moduleSet" | "permissionSet">,
+): ProjectKind[] => projectKindAccess
+  .filter(({ module, permission }) => access.moduleSet.has(module) && access.permissionSet.has(permission))
+  .map(({ kind }) => kind);
+
 type TenantProtectedView = Exclude<View, "home" | "organizationOwner" | "platform" | "platformSubscriptions" | "accountSecurity">;
 
 /** Route access accepts either server capability. History and checkout remain
@@ -106,8 +121,7 @@ export const viewPermissionPolicies: Record<TenantProtectedView, PermissionPolic
   customers: { permission: "customers.view" },
   crm: { permission: "crm.view" },
   services: { permission: "services.manage" },
-  professionalProjects: { permission: "professional_projects.view" },
-  generalProjects: { permission: "general_projects.view" },
+  projects: { anyOf: ["professional_projects.view", "general_projects.view"] },
   payroll: { permission: "payroll.view" },
   humanResources: { anyOf: ["hr.employees.view", "hr.structure.view", "hr.leave.view"] },
   employeeExpenses: { anyOf: ["employee_expenses.view", "employee_expenses.review"] },
@@ -164,8 +178,7 @@ export const navigationItems: NavigationItem[] = [
   { view: "employeeAdvances", icon: "wallet", label: "nav.employeeAdvances", module: 'HUMAN_RESOURCES', group: "people" },
   { view: "payroll", icon: "wallet", label: "nav.payroll", module: 'PAYROLL', group: "people" },
   { view: "services", icon: "document", label: "nav.services", module: 'SERVICE_CATALOG', group: "projects" },
-  { view: "professionalProjects", icon: "users", label: "nav.professionalProjects", module: 'PROFESSIONAL_PROJECTS', group: "projects" },
-  { view: "generalProjects", icon: "dashboard", label: "nav.generalProjects", module: 'GENERAL_PROJECTS', group: "projects" },
+  { view: "projects", icon: "dashboard", label: "nav.projects", group: "projects" },
   { view: "settings", icon: "settings", label: "nav.settings", group: "administration" },
   { view: "admin", icon: "users", label: "nav.admin", group: "administration" },
   { view: "subscription", icon: "calendar", label: "nav.subscription", group: "administration" },
@@ -196,6 +209,7 @@ export function isNavigationItemVisible(
     return (access.moduleSet.has("REPORTING") && access.permissionSet.has("reports.cash_flow.view"))
       || (access.moduleSet.has("INVENTORY") && access.permissionSet.has("inventory_counts.manage"));
   }
+  if (item.view === "projects") return visibleProjectKinds(access).length > 0;
   if (item.module && !access.moduleSet.has(item.module)) return false;
   if (item.view === "settings") {
     return allows(access.permissionSet, viewPermissionPolicies.settings)
