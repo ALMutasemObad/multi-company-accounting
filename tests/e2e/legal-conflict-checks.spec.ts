@@ -315,8 +315,11 @@ test("creates a conflict check, reviews candidate matches, clears it, and links 
   await expect(matterDialog).toBeHidden();
   expect(projectRequests.at(-1)?.body).toMatchObject({ kind: "CONSULTING_ENGAGEMENT", conflictCheckId: null });
 
-  // 4b. A legal matter sends the cleared check id.
-  await page.getByRole("button", { name: "New project or matter" }).first().click();
+  // 4b. A legal matter sends the cleared check id. The created project is open now,
+  // and another one starts from the list, not from inside it.
+  await expect(page.getByRole("button", { name: "New project or matter" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Back to projects" }).click();
+  await page.getByRole("button", { name: "New project", exact: true }).click();
   const legalDialog = page.getByRole("dialog", { name: "Create client project" });
   await legalDialog.getByLabel("Customer").selectOption(customer.id);
   await legalDialog.getByLabel("Arabic name").fill("قضية قانونية تجريبية");

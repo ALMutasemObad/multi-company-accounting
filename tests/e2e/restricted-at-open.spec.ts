@@ -133,7 +133,7 @@ async function mockProfessionalProjects(page: Page, canRestrict: boolean) {
 }
 
 async function openNewProjectDialog(page: Page, nameAr: string) {
-  await page.getByRole("button", { name: /^(?:New project|New project or matter)$/u }).click();
+  await page.getByRole("button", { name: "New project", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Create client project" });
   await dialog.locator('[name="customerId"]').selectOption(customer.id);
   await dialog.locator('[name="nameAr"]').fill(nameAr);
@@ -149,12 +149,15 @@ test("new project form: restricted option needs professional_access.manage, defa
   await expectRestrictedDefault(dialog);
   await submitOpening(dialog, "LEGAL_MATTER", "default", "Create project");
 
+  await page.getByRole("button", { name: "Back to projects" }).click();
   dialog = await openNewProjectDialog(page, "مشروع غير مقيد افتراضيًا");
   await submitOpening(dialog, "PROFESSIONAL_PROJECT", "default", "Create project");
 
+  await page.getByRole("button", { name: "Back to projects" }).click();
   dialog = await openNewProjectDialog(page, "قضية أُلغي تقييدها يدويًا");
   await submitOpening(dialog, "LEGAL_MATTER", "untick", "Create project");
 
+  await page.getByRole("button", { name: "Back to projects" }).click();
   dialog = await openNewProjectDialog(page, "مشروع قُيّد يدويًا");
   await submitOpening(dialog, "PROFESSIONAL_PROJECT", "tick", "Create project");
 
