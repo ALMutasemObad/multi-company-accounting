@@ -1,9 +1,10 @@
 import { Prisma, type PrismaClient } from "@prisma/client";
-import { salesOrderAvailability, type SalesOrderStockPort } from "./sales-order-availability.js";
+import { computeOrderAvailability, loadOrderForAvailability, salesOrderAvailability, type SalesOrderStockPort } from "./sales-order-availability.js";
+import { blocksConfirmOnShortage, getSalesOrderSettings, updateSalesOrderSettings } from "./sales-order-settings.js";
 import { appendAudit } from "../audit/prisma-audit-append-adapter.js";
 import { IdempotentCommandExecutor } from "../platform/idempotent-command-executor.js";
 import type { ActorContext } from "../platform/actor-context.js";
-import { reserveMasterDataCode } from "../platform/master-data-code-service.js";
+import { lockMasterDataCodeSequence, reserveMasterDataCode } from "../platform/master-data-code-service.js";
 import type { SalesInvoiceImportPort } from "./sales-invoice-ports.js";
 import { exportSalesOrderBacklog, salesOrderBacklog, type SalesOrderBacklogQuery } from "./sales-order-backlog.js";
 
@@ -33,6 +34,8 @@ export type SalesOrderErrorReason =
   | "INVALID_DISCOUNT"
   | "INVALID_DATE"
   | "QUOTATION_EXPIRED"
+  | "STOCK_SHORTAGE"
+  | "WAREHOUSE_REQUIRED"
   | "INVOICE_EXCEEDS_ORDER"
   | "DELIVERY_EXCEEDS_ORDER"
   | "DELIVERY_NOT_FOUND"
@@ -163,6 +166,15 @@ export class SalesOrderService {
     return salesOrderAvailability(this.prisma, this.stock, context, id);
   }
 
+  /** ADR-181: the company's opt-in to refusing a confirmation that is short of stock. */
+  settings(context: ActorContext) {
+    return getSalesOrderSettings(this.prisma, context);
+  }
+
+  updateSettings(context: ActorContext, input: { blockConfirmOnShortage: boolean; version: number }) {
+    return updateSalesOrderSettings(this.prisma, context, input);
+  }
+
   async get(context: ActorContext, id: bigint) {
     const row = await this.prisma.salesOrder.findFirst({ where: { id, companyId: context.companyId }, include });
     if (!row) throw new SalesOrderError("NOT_FOUND");
@@ -207,8 +219,12 @@ export class SalesOrderService {
     });
   }
 
-  /** The customer accepted: the quotation becomes a sales order with its own code. */
-  confirm(context: ActorContext, id: bigint, version: number) {
+  /**
+   * The customer accepted: the quotation becomes a sales order with its own code.
+   * ADR-181: when the company blocks shortages, a short order is refused unless the
+   * caller, whose right to override is checked by the route, gives a reason.
+   */
+  confirm(context: ActorContext, id: bigint, version: number, shortageOverrideReason?: string) {
     return this.prisma.$transaction(async (tx) => {
       // Lock order: this order, then the order code sequence.
       const current = await this.lock(tx, context.companyId, id);
@@ -219,13 +235,50 @@ export class SalesOrderService {
         select: { validUntil: true, company: { select: { timezone: true } } },
       });
       if (row.validUntil && day(row.validUntil)! < companyLocalDate(this.clock(), row.company.timezone)) throw new SalesOrderError("QUOTATION_EXPIRED");
+      // Held before the check, so two confirmations cannot both count the same stock;
+      // a refused one uses no number.
+      await lockMasterDataCodeSequence(tx, context.companyId, "SALES_ORDER");
+      const overridden = await this.shortageAtConfirm(tx, context.companyId, id);
+      if (overridden) {
+        if (!shortageOverrideReason) throw new SalesOrderError(overridden.reason);
+        await this.audit(tx, context, "SALES_ORDER_SHORTAGE_OVERRIDDEN", id, {
+          reason: shortageOverrideReason, warehouseId: overridden.warehouseId, lines: overridden.lines,
+        });
+      }
       const orderCode = await reserveMasterDataCode(tx, context.companyId, "SALES_ORDER");
       return this.applyTransition(tx, context, current, version, ["DRAFT", "SENT"], "CONFIRMED", "SALES_ORDER_CONFIRMED", {
         orderCode,
         confirmedById: context.userId,
         confirmedAt: this.clock(),
       });
-    });
+      // Each statement must see what a confirmation that just released the lock reserved;
+      // a REPEATABLE READ snapshot could predate the wait.
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted });
+  }
+
+  /** Null when the company does not block shortages or the order has none. */
+  private async shortageAtConfirm(tx: Prisma.TransactionClient, companyId: bigint, id: bigint) {
+    if (!(await blocksConfirmOnShortage(tx, companyId))) return null;
+    if (!this.stock) throw new Error("SalesOrderService was built without a stock port (ADR-180)");
+    const order = await loadOrderForAvailability(tx, companyId, id);
+    if (!order) throw new SalesOrderError("NOT_FOUND");
+    const availability = await computeOrderAvailability(tx, this.stock, companyId, order);
+    const lines = availability.lines
+      .filter((line) => line.status === "SHORT" || line.status === "NO_WAREHOUSE")
+      .map((line) => ({
+        lineNumber: line.lineNumber,
+        inventoryItemId: line.inventoryItemId,
+        requiredQuantity: line.requiredQuantity,
+        availableQuantity: line.availableQuantity,
+        // Without a warehouse there is no measured shortage to record.
+        shortageQuantity: line.status === "SHORT" ? line.shortageQuantity : null,
+      }));
+    if (lines.length === 0) return null;
+    return {
+      reason: availability.warehouseId === null ? "WAREHOUSE_REQUIRED" as const : "STOCK_SHORTAGE" as const,
+      warehouseId: availability.warehouseId,
+      lines,
+    };
   }
 
   close(context: ActorContext, id: bigint, version: number) {

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { ApprovalService } from "../src/approvals/approval-service.js";
+import { subscribedApprovalEligibility } from "./helpers/approval-eligibility.js";
 
 // ADR-134: counts are zero-filled for statuses with no requests.
 describe("ApprovalService.counts", () => {
@@ -10,7 +11,7 @@ describe("ApprovalService.counts", () => {
     ]);
     const service = new ApprovalService(
       { approvalRequest: { groupBy } } as never,
-      {} as never,
+      {} as never, subscribedApprovalEligibility(),
     );
     const result = await service.counts(
       { companyId: 7n, userId: 1n } as never,
@@ -30,7 +31,7 @@ describe("ApprovalService.counts", () => {
   it("returns all zeros for an empty scope", async () => {
     const service = new ApprovalService(
       { approvalRequest: { groupBy: vi.fn(async () => []) } } as never,
-      {} as never,
+      {} as never, subscribedApprovalEligibility(),
     );
     await expect(service.counts({ companyId: 7n, userId: 1n } as never, {}))
       .resolves.toEqual({

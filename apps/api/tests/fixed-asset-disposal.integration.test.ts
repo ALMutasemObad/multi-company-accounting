@@ -15,6 +15,7 @@ import { FixedAssetDisposalApprovalAdapter } from "../src/fixed-assets/fixed-ass
 import { FixedAssetDisposalService } from "../src/fixed-assets/fixed-asset-disposal-service.js";
 import { FixedAssetService } from "../src/fixed-assets/fixed-asset-service.js";
 import { testAuthOptions } from "./helpers/test-auth-options.js";
+import { subscribedApprovalEligibility } from "./helpers/approval-eligibility.js";
 
 // ADR-047: disposal and sale of fixed assets, approved by someone other than
 // its author and posted through the PostingEngine. The disposals are dated in a
@@ -127,7 +128,7 @@ describe.runIf(enabled)("Fixed-asset disposals", () => {
       PROFESSIONAL_TIMESHEET: unused,
       EMPLOYEE_EXPENSE_CLAIM: unused,
       FIXED_ASSET_DISPOSAL: new FixedAssetDisposalApprovalAdapter(disposals),
-    });
+    }, subscribedApprovalEligibility());
     const auth = new AuthService(new PrismaAuthStore(prisma!), { verify }, testAuthOptions(prisma!));
     const app = createApp({
       NODE_ENV: "test",

@@ -6,6 +6,7 @@ import { createDatabase } from "../src/database.js";
 import { ApprovalNotificationHandler } from "../src/notifications/approval-notification-handler.js";
 import { NotificationError, NotificationService } from "../src/notifications/notification-service.js";
 import { PrismaOutboxAppender, PermanentOutboxError, type OutboxEnvelope } from "../src/outbox/outbox.js";
+import { subscribedApprovalEligibility } from "./helpers/approval-eligibility.js";
 
 const enabled = process.env.RUN_DB_TESTS === "true" && Boolean(process.env.DATABASE_URL);
 const prisma = enabled ? createDatabase(process.env.DATABASE_URL!) : null;
@@ -114,7 +115,7 @@ describe.runIf(enabled)("approval notifications with MariaDB (ADR-072)", () => {
       PROFESSIONAL_TIMESHEET: fakePort,
       EMPLOYEE_EXPENSE_CLAIM: fakePort,
       PAYROLL_RUN: fakePort,
-    }, new PrismaOutboxAppender(8));
+    }, subscribedApprovalEligibility(), new PrismaOutboxAppender(8));
   });
 
   afterAll(async () => {

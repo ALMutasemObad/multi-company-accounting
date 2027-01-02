@@ -7,6 +7,7 @@ import { useI18n } from "../i18n";
 import { Button, Modal, PageHeader } from "../ui";
 import { useOnChange } from "../use-on-change";
 import { ProjectListSection } from "./ProjectListSection";
+import { initialProjectListView, projectRowKey, type ProjectListCursors, type ProjectManagers, type ProjectRow } from "./project-list";
 
 type Notice = (message: string, tone?: "success" | "error") => void;
 const managePermissions: Record<ProjectKind, string> = {
@@ -28,7 +29,20 @@ export function ProjectsPage({ notify, kinds, kind, onKindChange }: {
   const { permissionSet } = useAuthorization();
   const [open, setOpen] = useState<OpenProject | null>(null);
   const [asking, setAsking] = useState(false);
+  // Kept here, not in the list, so that going back from a project finds the list as it was left.
+  const [view, setView] = useState(initialProjectListView);
+  const [cursors] = useState<ProjectListCursors>(() => new Map());
+  const [managers] = useState<ProjectManagers>(() => new Map());
   useOnChange(kind, () => setOpen(null));
+  const listedKey = (kind ? [kind] : kinds).join();
+  useOnChange(listedKey, () => setView((current) => ({
+    ...current, page: 1, scope: "ALL", status: listedKey === "client" && current.status === "DRAFT" ? "" : current.status,
+  })));
+  const openProject = (row: ProjectRow) => {
+    // Its manager may change while it is open.
+    managers.delete(projectRowKey(row));
+    setOpen({ kind: row.kind, projectId: row.id, creating: false });
+  };
   const create = (value: ProjectKind) => { setAsking(false); setOpen({ kind: value, projectId: null, creating: true }); };
 
   if (open && kinds.includes(open.kind)) return <>
@@ -49,7 +63,7 @@ export function ProjectsPage({ notify, kinds, kind, onKindChange }: {
       {creatable.length > 0 && <Button icon="plus" onClick={startNew}>{t("projects.new")}</Button>}
     </>} />
     <ProjectListSection kinds={kinds} kind={kind} onKindChange={onKindChange}
-      onOpen={(row) => setOpen({ kind: row.kind, projectId: row.id, creating: false })} />
+      onOpen={openProject} view={view} setView={setView} cursors={cursors} managers={managers} />
     {asking && <Modal title={t("projects.newQuestion")} description={t("projects.newQuestionHint")} onClose={() => setAsking(false)}>
       <div className="project-kind-options">{creatable.map((value) => <button key={value} type="button" onClick={() => create(value)}>
         <strong>{t(`projects.new.${value}`)}</strong><small>{t(`projects.new.${value}Hint`)}</small>

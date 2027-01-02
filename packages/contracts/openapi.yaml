@@ -2,7 +2,7 @@ openapi: 3.1.0
 jsonSchemaDialect: https://json-schema.org/draft/2020-12/schema
 info:
   title: Core Accounting MVP API
-  version: 1.115.0
+  version: 1.117.0
   description: 'مواصفات REST API للنواة المحاسبية القابلة للتوسع.
 
 
@@ -3460,6 +3460,9 @@ paths:
       - Companies
       summary: تعديل بيانات الشركة الحالية
       operationId: updateCurrentCompany
+      description: >-
+        تتطلب companies.update. وإذا أُرسل manualJournalMakerCheckerEnabled تتطلب أيضًا settings.manage
+        للشركة نفسها وفي الجلسة نفسها، وإلا أعادت 403 ولم يُحفظ شيء.
       responses:
         '200':
           description: نجاح
@@ -17886,6 +17889,50 @@ paths:
         '422': { $ref: '#/components/responses/BusinessRuleViolation' }
       x-permission: purchase_orders.receive
       security: [{ SessionCookie: [], CsrfToken: [] }]
+  /sales-order-settings:
+    get:
+      tags: [Sales Invoices]
+      summary: إعداد منع تأكيد أمر البيع عند نقص المخزون
+      description: ADR-181. متوقف افتراضيًا. حين يعمل يرفض النظام تأكيد أمر بيع لا يكفيه المتاح في مستودعه.
+      operationId: getSalesOrderSettings
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      responses:
+        '200':
+          description: الإعداد الحالي
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SalesOrderSettings' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/InternalError' }
+      x-permission: sales_orders.view
+      security: [{ SessionCookie: [] }]
+    put:
+      tags: [Sales Invoices]
+      summary: تشغيل منع التأكيد عند النقص أو إيقافه
+      description: ADR-181. يسري على التأكيدات التالية ولا يراجع الأوامر المؤكدة. يكتب سجل تدقيق بالقيمة السابقة والجديدة عند التغيير فقط.
+      operationId: updateSalesOrderSettings
+      parameters:
+      - $ref: '#/components/parameters/RequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SalesOrderSettingsUpdateRequest' }
+      responses:
+        '200':
+          description: تم حفظ الإعداد
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SalesOrderSettings' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/InternalError' }
+      x-permission: settings.manage
+      security: [{ SessionCookie: [], CsrfToken: [] }]
   /sales-orders:
     get:
       tags: [Sales Invoices]
@@ -17975,13 +18022,16 @@ paths:
     post:
       tags: [Sales Invoices]
       summary: تأكيد عرض السعر أمر بيع
+      description: 'ADR-181. إن فعّلت الشركة منع التأكيد عند النقص، يُرفض الأمر الناقص بالسبب STOCK_SHORTAGE، والأمر الذي فيه بند مخزني بلا مستودع بالسبب WAREHOUSE_REQUIRED. إرسال shortageOverrideReason يؤكد رغم ذلك ويُسجَّل في التدقيق، ويتطلب أيضًا صلاحية sales_orders.override_shortage وإلا 403.'
       operationId: confirmSalesOrder
       parameters:
       - { name: orderId, in: path, required: true, schema: { type: string, pattern: '^[1-9][0-9]*$' } }
-      requestBody: { required: true, content: { application/json: { schema: { type: object, additionalProperties: false, required: [version], properties: { version: { type: integer, minimum: 1 } } } } } }
+      requestBody: { required: true, content: { application/json: { schema: { type: object, additionalProperties: false, required: [version], properties: { version: { type: integer, minimum: 1 }, shortageOverrideReason: { type: string, x-trim: true, minLength: 10, maxLength: 500 } } } } } }
       responses:
         '200': { description: نجاح, content: { application/json: { schema: { $ref: '#/components/schemas/SalesOrder' } } } }
         '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
         '422': { $ref: '#/components/responses/BusinessRuleViolation' }
@@ -25676,6 +25726,9 @@ components:
           maxLength: 64
           example: Asia/Riyadh
           description: معرّف منطقة زمنية IANA.
+        manualJournalMakerCheckerEnabled:
+          type: boolean
+          description: فصل منشئ القيد اليدوي عن معتمده. إرساله يتطلب settings.manage إضافة إلى companies.update، ويُحفظ مع بقية الحقول في معاملة واحدة أو لا يُحفظ شيء.
     CompanyProfileReadiness:
       type: object
       additionalProperties: false
@@ -32458,6 +32511,26 @@ components:
             properties:
               lineNumber: { type: integer, minimum: 1, maximum: 65535 }
               quantity: { type: string, pattern: '^(0|[1-9][0-9]{0,12})(\.[0-9]{1,6})?$' }
+    SalesOrderSettings:
+      type: object
+      additionalProperties: false
+      required: [blockConfirmOnShortage, version, updatedAt, updatedBy]
+      properties:
+        blockConfirmOnShortage: { type: boolean }
+        version: { type: integer, minimum: 0, description: صفر يعني أن الإعداد لم يُحفظ قط (متوقف). }
+        updatedAt: { type: [string, 'null'], format: date-time }
+        updatedBy:
+          type: [object, 'null']
+          additionalProperties: false
+          required: [id, displayName]
+          properties: { id: { type: string }, displayName: { type: string } }
+    SalesOrderSettingsUpdateRequest:
+      type: object
+      additionalProperties: false
+      required: [blockConfirmOnShortage, version]
+      properties:
+        blockConfirmOnShortage: { type: boolean }
+        version: { type: integer, minimum: 0 }
     SalesOrderAvailability:
       type: object
       additionalProperties: false
