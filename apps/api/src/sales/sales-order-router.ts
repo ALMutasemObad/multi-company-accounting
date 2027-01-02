@@ -5,6 +5,7 @@ import { AuthError, type AuthService } from "../auth/auth-service.js";
 import { openApiRequestBodySchemas as bodies } from "../generated/openapi-request-guards.js";
 import { SalesInvoiceError } from "./sales-invoice-ports.js";
 import { SalesOrderAvailabilityError, withoutStockFigures } from "./sales-order-availability.js";
+import { SalesOrderSettingsError } from "./sales-order-settings.js";
 import { SalesOrderBacklogError } from "./sales-order-backlog.js";
 import { SalesOrderError, type SalesOrderService } from "./sales-order-service.js";
 
@@ -42,6 +43,17 @@ export function createSalesOrderRouter(auth: AuthService, service: SalesOrderSer
   router.post("/sales-orders", async (request, response) => {
     const context = await authorize(request, "sales_orders.manage", true);
     response.status(201).json(await service.create(context, bodies.createSalesOrder.parse(request.body)));
+  });
+
+  // ADR-181: the company's opt-in to refusing a confirmation that is short of stock.
+  router.get("/sales-order-settings", async (request, response) => {
+    const context = await authorize(request, "sales_orders.view", false);
+    response.json(await service.settings(context));
+  });
+
+  router.put("/sales-order-settings", async (request, response) => {
+    const context = await authorize(request, "settings.manage", true);
+    response.json(await service.updateSettings(context, bodies.updateSalesOrderSettings.parse(request.body)));
   });
 
   // ADR-083: the open sales-order backlog, on the view permission.
@@ -88,7 +100,13 @@ export function createSalesOrderRouter(auth: AuthService, service: SalesOrderSer
 
   router.post("/sales-orders/:orderId/confirm", async (request, response) => {
     const context = await authorize(request, "sales_orders.manage", true);
-    response.json(await service.confirm(context, orderId(request), bodies.confirmSalesOrder.parse(request.body).version));
+    const body = bodies.confirmSalesOrder.parse(request.body);
+    // ADR-181: an override needs its own right, held by the same session in the same company.
+    if (body.shortageOverrideReason !== undefined) {
+      const override = await authorize(request, "sales_orders.override_shortage", true);
+      if (override.sessionId !== context.sessionId || override.userId !== context.userId || override.companyId !== context.companyId) throw new AuthError("FORBIDDEN");
+    }
+    response.json(await service.confirm(context, orderId(request), body.version, body.shortageOverrideReason));
   });
 
   router.post("/sales-orders/:orderId/close", async (request, response) => {
@@ -130,6 +148,10 @@ export function createSalesOrderRouter(auth: AuthService, service: SalesOrderSer
     if (error instanceof SalesOrderAvailabilityError) {
       const status = error.reason === "BRANCH_ACCESS_DENIED" ? 403 : 404;
       response.status(status).json({ status, code: status === 403 ? "FORBIDDEN" : error.reason, ...(status === 403 ? { reason: error.reason } : {}) });
+      return;
+    }
+    if (error instanceof SalesOrderSettingsError) {
+      response.status(409).json({ status: 409, code: "BUSINESS_RULE_VIOLATION", reason: error.reason });
       return;
     }
     if (error instanceof SalesOrderBacklogError) {

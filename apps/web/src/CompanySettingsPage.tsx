@@ -20,6 +20,7 @@ import { Button,
 import { CompanyProfilePanel } from "./company-profile/CompanyProfilePanel";
 import { BranchesPanel } from "./BranchesPanel";
 import { BankReconciliationSettingsPanel } from "./BankReconciliationSettingsPanel";
+import { SalesOrderShortageSettingsPanel } from "./SalesOrderShortageSettingsPanel";
 import { useAuthorization } from "./authorization-context";
 import { TimeZoneSelect } from "./reference-selects";
 import { UnsavedSectionBadge } from "./UnsavedSectionBadge";
@@ -59,6 +60,8 @@ export function companySettingsSectionAccess(permissionSet: ReadonlySet<string>)
     canManageCurrencies: canViewCurrencies && permissionSet.has("currencies.manage"),
     // ADR-122: the bank reconciliation stage is read and changed with settings.manage alone.
     canManageBankReconciliation: permissionSet.has("settings.manage"),
+    // ADR-181: read with the sales order view right, changed with settings.manage.
+    canManageSalesShortage: permissionSet.has("settings.manage") && permissionSet.has("sales_orders.view"),
   };
 }
 
@@ -79,7 +82,7 @@ export function CompanySettingsPage({ notify }: { notify: Notice }) {
   const { permissionSet } = useAuthorization();
   const {
     canViewCompanyConfiguration, canManageCompanyConfiguration, canViewCurrencies,
-    canCreateCurrencies, canManageCurrencies, canManageBankReconciliation,
+    canCreateCurrencies, canManageCurrencies, canManageBankReconciliation, canManageSalesShortage,
   } = companySettingsSectionAccess(permissionSet);
   const [company, setCompany] = useState<CompanyDetails | null>(null);
   const [name, setName] = useState("");
@@ -361,6 +364,8 @@ export function CompanySettingsPage({ notify }: { notify: Notice }) {
       </form>}
 
       {canManageBankReconciliation && <BankReconciliationSettingsPanel notify={notify} />}
+
+      {canManageSalesShortage && <SalesOrderShortageSettingsPanel notify={notify} />}
 
       {canViewCurrencies && <section className="settings-card currency-settings-card">
         <div className="card-heading">
